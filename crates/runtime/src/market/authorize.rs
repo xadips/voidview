@@ -140,7 +140,7 @@ pub(crate) fn authorize_sell<'a>(
         .iter()
         .find(|row| row.id == row_id && row.quantity > 0)
         .ok_or(ITEM_NOT_OWNED)?;
-    let at_max = at_max_rank(row);
+    let at_max = at_max_rank(items, row);
     let listing = items.listing_for(row_id, at_max).ok_or(ITEM_NOT_LISTABLE)?;
     if quantity > row.quantity {
         return Err(ORDER_EXCEEDS_HOLDING);

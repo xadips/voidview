@@ -22,10 +22,21 @@ pub(crate) struct ReconciledOrder {
     pub status: OrderStatus,
 }
 
-/// Whether the row's copies sit at the card's ceiling. An unknown ceiling is not a maximum: it is
-/// a riven, and a riven's rank is no listing's rank.
-pub(crate) fn at_max_rank(row: &CollectionRow) -> bool {
-    row.max_rank.is_some_and(|max| row.rank.unwrap_or(0) >= max)
+/// Whether the row's copies sit at the card's ceiling. The collection's own ceiling decides when
+/// it has one. Some cards (Arcane Grace) publish no fusion limit, so the market's ceiling for the
+/// same item stands in for it: it names the ranked row only for the maximum. An unknown ceiling
+/// anywhere is not a maximum: it is a riven, and a riven's rank is no listing's rank.
+pub(crate) fn at_max_rank(items: &MarketItems, row: &CollectionRow) -> bool {
+    if let Some(max) = row.max_rank {
+        return row.rank.unwrap_or(0) >= max;
+    }
+    let Some(rank) = row.rank.filter(|rank| *rank > 0) else {
+        return false;
+    };
+    items
+        .holding_listing(&row.id, None)
+        .and_then(|listing| items.row_of(listing.item_id, Some(rank), listing.subtype))
+        .is_some_and(|ceiling_row| ceiling_row == row.id)
 }
 
 /// Judges each order against the rows.
@@ -102,7 +113,11 @@ fn status_for(
 pub(crate) fn listable_rows(items: &MarketItems, rows: &[CollectionRow]) -> Vec<String> {
     rows.iter()
         .filter(|row| row.quantity > 0)
-        .filter(|row| items.listing_for(&row.id, at_max_rank(row)).is_some())
+        .filter(|row| {
+            items
+                .listing_for(&row.id, at_max_rank(items, row))
+                .is_some()
+        })
         .map(|row| row.id.clone())
         .collect()
 }
@@ -278,6 +293,27 @@ mod tests {
             Some(SNAPSHOT_TIME),
         );
         assert_eq!(row.status, OrderStatus::Ok);
+    }
+
+    #[test]
+    fn a_maxed_copy_is_listable_when_the_collection_publishes_no_ceiling() {
+        let items =
+            MarketItems::from_response(include_bytes!("../../tests/fixtures/market_items.json"))
+                .unwrap();
+        let ceilingless = |rank| CollectionRow {
+            max_rank: None,
+            ..held(MOD_PATH, 1, Some(rank))
+        };
+        let maxed = ceilingless(5);
+        assert!(at_max_rank(&items, &maxed));
+        assert_eq!(listable_rows(&items, &[maxed.clone()]), [maxed.id]);
+        // A copy part-way up has no listing, and the bare stack lists at rank zero.
+        assert!(!at_max_rank(&items, &ceilingless(3)));
+        assert!(listable_rows(&items, &[ceilingless(3)]).is_empty());
+        assert_eq!(
+            listable_rows(&items, &[held(MOD_PATH, 1, None)]),
+            [MOD_PATH]
+        );
     }
 
     #[test]

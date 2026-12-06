@@ -1,0 +1,153 @@
+//! How many copies of a row can be listed, and the reason when the answer is none.
+
+use runtime::market::LinkState;
+use runtime::selling::SetEvidence;
+
+use super::{InventoryState, inventory_inputs};
+use crate::selling::inventory::Stock;
+
+/// The lot size and the most units that can be listed for a collection row, rounded down to whole
+/// lots. Zero when the row is not verifiably listable.
+pub(super) fn publish_limit(
+    slices: &runtime::Slices,
+    inventory: &InventoryState,
+    row_id: &str,
+) -> (u32, u32) {
+    let (lot, allowed) = evaluate(slices, inventory, row_id);
+    (lot, allowed.unwrap_or(0))
+}
+
+/// The lot size and either the listable units (whole lots, at least one) or why there are none.
+pub(super) fn evaluate(
+    slices: &runtime::Slices,
+    inventory: &InventoryState,
+    row_id: &str,
+) -> (u32, Result<u32, String>) {
+    let Some(row) = slices.selling.rows.iter().find(|row| row.item.id == row_id) else {
+        return (
+            1,
+            Err("This device's collection does not hold that item.".into()),
+        );
+    };
+    let lot = row.listing_per_trade.unwrap_or(1).max(1);
+    if !slices.selling.inventory_verified {
+        return (
+            lot,
+            Err("Stock is not verified: refresh the inventory first.".into()),
+        );
+    }
+    if slices.market.link != LinkState::Linked {
+        return (
+            lot,
+            Err("Link a warframe.market account to list this item.".into()),
+        );
+    }
+    let spare = match row.set {
+        SetEvidence::Complete(_) => match set_publish_limit(slices, inventory, row_id) {
+            0 => Err(
+                "No complete set can be listed: its parts are listed, reserved or unverified."
+                    .to_owned(),
+            ),
+            n => Ok(n),
+        },
+        SetEvidence::None if slices.market.listable.iter().any(|id| id == row_id) => {
+            spare_copies(slices, inventory, row_id)
+        }
+        SetEvidence::None => Err(
+            "warframe.market does not take this exact copy (its rank or variant), so it cannot be \
+             listed from here."
+                .to_owned(),
+        ),
+        _ => Err("This set is not complete, so it cannot be listed.".to_owned()),
+    };
+    let allowed = spare.and_then(|spare| match spare / lot * lot {
+        0 => Err(format!(
+            "This item trades in lots of {lot} and only {spare} {} spare.",
+            if spare == 1 { "copy is" } else { "copies are" }
+        )),
+        units => Ok(units),
+    });
+    (lot, allowed)
+}
+
+fn spare_copies(
+    slices: &runtime::Slices,
+    inventory: &InventoryState,
+    row_id: &str,
+) -> Result<u32, String> {
+    let inputs = inventory_inputs(slices, inventory, platform::unix_now().unwrap_or_default());
+    let filters = crate::selling::inventory::Filters {
+        crafting: inventory.crafting,
+        ..Default::default()
+    };
+    let (entries, _, _, _) = crate::selling::inventory::build(inputs, filters);
+    let Some(entry) = entries.iter().find(|entry| entry.row.item.id == row_id) else {
+        return Err("No copy of this item is held.".into());
+    };
+    explain_stock(entry.stock, entry.row.item.quantity)
+}
+
+/// The spare copies a stock leaves, or the specific reason there are none.
+fn explain_stock(stock: Stock, held: u32) -> Result<u32, String> {
+    if let Some(remainder) = stock.remainder() {
+        if let Ok(spare @ 1..) = u32::try_from(remainder) {
+            return Ok(spare);
+        }
+        let count = |n: Option<u64>| n.unwrap_or(0);
+        return Err(format!(
+            "Nothing left to list: of {held} held, {} are equipped, {} are in sell orders and {} \
+             are reserved for crafting.",
+            u64::from(held.saturating_sub(stock.eligible.unwrap_or(held))),
+            count(
+                stock
+                    .commitments
+                    .zip(stock.set_commitments)
+                    .map(|(a, b)| a + b)
+            ),
+            u64::from(stock.reserved.unwrap_or(0)),
+        ));
+    }
+    Err(if stock.eligible.is_none() {
+        "Equipped copies are unknown for this item, so spare copies cannot be verified."
+    } else if stock.commitments.is_none() {
+        "Account orders have not been read: refresh them to verify what is already listed."
+    } else if stock.set_commitments.is_none() {
+        "Set orders that use this item are unverified: refresh account orders."
+    } else {
+        "The crafting reserve for this item is unknown: turn the reserve off or select recipes."
+    }
+    .to_owned())
+}
+
+fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> u32 {
+    let Some(set) = slices
+        .market
+        .listable_sets
+        .iter()
+        .find(|set| set.row_id == row_id)
+    else {
+        return 0;
+    };
+    if !inventory.crafting {
+        return set.quantity;
+    }
+    let Some(holdings) = slices.collection.mastery_helper_holdings.as_ref() else {
+        return 0;
+    };
+    let mut limit = set.quantity;
+    for (row_id, units_per_set, available) in &set.components {
+        let Some(row) = holdings.rows.iter().find(|row| &row.id == row_id) else {
+            return 0;
+        };
+        let Some(reserve) = inventory
+            .evidence
+            .items
+            .get(row.catalog_path())
+            .and_then(|item| item.reserve)
+        else {
+            return 0;
+        };
+        limit = limit.min(available.saturating_sub(reserve) / *units_per_set);
+    }
+    limit
+}

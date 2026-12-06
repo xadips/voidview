@@ -1,5 +1,7 @@
+mod limit;
 mod wire;
 
+use limit::publish_limit;
 pub(super) use wire::wire;
 
 use std::rc::Rc;
@@ -619,41 +621,6 @@ fn inventory_publish_limit(slices: &runtime::Slices, inventory: &InventoryState)
     publish_limit(slices, inventory, &inventory.trade)
 }
 
-/// The lot size and the most units that can be listed for a collection row, rounded down to whole
-/// lots. Zero when the row is not verifiably listable.
-fn publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> (u32, u32) {
-    use runtime::market::LinkState;
-    use runtime::selling::SetEvidence;
-
-    let Some(row) = slices.selling.rows.iter().find(|row| row.item.id == row_id) else {
-        return (1, 0);
-    };
-    let lot = row.listing_per_trade.unwrap_or(1).max(1);
-    if !slices.selling.inventory_verified || slices.market.link != LinkState::Linked {
-        return (lot, 0);
-    }
-    let allowed = match row.set {
-        SetEvidence::Complete(_) => set_publish_limit(slices, inventory, &row.item.id),
-        SetEvidence::None if slices.market.listable.iter().any(|id| id == &row.item.id) => {
-            let inputs =
-                inventory_inputs(slices, inventory, platform::unix_now().unwrap_or_default());
-            let filters = crate::selling::inventory::Filters {
-                crafting: inventory.crafting,
-                ..Default::default()
-            };
-            let (entries, _, _, _) = crate::selling::inventory::build(inputs, filters);
-            entries
-                .iter()
-                .find(|entry| entry.row.item.id == row.item.id)
-                .and_then(|entry| entry.stock.remainder())
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0)
-        }
-        _ => 0,
-    };
-    (lot, allowed / lot * lot)
-}
-
 /// Why a sell's price and quantity cannot be published as typed.
 pub(super) enum PublishIssue {
     Invalid,
@@ -727,18 +694,21 @@ pub(super) fn publish_intent(
 }
 
 impl State {
-    /// The lot size and holding limit for a row, or why the Trade panel's own gates refuse a
+    /// The lot size and holding limit for a row, or the specific reason none can be listed, or why the Trade panel's own gates refuse a
     /// publish right now.
     pub(super) fn sell_limit(
         &self,
         slices: &runtime::Slices,
         row_id: &str,
-    ) -> Result<(u32, u32), &'static str> {
+    ) -> Result<(u32, u32), String> {
         let inventory = self.inventory.borrow();
         if inventory.needs_reconciliation {
-            return Err("Refresh account orders before posting another order.");
+            return Err("Refresh account orders before posting another order.".into());
         }
-        Ok(publish_limit(slices, &inventory, row_id))
+        match limit::evaluate(slices, &inventory, row_id) {
+            (lot, Ok(allowed)) => Ok((lot, allowed)),
+            (_, Err(reason)) => Err(reason),
+        }
     }
 
     /// After a publish whose outcome is unknown, no further order is created until the account's
@@ -749,39 +719,6 @@ impl State {
         inventory.orders_error =
             Some("Refresh account orders to check whether the listing was created.".into());
     }
-}
-
-fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> u32 {
-    let Some(set) = slices
-        .market
-        .listable_sets
-        .iter()
-        .find(|set| set.row_id == row_id)
-    else {
-        return 0;
-    };
-    if !inventory.crafting {
-        return set.quantity;
-    }
-    let Some(holdings) = slices.collection.mastery_helper_holdings.as_ref() else {
-        return 0;
-    };
-    let mut limit = set.quantity;
-    for (row_id, units_per_set, available) in &set.components {
-        let Some(row) = holdings.rows.iter().find(|row| &row.id == row_id) else {
-            return 0;
-        };
-        let Some(reserve) = inventory
-            .evidence
-            .items
-            .get(row.catalog_path())
-            .and_then(|item| item.reserve)
-        else {
-            return 0;
-        };
-        limit = limit.min(available.saturating_sub(reserve) / *units_per_set);
-    }
-    limit
 }
 
 /// Request the rows in view in the foreground and the viewports on either side in the background.

@@ -256,12 +256,7 @@ impl State {
                     && row.listing_subtype == key.subtype
             })
             .ok_or_else(|| "This device's collection does not hold that item.".to_owned())?;
-        let limit = self
-            .sell_limit(slices, &row.item.id)
-            .map_err(str::to_owned)?;
-        if limit.1 < limit.0 {
-            return Err("Nothing left to list: every copy is listed, equipped or reserved.".into());
-        }
+        let limit = self.sell_limit(slices, &row.item.id)?;
         Ok(Plan::Sell {
             row_id: row.item.id.clone(),
             limit,

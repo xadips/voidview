@@ -319,7 +319,7 @@ pub(super) fn set_stock(
         }
         let mut matching = rows.iter().filter(|row| {
             items
-                .listing_for(&row.id, super::reconcile::at_max_rank(row))
+                .listing_for(&row.id, super::reconcile::at_max_rank(items, row))
                 .is_some_and(|listing| {
                     listing.item_id == member.item_id
                         && listing.rank.is_none()

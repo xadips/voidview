@@ -14,6 +14,7 @@ mod market;
 mod market_composer;
 mod market_inventory;
 mod market_listings;
+mod market_sell_limit;
 mod mastery_helper;
 mod mastery_prices;
 mod overlay_scan;
