@@ -1,0 +1,67 @@
+import { Label, Stamp } from "components.slint";
+import { ReadingType } from "reading-type.slint";
+import { Tokens } from "tokens.slint";
+
+export component Pager inherits Rectangle {
+    in property <string> context;
+    in property <string> range;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    callback previous();
+    callback next();
+
+    horizontal-stretch: 1;
+    height: 36px;
+    accessible-role: groupbox;
+    accessible-label: root.context + " pagination";
+
+    HorizontalLayout {
+        spacing: 4px;
+        padding-right: 12px;
+        Label {
+            text: root.range;
+            font-family: ReadingType.sans;
+            font-size: ReadingType.label-size;
+            tint: Tokens.platinum-dim;
+            horizontal-stretch: 1;
+            h-align: right;
+            v-align: center;
+            elide: true;
+            accessible-role: text;
+            accessible-label: root.range;
+        }
+        if root.can-previous || root.can-next: HorizontalLayout {
+            spacing: 4px;
+            previous-button := Stamp {
+                text: "‹";
+                text-face: ReadingType.sans;
+                text-size: 20px;
+                text-tracking: 0px;
+                height: 36px;
+                min-width: 36px;
+                preferred-width: 36px;
+                enabled: root.can-previous;
+                accessible-label: "Previous " + root.context + " page";
+                clicked => {
+                    root.previous();
+                    if !root.can-previous && root.can-next { next-button.focus-control(); }
+                }
+            }
+            next-button := Stamp {
+                text: "›";
+                text-face: ReadingType.sans;
+                text-size: 20px;
+                text-tracking: 0px;
+                height: 36px;
+                min-width: 36px;
+                preferred-width: 36px;
+                enabled: root.can-next;
+                accessible-label: "Next " + root.context + " page";
+                clicked => {
+                    root.next();
+                    if !root.can-next && root.can-previous { previous-button.focus-control(); }
+                }
+            }
+        }
+    }
+}

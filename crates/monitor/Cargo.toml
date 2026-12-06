@@ -1,0 +1,31 @@
+[package]
+name = "monitor"
+description = "Game monitor: EE.log discovery and tailing, reward and kiosk log events, process detection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+test-support = []
+
+[dependencies]
+time = "0.3"
+runtime-api = { path = "../runtime-api" }
+serde_json.workspace = true
+tracing = "0.1"
+
+# Windows has no procfs; image names come from the process table.
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+monitor = { path = ".", features = ["test-support"] }
+tempfile.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+warframe-domain = { path = "../warframe-domain" }
+
+[lints]
+workspace = true

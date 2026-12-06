@@ -1,0 +1,76 @@
+[package]
+name = "backends"
+description = "The live runtime backends, built in one place for the window and the CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+live-checks = []
+
+[dependencies]
+atomicwrites = "0.4"
+local-store = { path = "../local-store" }
+lzma-rs = "0.3"
+httpdate = "1.0.3"
+net = { path = "../net" }
+reqwest.workspace = true
+riven = { path = "../riven" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing = "0.1"
+warframe-worldstate = { path = "../warframe-worldstate", features = ["live"] }
+capture = { path = "../capture" }
+monitor = { path = "../monitor" }
+platform = { path = "../platform" }
+recognize = { path = "../recognize", default-features = false, features = ["rten"] }
+runtime = { path = "../runtime" }
+warframe-acquisition = { path = "../warframe-acquisition", features = ["live"] }
+warframe-market = { path = "../warframe-market", features = ["live"] }
+warframe-status = { path = "../warframe-status", features = ["live"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11 = { path = "../x11" }
+capture-portal = { path = "../capture-portal" }
+capture-wayland = { path = "../capture-wayland", default-features = false }
+overlay = { path = "../overlay", default-features = false }
+overlay-wayland = { path = "../overlay-wayland", default-features = false }
+placement = { path = "../placement", default-features = false }
+placement-kde = { path = "../placement-kde" }
+rustix = { version = "1.1.6", features = ["event", "fs", "net", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+capture-windows = { path = "../capture-windows" }
+overlay = { path = "../overlay", default-features = false }
+overlay-windows = { path = "../overlay-windows", default-features = false }
+placement = { path = "../placement", default-features = false }
+
+[dev-dependencies]
+mockito = { version = "1.7.2", default-features = false }
+zeroize.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+runtime = { path = "../runtime", features = ["test-support"] }
+warframe-acquisition = { path = "../warframe-acquisition", features = ["test-fixtures"] }
+capture = { path = "../capture", features = ["test-support"] }
+overlay = { path = "../overlay", default-features = false, features = ["test-support"] }
+recognize = { path = "../recognize", default-features = false, features = ["test-support"] }
+# Reward frames for the reward session's tests (no OCR engines linked through it).
+corpus = { path = "../corpus", default-features = false }
+corpus-test-data = { path = "../corpus-test-data" }
+tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["event", "fs", "std"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client", "server"] }
+wayland-server = "0.31.14"
+wayland-test-support = { path = "../wayland-test-support" }

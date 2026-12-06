@@ -1,0 +1,359 @@
+#[path = "timers/activities.rs"]
+mod activities;
+#[path = "timers/imminent.rs"]
+mod imminent;
+
+use runtime::worldstate::WorldstateSlice;
+use runtime::worldstate::data::cycles;
+use runtime::worldstate::data::{ChallengeKind, Reward, Sortie, Window, Worldstate};
+
+use super::{Page, PageData, SectionData, Stat, Tone, ViewContext, page_data, section, stat};
+
+fn duration(ms: i64) -> String {
+    runtime::presentation::countdown(ms, runtime::presentation::CountdownStyle::Minutes)
+}
+
+fn phase_icon(phase: cycles::Phase) -> &'static str {
+    match phase {
+        cycles::Phase::Day
+        | cycles::Phase::Night
+        | cycles::Phase::Cold
+        | cycles::Phase::Warm
+        | cycles::Phase::Fass
+        | cycles::Phase::Vome => phase.label(),
+        _ => "",
+    }
+}
+
+fn timing(window: Window, now: i64) -> Option<String> {
+    if window.expiry_ms <= now || window.activation_ms >= window.expiry_ms {
+        None
+    } else if now < window.activation_ms {
+        Some(format!(
+            "starts in {}",
+            duration(window.activation_ms - now)
+        ))
+    } else {
+        Some(format!("ends in {}", duration(window.expiry_ms - now)))
+    }
+}
+
+fn push_section(sections: &mut Vec<SectionData>, title: &str, rows: Vec<Stat>) {
+    if !rows.is_empty() {
+        sections.push(section(title, rows));
+    }
+}
+
+fn reward_text(reward: &Reward) -> String {
+    runtime::presentation::reward_text(reward, "credits", "reward unavailable")
+}
+
+fn sortie_rows(title: &str, sortie: &Sortie, now: i64, rows: &mut Vec<Stat>) {
+    let Some(time) = timing(sortie.window, now) else {
+        return;
+    };
+    let faction = sortie
+        .faction
+        .as_ref()
+        .map_or(String::new(), |f| format!(" ({f})"));
+    rows.push(stat(
+        title,
+        format!("{}{faction} · {time}", sortie.boss),
+        Tone::Plain,
+    ));
+    for (index, mission) in sortie.missions.iter().enumerate() {
+        let modifier = mission
+            .modifier
+            .as_ref()
+            .map_or(String::new(), |m| format!(" · {m}"));
+        rows.push(stat(
+            &format!("MISSION {}", index + 1),
+            format!("{} at {}{modifier}", mission.mission_type, mission.node),
+            Tone::Dim,
+        ));
+    }
+}
+
+fn rotations(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
+    let mut rows = Vec::new();
+    if let Some(sortie) = &state.sortie {
+        sortie_rows("SORTIE", sortie, now, &mut rows);
+    }
+    if let Some(hunt) = &state.archon_hunt {
+        sortie_rows("ARCHON HUNT", hunt, now, &mut rows);
+    }
+    if let Some(circuit) = &state.circuit
+        && let Some(time) = timing(circuit.window, now)
+    {
+        rows.push(stat(
+            "CIRCUIT",
+            format!(
+                "{time} · Warframes: {} · Steel Path: {}",
+                circuit.warframes.join(", "),
+                circuit.weapons.join(", ")
+            ),
+            Tone::Plain,
+        ));
+    }
+    for archimedea in &state.archimedea {
+        if let Some(time) = timing(archimedea.window, now) {
+            rows.push(stat(archimedea.kind.label(), time, Tone::Plain));
+        }
+    }
+    push_section(sections, "ROTATIONS", rows);
+
+    let mut rows = Vec::new();
+    for (trader, label) in [
+        (&state.baro, "BARO"),
+        (&state.resurgence, "PRIME RESURGENCE"),
+    ] {
+        if let Some(trader) = trader
+            && let Some(time) = timing(trader.window, now)
+        {
+            let items = if trader.item_count > 0 && trader.window.is_active(now) {
+                format!(" · {} items", trader.item_count)
+            } else {
+                String::new()
+            };
+            rows.push(stat(
+                label,
+                format!("{} at {} · {time}{items}", trader.name, trader.location),
+                Tone::Plain,
+            ));
+        }
+    }
+    push_section(sections, "TRADERS", rows);
+
+    let mut rows = Vec::new();
+    if let Some(wave) = &state.nightwave
+        && let Some(time) = timing(wave.window, now)
+    {
+        rows.push(stat(
+            "SEASON",
+            format!("{} · {time}", wave.name),
+            Tone::Plain,
+        ));
+        for challenge in &wave.challenges {
+            if let Some(time) = timing(challenge.window, now) {
+                let kind = match challenge.kind {
+                    ChallengeKind::Daily => "DAILY",
+                    ChallengeKind::Weekly => "WEEKLY",
+                    ChallengeKind::Elite => "ELITE WEEKLY",
+                };
+                rows.push(stat(
+                    kind,
+                    format!("{} · {time}", challenge.name),
+                    Tone::Dim,
+                ));
+            }
+        }
+    }
+    push_section(sections, "NIGHTWAVE", rows);
+
+    activities(state, now, sections);
+}
+
+fn activities(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
+    let rows = state
+        .daily_deals
+        .iter()
+        .filter_map(|deal| {
+            timing(deal.window, now).map(|time| {
+                stat(
+                    "DARVO",
+                    format!("{} · {} platinum · {time}", deal.item, deal.sale_price),
+                    Tone::Plain,
+                )
+            })
+        })
+        .collect();
+    push_section(sections, "DAILY DEALS", rows);
+
+    let rows = state
+        .alerts
+        .iter()
+        .filter_map(|alert| {
+            timing(alert.window, now).map(|time| {
+                stat(
+                    "ALERT",
+                    format!(
+                        "{} {} at {} · {} · {time}",
+                        alert.faction,
+                        alert.mission_type,
+                        alert.node,
+                        reward_text(&alert.reward)
+                    ),
+                    Tone::Plain,
+                )
+            })
+        })
+        .collect();
+    push_section(sections, "ALERTS", rows);
+
+    sections.extend(activities::sections(state, now));
+}
+
+fn reset(label: &str, remaining: i64) -> Stat {
+    let clock = duration(remaining);
+    let mut row = stat(label, format!("in {clock}"), Tone::Plain);
+    row.clock = clock.into();
+    row
+}
+
+fn current_arbitration(
+    arbitration: &runtime::arbitrations::ArbitrationSlice,
+    now: u64,
+) -> SectionData {
+    let seconds = i64::try_from(now).unwrap_or(i64::MAX);
+    let current = arbitration.schedule.as_ref().and_then(|schedule| {
+        schedule
+            .current(seconds)
+            .map(|index| &schedule.rotations[index])
+    });
+    let mut current_row = if let Some(rotation) = current {
+        let node = runtime::worldstate::data::names::node(&rotation.node);
+        let tier = arbitration.tiers.as_ref().map_or("Tier unknown", |tiers| {
+            tiers
+                .nodes
+                .get(&rotation.node)
+                .map_or("Unrated", String::as_str)
+        });
+        let remaining = (rotation.start + runtime::arbitrations::HOUR - seconds).max(0);
+        let mut row = stat("CURRENT", format!("{node} · {tier}"), Tone::Plain);
+        row.clock = format!("{}m", (remaining + 59) / 60).into();
+        row.detail = node.into();
+        row.arbitration_tier = tier.into();
+        row
+    } else {
+        stat(
+            "CURRENT",
+            "Schedule unavailable or outside coverage",
+            Tone::Dim,
+        )
+    };
+    if arbitration.schedule_error.is_some() && current.is_some() {
+        current_row.detail = format!("{} · retained schedule", current_row.detail).into();
+    }
+    section("ARBITRATION", vec![current_row])
+}
+
+pub(super) fn page_timers(
+    slice: &WorldstateSlice,
+    arbitration: &runtime::arbitrations::ArbitrationSlice,
+    context: &ViewContext,
+) -> PageData {
+    let now = i64::try_from(context.now)
+        .unwrap_or(i64::MAX / 1_000)
+        .saturating_mul(1_000);
+    let state = slice.state.as_deref();
+    let status = match (state, slice.status.last_error.as_deref()) {
+        (None, Some(_)) => "unavailable after a refresh failure",
+        (None, None) => "unavailable or still loading",
+        (Some(_), Some(_)) => "refresh failed; showing retained data",
+        (Some(_), None) if !slice.status.refreshed => "cached",
+        (Some(_), None) => "live",
+    };
+    let fetch_age = match (state, slice.fetched_at_ms) {
+        (Some(_), Some(at)) => Some(format!(
+            "Fetched {} ago",
+            runtime::presentation::fetched_age(
+                now,
+                at,
+                runtime::presentation::CountdownStyle::Minutes
+            )
+        )),
+        (Some(_), None) => Some("Fetch time unavailable".into()),
+        (None, _) => None,
+    };
+    let mut source = format!("Worldstate · api.warframe.com · {status}");
+    if let Some(fetch_age) = fetch_age {
+        source.push_str(&format!(" · {fetch_age}"));
+    }
+    if let Some(error) = &slice.status.last_error {
+        source.push_str(&format!(" · {error}"));
+    }
+    if let Some(state) = state
+        && state.skipped > 0
+    {
+        source.push_str(&format!(" · {} entries could not be read", state.skipped));
+    }
+    let mut sections = Vec::new();
+    let bounty = state.and_then(|s| s.bounty_end_ms);
+    let mut cycle_rows: Vec<_> = cycles::all(now, bounty)
+        .iter()
+        .map(|cycle| {
+            let clock = duration(cycle.remaining_ms(now));
+            let mut row = stat(
+                cycle.kind.label(),
+                format!("{} · {} until {}", cycle.phase, clock, cycle.next),
+                Tone::Plain,
+            );
+            row.clock = clock.into();
+            row.detail = format!("{} · next {}", cycle.phase, cycle.next).into();
+            row.phase_icon = phase_icon(cycle.phase).into();
+            row
+        })
+        .collect();
+    if bounty.is_none() {
+        cycle_rows.push(stat(
+            "OTHER CYCLES",
+            "Cetus, Cambion Drift and Zariman require worldstate data",
+            Tone::Dim,
+        ));
+    }
+    sections.push(section("CYCLES", cycle_rows));
+    sections.push(section(
+        "RESETS",
+        vec![
+            reset("DAILY · 00:00 UTC", cycles::next_daily_reset(now) - now),
+            reset(
+                "WEEKLY · MONDAY 00:00 UTC",
+                cycles::next_weekly_reset(now) - now,
+            ),
+        ],
+    ));
+    if let Some(state) = state {
+        rotations(state, now, &mut sections);
+    }
+    sections.push(current_arbitration(arbitration, context.now));
+    sections.sort_by_key(|section| match section.title.as_str() {
+        "CYCLES" => 0,
+        "ARBITRATION" => 1,
+        "RESETS" => 2,
+        "VOID FISSURES" => 3,
+        "INVASIONS" => 4,
+        "ROTATIONS" => 5,
+        "TRADERS" => 6,
+        "ALERTS" => 7,
+        "NIGHTWAVE" => 8,
+        "DAILY DEALS" => 9,
+        _ => 10,
+    });
+    let mut next = imminent::next(state, arbitration, now);
+    let section_name = match next.section {
+        crate::TimerSection::Cycles => "CYCLES",
+        crate::TimerSection::Arbitration => "ARBITRATION",
+        crate::TimerSection::Resets => "RESETS",
+        crate::TimerSection::Rotations => "ROTATIONS",
+        crate::TimerSection::Traders => "TRADERS",
+        crate::TimerSection::Nightwave => "NIGHTWAVE",
+        crate::TimerSection::DailyDeals => "DAILY DEALS",
+        crate::TimerSection::Alerts => "ALERTS",
+        crate::TimerSection::Fissures => "VOID FISSURES",
+    };
+    next.section_index = sections
+        .iter()
+        .position(|section| section.title == section_name)
+        .map_or(-1, |index| index as i32);
+    next.identity = format!("{}|{}", next.identity, next.section_index).into();
+    let mut data = page_data(
+        Page::Timers,
+        context,
+        &source,
+        String::new(),
+        vec![],
+        sections,
+    );
+    data.timer_next = next;
+    data
+}

@@ -1,0 +1,281 @@
+name: Release packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Packages to build and test
+        type: choice
+        options: [both, linux, windows]
+        default: both
+      verify:
+        description: Also run workspace CI on both platforms
+        type: boolean
+        default: false
+      ocr_replay:
+        description: Include major-release OCR replay when running workspace CI
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      annotation: ${{ steps.tag.outputs.annotation }}
+      base: ${{ steps.tag.outputs.base }}
+      ocr_replay: ${{ steps.tag.outputs.ocr_replay }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version tag
+        id: tag
+        if: github.event_name == 'push'
+        run: |
+          version=$(cargo xtask release check-tag --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA")
+          annotation=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME")
+          printf 'annotation=%s\n' "$annotation" >> "$GITHUB_OUTPUT"
+          base=$(cargo xtask release-baseline "$version" "$GITHUB_SHA")
+          ocr_replay=false
+          if [[ "$version" =~ ^[0-9]+\.0\.0$ ]]; then ocr_replay=true; fi
+          printf 'version=%s\nbase=%s\nocr_replay=%s\n' "$version" "$base" "$ocr_replay" >> "$GITHUB_OUTPUT"
+
+  packaging-checks:
+    if: github.event_name == 'push' || inputs.platform == 'both'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test release assembly and draft recovery
+        run: cargo xtask ci packaging
+
+  verify:
+    needs: preflight
+    if: github.event_name == 'push' || inputs.verify
+    uses: ./.github/workflows/ci.yml
+    with:
+      packaging_checked: ${{ github.event_name == 'push' || inputs.platform == 'both' }}
+      base: ${{ needs.preflight.outputs.base }}
+      release_version: ${{ needs.preflight.outputs.version }}
+      ocr_replay: ${{ needs.preflight.outputs.ocr_replay == 'true' || inputs.ocr_replay == true }}
+
+  windows-verify:
+    needs: preflight
+    if: github.event_name == 'push' || inputs.verify
+    uses: ./.github/workflows/windows.yml
+    with:
+      base: ${{ needs.preflight.outputs.base }}
+      release_version: ${{ needs.preflight.outputs.version }}
+
+  linux:
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform != 'windows'
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare Ubuntu 22.04 release image
+        id: image
+        run: |
+          docker build --file .github/release-linux.Dockerfile --tag voidview-release-linux \
+            --build-arg "USER_ID=$(id -u)" --build-arg "GROUP_ID=$(id -g)" .
+          abi=$(docker run --rm voidview-release-linux dpkg-query -W | sha256sum | cut -d' ' -f1)
+          echo "abi=$abi" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/voidview-release/cargo" target/release-linux
+      - uses: Swatinem/rust-cache@v2
+        env:
+          CARGO_HOME: ${{ runner.temp }}/voidview-release/cargo
+        with:
+          key: release-jammy-${{ steps.image.outputs.abi }}
+          workspaces: . -> target/release-linux
+          cache-bin: 'false'
+      - name: Build and verify on Ubuntu 22.04
+        env:
+          VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          container_args=(--rm --user "$(id -u):$(id -g)"
+            --volume "$PWD:/build/checkout:ro"
+            --volume "$RUNNER_TEMP/voidview-release:/work"
+            --volume "$PWD/target/release-linux:/work/rust-target"
+            --env VOIDVIEW_RELEASE_TAG
+            --workdir /build/checkout)
+          docker run "${container_args[@]}" voidview-release-linux .github/release-linux.sh build
+          docker run "${container_args[@]}" --network none voidview-release-linux .github/release-linux.sh smoke
+      - uses: actions/upload-artifact@v7
+        id: archive
+        with:
+          name: voidview-binary-linux-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/voidview-release/archives/*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform != 'linux'
+    runs-on: windows-2022
+    env: &windows-target
+      CARGO_TARGET_DIR: target/release-windows
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - &windows-checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &windows-toolchain
+        name: Install the pinned toolchain for the release cache
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install
+          # rust-cache hashes every installed compiler. Keep only the pinned one on this disposable VM.
+          $active = ((rustup show active-toolchain) -split ' ')[0]
+          rustup default $active
+          rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> ${{ env.CARGO_TARGET_DIR }}
+          key: release-windows-2022-msvc
+          cache-bin: 'false'
+      - name: Build native MSVC package
+        env:
+          VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          VOIDVIEW_WINDOWS_UPDATE_FEED: >-
+            ${{ github.event_name == 'push' &&
+            (vars.VOIDVIEW_WINDOWS_UPDATE_FEED ||
+            format('https://github.com/{0}/releases/latest/download/', github.repository)) || '' }}
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: ./.github/release-windows.ps1 -Phase build
+      - uses: actions/upload-artifact@v7
+        id: archive
+        with:
+          name: voidview-binary-windows-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/voidview-release/archives/*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  windows-tools:
+    needs: preflight
+    if: github.event_name == 'push' || inputs.platform != 'linux'
+    runs-on: windows-2022
+    env: *windows-target
+    outputs:
+      artifact: ${{ steps.tools.outputs.artifact-id }}
+    steps:
+      - *windows-checkout
+      - *windows-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> ${{ env.CARGO_TARGET_DIR }}
+          key: release-windows-2022-msvc
+          cache-bin: 'false'
+      - name: Build package smoke tools
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: ./.github/release-windows.ps1 -Phase tools
+      - uses: actions/upload-artifact@v7
+        id: tools
+        with:
+          name: windows-smoke-tools-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/voidview-release/tools/
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-smoke:
+    needs: [windows, windows-tools]
+    runs-on: windows-2022
+    steps:
+      - *windows-checkout
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.windows.outputs.artifact }}
+          path: ${{ runner.temp }}/voidview-release/archives
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.windows-tools.outputs.artifact }}
+          path: ${{ runner.temp }}/voidview-release/tools
+      - name: Verify the native archive and updater
+        env:
+          VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: ./.github/release-windows.ps1 -Phase smoke
+
+  assemble:
+    needs: [packaging-checks, linux, windows, windows-smoke]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.assets.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact }}
+          path: ${{ runner.temp }}/release-inputs/linux
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.windows.outputs.artifact }}
+          path: ${{ runner.temp }}/release-inputs/windows
+      - name: Assemble tested packages, corresponding source and checksums
+        env:
+          VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          shopt -s nullglob
+          linux=("$RUNNER_TEMP"/release-inputs/linux/*)
+          windows=("$RUNNER_TEMP"/release-inputs/windows/*)
+          test "${#linux[@]}" -eq 1
+          test "${#windows[@]}" -eq 1
+          tag=()
+          if [[ -n "$VOIDVIEW_RELEASE_TAG" ]]; then tag=(--tag "$VOIDVIEW_RELEASE_TAG"); fi
+          cargo xtask package assemble "${tag[@]}" --commit "$GITHUB_SHA" \
+            --linux "${linux[0]}" --windows "${windows[0]}" --output-dir "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@v7
+        id: assets
+        with:
+          name: voidview-release-assets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dist/
+          compression-level: 0
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: [preflight, verify, windows-verify, assemble]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-draft-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-tags: true
+          persist-credentials: false
+      - name: Build the release tool
+        run: cargo build --locked -p xtask --target-dir target
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact }}
+          path: dist
+      - name: Create or complete the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANNOTATION: ${{ needs.preflight.outputs.annotation }}
+        run: >-
+          target/debug/xtask release draft --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+          --annotation "$ANNOTATION" --assets dist

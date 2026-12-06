@@ -1,0 +1,759 @@
+//! Market intent admission and worker dispatch.
+mod orders;
+
+use super::{
+    Arc, BackendHealth, Ctx, Failure, Finished, HealthState, Holdings, ITEMS_NOT_LOADED,
+    IntentError, IntentId, LinkState, MarketBackend, MarketError, MarketIntent, MarketState,
+    MarketToken, NEEDS_FULL_ACCESS, NEEDS_VERIFIED_INVENTORY, NO_ACCOUNT, NOT_LINKED, ORDER_BUSY,
+    Outcome, PanicDetails, Secret, Ticket, Write, authorize, market_failure, refused, set_presence,
+    sign_in, verify_token,
+};
+use orders::{
+    PriceMatch, add_order_lot, close_order_lot, create_order, create_set_order, match_order_price,
+    remove_order, set_order_quantity, set_order_visibility, update_order,
+};
+
+pub(crate) fn handle(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    holdings: Holdings<'_>,
+    public: (
+        &[crate::mastery_prices::PublicBook],
+        &std::collections::HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+    ),
+    id: IntentId,
+    intent: MarketIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    let (books, sets) = public;
+    let verified = holdings.verified;
+    match intent {
+        MarketIntent::RefreshStatus => refresh_status(state, backend, id, ctx),
+        MarketIntent::SignIn { email, password } => {
+            sign_in_account(state, backend, id, ctx, email, password)
+        }
+        MarketIntent::LinkToken { token } => link_token(state, backend, id, ctx, token),
+        MarketIntent::SignOut => sign_out(state, backend, id, ctx),
+        MarketIntent::RefreshOrders => refresh_orders(state, backend, id, ctx),
+        MarketIntent::SetPresence { status, auto } => {
+            set_presence(state, backend, id, status, auto, ctx)
+        }
+        MarketIntent::MatchOrderPrice {
+            order_id,
+            old_platinum,
+            old_quantity,
+            old_visible,
+            side,
+            per_trade,
+            target_platinum,
+            benchmark_id,
+            book_key,
+        } => match_order_price(
+            state,
+            backend,
+            verified,
+            books,
+            id,
+            PriceMatch {
+                order_id,
+                old_platinum,
+                old_quantity,
+                old_visible,
+                side,
+                per_trade,
+                target_platinum,
+                benchmark_id,
+                book_key,
+            },
+            ctx,
+        ),
+        MarketIntent::SetOrderVisibility {
+            order_id,
+            old_visible,
+        } => set_order_visibility(state, backend, verified, id, (order_id, old_visible), ctx),
+        MarketIntent::AddOrderLot {
+            order_id,
+            old_quantity,
+            per_trade,
+        } => add_order_lot(
+            state,
+            backend,
+            holdings,
+            sets,
+            id,
+            (order_id, old_quantity, per_trade),
+            ctx,
+        ),
+        MarketIntent::CloseOrderLot {
+            order_id,
+            old_quantity,
+            per_trade,
+            confirm_last,
+        } => close_order_lot(
+            state,
+            backend,
+            verified,
+            id,
+            (order_id, old_quantity, per_trade, confirm_last),
+            ctx,
+        ),
+        MarketIntent::RemoveOrder { order_id } => {
+            remove_order(state, backend, verified, id, order_id, ctx)
+        }
+        MarketIntent::SetOrderQuantity { order_id } => {
+            set_order_quantity(state, backend, verified, id, order_id, ctx)
+        }
+        MarketIntent::UpdateOrder {
+            order_id,
+            platinum,
+            quantity,
+        } => update_order(
+            state,
+            backend,
+            holdings,
+            sets,
+            id,
+            (order_id, platinum, quantity),
+            ctx,
+        ),
+        MarketIntent::CreateSetOrder {
+            row_id,
+            platinum,
+            quantity,
+            visible,
+        } => create_set_order(
+            state,
+            backend,
+            holdings,
+            sets,
+            id,
+            (row_id, platinum, quantity, visible),
+            ctx,
+        ),
+        MarketIntent::CreateOrder {
+            row_id,
+            platinum,
+            quantity,
+            visible,
+        } => create_order(
+            state,
+            backend,
+            holdings,
+            sets,
+            id,
+            (row_id, platinum, quantity, visible),
+            ctx,
+        ),
+    }
+}
+
+fn refresh_status(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if state.signed_out || state.is_clearing() {
+        return Outcome::Done;
+    }
+    let Some(generation) = state.account_generation else {
+        return market_failure(MarketError::Unauthorized);
+    };
+    state.spawn(
+        backend,
+        ctx,
+        "market-status",
+        id,
+        PanicDetails {
+            generation: Some(generation),
+            ..PanicDetails::default()
+        },
+        move |work| Finished::Status {
+            intent: id,
+            generation: work.generation,
+            result: work.token().map(|token| token.is_some()),
+        },
+    )
+}
+
+fn sign_in_account(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+    email: Secret,
+    password: Secret,
+) -> Outcome {
+    if email.expose().trim().is_empty() || password.expose().is_empty() {
+        return market_failure(MarketError::Rejected);
+    }
+    state.spawn(
+        backend,
+        ctx,
+        "market-sign-in",
+        id,
+        PanicDetails::default(),
+        move |work| {
+            let initial_generation = work.generation;
+            let attempted_generation = Arc::clone(&work.panic_generation);
+            let signed = sign_in(&work.unbound_transport(), email.expose(), password.expose());
+            let result = signed
+                .map_err(Failure::from)
+                .and_then(|token| work.link(&token));
+            Finished::Linked {
+                intent: id,
+                result,
+                initial_generation,
+                attempted_generation,
+            }
+        },
+    )
+}
+
+fn link_token(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+    token: Secret,
+) -> Outcome {
+    if token.expose().trim().is_empty() {
+        return market_failure(MarketError::Rejected);
+    }
+    state.spawn(
+        backend,
+        ctx,
+        "market-link",
+        id,
+        PanicDetails::default(),
+        move |work| {
+            let initial_generation = work.generation;
+            let attempted_generation = Arc::clone(&work.panic_generation);
+            let pasted = MarketToken::new(token.expose().to_owned());
+            let verified = verify_token(&work.unbound_transport(), &pasted);
+            let result = verified
+                .map_err(Failure::from)
+                .and_then(|verified| work.link(&verified));
+            Finished::Linked {
+                intent: id,
+                result,
+                initial_generation,
+                attempted_generation,
+            }
+        },
+    )
+}
+
+fn refresh_orders(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if state.signed_out || state.is_clearing() {
+        return Outcome::Done;
+    }
+    let Some(generation) = state.account_generation else {
+        return market_failure(MarketError::Unauthorized);
+    };
+    let ticket = state.ticket(generation);
+    state.spawn(
+        backend,
+        ctx,
+        "market-orders",
+        id,
+        PanicDetails {
+            read_seq: Some(ticket.seq),
+            generation: Some(generation),
+            ..PanicDetails::default()
+        },
+        move |work| Finished::Read {
+            intent: id,
+            ticket: Ticket {
+                generation: work.generation,
+                ..ticket
+            },
+            result: work.read(),
+        },
+    )
+}
+
+type SetStock = (u32, Vec<(String, u32, u32)>);
+
+pub(super) fn set_stock(
+    set: &warframe_market::MarketSet,
+    rows: &[crate::collection::CollectionRow],
+    orders: &[super::OrderRow],
+    items: &warframe_market::MarketItems,
+    sets: &std::collections::HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+    observed_at: Option<i64>,
+) -> Option<SetStock> {
+    if set.members.is_empty() {
+        return None;
+    }
+    let mut copies = u32::MAX;
+    let mut components = Vec::new();
+    for member in &set.members {
+        if member.quantity == 0 {
+            return None;
+        }
+        let mut matching = rows.iter().filter(|row| {
+            items
+                .listing_for(&row.id, super::reconcile::at_max_rank(row))
+                .is_some_and(|listing| {
+                    listing.item_id == member.item_id
+                        && listing.rank.is_none()
+                        && listing.subtype.is_none()
+                })
+        });
+        let row = matching.next()?;
+        if matching.next().is_some() {
+            return None;
+        }
+        let available = available_stock(
+            &row.id,
+            &member.item_id,
+            None,
+            StockEvidence {
+                rows,
+                orders,
+                items,
+                sets,
+                observed_at,
+            },
+        )?;
+        copies = copies.min(available / member.quantity);
+        components.push((row.id.clone(), member.quantity, available));
+    }
+    Some((copies, components))
+}
+
+pub(super) fn set_commitment(
+    row: &crate::collection::CollectionRow,
+    rows: &[crate::collection::CollectionRow],
+    orders: &[super::OrderRow],
+    items: &warframe_market::MarketItems,
+    sets: &std::collections::HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+    observed_at: Option<i64>,
+) -> Option<u64> {
+    let observed_at = observed_at?;
+    let listing = items.holding_listing(&row.id, row.max_rank)?;
+    if rows
+        .iter()
+        .filter(|other| {
+            items
+                .holding_listing(&other.id, other.max_rank)
+                .is_some_and(|candidate| {
+                    candidate.item_id == listing.item_id
+                        && candidate.rank == listing.rank
+                        && candidate.subtype == listing.subtype
+                })
+        })
+        .count()
+        != 1
+    {
+        return None;
+    }
+    let mut reserved = 0u64;
+    for order in orders
+        .iter()
+        .filter(|order| order.side == super::OrderSide::Sell)
+    {
+        if order.order_id.is_empty() || items.name(&order.item_id).is_none() {
+            return None;
+        }
+        if items.set_slug(&order.item_id).is_some() {
+            let set = sets.get(&order.item_id)?.as_ref().ok()?;
+            if listing.rank.is_none()
+                && listing.subtype.is_none()
+                && let Some(member) = set
+                    .members
+                    .iter()
+                    .find(|member| member.item_id == listing.item_id)
+            {
+                if !order.comparison_supported
+                    || order
+                        .updated_at
+                        .is_none_or(|updated| observed_at <= updated)
+                {
+                    return None;
+                }
+                reserved = reserved.checked_add(
+                    u64::from(order.quantity).checked_mul(u64::from(member.quantity))?,
+                )?;
+            }
+        }
+    }
+    Some(reserved)
+}
+
+struct StockEvidence<'a> {
+    rows: &'a [crate::collection::CollectionRow],
+    orders: &'a [super::OrderRow],
+    items: &'a warframe_market::MarketItems,
+    sets: &'a std::collections::HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+    observed_at: Option<i64>,
+}
+
+fn available_stock(
+    row_id: &str,
+    item_id: &str,
+    exclude: Option<&str>,
+    evidence: StockEvidence<'_>,
+) -> Option<u32> {
+    let StockEvidence {
+        rows,
+        orders,
+        items,
+        sets,
+        observed_at,
+    } = evidence;
+    let observed_at = observed_at?;
+    let mut available = listable_count(rows.iter().find(|row| row.id == row_id)?)?;
+    for order in orders
+        .iter()
+        .filter(|o| o.side == super::OrderSide::Sell && Some(o.order_id.as_str()) != exclude)
+    {
+        if order.order_id.is_empty() || items.name(&order.item_id).is_none() {
+            return None;
+        }
+        if items.set_slug(&order.item_id).is_some() {
+            let set = sets.get(&order.item_id)?.as_ref().ok()?;
+            if let Some(member) = set.members.iter().find(|member| member.item_id == item_id) {
+                if !order.comparison_supported
+                    || order
+                        .updated_at
+                        .is_none_or(|updated| observed_at <= updated)
+                {
+                    return None;
+                }
+                available = available.saturating_sub(order.quantity.checked_mul(member.quantity)?);
+            }
+        } else if order.item_id == item_id {
+            if !order.comparison_supported
+                || order
+                    .updated_at
+                    .is_none_or(|updated| observed_at <= updated)
+            {
+                return None;
+            }
+            match order.row_id.as_deref() {
+                Some(id) if id == row_id => available = available.saturating_sub(order.quantity),
+                Some(_) => {}
+                None => return None,
+            }
+        }
+    }
+    Some(available)
+}
+
+pub(super) fn can_add_lot(
+    row: &super::OrderRow,
+    orders: &[super::OrderRow],
+    rows: &[crate::collection::CollectionRow],
+    items: &warframe_market::MarketItems,
+    sets: &std::collections::HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+    observed_at: Option<i64>,
+) -> bool {
+    if row.side != super::OrderSide::Sell
+        || row.owned.is_none()
+        || !row.comparison_supported
+        || row.per_trade == 0
+        || !row.quantity.is_multiple_of(row.per_trade)
+    {
+        return false;
+    }
+    let Some(quantity) = row
+        .quantity
+        .checked_add(row.per_trade)
+        .filter(|q| *q <= warframe_market::MAX_ORDER_QUANTITY)
+    else {
+        return false;
+    };
+    let Some(row_id) = row.row_id.as_deref() else {
+        return false;
+    };
+    available_stock(
+        row_id,
+        &row.item_id,
+        Some(&row.order_id),
+        StockEvidence {
+            rows,
+            orders,
+            items,
+            sets,
+            observed_at,
+        },
+    )
+    .is_some_and(|available| quantity <= available)
+}
+
+fn listable_count(row: &crate::collection::CollectionRow) -> Option<u32> {
+    use warframe_domain::Category;
+    if matches!(row.category, Some(Category::Mod | Category::Arcane)) {
+        row.equipped
+            .map(|equipped| row.quantity.saturating_sub(equipped))
+    } else {
+        Some(row.quantity.saturating_sub(row.equipped.unwrap_or(0)))
+    }
+}
+
+/// What every write needs before its own checks: a linked account, and Full access when the write
+/// depends on what is owned.
+fn write_gate(
+    state: &MarketState,
+    needs_ownership: bool,
+    verified: bool,
+    ctx: &Ctx<'_>,
+) -> Option<Outcome> {
+    match state.link {
+        LinkState::Unlinked => return Some(refused(NOT_LINKED)),
+        LinkState::NeedsRelink => return Some(market_failure(MarketError::Unauthorized)),
+        LinkState::Linked => {}
+    }
+    if state.orders.is_none() && state.shared.items().is_some() {
+        return Some(refused("Refresh orders before making changes"));
+    }
+    if needs_ownership && !ctx.policy().acquire_inventory {
+        return Some(Outcome::Failed(IntentError::Denied(NEEDS_FULL_ACCESS)));
+    }
+    (needs_ownership && !verified).then_some(Outcome::Failed(IntentError::Denied(
+        NEEDS_VERIFIED_INVENTORY,
+    )))
+}
+
+/// `order_id` is empty for a create, which has no order to guard.
+fn start_write(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    order_id: String,
+    write: Write,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    let guarded = Some(if order_id.is_empty() {
+        "__create__".to_owned()
+    } else {
+        order_id
+    });
+    if !state.writing.is_empty() {
+        return refused(ORDER_BUSY);
+    }
+    let Some(generation) = state.account_generation else {
+        return market_failure(MarketError::Unauthorized);
+    };
+    let order = guarded.clone();
+    let outcome = state.spawn(
+        backend,
+        ctx,
+        "market-write",
+        id,
+        PanicDetails {
+            order: guarded.clone(),
+            generation: Some(generation),
+            ..PanicDetails::default()
+        },
+        move |work| Finished::Written {
+            intent: id,
+            generation: work.generation,
+            order,
+            result: work.write(id, write),
+        },
+    );
+    if let (Outcome::Accepted, Some(order_id)) = (&outcome, guarded) {
+        state.writing.insert(order_id, id);
+    }
+    outcome
+}
+
+fn sign_out(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    // Advanced before the store is touched and whether or not it cooperates: the account is gone
+    // either way, and nothing from before this point may publish over it.
+    let forgotten = state.shared.forget();
+    state.account_generation = None;
+    state.signed_out = true;
+    // Remain conservative until a successful keyring clear has been observed.
+    state.clear_failed = true;
+    state.clear_account();
+    ctx.update_health(|health| {
+        health.market = BackendHealth::new(HealthState::Idle, NO_ACCOUNT);
+    });
+    state.clearing = Some(forgotten);
+    let outcome = state.spawn(
+        backend,
+        ctx,
+        "market-sign-out",
+        id,
+        PanicDetails {
+            generation: Some(forgotten),
+            ..PanicDetails::default()
+        },
+        move |work| Finished::SignedOut {
+            intent: id,
+            generation: forgotten,
+            result: work.clear(forgotten),
+        },
+    );
+    if !matches!(outcome, Outcome::Accepted) {
+        state.clearing = None;
+    }
+    outcome
+}
+
+#[cfg(test)]
+mod stock_tests {
+    use super::*;
+    use crate::collection::CollectionRow;
+    use crate::market::{OrderRow, OrderSide};
+    use warframe_market::{MarketItems, MarketSet, SetMember};
+
+    #[test]
+    fn set_stock_accounts_for_component_and_set_commitments_and_missing_parts() {
+        let items = MarketItems::from_response(br#"{"data":[{"id":"set","slug":"prime_set","gameRef":"/Lotus/Weapon","tags":["set"],"i18n":{"en":{"name":"Prime Set"}}},{"id":"a","gameRef":"/Lotus/A","i18n":{"en":{"name":"Part A"}}},{"id":"b","gameRef":"/Lotus/B","i18n":{"en":{"name":"Part B"}}}]}"#).unwrap();
+        let set = MarketSet {
+            members: vec![
+                SetMember {
+                    item_id: "a".into(),
+                    quantity: 1,
+                },
+                SetMember {
+                    item_id: "b".into(),
+                    quantity: 2,
+                },
+            ],
+        };
+        let sets = [("set".into(), Ok(set.clone()))].into_iter().collect();
+        let row = |id: &str, quantity| CollectionRow {
+            id: id.into(),
+            quantity,
+            ..Default::default()
+        };
+        let rows = vec![row("/Lotus/A", 5), row("/Lotus/B", 6)];
+        let order = |id: &str, item: &str, row: Option<&str>, quantity| OrderRow {
+            order_id: id.into(),
+            item_id: item.into(),
+            row_id: row.map(str::to_owned),
+            quantity,
+            updated_at: Some(1),
+            comparison_supported: true,
+            side: OrderSide::Sell,
+            ..Default::default()
+        };
+        let orders = vec![
+            order("1", "a", Some("/Lotus/A"), 1),
+            order("2", "set", None, 1),
+        ];
+        assert_eq!(
+            set_stock(&set, &rows, &orders, &items, &sets, Some(2))
+                .unwrap()
+                .0,
+            2
+        );
+        assert!(set_stock(&set, &rows[..1], &orders, &items, &sets, Some(2)).is_none());
+        let zero = vec![row("/Lotus/A", 0), row("/Lotus/B", 6)];
+        assert_eq!(
+            set_stock(&set, &zero, &orders, &items, &sets, Some(2))
+                .unwrap()
+                .0,
+            0
+        );
+        let over = vec![order("1", "a", Some("/Lotus/A"), 6)];
+        assert_eq!(
+            set_stock(&set, &rows, &over, &items, &sets, Some(2))
+                .unwrap()
+                .0,
+            0
+        );
+        assert!(set_stock(&set, &rows, &orders, &items, &Default::default(), Some(2)).is_none());
+    }
+    #[test]
+    fn add_lot_and_set_commitments_use_exact_set_members() {
+        let items = MarketItems::from_response(br#"{"data":[{"id":"set","slug":"prime_set","gameRef":"/Lotus/Weapon","tags":["set"],"i18n":{"en":{"name":"Prime Set"}}},{"id":"a","gameRef":"/Lotus/A","i18n":{"en":{"name":"A"}}},{"id":"b","gameRef":"/Lotus/B","i18n":{"en":{"name":"B"}}}]}"#).unwrap();
+        let set = MarketSet {
+            members: vec![SetMember {
+                item_id: "a".into(),
+                quantity: 2,
+            }],
+        };
+        let sets = [("set".into(), Ok(set))].into_iter().collect();
+        let held = |id: &str| CollectionRow {
+            id: id.into(),
+            quantity: 5,
+            ..Default::default()
+        };
+        let rows = vec![held("/Lotus/A"), held("/Lotus/B")];
+        let set_order = OrderRow {
+            order_id: "1".into(),
+            item_id: "set".into(),
+            side: OrderSide::Sell,
+            quantity: 2,
+            updated_at: Some(1),
+            comparison_supported: true,
+            ..Default::default()
+        };
+        let make = |id: &str, path: &str| OrderRow {
+            order_id: "2".into(),
+            item_id: id.into(),
+            side: OrderSide::Sell,
+            row_id: Some(path.into()),
+            quantity: 1,
+            per_trade: 1,
+            owned: Some(5),
+            updated_at: Some(1),
+            comparison_supported: true,
+            ..Default::default()
+        };
+        let unrelated = make("b", "/Lotus/B");
+        let orders = vec![unrelated.clone(), set_order.clone()];
+        assert!(can_add_lot(
+            &unrelated,
+            &orders,
+            &rows,
+            &items,
+            &sets,
+            Some(2)
+        ));
+        assert_eq!(
+            set_commitment(&rows[1], &rows, &orders, &items, &sets, Some(2)),
+            Some(0)
+        );
+        let related = make("a", "/Lotus/A");
+        let orders = vec![related.clone(), set_order];
+        assert!(!can_add_lot(
+            &related,
+            &orders,
+            &rows,
+            &items,
+            &sets,
+            Some(2)
+        ));
+        assert_eq!(
+            set_commitment(&rows[0], &rows, &orders, &items, &sets, Some(2)),
+            Some(4)
+        );
+        assert_eq!(
+            set_commitment(
+                &rows[0],
+                &rows,
+                &orders,
+                &items,
+                &Default::default(),
+                Some(2)
+            ),
+            None
+        );
+        assert!(!can_add_lot(
+            &related,
+            &orders,
+            &rows,
+            &items,
+            &Default::default(),
+            Some(2)
+        ));
+    }
+}

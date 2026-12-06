@@ -1,0 +1,12 @@
+too-many-lines-threshold = 120
+
+disallowed-methods = [
+  { path = "reqwest::blocking::Client::builder", reason = "start from net::client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::blocking::Client::new", reason = "start from net::client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::blocking::ClientBuilder::new", reason = "start from net::client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::blocking::get", reason = "start from net::client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::Client::builder", reason = "start from net::async_client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::Client::new", reason = "start from net::async_client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::ClientBuilder::new", reason = "start from net::async_client_builder(), which installs the rustls provider first" },
+  { path = "reqwest::get", reason = "start from net::async_client_builder(), which installs the rustls provider first" },
+]

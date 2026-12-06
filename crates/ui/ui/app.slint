@@ -1,0 +1,1348 @@
+import { MarketListingsPanel } from "market-listings.slint";
+import { PublicListingCard } from "data.slint";
+export { PublicListingCard } from "data.slint";
+import { MarketRowAction, MarketAction, MarketPresence, OwnershipFilter, EquippedFilter, MasterySelection, MasteryAction } from "data.slint";
+export { MarketRowAction, MarketAction, MarketPresence, OwnershipFilter, EquippedFilter, MasterySelection, MasteryAction } from "data.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { ArbitrationRow, PageData, CheckItem, Stat, SectionData, FreshnessIndicator, FreshnessTone } from "data.slint";
+export { DiagnosticsDataset, FreshnessIndicator, FreshnessTone } from "data.slint";
+export { ArbitrationRow } from "data.slint";
+import { Label, Rule, Stamp, StateMark, WindowControl } from "components.slint";
+import { NavRail } from "rail.slint";
+import { FreshnessButton, FreshnessPanel } from "freshness-panel.slint";
+import { PageView } from "pages.slint";
+import { RewardsPage } from "rewards.slint";
+import { ArbitrationsPage } from "arbitrations.slint";
+import { LiveCheckPage } from "@livecheck";
+import { SetupPage } from "setup.slint";
+import { CollectionPage } from "collection.slint";
+import { CraftTreePopup } from "craft-tree-popup.slint";
+import { CollectionProgressPage } from "collection-progress.slint";
+import { CollectionProgressRow } from "data.slint";
+export { CollectionProgressRow } from "data.slint";
+import { MasteryHelperPage } from "mastery-helper.slint";
+import { MasteryHelperCard } from "data.slint";
+export { MasteryHelperCard, MasteryHelperPart, MasteryHelperArtwork, MasteryHelperRoute, MasteryHelperPrice } from "data.slint";
+import { SellingPage } from "selling.slint";
+import { RelicsPage } from "relics.slint";
+import { RivensPage } from "rivens.slint";
+import { RivenCard } from "data.slint";
+export { RivenCard, RivenStat } from "data.slint";
+import { RelicBrowseCard } from "relic-browser.slint";
+export { RelicBrowseCard } from "relic-browser.slint";
+import { RelicCard } from "data.slint";
+export { RelicCard } from "data.slint";
+import { MarketAccount, MarketPage } from "market.slint";
+import { MarketOrderCard, MarketListing } from "data.slint";
+export { MarketOrderCard, MarketListing } from "data.slint";
+import { SellingCard } from "data.slint";
+export { SellingCard } from "data.slint";
+import { CollectionCard, CraftCard, CraftTreeLine } from "data.slint";
+export { CollectionCard, CraftCard, CraftIngredient, CraftTreeLine } from "data.slint";
+
+export { PageData, CheckItem, Stat, SectionData, RewardsAction } from "data.slint";
+export { SnapProbe, WrapProbe, SetupButtonProbe, RailLabelProbe } from "@probes";
+
+component SectionTab inherits Rectangle {
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <bool> selected;
+    in property <bool> arrow-navigation: false;
+    callback clicked();
+    callback navigate();
+    public function focus-control() { focus.focus(); }
+    height: 30px;
+    min-width: label.preferred-width + 20px;
+    preferred-width: label.preferred-width + 20px;
+    horizontal-stretch: 0;
+    background: area.has-hover ? Tokens.raised : transparent;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Tokens.platinum;
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
+            if root.arrow-navigation && (event.text == Key.LeftArrow || event.text == Key.RightArrow) { root.navigate(); return accept; }
+            return reject;
+        }
+        area := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+    }
+    label := Label {
+        text: root.text; font-weight: root.selected ? 700 : 400;
+        tint: root.selected ? Tokens.gold : Tokens.platinum-dim;
+        width: parent.width; height: parent.height; h-align: center; v-align: center;
+    }
+    if root.selected: Rectangle { y: parent.height - 2px; width: parent.width; height: 2px; background: Tokens.gold; }
+}
+
+export component MainWindow inherits Window {
+    title: "Voidview";
+    icon: @image-url("../assets/voidview-dock-icon.svg");
+    no-frame: true;
+    resize-border-width: 6px;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 560px;
+    background: Tokens.touchstone;
+    default-font-family: Tokens.face-text;
+    default-font-size: Tokens.size-body;
+
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+
+    in property <bool> startup-loading: false;
+    in property <float> startup-progress: 0;
+    in property <string> startup-status: "Preparing Voidview";
+
+    in-out property <int> page: 0;
+    in property <[PageData]> pages;
+    in property <[FreshnessIndicator]> freshness-indicators;
+    in property <string> freshness-overall-status;
+    in property <FreshnessTone> freshness-overall-tone;
+    out property <bool> freshness-open: root.freshness-pinned || root.freshness-hover-open;
+    out property <bool> freshness-focused: freshness-chip.focused;
+    property <bool> freshness-pinned: false;
+    property <bool> freshness-hover-open: false;
+    property <bool> freshness-panel-hovered: false;
+    property <bool> freshness-bridge-hovered: false;
+    property <bool> freshness-dismissed: false;
+    in property <PageData> about-data;
+    in-out property <bool> about-open;
+    in property <string> update-status;
+    in property <string> update-action-label;
+    callback update-action();
+    in property <int> state-tone: 1;
+    in property <string> state-name: "STARTING";
+    in property <string> state-detail;
+    in property <string> access-label;
+    in property <string> game-label;
+    in property <string> footer-left;
+    in property <int> setup-selected;
+    in property <int> setup-effective;
+    in property <bool> setup-configured;
+    in property <bool> setup-mastery;
+    in property <bool> setup-riven-overlay;
+    in property <bool> setup-kiosk-overlay;
+    in property <bool> setup-relic-overlay;
+    in property <bool> setup-busy;
+    in property <bool> setup-portal-available;
+    in property <string> setup-portal-status;
+    in-out property <int> dashboard-hidden: 0;
+    in-out property <int> dashboard-all: 0;
+    callback dashboard-toggle(int);
+    callback dashboard-more(int);
+    callback timer-target-current(string) -> bool;
+    in property <bool> setup-can-confirm;
+    in property <string> setup-review;
+    in property <string> setup-result;
+    in property <int> setup-result-target;
+    in property <string> setup-density-result;
+    in property <bool> setup-storage-clear-enabled;
+
+    in-out property <bool> arbitrations-open;
+    in property <bool> arbitrations-schedule-available;
+    in-out property <string> arbitrations-search-text;
+    in property <string> arbitrations-search-hint;
+    in-out property <int> density-preference: 0;
+    callback density-selected(int);
+    in property <string> arbitrations-status;
+    in property <string> arbitrations-current;
+    in property <string> arbitrations-current-tier;
+    in property <string> arbitrations-next;
+    in property <string> arbitrations-next-tier;
+    in property <string> arbitrations-countdown;
+    in property <int> arbitrations-tier;
+    in property <bool> arbitrations-tier-known;
+    in property <[ArbitrationRow]> arbitrations-upcoming;
+    in property <[ArbitrationRow]> arbitrations-past;
+    in property <string> arbitrations-upcoming-page;
+    in property <string> arbitrations-past-page;
+    in property <bool> arbitrations-upcoming-previous;
+    in property <bool> arbitrations-upcoming-next;
+    in property <bool> arbitrations-past-previous;
+    in property <bool> arbitrations-past-next;
+    callback arbitrations-back();
+    callback arbitrations-search(string);
+    callback arbitrations-set-tier(int);
+    callback arbitrations-change-upcoming(int);
+    callback arbitrations-change-past(int);
+
+    in-out property <bool> mastery-helper-open;
+    in property <[MasteryHelperCard]> mastery-helper-rows;
+    in property <string> mastery-helper-status;
+    in property <string> mastery-helper-page-label;
+    in-out property <length> mastery-helper-scroll-offset;
+    in-out property <bool> mastery-helper-restore-list-focus;
+    in property <int> mastery-helper-filter;
+    in property <int> mastery-helper-view;
+    in property <int> mastery-helper-category;
+    in property <int> mastery-helper-progress;
+    in property <int> mastery-helper-sort;
+    in-out property <string> mastery-helper-search-text;
+    in property <bool> mastery-helper-can-previous;
+    in property <bool> mastery-helper-can-next;
+    callback mastery-helper-toggle();
+    callback mastery-helper-set-filter(int);
+    callback mastery-helper-set-view(int);
+    callback mastery-helper-set-category(int);
+    callback mastery-helper-set-progress(int);
+    callback mastery-helper-set-sort(int);
+    callback mastery-helper-search(string);
+    callback mastery-helper-previous();
+    callback mastery-helper-next();
+    callback mastery-helper-parts-open(string, bool);
+    callback mastery-helper-details-open(string, bool);
+    callback mastery-helper-routes-open(string, string, bool);
+    callback mastery-helper-open-relic(string, string, string);
+    callback mastery-helper-open-foundry(string);
+    callback mastery-helper-card-visibility(string, bool);
+    in property <bool> mastery-helper-return-available;
+    callback mastery-helper-return();
+
+    in-out property <bool> collection-progress-open;
+    in property <[CollectionProgressRow]> collection-progress-rows;
+    in property <string> collection-progress-status;
+    callback collection-progress-toggle();
+
+    in property <[CraftCard]> craft-cards;
+    in property <[CraftTreeLine]> craft-tree;
+    in property <bool> craft-tree-open;
+    in property <string> craft-tree-title;
+    in property <string> craft-status;
+    in property <length> craft-card-height: 200px;
+    callback craft-open(string);
+    callback craft-close();
+    callback craft-toggle(string);
+    callback craft-tree-geometry(float, float);
+    callback craft-card-geometry(float, float, float);
+    in property <[CollectionCard]> collection-cards;
+    in-out property <string> collection-search-text;
+    in property <int> collection-scroll-revision;
+    out property <float> collection-scroll-offset;
+    out property <bool> collection-grid-focused;
+    in property <string> collection-summary;
+    in property <string> collection-catalogue-age;
+    in property <string> collection-inventory-age;
+    in property <string> collection-status;
+    in property <string> collection-source-qualifier;
+    in property <bool> collection-source-warning;
+    in property <string> collection-page-label;
+    in property <int> collection-ownership-index;
+    in property <int> collection-mastery-filter-index;
+    in property <image> collection-mastered-art;
+    in property <bool> collection-mastered-art-available;
+    in property <int> collection-category-index;
+    in property <[string]> collection-category-labels;
+    in property <MasteryAction> collection-mastery-action;
+    in property <bool> collection-verified;
+    in property <bool> collection-can-previous;
+    in property <bool> collection-can-next;
+    in property <bool> collection-refresh-enabled;
+    callback collection-search(string);
+    callback collection-ownership(OwnershipFilter);
+    callback collection-mastery-filter(MasterySelection);
+    callback collection-category(int);
+    callback collection-mastery-action-clicked(MasteryAction);
+    callback collection-previous();
+    callback collection-next();
+    callback collection-refresh();
+    callback collection-geometry(float, float, float);
+
+    in property <[RivenCard]> riven-rows;
+    in property <string> riven-status;
+    in property <string> riven-public-status;
+    in property <string> riven-public-detail;
+    in property <string> overlay-scan-status;
+    in property <bool> overlay-can-scan;
+    in property <bool> scan-result-visible;
+    out property <bool> footer-visible: root.footer-left != "" || root.scan-result-visible;
+    out property <bool> scan-explanation-visible: !root.overlay-can-scan && !root.scan-explanation-dismissed && (scan-hover.has-hover || scan-unavailable-focus.has-focus);
+    out property <bool> shell-capture-focused: shell-capture.has-focus;
+    property <bool> scan-explanation-dismissed: false;
+    in property <bool> riven-can-inventory;
+    in property <bool> riven-public;
+    in property <string> riven-pending;
+    in property <string> riven-page-label;
+    in-out property <string> riven-search-text;
+    in-out property <int> riven-grade-index;
+    in property <bool> riven-can-previous;
+    in property <bool> riven-can-next;
+    callback riven-search(string);
+    callback riven-grade(int);
+    callback riven-previous();
+    callback riven-next();
+    callback riven-refresh-data();
+    callback riven-refresh-inventory();
+    callback riven-open-settings();
+    callback overlay-scan();
+
+    in property <[RelicCard]> relic-rows;
+    in property <int> relic-view;
+    in property <[RelicBrowseCard]> relic-browse-cards;
+    in property <string> relic-browse-status;
+    in property <bool> relic-browse-catalogue-available;
+    in property <bool> relic-browse-catalogue-loading;
+    in property <bool> relic-browse-ownership-available;
+    in property <string> relic-browse-page-label;
+    in property <int> relic-browse-scroll-revision;
+    in-out property <string> relic-browse-search-text;
+    in-out property <bool> relic-browse-search-pending;
+    in-out property <int> relic-browse-owned;
+    in property <bool> relic-browse-can-previous;
+    in property <bool> relic-browse-can-next;
+    callback relic-set-view(int);
+    callback relic-browse-search(string);
+    callback relic-browse-set-owned(int);
+    callback relic-browse-previous();
+    callback relic-browse-next();
+    in property <string> relic-status;
+    in property <string> relic-page-label;
+    in property <int> relic-era;
+    in-out property <int> relic-owned;
+    in property <int> relic-vault;
+    in property <int> relic-currency;
+    in property <int> relic-players;
+    in property <int> relic-sort;
+    in property <bool> relic-can-previous;
+    in property <bool> relic-can-next;
+    callback relic-set-era(int);
+    callback relic-set-owned(int);
+    callback relic-set-vault(int);
+    callback relic-set-currency(int);
+    callback relic-set-players(int);
+    callback relic-set-sort(int);
+    callback relic-previous();
+    callback relic-next();
+    callback relic-refresh-data();
+    callback relic-refresh-inventory();
+
+    in property <[int]> selling-inventory-filters;
+    in property <int> selling-inventory-filter-count;
+    in property <[string]> selling-recipes;
+    in property <[bool]> selling-recipe-selected;
+    in property <string> selling-craft-status;
+    in property <string> selling-coverage;
+    in property <bool> selling-reverse;
+    in property <bool> selling-crafting;
+    in property <string> selling-stock-status;
+    in property <bool> selling-can-retry-orders;
+    callback selling-retry-orders();
+    in property <bool> selling-trade-pending;
+    in property <bool> selling-trade-complete;
+    in property <int> selling-trade-created-order: -1;
+    in-out property <bool> selling-trade-composing;
+    callback selling-trade-begin();
+    callback selling-trade-cancel();
+    in property <string> selling-trade-id;
+    in property <string> selling-trade-name;
+    in property <string> selling-trade-detail;
+    in property <string> selling-trade-feedback;
+    in-out property <string> selling-trade-validation;
+    in property <string> selling-trade-stock;
+    in property <[string]> selling-trade-orders;
+    in property <bool> selling-trade-can-create;
+    in property <bool> selling-trade-can-quote;
+    in property <int> selling-trade-lot: 1;
+    in-out property <string> selling-trade-price;
+    in-out property <string> selling-trade-quantity;
+    in-out property <bool> selling-trade-visible: true;
+    in-out property <string> selling-focused-card;
+    in-out property <int> selling-focused-action;
+    in property <string> selling-focus-card;
+    in property <int> selling-focus-action;
+    in property <int> selling-focus-revision;
+    in-out property <length> selling-scroll-offset;
+    in-out property <int> selling-viewport-start;
+    in-out property <int> selling-viewport-size;
+    callback selling-inventory-filter(int, int);
+    callback selling-recipe(int);
+    callback selling-set-crafting(bool);
+    callback selling-set-sort(int);
+    callback selling-reverse-sort();
+    callback selling-favorite(string);
+    callback selling-trade(string);
+    callback selling-trade-close();
+    callback selling-trade-quote(bool);
+    callback selling-trade-edit(int);
+    callback selling-trade-submit();
+    callback selling-viewport-changed();
+    changed selling-viewport-start => { root.selling-viewport-changed(); }
+    changed selling-viewport-size => { root.selling-viewport-changed(); }
+    in property <[SellingCard]> selling-rows;
+    in property <string> selling-status;
+    in property <string> selling-totals;
+    in property <bool> selling-catalogue-ready;
+    in property <bool> selling-can-refresh-catalogue;
+    in property <bool> selling-can-refresh-inventory;
+    in-out property <int> selling-category;
+    callback selling-category-changed();
+    changed selling-category => { root.selling-category-changed(); }
+    in property <string> selling-set-status;
+    in property <image> selling-currency-art;
+    in property <bool> selling-currency-art-available;
+    in property <bool> selling-can-retry-sets;
+    in property <string> selling-page-label;
+    in-out property <string> selling-search-text;
+    in property <int> selling-duplicate-index;
+    in property <int> selling-sort-index;
+    in property <int> selling-rank-index;
+    in property <int> selling-price-index;
+    in property <[string]> selling-price-labels;
+    in property <[int]> selling-price-values;
+    in property <[string]> selling-price-short-labels;
+    in property <int> selling-equipped-index;
+    in property <bool> selling-can-previous;
+    in property <bool> selling-can-next;
+    callback selling-search(string);
+    callback selling-duplicate(bool);
+    callback selling-sort(bool);
+    callback selling-rank(int);
+    callback selling-clear-rank();
+    callback selling-price(int);
+    callback selling-equipped(EquippedFilter);
+    callback selling-clear-filters();
+    callback selling-previous();
+    callback selling-next();
+    callback selling-refresh();
+    callback selling-inventory();
+    callback selling-retry-sets();
+
+    in property <bool> public-listings-open;
+    in property <string> public-listings-title;
+    in property <string> public-listings-variant;
+    in property <string> public-listings-status;
+    in property <string> public-listings-age;
+    in property <string> public-listings-url;
+    in property <bool> public-listings-buy;
+    in property <bool> public-listings-other-traders;
+    in property <[PublicListingCard]> public-listings-sells;
+    in property <[PublicListingCard]> public-listings-buys;
+    in property <string> public-listings-sell-status;
+    in property <string> public-listings-buy-status;
+    callback public-listings-inventory(string, bool);
+    callback public-listings-compare(string);
+    callback public-listings-close();
+    callback public-listings-refresh();
+
+    in-out property <bool> market-show-orders;
+    in-out property <bool> market-account-open;
+    callback market-view-changed();
+    changed market-show-orders => { root.market-view-changed(); }
+    changed market-account-open => {
+        root.market-view-changed();
+        if !root.market-account-open {
+            root.market-email = "";
+            root.market-password = "";
+            root.market-token = "";
+        }
+    }
+    changed market-linked => {
+        if root.market-linked { root.market-account-open = false; }
+    }
+
+    in property <bool> market-linked;
+    in property <bool> market-can-sign-out;
+    in property <bool> market-busy;
+    in property <string> market-account;
+    in property <string> market-summary;
+    in property <string> market-result;
+    in property <string> market-presence;
+    in property <string> market-presence-name;
+    in property <int> market-presence-index;
+    in-out property <string> market-order-search;
+    in-out property <int> market-order-side;
+    in-out property <int> market-order-category;
+    in-out property <int> market-order-visibility;
+    in-out property <int> market-order-position;
+    in-out property <bool> market-order-shortage;
+    in-out property <int> market-order-sort;
+    in-out property <bool> market-order-descending;
+    in-out property <int> market-order-page;
+    in property <int> market-order-page-count: 1;
+    in property <string> market-order-page-label;
+    in property <string> market-order-sell-value;
+    in property <string> market-order-buy-value;
+    in property <string> market-order-visible-count;
+    in property <bool> market-order-incomplete;
+    in property <int> market-order-mode;
+    in-out property <string> market-order-focus-id;
+    in property <int> market-order-focus-revision;
+    callback market-order-query(bool);
+    callback market-row-action(MarketRowAction, MarketOrderCard);
+    in property <[MarketOrderCard]> market-orders;
+    in property <[MarketListing]> market-listings;
+    in property <[string]> market-listing-labels;
+    in property <string> market-selected-order;
+    in property <int> market-selected-listing;
+    in property <bool> market-confirm-remove;
+    in property <bool> market-can-lower;
+    in-out property <string> market-email;
+    in-out property <string> market-password;
+    in-out property <string> market-token;
+    in-out property <string> market-listing-search;
+    in-out property <string> market-order-price;
+    in-out property <string> market-order-quantity;
+    in-out property <string> market-create-price;
+    in-out property <string> market-create-quantity;
+    in-out property <bool> market-create-visible: true;
+    callback market-action(MarketAction);
+    callback market-select-order(string);
+    callback market-select-listing(int);
+    callback market-set-presence(MarketPresence);
+
+    in property <bool> live-check;
+    in property <[CheckItem]> checks;
+    in property <string> live-environment;
+    in property <string> live-result;
+    in property <string> live-reflow;
+    in property <bool> reflow-long;
+    in property <string> live-title: "LIVE CHECK: SHELL";
+    in property <string> live-intro;
+    in property <bool> live-probes: true;
+
+    // One logical pixel in physical pixels; `scale-changed` fires when the window moves to a
+    // monitor with another scale.
+    out property <float> display-scale: 1px / 1phx;
+
+    callback slices-changed();
+    callback artwork-ready();
+    callback artwork-view-changed();
+    changed density-preference => { root.artwork-view-changed(); }
+    changed craft-tree-open => { root.artwork-view-changed(); }
+    changed mastery-helper-open => { root.artwork-view-changed(); }
+    changed startup-loading => { root.artwork-view-changed(); }
+    callback page-changed(int);
+    callback open-destination(string);
+    callback browse-all-relics();
+    callback page-action(int);
+    callback page-secondary-action(int);
+    callback models-finished(bool, string);
+    callback report-finished(bool, string);
+    callback setup-select(int);
+    callback setup-confirm();
+    callback setup-mastery-changed(bool);
+    callback setup-riven-overlay-changed(bool);
+    callback setup-kiosk-overlay-changed(bool);
+    callback setup-relic-overlay-changed(bool);
+    callback setup-recheck();
+    callback setup-authorize-capture();
+    callback setup-clear-storage(int);
+    callback scale-changed(float);
+    callback close-clicked();
+    // The Rust side owns the minimize request: it must be re-armed on every press (see shell.rs).
+    callback minimize-clicked();
+    callback toggle-reflow();
+    callback reflow-measured(bool, length, length);
+    callback check-status(int, int);
+    callback check-notes(int, string);
+    callback save-result();
+
+    // The middle of the rail's entry `i` in window coordinates: where a click lands.
+    public pure function rail-centre-x() -> length {
+        rail.centre-x()
+    }
+    public pure function rail-centre-y(i: int) -> length {
+        rail.centre-y(i)
+    }
+
+    forward-focus: rail;
+
+    function freshness-hover(chip: bool, hovered: bool) {
+        if !chip { root.freshness-panel-hovered = hovered; }
+        if hovered {
+            freshness-close-timer.running = false;
+            if !root.freshness-dismissed { root.freshness-hover-open = true; }
+        } else {
+            freshness-close-timer.running = true;
+        }
+    }
+    function dismiss-freshness() {
+        root.freshness-pinned = false;
+        root.freshness-hover-open = false;
+        root.freshness-dismissed = freshness-chip.hovered;
+        root.freshness-panel-hovered = false;
+        root.freshness-bridge-hovered = false;
+    }
+    function toggle-freshness() {
+        if root.freshness-pinned { root.dismiss-freshness(); }
+        else {
+            root.freshness-dismissed = false;
+            root.freshness-pinned = true;
+            root.freshness-hover-open = true;
+        }
+    }
+    freshness-close-timer := Timer {
+        interval: 120ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if !freshness-chip.hovered && !root.freshness-panel-hovered && !root.freshness-bridge-hovered {
+                root.freshness-hover-open = false;
+                root.freshness-dismissed = false;
+            }
+        }
+    }
+
+    changed page => {
+        root.artwork-view-changed();
+        root.relic-browse-search-pending = false;
+        root.about-open = false;
+        root.page-changed(root.page);
+    }
+
+    changed relic-view => {
+        root.relic-browse-search-pending = false;
+        root.artwork-view-changed();
+    }
+
+    changed display-scale => {
+        root.scale-changed(root.display-scale);
+    }
+
+    shell-capture := FocusScope {
+    focus-on-tab-navigation: false;
+    focus-on-click: false;
+    capture-key-pressed(event) => {
+        if root.startup-loading {
+            if event.text == Key.Escape { root.close-clicked(); }
+            return accept;
+        }
+        if event.text == Key.Escape && root.scan-explanation-visible {
+            root.scan-explanation-dismissed = true;
+            return accept;
+        }
+        return reject;
+    }
+    VerticalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        // The titlebar is the window's drag surface; its controls stay clickable.
+        Rectangle {
+            height: Tokens.titlebar-height;
+            background: Tokens.touchstone;
+            WindowMoveArea {
+                HorizontalLayout {
+                    padding-left: Tokens.step;
+                    padding-right: Tokens.tight;
+                    spacing: Tokens.tight;
+                    Label {
+                        text: "VOIDVIEW";
+                        font-family: Tokens.face-mark;
+                        font-weight: 700;
+                        font-size: Tokens.size-mark;
+                        letter-spacing: 1px;
+                        v-align: center;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.tight;
+                        StateMark {
+                            tone: root.state-tone;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Label {
+                            text: root.state-name;
+                            font-family: ReadingType.sans;
+                            font-size: ReadingType.label-size;
+                            font-weight: 700;
+                            tint: Tokens.tone(root.state-tone);
+                            v-align: center;
+                            accessible-role: text;
+                            accessible-label: root.state-name + ", " + root.state-detail;
+                        }
+                    }
+                    Label { text: root.access-label; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; v-align: center; accessible-role: text; accessible-label: root.access-label; }
+                    Label {
+                        text: root.width < 1000px ? (root.game-label == "Game running" ? "Running" : root.game-label == "Game not running" ? "Stopped" : "Unknown") : root.game-label;
+                        font-family: ReadingType.sans; font-size: ReadingType.label-size;
+                        tint: Tokens.platinum-dim; v-align: center;
+                        width: root.width < 1000px ? 64px : self.preferred-width;
+                        elide: true; accessible-role: text; accessible-label: root.game-label;
+                        Tooltip {
+                            Rectangle {
+                                background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control;
+                                HorizontalLayout { padding: 8px; Label { text: root.game-label; } }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                    }
+                    VerticalLayout {
+                        width: 192px;
+                        alignment: center;
+                        freshness-chip := FreshnessButton {
+                            status: root.freshness-overall-status;
+                            tone: root.freshness-overall-tone;
+                            expanded: root.freshness-open;
+                            toggle => { root.toggle-freshness(); }
+                            dismiss => { root.dismiss-freshness(); }
+                            focus-lost => { if root.freshness-pinned { root.dismiss-freshness(); } }
+                            hover-changed(value) => { root.freshness-hover(true, value); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        scan-control := Rectangle {
+                            height: 28px;
+                            width: 120px;
+                            Stamp {
+                                width: parent.width; height: parent.height;
+                                text: "Scan Screen";
+                                quiet: true;
+                                text-face: ReadingType.sans;
+                                text-size: ReadingType.label-size;
+                                text-tracking: 0px;
+                                enabled: root.overlay-can-scan;
+                                accessible-description: root.overlay-scan-status;
+                                clicked => { root.overlay-scan(); }
+                            }
+                            scan-unavailable-focus := FocusScope {
+                                enabled: !root.overlay-can-scan;
+                                changed has-focus => { if self.has-focus { root.scan-explanation-dismissed = false; } }
+                                key-pressed(event) => {
+                                    if event.text == Key.Return || event.text == " " { return accept; }
+                                    return reject;
+                                }
+                                Rectangle { border-width: scan-unavailable-focus.has-focus ? 2px : 0px; border-color: Tokens.gold; }
+                                scan-hover := TouchArea {
+                                    enabled: !root.overlay-can-scan;
+                                    changed has-hover => { if self.has-hover { root.scan-explanation-dismissed = false; } }
+                                    clicked => { scan-unavailable-focus.focus(); }
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 2px;
+                            WindowControl {
+                                label: "Minimize";
+                                clicked => {
+                                    root.minimize-clicked();
+                                }
+                                Rectangle {
+                                    width: 11px;
+                                    height: root.hair * 2;
+                                    background: Tokens.platinum-dim;
+                                }
+                            }
+                            WindowControl {
+                                label: "Maximize";
+                                clicked => {
+                                    root.maximized = !root.maximized;
+                                }
+                                Rectangle {
+                                    width: 11px;
+                                    height: 11px;
+                                    border-width: root.hair * 2;
+                                    border-color: Tokens.platinum-dim;
+                                }
+                            }
+                            WindowControl {
+                                label: "Close";
+                                danger: true;
+                                clicked => {
+                                    root.close-clicked();
+                                }
+                                Path {
+                                    width: 11px;
+                                    height: 11px;
+                                    viewbox-width: 11;
+                                    viewbox-height: 11;
+                                    commands: "M 0 0 L 11 11 M 11 0 L 0 11";
+                                    stroke: Tokens.platinum-dim;
+                                    stroke-width: 1.6px;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rule { }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            min-height: 0px;
+            rail := NavRail {
+                pages: root.pages;
+                extra: root.live-check;
+                current <=> root.page;
+                selected(index) => {
+                    if root.about-open && index == root.page { root.about-open = false; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Tokens.touchstone;
+                if root.page < root.pages.length && root.pages[root.page].route == "diagnostics": PageView {
+                    keyboard-scroll: true;
+                    density-preference: root.density-preference;
+                    dashboard-hidden: root.dashboard-hidden;
+                    dashboard-all: root.dashboard-all;
+                    dashboard-toggle(index) => { root.dashboard-toggle(index); }
+                    dashboard-more(index) => { root.dashboard-more(index); }
+                    data: root.about-open ? root.about-data : root.pages[root.page];
+                    action => {
+                        if root.about-open {
+                            root.about-open = false;
+                        } else {
+                            root.page-action(root.page);
+                        }
+                    }
+                    status: root.about-open ? root.update-status : "";
+                    secondary-action-label: root.about-open ? root.update-action-label : self.data.secondary_action;
+                    secondary-action => {
+                        if root.about-open {
+                            root.update-action();
+                        } else {
+                            root.page-secondary-action(root.page);
+                        }
+                    }
+                    tertiary-action => { root.about-open = true; }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "timers": VerticalLayout {
+                    spacing: 0px;
+                    HorizontalLayout {
+                        padding-left: Tokens.step; padding-right: Tokens.step;
+                        spacing: 4px;
+                        timers-tab := SectionTab {
+                            text: "Timers"; description: "Timers overview"; arrow-navigation: true;
+                            selected: !root.arbitrations-open;
+                            clicked => { if root.arbitrations-open { root.arbitrations-back(); } }
+                            navigate => { if !root.arbitrations-open { root.page-action(root.page); } schedule-tab.focus-control(); }
+                        }
+                        schedule-tab := SectionTab {
+                            text: "Arbitrations"; description: "Arbitrations schedule"; arrow-navigation: true;
+                            selected: root.arbitrations-open;
+                            clicked => { if !root.arbitrations-open { root.page-action(root.page); } }
+                            navigate => { if root.arbitrations-open { root.arbitrations-back(); } timers-tab.focus-control(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Rule { }
+                    if !root.arbitrations-open: PageView {
+                        vertical-stretch: 1;
+                        keyboard-scroll: true;
+                        dashboard-hidden: root.dashboard-hidden;
+                        dashboard-all: root.dashboard-all;
+                        density-preference: root.density-preference;
+                        dashboard-toggle(index) => { root.dashboard-toggle(index); }
+                        dashboard-more(index) => { root.dashboard-more(index); }
+                        timer-target-current(identity) => { return root.timer-target-current(identity); }
+                        data: root.pages[root.page];
+                        action => { root.page-action(root.page); }
+                        secondary-action => { root.page-secondary-action(root.page); }
+                    }
+                    if root.arbitrations-open: ArbitrationsPage {
+                        vertical-stretch: 1;
+                        status: root.arbitrations-status; schedule-available: root.arbitrations-schedule-available; search-text <=> root.arbitrations-search-text; search-hint: root.arbitrations-search-hint;
+                        current: root.arbitrations-current; current-tier: root.arbitrations-current-tier; countdown: root.arbitrations-countdown;
+                        next-rotation: root.arbitrations-next; next-tier: root.arbitrations-next-tier;
+                        tier: root.arbitrations-tier; tier-known: root.arbitrations-tier-known; upcoming: root.arbitrations-upcoming; past: root.arbitrations-past;
+                        upcoming-page: root.arbitrations-upcoming-page; past-page: root.arbitrations-past-page;
+                        upcoming-previous: root.arbitrations-upcoming-previous; upcoming-next: root.arbitrations-upcoming-next;
+                        past-previous: root.arbitrations-past-previous; past-next: root.arbitrations-past-next;
+                        search(value) => { root.arbitrations-search(value); }
+                        set-tier(index) => { root.arbitrations-set-tier(index); }
+                        change-upcoming(delta) => { root.arbitrations-change-upcoming(delta); }
+                        change-past(delta) => { root.arbitrations-change-past(delta); }
+                    }
+                }
+                if root.page < root.pages.length && (root.pages[root.page].route == "foundry" || (root.pages[root.page].route == "collection" && !root.mastery-helper-open && !root.collection-progress-open)): CollectionPage {
+                    foundry: root.pages[root.page].route == "foundry";
+                    density-preference: root.density-preference;
+                    open-helper => { root.mastery-helper-toggle(); }
+                    open-progress => { root.collection-progress-toggle(); }
+                    cards: root.collection-cards;
+                    craft-cards: root.craft-cards;
+                    craft-tree-open: root.craft-tree-open;
+                    craft-status: root.craft-status;
+                    craft-card-height: root.craft-card-height;
+                    craft-open(path) => { root.craft-open(path); }
+                    craft-close => { root.craft-close(); }
+                    craft-toggle(id) => { root.craft-toggle(id); }
+                    search-text <=> root.collection-search-text;
+                    scroll-revision: root.collection-scroll-revision;
+                    catalogue-age: root.collection-catalogue-age;
+                    inventory-age: root.collection-inventory-age;
+                    status: root.collection-status;
+                    source-qualifier: root.pages[root.page].route == "collection" ? root.collection-source-qualifier : "";
+                    source-warning: root.pages[root.page].route == "collection" && root.collection-source-warning;
+                    page-label: root.collection-page-label;
+                    ownership-index: root.collection-ownership-index;
+                    mastery-filter-index: root.collection-mastery-filter-index;
+                    mastered-art: root.collection-mastered-art;
+                    mastered-art-available: root.collection-mastered-art-available;
+                    category-index: root.collection-category-index;
+                    category-labels: root.collection-category-labels;
+                    mastery-action: root.collection-mastery-action;
+                    verified: root.collection-verified;
+                    can-previous: root.collection-can-previous;
+                    can-next: root.collection-can-next;
+                    refresh-enabled: root.collection-refresh-enabled;
+                    search(value) => { root.collection-search(value); }
+                    ownership(index) => { root.collection-ownership(index); }
+                    mastery-filter(index) => { root.collection-mastery-filter(index); }
+                    category(index) => { root.collection-category(index); }
+                    mastery-action-clicked(action) => { root.collection-mastery-action-clicked(action); }
+                    previous => { root.collection-previous(); }
+                    next => { root.collection-next(); }
+                    refresh-inventory => { root.collection-refresh(); }
+                    geometry(width, height, offset) => { if !self.foundry { root.collection-scroll-offset = offset; root.collection-geometry(width, height, offset); } }
+                    craft-card-geometry(columns, height, offset) => { if self.foundry { root.craft-card-geometry(columns, height, offset); } }
+                    grid-focus-changed(focused) => { root.collection-grid-focused = focused; }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "collection" && root.collection-progress-open && !root.mastery-helper-open: CollectionProgressPage {
+                    summary: root.collection-summary;
+                    status: root.collection-progress-status;
+                    rows: root.collection-progress-rows;
+                    back => { root.collection-progress-toggle(); }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "collection" && root.mastery-helper-open: MasteryHelperPage {
+                    rows: root.mastery-helper-rows; status: root.mastery-helper-status;
+                    currency-art: root.selling-currency-art; currency-art-available: root.selling-currency-art-available;
+                    card-visibility(path, visible) => { root.mastery-helper-card-visibility(path, visible); }
+                    page-label: root.mastery-helper-page-label; filter: root.mastery-helper-filter;
+                    saved-scroll-offset <=> root.mastery-helper-scroll-offset;
+                    restore-list-focus <=> root.mastery-helper-restore-list-focus;
+                    view: root.mastery-helper-view; category: root.mastery-helper-category;
+                    progress: root.mastery-helper-progress; sort: root.mastery-helper-sort;
+                    search-text <=> root.mastery-helper-search-text;
+                    can-previous: root.mastery-helper-can-previous; can-next: root.mastery-helper-can-next;
+                    back => { root.mastery-helper-toggle(); }
+                    set-filter(value) => { root.mastery-helper-set-filter(value); }
+                    set-view(value) => { root.mastery-helper-set-view(value); }
+                    set-category(value) => { root.mastery-helper-set-category(value); }
+                    set-progress(value) => { root.mastery-helper-set-progress(value); }
+                    set-sort(value) => { root.mastery-helper-set-sort(value); }
+                    search(value) => { root.mastery-helper-search(value); }
+                    previous => { root.mastery-helper-previous(); }
+                    next => { root.mastery-helper-next(); }
+                    parts-open(path, open) => { root.mastery-helper-parts-open(path, open); }
+                    details-open(path, open) => { root.mastery-helper-details-open(path, open); }
+                    routes-open(item, path, open) => { root.mastery-helper-routes-open(item, path, open); }
+                    open-relic(item, path, name) => { root.mastery-helper-open-relic(item, path, name); }
+                    open-foundry(path) => { root.mastery-helper-open-foundry(path); }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "rewards": RewardsPage {
+                    data: root.pages[root.page];
+                    can-scan: root.overlay-can-scan;
+                    scan-requested: root.scan-result-visible;
+                    scan-status: root.overlay-scan-status;
+                    open-settings => { root.open-destination("settings"); }
+                    open-diagnostics => { root.open-destination("diagnostics"); }
+                    open-relics => { root.browse-all-relics(); }
+                    scan => { root.overlay-scan(); }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "rivens": RivensPage {
+                    density-preference: root.density-preference;
+                    rows: root.riven-rows; status: root.riven-status; public-status: root.riven-public-status; public-detail: root.riven-public-detail; can-inventory: root.riven-can-inventory; public: root.riven-public; pending: root.riven-pending;
+                    page-label: root.riven-page-label; search-text <=> root.riven-search-text;
+                    grade: root.riven-grade-index; can-previous: root.riven-can-previous; can-next: root.riven-can-next;
+                    search(value) => { root.riven-search(value); }
+                    set-grade(value) => { root.riven-grade-index = value; root.riven-grade(value); }
+                    previous => { root.riven-previous(); } next => { root.riven-next(); }
+                    refresh-data => { root.riven-refresh-data(); } refresh-inventory => { root.riven-refresh-inventory(); } open-settings => { root.riven-open-settings(); }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "relics": RelicsPage {
+                    density-preference: root.density-preference;
+                    rows: root.relic-rows; status: root.relic-status; page-label: root.relic-page-label;
+                    view: root.relic-view;
+                    return-to-helper: root.mastery-helper-return-available;
+                    return-helper => { root.mastery-helper-return(); }
+                    browse-cards: root.relic-browse-cards;
+                    browse-catalogue-available: root.relic-browse-catalogue-available;
+                    browse-catalogue-loading: root.relic-browse-catalogue-loading;
+                    browse-ownership-available: root.relic-browse-ownership-available;
+                    browse-status: root.relic-browse-status; browse-page-label: root.relic-browse-page-label;
+                    browse-scroll-revision: root.relic-browse-scroll-revision;
+                    browse-search-text <=> root.relic-browse-search-text;
+                    browse-search-pending <=> root.relic-browse-search-pending;
+                    browse-owned <=> root.relic-browse-owned;
+                    browse-can-previous: root.relic-browse-can-previous; browse-can-next: root.relic-browse-can-next;
+                    set-view(value) => { root.relic-set-view(value); }
+                    browse-search(value) => { root.relic-browse-search(value); }
+                    browse-set-owned(value) => { root.relic-browse-set-owned(value); }
+                    browse-previous => { root.relic-browse-previous(); }
+                    browse-next => { root.relic-browse-next(); }
+                    era: root.relic-era; owned <=> root.relic-owned; vault: root.relic-vault;
+                    currency: root.relic-currency; players: root.relic-players; sort: root.relic-sort;
+                    can-previous: root.relic-can-previous; can-next: root.relic-can-next;
+                    set-era(value) => { root.relic-set-era(value); }
+                    set-owned(value) => { root.relic-set-owned(value); }
+                    set-vault(value) => { root.relic-set-vault(value); }
+                    set-currency(value) => { root.relic-set-currency(value); }
+                    set-players(value) => { root.relic-set-players(value); }
+                    set-sort(value) => { root.relic-set-sort(value); }
+                    previous => { root.relic-previous(); } next => { root.relic-next(); }
+                    refresh-data => { root.relic-refresh-data(); } refresh-inventory => { root.relic-refresh-inventory(); }
+                }
+                Rectangle {
+                    visible: root.page < root.pages.length && root.pages[root.page].route == "market";
+                    width: parent.width; height: parent.height;
+                    VerticalLayout {
+                        spacing: 0px;
+                        HorizontalLayout {
+                            padding-left: Tokens.step; padding-right: Tokens.step;
+                            spacing: Tokens.tight;
+                            inventory-tab := SectionTab {
+                                text: "Inventory"; arrow-navigation: true; accessible-role: tab;
+                                selected: !root.market-show-orders;
+                                clicked => {
+                                    root.market-account-open = false;
+                                    root.market-show-orders = false;
+                                }
+                                navigate => { orders-tab.focus-control(); orders-tab.clicked(); }
+                            }
+                            orders-tab := SectionTab {
+                                text: "My orders"; arrow-navigation: true; accessible-role: tab;
+                                selected: root.market-show-orders;
+                                clicked => {
+                                    root.market-account-open = false;
+                                    root.market-show-orders = true;
+                                }
+                                navigate => { inventory-tab.focus-control(); inventory-tab.clicked(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            SectionTab {
+                                text: root.market-linked ? root.market-presence-name + " · Account" : "Signed out · Account";
+                                description: "Market account";
+                                selected: root.market-account-open;
+                                accessible-expanded: root.market-account-open;
+                                clicked => { root.market-account-open = !root.market-account-open; }
+                            }
+                        }
+                        Rule {}
+                        Rectangle {
+                            vertical-stretch: 1;
+                            SellingPage {
+                                listings-open: root.public-listings-open;
+                                listings(id, buy) => { root.public-listings-inventory(id, buy); }
+                                visible: !root.market-show-orders && !root.market-account-open;
+                                width: parent.width; height: parent.height;
+
+                                inventory-filters: root.selling-inventory-filters;
+                                extra-count: root.selling-inventory-filter-count;
+                                recipes: root.selling-recipes; recipe-selected: root.selling-recipe-selected;
+                                craft-status: root.selling-craft-status; coverage: root.selling-coverage;
+                                crafting: root.selling-crafting; reverse: root.selling-reverse;
+                                stock-status: root.selling-stock-status;
+                                can-retry-orders: root.selling-can-retry-orders;
+                                retry-orders => { root.selling-retry-orders(); }
+                                trade-pending: root.selling-trade-pending;
+                                trade-complete: root.selling-trade-complete;
+                                trade-created-order: root.selling-trade-created-order;
+                                create-open <=> root.selling-trade-composing;
+                                begin-trade => { root.selling-trade-begin(); }
+                                cancel-draft => { root.selling-trade-cancel(); }
+                                view-orders => { root.market-show-orders = true; }
+                                trade-id: root.selling-trade-id; trade-name: root.selling-trade-name;
+                                trade-detail: root.selling-trade-detail; trade-feedback: root.selling-trade-feedback;
+                                trade-validation <=> root.selling-trade-validation;
+                                trade-stock: root.selling-trade-stock; trade-orders: root.selling-trade-orders;
+                                trade-can-create: root.selling-trade-can-create && !root.market-busy;
+                                market-linked: root.market-linked;
+                                sign-in-trade => { root.market-account-open = true; }
+                                trade-can-quote: root.selling-trade-can-quote; trade-lot: root.selling-trade-lot;
+                                trade-price <=> root.selling-trade-price; trade-quantity <=> root.selling-trade-quantity;
+                                trade-visible <=> root.selling-trade-visible;
+                                focused-card <=> root.selling-focused-card;
+                                focused-action <=> root.selling-focused-action;
+                                focus-card: root.selling-focus-card;
+                                focus-action: root.selling-focus-action;
+                                focus-revision: root.selling-focus-revision;
+                                scroll-offset <=> root.selling-scroll-offset;
+                                viewport-start <=> root.selling-viewport-start;
+                                viewport-size <=> root.selling-viewport-size;
+                                extra-filter(g, v) => { root.selling-inventory-filter(g, v); }
+                                toggle-recipe(i) => { root.selling-recipe(i); }
+                                apply-crafting(v) => { root.selling-set-crafting(v); }
+                                sort-indexed(v) => { root.selling-set-sort(v); }
+                                reverse-sort => { root.selling-reverse-sort(); }
+                                favorite(v) => { root.selling-favorite(v); }
+                                trade(v) => { root.selling-trade(v); }
+                                close-trade => { root.selling-trade-close(); }
+                                quote-trade(buy) => { root.selling-trade-quote(buy); }
+                                edit-trade(i) => { root.selling-trade-edit(i); }
+                                submit-trade => { root.selling-trade-submit(); }
+                                rows: root.selling-rows; status: root.selling-status; page-label: root.selling-page-label;
+                                totals: root.selling-totals;
+                                catalogue-ready: root.selling-catalogue-ready; can-refresh-catalogue: root.selling-can-refresh-catalogue;
+                                can-refresh-inventory: root.selling-can-refresh-inventory;
+                                category <=> root.selling-category;
+                                set-status: root.selling-set-status; can-retry-sets: root.selling-can-retry-sets;
+                                currency-art: root.selling-currency-art; currency-art-available: root.selling-currency-art-available;
+                                search-text <=> root.selling-search-text;
+                                duplicate-index: root.selling-duplicate-index; sort-index: root.selling-sort-index;
+                                rank-index: root.selling-rank-index; price-index: root.selling-price-index; price-labels: root.selling-price-labels; price-values: root.selling-price-values; price-short-labels: root.selling-price-short-labels;
+                                equipped-index: root.selling-equipped-index;
+                                can-previous: root.selling-can-previous; can-next: root.selling-can-next;
+                                search(v) => { root.selling-search(v); } duplicate(v) => { root.selling-duplicate(v); }
+                                sort(v) => { root.selling-sort(v); } rank(v) => { root.selling-rank(v); } clear-rank => { root.selling-clear-rank(); }
+                                price(v) => { root.selling-price(v); } equipped(v) => { root.selling-equipped(v); }
+                                clear-filters => { root.selling-clear-filters(); }
+                                previous => { root.selling-previous(); } next => { root.selling-next(); }
+                                refresh => { root.selling-refresh(); } inventory => { root.selling-inventory(); }
+                                retry-sets => { root.selling-retry-sets(); }
+                            }
+                            MarketPage {
+                                listings-open: root.public-listings-open;
+                                compare-listings(id) => { root.public-listings-compare(id); }
+                                visible: root.market-show-orders && !root.market-account-open;
+                                width: parent.width; height: parent.height;
+                                open-account => { root.market-account-open = true; }
+
+                                linked: root.market-linked; busy: root.market-busy;
+                                result: root.market-result;
+                                order-search <=> root.market-order-search;
+                                order-side <=> root.market-order-side; order-category <=> root.market-order-category;
+                                order-visibility <=> root.market-order-visibility; order-position <=> root.market-order-position;
+                                order-shortage <=> root.market-order-shortage; order-sort <=> root.market-order-sort;
+                                order-descending <=> root.market-order-descending; order-page <=> root.market-order-page;
+                                order-page-count: root.market-order-page-count; order-page-label: root.market-order-page-label;
+                                order-sell-value: root.market-order-sell-value; order-buy-value: root.market-order-buy-value;
+                                order-visible-count: root.market-order-visible-count; order-incomplete: root.market-order-incomplete;
+                                order-mode: root.market-order-mode;
+                                order-focus-id <=> root.market-order-focus-id; order-focus-revision: root.market-order-focus-revision;
+                                order-query(reset) => { root.market-order-query(reset); }
+                                row-action(action, row) => { root.market-row-action(action, row); }
+                                orders: root.market-orders; listings: root.market-listings; listing-labels: root.market-listing-labels;
+                                selected-order: root.market-selected-order; selected-listing: root.market-selected-listing; confirm-remove: root.market-confirm-remove; can-lower: root.market-can-lower;
+                                listing-search <=> root.market-listing-search;
+                                order-price <=> root.market-order-price; order-quantity <=> root.market-order-quantity;
+                                create-price <=> root.market-create-price; create-quantity <=> root.market-create-quantity; create-visible <=> root.market-create-visible;
+                                action(v) => { root.market-action(v); }
+                                select-order(v) => { root.market-select-order(v); }
+                                select-listing(v) => { root.market-select-listing(v); }
+                            }
+                            if root.market-account-open: MarketAccount {
+                                width: parent.width; height: parent.height;
+                                linked: root.market-linked; can-sign-out: root.market-can-sign-out; busy: root.market-busy;
+                                account: root.market-account; result: root.market-result; presence: root.market-presence; presence-index: root.market-presence-index;
+                                email <=> root.market-email; password <=> root.market-password; token <=> root.market-token;
+                                action(v) => { root.market-action(v); }
+                                set-presence(v) => { root.market-set-presence(v); }
+                            }
+                        }
+                    }
+                }
+                if root.page < root.pages.length && root.pages[root.page].route == "setup": SetupPage {
+                    data: root.pages[root.page];
+                    selected: root.setup-selected;
+                    effective: root.setup-effective;
+                    configured: root.setup-configured;
+                    mastery: root.setup-mastery;
+                    density-preference: root.density-preference;
+                    set-density(value) => { root.density-selected(value); }
+                    riven-overlay: root.setup-riven-overlay;
+                    kiosk-overlay: root.setup-kiosk-overlay;
+                    relic-overlay: root.setup-relic-overlay;
+                    busy: root.setup-busy;
+                    portal-available: root.setup-portal-available;
+                    portal-status: root.setup-portal-status;
+                    can-confirm: root.setup-can-confirm;
+                    review: root.setup-review;
+                    result: root.setup-result;
+                    result-target: root.setup-result-target;
+                    density-result: root.setup-density-result;
+                    storage-clear-enabled: root.setup-storage-clear-enabled;
+                    clear-storage(kind) => { root.setup-clear-storage(kind); }
+                    select(i) => { root.setup-select(i); }
+                    confirm => { root.setup-confirm(); }
+                    set-mastery(on) => { root.setup-mastery-changed(on); }
+                    set-riven-overlay(on) => { root.setup-riven-overlay-changed(on); }
+                    set-kiosk-overlay(on) => { root.setup-kiosk-overlay-changed(on); }
+                    set-relic-overlay(on) => { root.setup-relic-overlay-changed(on); }
+                    recheck => { root.setup-recheck(); }
+                    authorize-capture => { root.setup-authorize-capture(); }
+                }
+                if root.live-check && root.page == root.pages.length: LiveCheckPage {
+                    checks: root.checks;
+                    environment-text: root.live-environment;
+                    result-text: root.live-result;
+                    reflow-text: root.live-reflow;
+                    reflow-long: root.reflow-long;
+                    title-text: root.live-title;
+                    intro-text: root.live-intro;
+                    probes: root.live-probes;
+                    toggle-reflow => {
+                        root.toggle-reflow();
+                    }
+                    measured(long, height, gap) => {
+                        root.reflow-measured(long, height, gap);
+                    }
+                    check-status(row, status) => {
+                        root.check-status(row, status);
+                    }
+                    check-notes(row, text) => {
+                        root.check-notes(row, text);
+                    }
+                    save-result => {
+                        root.save-result();
+                    }
+                }
+            }
+        }
+
+        if root.footer-visible: Rule { }
+        if root.footer-visible: Rectangle {
+            height: Tokens.footer-height;
+            background: Tokens.plate;
+            HorizontalLayout {
+                padding-left: Tokens.step;
+                padding-right: Tokens.step;
+                spacing: Tokens.step;
+                if root.footer-left != "": Label {
+                    text: root.footer-left;
+                    font-family: ReadingType.sans;
+                    font-size: ReadingType.detail-size;
+                    tint: Tokens.platinum-dim;
+                    v-align: center;
+                    elide: true;
+                    horizontal-stretch: 1;
+                    accessible-role: text;
+                    accessible-label: root.footer-left;
+                }
+                if root.scan-result-visible: Label {
+                    text: root.overlay-scan-status;
+                    font-family: ReadingType.sans;
+                    font-size: ReadingType.detail-size;
+                    tint: Tokens.platinum-dim;
+                    v-align: center;
+                    elide: true;
+                    horizontal-stretch: 1;
+                    accessible-role: text;
+                    accessible-label: root.overlay-scan-status;
+                }
+            }
+        }
+    }
+    CraftTreePopup {
+        width: root.width; height: root.height;
+        open: root.craft-tree-open && root.page < root.pages.length && root.pages[root.page].route == "foundry";
+        title: root.craft-tree-title;
+        return-to-helper: root.mastery-helper-return-available;
+        tree: root.craft-tree;
+        close => { root.craft-close(); }
+        toggle(id) => { root.craft-toggle(id); }
+        geometry(height, offset) => { root.craft-tree-geometry(height, offset); }
+    }
+
+    if root.freshness-pinned: TouchArea {
+        x: 0px; y: Tokens.titlebar-height; width: root.width; height: root.height - self.y;
+        clicked => { root.dismiss-freshness(); }
+    }
+    if root.freshness-pinned: TouchArea {
+        x: 0px; y: 0px; width: freshness-chip.absolute-position.x; height: Tokens.titlebar-height;
+        clicked => { root.dismiss-freshness(); }
+    }
+    if root.freshness-pinned: TouchArea {
+        x: freshness-chip.absolute-position.x + freshness-chip.width; y: 0px;
+        width: root.width - self.x; height: Tokens.titlebar-height;
+        clicked => { root.dismiss-freshness(); }
+    }
+    if root.freshness-open: TouchArea {
+        x: freshness-chip.absolute-position.x;
+        y: freshness-chip.absolute-position.y + freshness-chip.height;
+        width: freshness-chip.width;
+        height: max(0px, Tokens.titlebar-height - self.y);
+        changed has-hover => {
+            root.freshness-bridge-hovered = self.has-hover;
+            if self.has-hover { freshness-close-timer.running = false; }
+            else { freshness-close-timer.running = true; }
+        }
+    }
+    if root.freshness-open: FreshnessPanel {
+        x: min(root.width - self.width - 8px, max(8px, freshness-chip.absolute-position.x + freshness-chip.width - self.width));
+        y: Tokens.titlebar-height;
+        rows: root.freshness-indicators;
+        hover-changed(value) => { root.freshness-hover(false, value); }
+    }
+    if root.scan-explanation-visible: Rectangle {
+        x: min(root.width - self.width - 8px, max(8px, scan-control.absolute-position.x + scan-control.width - self.width));
+        y: Tokens.titlebar-height;
+        width: min(320px, scan-explanation-label.preferred-width + 20px);
+        height: scan-explanation-label.preferred-height + 16px;
+        background: Tokens.well;
+        border-width: root.hair;
+        border-color: Tokens.rule-control;
+        accessible-role: text; accessible-label: "Scan availability";
+        scan-explanation-label := Label {
+            x: 10px; y: 8px; width: parent.width - 20px; height: self.preferred-height;
+            text: root.overlay-scan-status;
+            font-family: ReadingType.sans; font-size: ReadingType.label-size;
+            tint: Tokens.platinum; wrap: true;
+            accessible-role: text; accessible-label: root.overlay-scan-status;
+        }
+    }
+
+    MarketListingsPanel {
+        width: root.width; height: root.height;
+        open: root.public-listings-open;
+        title: root.public-listings-title; variant: root.public-listings-variant;
+        status: root.public-listings-status; age: root.public-listings-age;
+        external-url: root.public-listings-url; other-traders: root.public-listings-other-traders;
+        opening-buy: root.public-listings-buy;
+        sell-rows: root.public-listings-sells; buy-rows: root.public-listings-buys;
+        sell-status: root.public-listings-sell-status; buy-status: root.public-listings-buy-status;
+        close => { root.public-listings-close(); }
+        refresh => { root.public-listings-refresh(); }
+    }
+
+    if root.startup-loading: Rectangle {
+        width: root.width; height: root.height;
+        background: Tokens.touchstone;
+        TouchArea { }
+        WindowMoveArea { width: parent.width; height: Tokens.titlebar-height; }
+        WindowControl {
+            x: parent.width - self.width - 8px; y: 5px;
+            label: "Close"; danger: true;
+            clicked => { root.close-clicked(); }
+            Path {
+                width: 11px; height: 11px; viewbox-width: 11; viewbox-height: 11;
+                commands: "M 0 0 L 11 11 M 11 0 L 0 11";
+                stroke: Tokens.platinum-dim; stroke-width: 1.6px;
+            }
+        }
+        Image {
+            width: min(760px, parent.width - 64px);
+            height: self.width * 809 / 1942;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - 45px;
+            source: @image-url("../assets/voidview-banner.png");
+            image-fit: contain;
+        }
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height / 2 + 140px;
+            width: min(360px, parent.width - 64px); height: 4px;
+            background: Tokens.rule-bright;
+            accessible-role: progress-indicator;
+            accessible-label: root.startup-status;
+            accessible-value: root.startup-progress;
+            accessible-value-minimum: 0;
+            accessible-value-maximum: 1;
+            Rectangle {
+                x: 0px; y: 0px;
+                width: parent.width * max(0, min(1, root.startup-progress)); height: parent.height;
+                background: #00b4c6;
+            }
+        }
+        Label {
+            x: 0px; y: parent.height / 2 + 155px;
+            width: parent.width; height: 24px;
+            text: root.startup-status; h-align: center;
+            tint: Tokens.platinum-dim; font-size: Tokens.size-small;
+            accessible-role: text; accessible-label: root.startup-status;
+        }
+    }
+
+    }
+}

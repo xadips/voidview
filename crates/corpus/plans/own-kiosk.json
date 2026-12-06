@@ -1,0 +1,1241 @@
+{
+  "set": "own-kiosk",
+  "license": "GPL-3.0-only",
+  "provenance": "Own captures of the Ducat Kiosk, taken by the Voidview maintainers (GPL-3.0-only); frames are kept whole and were checked for personal data by whoever added them. Labels read by eye.",
+  "frames": [
+    {
+      "id": "ducats-1440-full-1",
+      "source": "own-kiosk/frames/ducats-1440-full-1.png",
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          257
+        ],
+        [
+          0,
+          257,
+          93,
+          39
+        ],
+        [
+          1746,
+          257,
+          814,
+          39
+        ],
+        [
+          0,
+          296,
+          93,
+          802
+        ],
+        [
+          2331,
+          296,
+          42,
+          802
+        ],
+        [
+          2401,
+          296,
+          159,
+          802
+        ],
+        [
+          2373,
+          331,
+          28,
+          16
+        ],
+        [
+          2373,
+          382,
+          28,
+          16
+        ],
+        [
+          2373,
+          433,
+          28,
+          16
+        ],
+        [
+          2373,
+          484,
+          28,
+          16
+        ],
+        [
+          2373,
+          535,
+          28,
+          17
+        ],
+        [
+          2373,
+          587,
+          28,
+          16
+        ],
+        [
+          2373,
+          638,
+          28,
+          16
+        ],
+        [
+          2373,
+          689,
+          28,
+          16
+        ],
+        [
+          2373,
+          740,
+          28,
+          16
+        ],
+        [
+          2373,
+          791,
+          28,
+          16
+        ],
+        [
+          2373,
+          842,
+          28,
+          256
+        ],
+        [
+          0,
+          1098,
+          93,
+          212
+        ],
+        [
+          1746,
+          1098,
+          814,
+          212
+        ],
+        [
+          0,
+          1310,
+          2560,
+          130
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [],
+      "card_rects": null,
+      "tiles": [
+        [
+          0,
+          0,
+          "Ballistica Prime Blueprint"
+        ],
+        [
+          1,
+          0,
+          "Guandao Prime Handle"
+        ],
+        [
+          2,
+          0,
+          "Kogake Prime Gauntlet"
+        ],
+        [
+          3,
+          0,
+          "Nagantaka Prime Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Nyx Prime Neuroptics Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Scindo Prime Blade"
+        ],
+        [
+          0,
+          1,
+          "Akarius Prime Receiver"
+        ],
+        [
+          1,
+          1,
+          "Fragor Prime Handle"
+        ],
+        [
+          2,
+          1,
+          "Akbolto Prime Barrel"
+        ],
+        [
+          3,
+          1,
+          "Akbronco Prime Link"
+        ],
+        [
+          4,
+          1,
+          "Ballistica Prime Receiver"
+        ],
+        [
+          5,
+          1,
+          "Baza Prime Barrel"
+        ],
+        [
+          0,
+          2,
+          "Corinth Prime Receiver"
+        ],
+        [
+          1,
+          2,
+          "Dual Keres Prime Handle"
+        ],
+        [
+          2,
+          2,
+          "Euphona Prime Barrel"
+        ],
+        [
+          3,
+          2,
+          "Gara Prime Chassis Blueprint"
+        ],
+        [
+          4,
+          2,
+          "Kogake Prime Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Kronen Prime Handle"
+        ]
+      ],
+      "basket": [
+        [
+          "Guandao Prime Handle",
+          1
+        ],
+        [
+          "Kogake Prime Gauntlet",
+          1
+        ],
+        [
+          "Nagantaka Prime Blueprint",
+          1
+        ],
+        [
+          "Nyx Prime Neuroptics Blueprint",
+          1
+        ],
+        [
+          "Scindo Prime Blade",
+          1
+        ],
+        [
+          "Baza Prime Barrel",
+          1
+        ],
+        [
+          "Ballistica Prime Receiver",
+          1
+        ],
+        [
+          "Akbronco Prime Link",
+          1
+        ],
+        [
+          "Akbolto Prime Barrel",
+          1
+        ],
+        [
+          "Fragor Prime Handle",
+          1
+        ],
+        [
+          "Akarius Prime Receiver",
+          1
+        ]
+      ],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "ducats-1440-full-2",
+      "source": "own-kiosk/frames/ducats-1440-full-2.png",
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          257
+        ],
+        [
+          0,
+          257,
+          93,
+          39
+        ],
+        [
+          1746,
+          257,
+          814,
+          39
+        ],
+        [
+          0,
+          296,
+          93,
+          802
+        ],
+        [
+          2331,
+          296,
+          42,
+          802
+        ],
+        [
+          2401,
+          296,
+          159,
+          802
+        ],
+        [
+          2373,
+          331,
+          28,
+          16
+        ],
+        [
+          2373,
+          382,
+          28,
+          16
+        ],
+        [
+          2373,
+          433,
+          28,
+          16
+        ],
+        [
+          2373,
+          484,
+          28,
+          16
+        ],
+        [
+          2373,
+          535,
+          28,
+          17
+        ],
+        [
+          2373,
+          587,
+          28,
+          16
+        ],
+        [
+          2373,
+          638,
+          28,
+          16
+        ],
+        [
+          2373,
+          689,
+          28,
+          16
+        ],
+        [
+          2373,
+          740,
+          28,
+          16
+        ],
+        [
+          2373,
+          791,
+          28,
+          16
+        ],
+        [
+          2373,
+          842,
+          28,
+          16
+        ],
+        [
+          2373,
+          893,
+          28,
+          16
+        ],
+        [
+          2373,
+          944,
+          28,
+          16
+        ],
+        [
+          2373,
+          995,
+          28,
+          17
+        ],
+        [
+          2373,
+          1047,
+          28,
+          16
+        ],
+        [
+          0,
+          1098,
+          93,
+          212
+        ],
+        [
+          1746,
+          1098,
+          814,
+          212
+        ],
+        [
+          0,
+          1310,
+          2560,
+          130
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": -100,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [],
+      "card_rects": null,
+      "tiles": [
+        [
+          0,
+          0,
+          "Cedo Prime Stock"
+        ],
+        [
+          1,
+          0,
+          "Corinth Prime Blueprint"
+        ],
+        [
+          2,
+          0,
+          "Corvas Prime Receiver"
+        ],
+        [
+          3,
+          0,
+          "Dual Kamas Prime Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Fang Prime Blade"
+        ],
+        [
+          5,
+          0,
+          "Galatine Prime Blade"
+        ],
+        [
+          0,
+          1,
+          "Hystrix Prime Barrel"
+        ],
+        [
+          1,
+          1,
+          "Karyst Prime Blueprint"
+        ],
+        [
+          2,
+          1,
+          "Kogake Prime Boot"
+        ],
+        [
+          3,
+          1,
+          "Kronen Prime Blueprint"
+        ],
+        [
+          4,
+          1,
+          "Lex Prime Barrel"
+        ],
+        [
+          5,
+          1,
+          "Lex Prime Receiver"
+        ],
+        [
+          0,
+          2,
+          "Magnus Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Masseter Prime Handle"
+        ],
+        [
+          2,
+          2,
+          "Nagantaka Prime Barrel"
+        ],
+        [
+          3,
+          2,
+          "Nami Skyla Prime Blueprint"
+        ],
+        [
+          4,
+          2,
+          "Okina Prime Blade"
+        ],
+        [
+          5,
+          2,
+          "Panthera Prime Blueprint"
+        ],
+        [
+          0,
+          3,
+          "Paris Prime Lower Limb"
+        ],
+        [
+          1,
+          3,
+          "Paris Prime String"
+        ],
+        [
+          2,
+          3,
+          "Quassus Prime Handle"
+        ],
+        [
+          3,
+          3,
+          "Scourge Prime Blade"
+        ],
+        [
+          4,
+          3,
+          "Strun Prime Receiver"
+        ]
+      ],
+      "basket": [
+        [
+          "Ballistica Prime Receiver",
+          1
+        ],
+        [
+          "Akbronco Prime Link",
+          1
+        ],
+        [
+          "Akbolto Prime Barrel",
+          1
+        ],
+        [
+          "Fragor Prime Handle",
+          1
+        ],
+        [
+          "Akarius Prime Receiver",
+          1
+        ],
+        [
+          "Dual Kamas Prime Blueprint",
+          1
+        ],
+        [
+          "Corvas Prime Receiver",
+          1
+        ],
+        [
+          "Afuris Prime Blueprint",
+          1
+        ],
+        [
+          "Aksomati Prime Blueprint",
+          1
+        ],
+        [
+          "Braton Prime Barrel",
+          1
+        ],
+        [
+          "Galatine Prime Blade",
+          1
+        ],
+        [
+          "Masseter Prime Handle",
+          1
+        ],
+        [
+          "Nagantaka Prime Barrel",
+          1
+        ],
+        [
+          "Nami Skyla Prime Blueprint",
+          1
+        ],
+        [
+          "Quassus Prime Handle",
+          1
+        ],
+        [
+          "Strun Prime Receiver",
+          1
+        ]
+      ],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "ducats-1440-legacy-1",
+      "source": "own-kiosk/frames/ducats-1440-legacy-1.png",
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          430
+        ],
+        [
+          0,
+          430,
+          57,
+          26
+        ],
+        [
+          2047,
+          430,
+          513,
+          26
+        ],
+        [
+          0,
+          456,
+          57,
+          506
+        ],
+        [
+          2047,
+          456,
+          43,
+          506
+        ],
+        [
+          2400,
+          456,
+          160,
+          506
+        ],
+        [
+          0,
+          962,
+          57,
+          126
+        ],
+        [
+          2047,
+          962,
+          513,
+          126
+        ],
+        [
+          0,
+          1088,
+          2560,
+          352
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [],
+      "card_rects": null,
+      "tiles": [
+        [
+          0,
+          0,
+          "Ballistica Prime Blueprint"
+        ],
+        [
+          1,
+          0,
+          "Guandao Prime Handle"
+        ],
+        [
+          2,
+          0,
+          "Kogake Prime Gauntlet"
+        ],
+        [
+          3,
+          0,
+          "Nagantaka Prime Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Nyx Prime Neuroptics Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Scindo Prime Blade"
+        ],
+        [
+          6,
+          0,
+          "Akarius Prime Receiver"
+        ],
+        [
+          7,
+          0,
+          "Fragor Prime Handle"
+        ],
+        [
+          8,
+          0,
+          "Akbolto Prime Barrel"
+        ],
+        [
+          9,
+          0,
+          "Akbronco Prime Link"
+        ],
+        [
+          10,
+          0,
+          "Ballistica Prime Receiver"
+        ],
+        [
+          0,
+          1,
+          "Baza Prime Barrel"
+        ],
+        [
+          1,
+          1,
+          "Corinth Prime Receiver"
+        ],
+        [
+          2,
+          1,
+          "Dual Keres Prime Handle"
+        ],
+        [
+          3,
+          1,
+          "Euphona Prime Barrel"
+        ],
+        [
+          4,
+          1,
+          "Gara Prime Chassis Blueprint"
+        ],
+        [
+          5,
+          1,
+          "Kogake Prime Blueprint"
+        ],
+        [
+          6,
+          1,
+          "Kronen Prime Handle"
+        ],
+        [
+          7,
+          1,
+          "Larkspur Prime Receiver"
+        ],
+        [
+          8,
+          1,
+          "Larkspur Prime Stock"
+        ],
+        [
+          9,
+          1,
+          "Lavos Prime Blueprint"
+        ],
+        [
+          10,
+          1,
+          "Magnus Prime Receiver"
+        ],
+        [
+          0,
+          2,
+          "Masseter Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Ninkondi Prime Chain"
+        ],
+        [
+          2,
+          2,
+          "Okina Prime Handle"
+        ],
+        [
+          3,
+          2,
+          "Pangolin Prime Blade"
+        ],
+        [
+          4,
+          2,
+          "Pyrana Prime Receiver"
+        ],
+        [
+          5,
+          2,
+          "Scindo Prime Blueprint"
+        ],
+        [
+          6,
+          2,
+          "Shade Prime Systems"
+        ],
+        [
+          7,
+          2,
+          "Steflos Prime Stock"
+        ],
+        [
+          8,
+          2,
+          "Sybaris Prime Receiver"
+        ],
+        [
+          9,
+          2,
+          "Tekko Prime Blueprint"
+        ],
+        [
+          10,
+          2,
+          "Trumna Prime Stock"
+        ]
+      ],
+      "basket": [
+        [
+          "Ballistica Prime Blueprint",
+          1
+        ],
+        [
+          "Kogake Prime Gauntlet",
+          1
+        ],
+        [
+          "Nagantaka Prime Blueprint",
+          1
+        ],
+        [
+          "Kogake Prime Blueprint",
+          1
+        ],
+        [
+          "Scindo Prime Blueprint",
+          1
+        ],
+        [
+          "Pangolin Prime Blade",
+          1
+        ],
+        [
+          "Larkspur Prime Receiver",
+          1
+        ],
+        [
+          "Sybaris Prime Receiver",
+          1
+        ],
+        [
+          "Ballistica Prime Lower Limb",
+          1
+        ],
+        [
+          "Akbolto Prime Barrel",
+          1
+        ],
+        [
+          "Larkspur Prime Stock",
+          1
+        ]
+      ],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "ducats-1440-legacy-2",
+      "source": "own-kiosk/frames/ducats-1440-legacy-2.png",
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          430
+        ],
+        [
+          0,
+          430,
+          57,
+          26
+        ],
+        [
+          2047,
+          430,
+          513,
+          26
+        ],
+        [
+          0,
+          456,
+          57,
+          506
+        ],
+        [
+          2047,
+          456,
+          43,
+          506
+        ],
+        [
+          2400,
+          456,
+          160,
+          506
+        ],
+        [
+          0,
+          962,
+          57,
+          126
+        ],
+        [
+          2047,
+          962,
+          513,
+          126
+        ],
+        [
+          0,
+          1088,
+          2560,
+          352
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [],
+      "card_rects": null,
+      "tiles": [
+        [
+          0,
+          0,
+          "Ballistica Prime Blueprint"
+        ],
+        [
+          1,
+          0,
+          "Guandao Prime Handle"
+        ],
+        [
+          2,
+          0,
+          "Kogake Prime Gauntlet"
+        ],
+        [
+          3,
+          0,
+          "Nagantaka Prime Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Nyx Prime Neuroptics Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Scindo Prime Blade"
+        ],
+        [
+          6,
+          0,
+          "Akarius Prime Receiver"
+        ],
+        [
+          7,
+          0,
+          "Fragor Prime Handle"
+        ],
+        [
+          8,
+          0,
+          "Akbolto Prime Barrel"
+        ],
+        [
+          9,
+          0,
+          "Akbronco Prime Link"
+        ],
+        [
+          10,
+          0,
+          "Ballistica Prime Receiver"
+        ],
+        [
+          0,
+          1,
+          "Baza Prime Barrel"
+        ],
+        [
+          1,
+          1,
+          "Corinth Prime Receiver"
+        ],
+        [
+          2,
+          1,
+          "Dual Keres Prime Handle"
+        ],
+        [
+          3,
+          1,
+          "Euphona Prime Barrel"
+        ],
+        [
+          4,
+          1,
+          "Gara Prime Chassis Blueprint"
+        ],
+        [
+          5,
+          1,
+          "Kogake Prime Blueprint"
+        ],
+        [
+          6,
+          1,
+          "Kronen Prime Handle"
+        ],
+        [
+          7,
+          1,
+          "Larkspur Prime Receiver"
+        ],
+        [
+          8,
+          1,
+          "Larkspur Prime Stock"
+        ],
+        [
+          9,
+          1,
+          "Lavos Prime Blueprint"
+        ],
+        [
+          10,
+          1,
+          "Magnus Prime Receiver"
+        ],
+        [
+          0,
+          2,
+          "Masseter Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Ninkondi Prime Chain"
+        ],
+        [
+          2,
+          2,
+          "Okina Prime Handle"
+        ],
+        [
+          3,
+          2,
+          "Pangolin Prime Blade"
+        ],
+        [
+          4,
+          2,
+          "Pyrana Prime Receiver"
+        ],
+        [
+          5,
+          2,
+          "Scindo Prime Blueprint"
+        ],
+        [
+          6,
+          2,
+          "Shade Prime Systems"
+        ],
+        [
+          7,
+          2,
+          "Steflos Prime Stock"
+        ],
+        [
+          8,
+          2,
+          "Sybaris Prime Receiver"
+        ],
+        [
+          9,
+          2,
+          "Tekko Prime Blueprint"
+        ],
+        [
+          10,
+          2,
+          "Trumna Prime Stock"
+        ]
+      ],
+      "basket": [
+        [
+          "Pangolin Prime Blade",
+          1
+        ],
+        [
+          "Larkspur Prime Receiver",
+          1
+        ],
+        [
+          "Sybaris Prime Receiver",
+          1
+        ],
+        [
+          "Ballistica Prime Lower Limb",
+          1
+        ],
+        [
+          "Akbolto Prime Barrel",
+          1
+        ],
+        [
+          "Larkspur Prime Stock",
+          1
+        ],
+        [
+          "Tekko Prime Blueprint",
+          1
+        ],
+        [
+          "Magnus Prime Receiver",
+          1
+        ],
+        [
+          "Lavos Prime Blueprint",
+          1
+        ],
+        [
+          "Akbronco Prime Link",
+          1
+        ],
+        [
+          "Ballistica Prime Receiver",
+          1
+        ],
+        [
+          "Corinth Prime Blueprint",
+          1
+        ],
+        [
+          "Cedo Prime Stock",
+          1
+        ],
+        [
+          "Bronco Prime Receiver",
+          1
+        ],
+        [
+          "Braton Prime Barrel",
+          1
+        ],
+        [
+          "Tiberon Prime Blueprint",
+          1
+        ]
+      ],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    }
+  ],
+  "crops": []
+}

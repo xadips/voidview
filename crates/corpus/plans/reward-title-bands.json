@@ -1,0 +1,142 @@
+{
+  "set": "reward-title-bands",
+  "license": "GPL-3.0-only",
+  "provenance": "Reward screen captures with everything outside the title band blanked to exclude squad names, plus derived layouts and a prepared title crop. See NOTICE for attribution.",
+  "frames": [
+    {
+      "id": "reward-4card-1080p",
+      "source": "app/src-tauri/tests/fixtures/reward-screen-1920x1080.png",
+      "kind": "reward",
+      "theme": "teal",
+      "notes": "Blanked outside the title band.",
+      "cards": [
+        "Braton Prime Blueprint",
+        "2 X Forma Blueprint",
+        "Burston Prime Stock",
+        "Trumna Prime Blueprint"
+      ],
+      "variants": [
+        [
+          2560,
+          1440
+        ],
+        [
+          3840,
+          2160
+        ]
+      ]
+    },
+    {
+      "id": "reward-4card-800p",
+      "source": "app/src-tauri/tests/fixtures/reward-screen-1280x800.png",
+      "kind": "reward",
+      "origin": "derived",
+      "theme": "teal",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render.",
+      "cards": [
+        "Braton Prime Blueprint",
+        "2 X Forma Blueprint",
+        "Burston Prime Stock",
+        "Trumna Prime Blueprint"
+      ]
+    },
+    {
+      "id": "reward-3card-1080p",
+      "source": "app/src-tauri/tests/fixtures/reward-screen-three-cards.png",
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "notes": "The four-card capture's own title strips re-laid at the three-card positions.",
+      "cards": [
+        "Braton Prime Blueprint",
+        "2 X Forma Blueprint",
+        "Burston Prime Stock"
+      ]
+    },
+    {
+      "id": "reward-4card-wrapped",
+      "source": "app/src-tauri/tests/fixtures/reward-screen-wrapped-title.png",
+      "kind": "reward",
+      "theme": "teal",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3.",
+      "cards": [
+        "Caliban Prime Chassis Blueprint",
+        "Bronco Prime Receiver",
+        "Forma Blueprint",
+        "Caliban Prime Blueprint"
+      ]
+    },
+    {
+      "id": "reward-1card-relay",
+      "source": "synthetic: slot 1 of reward-4card-1080p re-laid as the only card on a flat background",
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "notes": "A solo run opens one relic; no real one-card capture exists yet.",
+      "cards": [
+        "2 X Forma Blueprint"
+      ],
+      "relay": {
+        "from": "app/src-tauri/tests/fixtures/reward-screen-1920x1080.png",
+        "from_cards": 4,
+        "take": [
+          1
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          255
+        ]
+      }
+    },
+    {
+      "id": "reward-2card-relay",
+      "source": "synthetic: slots 0 and 2 of reward-4card-1080p re-laid as two cards on a flat background",
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "cards": [
+        "Braton Prime Blueprint",
+        "Burston Prime Stock"
+      ],
+      "relay": {
+        "from": "app/src-tauri/tests/fixtures/reward-screen-1920x1080.png",
+        "from_cards": 4,
+        "take": [
+          0,
+          2
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "background": [
+          0,
+          0,
+          0,
+          255
+        ]
+      }
+    }
+  ],
+  "crops": [
+    {
+      "id": "reward-ornament-prepared",
+      "source": "app/src-tauri/tests/fixtures/reward-crop-ornament.png",
+      "kind": "reward-title",
+      "expected": "Dual Zoren Prime Handle",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "prepared": true,
+      "notes": "Prepared crop from the 2026-07-28 capture (binarised, 3x). A speck above the title prevented a single-block read."
+    }
+  ]
+}

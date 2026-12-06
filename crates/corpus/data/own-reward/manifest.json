@@ -1,0 +1,976 @@
+{
+  "set": "own-reward",
+  "license": "GPL-3.0-only",
+  "provenance": "Own captures of the reward screen, taken by the Voidview maintainers (GPL-3.0-only). Everything outside the labelled title bands is blanked before commit, so no squad or player names appear. Labels read by eye.",
+  "frames": [
+    {
+      "id": "reward-1440-full-1",
+      "file": "frames/reward-1440-full-1.png",
+      "sha256": "c91a62edad565130aa797ff42ef90a27e1f1db6a0ba15a62f9e230630ef6d95a",
+      "width": 2560,
+      "height": 1440,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "source": "own-reward/frames/reward-1440-full-1.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "notes": "native 1440p, full interface scale; Owned badge on card 1",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Paris Prime String",
+          "rect": [
+            637,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Akjagara Prime Link",
+          "rect": [
+            960,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Gyre Prime Systems Blueprint",
+          "rect": [
+            1282,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Shade Prime Cerebrum",
+          "rect": [
+            1605,
+            544,
+            320,
+            77
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-1440-full-2",
+      "file": "frames/reward-1440-full-2.png",
+      "sha256": "c2f761eec54494e5df5fee8ddfec80433d07b5b02314b1e59f9a7771caf07eb9",
+      "width": 2560,
+      "height": 1440,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "source": "own-reward/frames/reward-1440-full-2.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "notes": "native 1440p, full interface scale",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Paris Prime String",
+          "rect": [
+            637,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Bronco Prime Blueprint",
+          "rect": [
+            960,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            1282,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Cedo Prime Receiver",
+          "rect": [
+            1605,
+            544,
+            320,
+            77
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-1440-full-3",
+      "file": "frames/reward-1440-full-3.png",
+      "sha256": "e1cd20fe8d484df23ecbecc3ef191cf278e58a0a7dbbeb11aa41b567ae9a4127",
+      "width": 2560,
+      "height": 1440,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "source": "own-reward/frames/reward-1440-full-3.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "notes": "native 1440p, full interface scale",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Braton Prime Stock",
+          "rect": [
+            637,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Forma Blueprint",
+          "rect": [
+            960,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Steflos Prime Stock",
+          "rect": [
+            1282,
+            544,
+            320,
+            77
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Gyre Prime Systems Blueprint",
+          "rect": [
+            1605,
+            544,
+            320,
+            77
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-1440-legacy-1",
+      "file": "frames/reward-1440-legacy-1.png",
+      "sha256": "044cb740e1700c13f46178eed963e067aee59814ae4ecba878e14669d3875e63",
+      "width": 2560,
+      "height": 1440,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "source": "own-reward/frames/reward-1440-legacy-1.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          609
+        ],
+        [
+          0,
+          657,
+          2560,
+          783
+        ],
+        [
+          0,
+          609,
+          875,
+          48
+        ],
+        [
+          1075,
+          609,
+          2,
+          48
+        ],
+        [
+          1277,
+          609,
+          2,
+          48
+        ],
+        [
+          1479,
+          609,
+          2,
+          48
+        ],
+        [
+          1681,
+          609,
+          879,
+          48
+        ]
+      ],
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Paris Prime String",
+          "rect": [
+            875,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Voruna Prime Neuroptics Blueprint",
+          "rect": [
+            1077,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Braton Prime Blueprint",
+          "rect": [
+            1279,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Fang Prime Blueprint",
+          "rect": [
+            1481,
+            609,
+            200,
+            48
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-1440-legacy-2",
+      "file": "frames/reward-1440-legacy-2.png",
+      "sha256": "18d292a96e20a035aad2df8564a3bfee8ed77a1dcd67c413867feb8a41083cdc",
+      "width": 2560,
+      "height": 1440,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "source": "own-reward/frames/reward-1440-legacy-2.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          609
+        ],
+        [
+          0,
+          657,
+          2560,
+          783
+        ],
+        [
+          0,
+          609,
+          875,
+          48
+        ],
+        [
+          1075,
+          609,
+          2,
+          48
+        ],
+        [
+          1277,
+          609,
+          2,
+          48
+        ],
+        [
+          1479,
+          609,
+          2,
+          48
+        ],
+        [
+          1681,
+          609,
+          879,
+          48
+        ]
+      ],
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Paris Prime String",
+          "rect": [
+            875,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Vadarya Prime Stock",
+          "rect": [
+            1077,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Forma Blueprint",
+          "rect": [
+            1279,
+            609,
+            200,
+            48
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Lavos Prime Blueprint",
+          "rect": [
+            1481,
+            609,
+            200,
+            48
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    }
+  ],
+  "samples": [
+    {
+      "id": "reward-1440-full-1-card0",
+      "file": "crops/reward-1440-full-1-card0.png",
+      "sha256": "e179368b52b5a65b989f40938cb67c2b74fd81bd4bd9ad2108ba21eeffa8f64a",
+      "kind": "reward-title",
+      "expected": "Paris Prime String",
+      "frame": "reward-1440-full-1",
+      "rect": [
+        637,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale; Owned badge on card 1"
+    },
+    {
+      "id": "reward-1440-full-1-card1",
+      "file": "crops/reward-1440-full-1-card1.png",
+      "sha256": "a4d29d3033b3e1a50ee9d1ed8545e57883c6377a2f1f78840b557e8bfa801fd4",
+      "kind": "reward-title",
+      "expected": "Akjagara Prime Link",
+      "frame": "reward-1440-full-1",
+      "rect": [
+        960,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale; Owned badge on card 1"
+    },
+    {
+      "id": "reward-1440-full-1-card2",
+      "file": "crops/reward-1440-full-1-card2.png",
+      "sha256": "bdbd8b08abae435f1578f2516905ae2d57a7442901d1588f16cb06e146177744",
+      "kind": "reward-title",
+      "expected": "Gyre Prime Systems Blueprint",
+      "frame": "reward-1440-full-1",
+      "rect": [
+        1282,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale; Owned badge on card 1"
+    },
+    {
+      "id": "reward-1440-full-1-card3",
+      "file": "crops/reward-1440-full-1-card3.png",
+      "sha256": "12c056ecbdb1cf643f0b861ec035cd4fca7825a19ceeb8b6a2534ffcf7ae2d0a",
+      "kind": "reward-title",
+      "expected": "Shade Prime Cerebrum",
+      "frame": "reward-1440-full-1",
+      "rect": [
+        1605,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale; Owned badge on card 1"
+    },
+    {
+      "id": "reward-1440-full-2-card0",
+      "file": "crops/reward-1440-full-2-card0.png",
+      "sha256": "cfe578b1969f090a6ab0079d47303905a904a5577e5203ce11c3ebde37bcab61",
+      "kind": "reward-title",
+      "expected": "Paris Prime String",
+      "frame": "reward-1440-full-2",
+      "rect": [
+        637,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-2-card1",
+      "file": "crops/reward-1440-full-2-card1.png",
+      "sha256": "d36ff946f7a50b2005bbadd3d35495965c0310ac476e163ce40de3622eccd28f",
+      "kind": "reward-title",
+      "expected": "Bronco Prime Blueprint",
+      "frame": "reward-1440-full-2",
+      "rect": [
+        960,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-2-card2",
+      "file": "crops/reward-1440-full-2-card2.png",
+      "sha256": "b1401faf1b77d204ca31a33ccb686b50a4a038c915e97aeb7cc00b6612de1a25",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-1440-full-2",
+      "rect": [
+        1282,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-2-card3",
+      "file": "crops/reward-1440-full-2-card3.png",
+      "sha256": "0af47b431e816e31353fe37393384a6aa30e6114bead9c28e9d4b48ab30f70d9",
+      "kind": "reward-title",
+      "expected": "Cedo Prime Receiver",
+      "frame": "reward-1440-full-2",
+      "rect": [
+        1605,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-3-card0",
+      "file": "crops/reward-1440-full-3-card0.png",
+      "sha256": "67f075015db372c0820b3b19d74950e04a0ee9370208596e415d9e9b69260a2d",
+      "kind": "reward-title",
+      "expected": "Braton Prime Stock",
+      "frame": "reward-1440-full-3",
+      "rect": [
+        637,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-3-card1",
+      "file": "crops/reward-1440-full-3-card1.png",
+      "sha256": "ecfaa94f79d8a345f0bc4b1f534fef09cc3cabbad5d6b10f586abad19c61f63b",
+      "kind": "reward-title",
+      "expected": "Forma Blueprint",
+      "frame": "reward-1440-full-3",
+      "rect": [
+        960,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-3-card2",
+      "file": "crops/reward-1440-full-3-card2.png",
+      "sha256": "3f5f8445402ce106110c837eaab5ab20b2e2eeef3cd140a4e8619eba95ca9e3b",
+      "kind": "reward-title",
+      "expected": "Steflos Prime Stock",
+      "frame": "reward-1440-full-3",
+      "rect": [
+        1282,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-full-3-card3",
+      "file": "crops/reward-1440-full-3-card3.png",
+      "sha256": "00830f7c9871bbb631ee1f3c3deac9f55e664c47872baa0fd7798f9ee946a553",
+      "kind": "reward-title",
+      "expected": "Gyre Prime Systems Blueprint",
+      "frame": "reward-1440-full-3",
+      "rect": [
+        1605,
+        544,
+        320,
+        77
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, full interface scale"
+    },
+    {
+      "id": "reward-1440-legacy-1-card0",
+      "file": "crops/reward-1440-legacy-1-card0.png",
+      "sha256": "7b6a2ccba905836e4c88cc548a62fd8bc4b1bf13666a06402116e610ed6cd213",
+      "kind": "reward-title",
+      "expected": "Paris Prime String",
+      "frame": "reward-1440-legacy-1",
+      "rect": [
+        875,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-1-card1",
+      "file": "crops/reward-1440-legacy-1-card1.png",
+      "sha256": "a0cd10233ab29fe6a337141234b71f7875c27893551b3454c28339f240371704",
+      "kind": "reward-title",
+      "expected": "Voruna Prime Neuroptics Blueprint",
+      "frame": "reward-1440-legacy-1",
+      "rect": [
+        1077,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-1-card2",
+      "file": "crops/reward-1440-legacy-1-card2.png",
+      "sha256": "894d20959dcb38cde1a984bd019ab7bd9baa3c125d22a5986ad76b5f058c5a65",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "frame": "reward-1440-legacy-1",
+      "rect": [
+        1279,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-1-card3",
+      "file": "crops/reward-1440-legacy-1-card3.png",
+      "sha256": "d5db1d37eeb7da0a79c313a4d243c9fba90fe0c570e1753fa4a83b9aa2083adf",
+      "kind": "reward-title",
+      "expected": "Fang Prime Blueprint",
+      "frame": "reward-1440-legacy-1",
+      "rect": [
+        1481,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-2-card0",
+      "file": "crops/reward-1440-legacy-2-card0.png",
+      "sha256": "a2a9d16c9fe98a4b0aba2b7a5798a6a7d124ff86fc5a9a4246192f5914ebcda4",
+      "kind": "reward-title",
+      "expected": "Paris Prime String",
+      "frame": "reward-1440-legacy-2",
+      "rect": [
+        875,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-2-card1",
+      "file": "crops/reward-1440-legacy-2-card1.png",
+      "sha256": "60eeaa57718f0d288b4e3093d01300e2f67e98a2c0039562e0a6d6f8a34fb514",
+      "kind": "reward-title",
+      "expected": "Vadarya Prime Stock",
+      "frame": "reward-1440-legacy-2",
+      "rect": [
+        1077,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-2-card2",
+      "file": "crops/reward-1440-legacy-2-card2.png",
+      "sha256": "006e66bfba7be83ad56b9af55c3050ec6d0f3c9c858c9142b680c2ff7cf57d5d",
+      "kind": "reward-title",
+      "expected": "Forma Blueprint",
+      "frame": "reward-1440-legacy-2",
+      "rect": [
+        1279,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    },
+    {
+      "id": "reward-1440-legacy-2-card3",
+      "file": "crops/reward-1440-legacy-2-card3.png",
+      "sha256": "645bb435016e452bb22375d8c4fd6777686bb3634883a81aa7fdcb29e291265f",
+      "kind": "reward-title",
+      "expected": "Lavos Prime Blueprint",
+      "frame": "reward-1440-legacy-2",
+      "rect": [
+        1481,
+        609,
+        200,
+        48
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "grey-copper",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked"
+    }
+  ]
+}

@@ -1,0 +1,408 @@
+name: CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Optional full ancestor commit SHA for affected testing
+        type: string
+      ocr_replay:
+        description: Include OCR accuracy and corpus replay
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      packaging_checked:
+        description: The calling workflow runs the packaging and draft tests
+        type: boolean
+        default: false
+      base:
+        type: string
+      release_version:
+        type: string
+      ocr_replay:
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "milestone-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  NEXTEST_TOOL: cargo-nextest@0.9.152
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+      check_scope: ${{ steps.scope.outputs.check_scope }}
+      shards: ${{ steps.scope.outputs.shards }}
+      parallel: ${{ steps.scope.outputs.parallel }}
+      replay_filter: ${{ steps.scope.outputs.replay_filter }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan workspace tests
+        id: scope
+        env:
+          BASE: ${{ inputs.base }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          OCR_REPLAY: ${{ inputs.ocr_replay }}
+        run: |
+          set -o pipefail
+          if [[ -z "$BASE" || "$OCR_REPLAY" == true ]]; then
+            scope='{"mode":"full","packages":[],"models":true,"checks":[]}'
+          else
+            release=()
+            if [[ -n "$RELEASE_VERSION" ]]; then release=(--release-version "$RELEASE_VERSION"); fi
+            scope=$(cargo xtask scope "$BASE" "$GITHUB_SHA" "${release[@]}" | jq -ce .)
+          fi
+          printf 'check_scope=%s\n' "$scope" >> "$GITHUB_OUTPUT"
+          case "$(jq -er .mode <<< "$scope")" in
+            full)
+              shards='[1,2]'
+              if [[ "$OCR_REPLAY" == true ]]; then shards='[1,2,3]'; fi
+              ;;
+            packages)
+              shards='[1]'
+              if jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
+                <<< "$scope" >/dev/null; then
+                shards='[1,2]'
+              fi
+              ;;
+            empty) shards='[]' ;;
+            *) exit 1 ;;
+          esac
+          parallel=$(jq 'length > 1' <<< "$shards")
+          # The tag hook already ran the portable workspace suite. For a broad stable
+          # release, spend the second Linux run on native desktop integration instead.
+          if [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_VERSION" != *.0.0 &&
+                "$OCR_REPLAY" != true && "$parallel" == true ]] &&
+             jq -e '.replay | length == 0' <<< "$scope" >/dev/null; then
+            scope='{"mode":"packages","packages":["capture-portal","capture-wayland","overlay-wayland","placement","placement-kde","platform","x11"],"models":false}'
+            shards='[1]'
+            parallel=false
+          fi
+          printf 'scope=%s\nshards=%s\nparallel=%s\n' "$scope" "$shards" "$parallel" >> "$GITHUB_OUTPUT"
+          filter=''
+          if jq -e '.replay | length > 0' <<< "$scope" >/dev/null; then
+            filter=$(cargo xtask replay-filter <<< "$scope")
+          fi
+          # Nextest expressions can span multiple lines in .config/nextest.toml.
+          printf 'replay_filter=%s\n' "$(jq -cn --arg filter "$filter" '$filter')" >> "$GITHUB_OUTPUT"
+          jq . <<< "$scope"
+
+  checks:
+    name: Verify lints and dependency policy
+    needs: scope
+    if: fromJSON(needs.scope.outputs.check_scope).mode != 'empty'
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - &arch-system
+        name: Install Arch build prerequisites
+        id: system
+        shell: bash
+        run: |
+          extras=()
+          if [[ "$GITHUB_JOB" == workspace ]]; then extras+=(xorg-server-xvfb); fi
+          pacman -Syu --noconfirm --needed base-devel git rustup clang pkgconf dbus fontconfig jq libpipewire libxkbcommon wayland "${extras[@]}"
+          pacman -Scc --noconfirm
+          versions=$(pacman -Q glibc binutils clang dbus fontconfig libpipewire libxkbcommon wayland)
+          abi=$(printf '%s\n' "$versions" | sha256sum | cut -d' ' -f1)
+          printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
+      - &arch-checkout
+        uses: actions/checkout@v7
+      - &arch-trust
+        name: Trust the mounted checkout in the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - &arch-rust
+        name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lints-${{ steps.system.outputs.abi }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Verify lints and dependency policy
+        shell: bash
+        env:
+          TEST_SCOPE: ${{ needs.scope.outputs.check_scope }}
+        run: |
+          if [[ "$(jq -er .mode <<< "$TEST_SCOPE")" == full ]]; then
+            cargo xtask verify fmt clippy clippy-production file-budget deny
+          else
+            cargo xtask verify fmt file-budget deny
+            mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
+            test "${#packages[@]}" -gt 0
+            args=()
+            for package in "${packages[@]}"; do args+=(-p "$package"); done
+            test_features=()
+            if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
+              test_features=(--features ui/live-checks)
+            fi
+            cargo clippy --locked "${args[@]}" "${test_features[@]}" --all-targets -- -D warnings \
+              2>&1 | tee target/test-output/verify-clippy.log
+            targets=(--bins)
+            if jq -e .has_library <<< "$TEST_SCOPE" >/dev/null; then targets+=(--lib); fi
+            cargo clippy --locked "${args[@]}" "${targets[@]}" -- -D clippy::too_many_lines -D warnings \
+              2>&1 | tee target/test-output/verify-clippy-production.log
+          fi
+      - name: Upload verify logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output-checks-${{ github.run_attempt }}
+          path: target/test-output/
+          retention-days: 7
+
+  build-tests:
+    name: Build workspace tests
+    needs: scope
+    if: needs.scope.outputs.parallel == 'true'
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - *arch-system
+      - *arch-checkout
+      - *arch-trust
+      - *arch-rust
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-deps-${{ steps.system.outputs.abi }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: ${{ env.NEXTEST_TOOL }}
+      - name: Archive tests and fetch pinned models
+        shell: bash
+        env:
+          TEST_SCOPE: ${{ needs.scope.outputs.scope }}
+        run: |
+          export VOIDVIEW_MODELS_DIR="$RUNNER_TEMP/ci-inputs/models"
+          df -h .
+          trap 'df -h .' EXIT
+          mkdir -p "$RUNNER_TEMP/ci-inputs" target/test-output
+          if [[ "$(jq -er .mode <<< "$TEST_SCOPE")" == full ]]; then
+            args=(--workspace --features ui/live-checks)
+          else
+            mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
+            test "${#packages[@]}" -gt 0
+            args=()
+            for package in "${packages[@]}"; do args+=(-p "$package"); done
+            if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--features ui/live-checks)
+            fi
+          fi
+          cargo nextest archive --locked "${args[@]}" --zstd-long \
+            --archive-file "$RUNNER_TEMP/ci-inputs/tests.tar.zst" \
+            2>&1 | tee target/test-output/verify-build.log
+          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+            cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
+          fi
+      - uses: actions/upload-artifact@v7
+        id: archive
+        with:
+          name: workspace-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-inputs/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output-build-${{ github.run_attempt }}
+          path: target/test-output/
+          retention-days: 7
+
+  workspace:
+    name: Test workspace (shard ${{ matrix.shard }})
+    needs: [scope, build-tests]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' &&
+      fromJSON(needs.scope.outputs.scope).mode != 'empty' &&
+      !fromJSON(needs.scope.outputs.scope).replay_only &&
+      (needs.build-tests.result == 'success' || needs.build-tests.result == 'skipped')
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
+    env:
+      TEST_SCOPE: ${{ needs.scope.outputs.scope }}
+      TEST_SHARD: ${{ matrix.shard }}
+      SHARD_COUNT: ${{ strategy.job-total }}
+      USE_ARCHIVE: ${{ needs.build-tests.result == 'success' }}
+      VOIDVIEW_OCR_REPLAY: ${{ inputs.ocr_replay }}
+      REPLAY_FILTER: ${{ fromJSON(needs.scope.outputs.replay_filter) }}
+    steps:
+      - *arch-system
+      - *arch-checkout
+      - *arch-trust
+      - *arch-rust
+      - name: Select scoped cache
+        id: cache-policy
+        if: needs.build-tests.result == 'skipped'
+        shell: bash
+        run: |
+          heavy=$(jq -r 'any(.packages[]; . == "backends" or . == "recognize" or . == "corpus-bench" or . == "ui" or . == "runtime" or . == "cli")' <<< "$TEST_SCOPE")
+          printf 'heavy=%s\n' "$heavy" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        if: needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy == 'true'
+        with:
+          # Match build-tests' key plus its default job ID; the producer remains the sole writer.
+          shared-key: test-deps-${{ steps.system.outputs.abi }}-build-tests
+          save-if: 'false'
+      - uses: Swatinem/rust-cache@v2
+        if: needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy != 'true'
+        with:
+          key: ${{ inputs.release_version && format('release-tests-{0}', steps.system.outputs.abi) || 'affected' }}
+          cache-targets: ${{ inputs.release_version != '' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: ${{ env.NEXTEST_TOOL }}
+      - uses: actions/download-artifact@v8
+        if: needs.build-tests.result == 'success'
+        with:
+          artifact-ids: ${{ needs.build-tests.outputs.artifact }}
+          path: ${{ runner.temp }}/ci-inputs
+      - name: Run locked tests
+        shell: bash
+        run: |
+          df -h .
+          trap 'df -h .' EXIT
+          mkdir -p target/test-output
+          export VOIDVIEW_MODELS_DIR="$PWD/target/models"
+          profile=hosted
+          if [[ "$VOIDVIEW_OCR_REPLAY" == true ]]; then
+            profile=hosted-ocr
+          fi
+          if [[ "$USE_ARCHIVE" == true ]]; then
+            if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+              # Exercise checkout discovery as well as the explicit model override.
+              mv "$RUNNER_TEMP/ci-inputs/models" "$VOIDVIEW_MODELS_DIR"
+            fi
+            # Integration tests embed Cargo executable paths at compile time.
+            args=(--archive-file "$RUNNER_TEMP/ci-inputs/tests.tar.zst" --extract-to "$PWD" --extract-overwrite)
+            if [[ "$profile" == hosted-ocr ]]; then
+              # Keep the largest model-backed cases on different runners. The final shard
+              # takes the complement so new tests still run exactly once.
+              faction='package(=backends) & test(/^riven_chat_preview::tests::ink_tests::faction_tests::/)'
+              previews="package(=backends) & test(/^riven_chat_preview::tests::/) & not ($faction)"
+              replay="package(=recognize) | package(=warframe-acquisition) | package(=corpus-bench) | ($faction)"
+              case "$TEST_SHARD" in
+                1) args+=(-E "$previews") ;;
+                2) args+=(-E "$replay") ;;
+                3) args+=(-E "not (($previews) | ($replay))") ;;
+                *) exit 1 ;;
+              esac
+            else
+              args+=(--partition "slice:$TEST_SHARD/$SHARD_COUNT")
+            fi
+          else
+            args=(--locked --no-tests=pass)
+            mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
+            test "${#packages[@]}" -gt 0
+            for package in "${packages[@]}"; do args+=(-p "$package"); done
+            if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--features ui/live-checks)
+            fi
+            if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+              cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
+            fi
+          fi
+          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+            export VOIDVIEW_REQUIRE_MODELS=1
+          fi
+          if [[ "$profile" == hosted && -n "$REPLAY_FILTER" ]]; then
+            args+=(--ignore-default-filter -E "$REPLAY_FILTER")
+          fi
+          cargo nextest run --no-fail-fast --profile "$profile" "${args[@]}" \
+            2>&1 | tee target/test-output/verify-test.log
+      - name: Run private X11 smoke tests
+        if: >-
+          matrix.shard == 1 && (fromJSON(needs.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(needs.scope.outputs.scope).packages, 'x11'))
+        shell: bash
+        env:
+          VOIDVIEW_XVFB_SMOKE: "1"
+        run: |
+          if [[ "$USE_ARCHIVE" == true ]]; then
+            args=(--cargo-metadata target/nextest/cargo-metadata.json
+              --binaries-metadata target/nextest/binaries-metadata.json)
+          else
+            args=(--locked)
+            mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
+            for package in "${packages[@]}"; do args+=(-p "$package"); done
+            if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--features ui/live-checks)
+            fi
+          fi
+          cargo nextest run "${args[@]}" -E 'package(x11)' --run-ignored only \
+            2>&1 | tee target/test-output/verify-xvfb.log
+      - name: Upload verify logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-output-workspace-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: target/test-output/
+          retention-days: 7
+
+  tooling:
+    name: Test CI routing and packaging tools
+    needs: scope
+    if: >-
+      fromJSON(needs.scope.outputs.check_scope).mode == 'full' ||
+      contains(fromJSON(needs.scope.outputs.check_scope).checks, 'routing') ||
+      contains(fromJSON(needs.scope.outputs.check_scope).checks, 'packaging')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test affected scope and release baselines
+        if: >-
+          fromJSON(needs.scope.outputs.check_scope).mode == 'full' ||
+          contains(fromJSON(needs.scope.outputs.check_scope).checks, 'routing')
+        run: |
+          rustup toolchain install
+          cargo xtask ci routing
+      - name: Test release assembly and draft recovery
+        if: ${{ !inputs.packaging_checked && (fromJSON(needs.scope.outputs.check_scope).mode == 'full' || contains(fromJSON(needs.scope.outputs.check_scope).checks, 'packaging')) }}
+        run: cargo xtask ci packaging
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "${base}/${archive}"
+          curl -sSfL "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep " ${archive}\$" | sha256sum -c -
+          tar -xzf "${archive}" gitleaks
+      - name: Scan history
+        run: ./gitleaks git --redact --verbose --exit-code 1
+      - name: Test pre-push routing and secret scanning
+        run: PATH="$PATH:$PWD" cargo xtask ci hook

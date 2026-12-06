@@ -1,0 +1,49 @@
+[package]
+name = "placement"
+description = "Game window tracking and FrameGeometry-driven overlay placement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "placement-check"
+path = "src/bin/placement-check.rs"
+required-features = ["live-checks"]
+
+[lints]
+workspace = true
+
+[features]
+default = ["live-checks"]
+live-checks = ["dep:atomicwrites", "dep:clap", "dep:overlay-wayland", "dep:platform"]
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+capture = { path = "../capture" }
+overlay = { path = "../overlay", default-features = false }
+thiserror = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+atomicwrites = { version = "0.4", optional = true }
+clap = { workspace = true, optional = true }
+hud-geometry = { path = "../hud-geometry" }
+capture-wayland = { path = "../capture-wayland", default-features = false }
+platform = { path = "../platform", optional = true }
+overlay-wayland = { path = "../overlay-wayland", default-features = false, optional = true }
+serde = { workspace = true }
+serde_json.workspace = true
+tracing = "0.1"
+
+[target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
+overlay = { path = "../overlay", default-features = false, features = ["test-support"] }
+capture = { path = "../capture", features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+overlay-wayland = { path = "../overlay-wayland", default-features = false }
+rustix = { version = "1.1.6", features = ["event", "fs", "std"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client", "server"] }
+wayland-server = "0.31.14"

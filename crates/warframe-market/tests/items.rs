@@ -1,0 +1,535 @@
+mod common;
+
+use common::{FakeTransport, ok};
+use warframe_market::{Listing, MarketError, MarketItems};
+
+/// The shape of `/v2/items`, verified against the live endpoint. Trimmed from the real payload of
+/// 3,838 entries (1.61 MB, measured 2026-08-22); every entry below is a real one, kept whole so
+/// the shapes the resolver branches on are the shapes the market actually publishes.
+const ITEMS: &str = r#"{"apiVersion":"0.25.0","data":[
+    {"id":"54a73e65e779893a797fff33","slug":"braton_prime_blueprint",
+     "gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","tags":["weapon","prime"],
+     "ducats":25,"i18n":{"en":{"name":"Braton Prime Blueprint"}}},
+    {"id":"54ca39abe7798915c1c11e10","slug":"creeping_bullseye",
+     "gameRef":"/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol",
+     "tags":["mod"],"maxRank":5,"i18n":{"en":{"name":"Creeping Bullseye"}}},
+    {"id":"5program0000000000000000","slug":"legendary_fusion_core",
+     "tags":["fusion core"],"i18n":{"en":{"name":"Legendary Fusion Core"}}},
+    {"id":"551085aee77989729e1416d0","slug":"arcane_barrier",
+     "gameRef":"/Lotus/Upgrades/CosmeticEnhancers/Defensive/InstantShieldOnDamage",
+     "tags":["arcane"],"maxRank":5,"bulkTradable":true,"i18n":{"en":{"name":"Arcane Barrier"}}},
+    {"id":"57e91e65c76eb74c087f492f","slug":"ayatan_orta_sculpture",
+     "gameRef":"/Lotus/Types/Items/FusionTreasures/OroFusexC","tags":["ayatan_sculpture"],
+     "bulkTradable":true,"maxAmberStars":1,"maxCyanStars":3,
+     "i18n":{"en":{"name":"Ayatan Orta Sculpture"}}},
+    {"id":"54a74454e779892d5e5155ff","slug":"streamline",
+     "gameRef":"/Lotus/Upgrades/Mods/Warframe/AvatarAbilityEfficiencyMod",
+     "tags":["mod","warframe","rare"],"subtypes":["regular","atragraph"],"maxRank":5,
+     "i18n":{"en":{"name":"Streamline"}}},
+    {"id":"54a73e65e779893a797ffef1","slug":"braton_prime_set",
+     "gameRef":"/Lotus/Weapons/Tenno/Rifle/BratonPrime","tags":["set"],
+     "i18n":{"en":{"name":"Braton Prime Set"}}}
+],"error":null}"#;
+
+#[test]
+fn an_item_id_resolves_to_the_collections_own_identity() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.catalog_path("54a73e65e779893a797fff33"),
+        Some("/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint")
+    );
+}
+
+#[test]
+fn an_item_with_no_game_reference_resolves_to_nothing() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(items.catalog_path("5program0000000000000000"), None);
+    // It is still known, so its name can be shown on the row.
+    assert_eq!(
+        items.name("5program0000000000000000"),
+        Some("Legendary Fusion Core")
+    );
+}
+
+#[test]
+fn an_unknown_item_id_resolves_to_nothing() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(items.catalog_path("not-an-item-id"), None);
+    assert_eq!(items.name("not-an-item-id"), None);
+}
+
+#[test]
+fn the_english_name_is_kept_for_display() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.name("54ca39abe7798915c1c11e10"),
+        Some("Creeping Bullseye")
+    );
+    assert_eq!(items.len(), 7);
+}
+
+#[test]
+fn a_malformed_payload_is_rejected() {
+    assert_eq!(
+        MarketItems::from_response(b"not json").unwrap_err(),
+        MarketError::Malformed
+    );
+}
+
+#[test]
+fn fetching_asks_the_items_route() {
+    let transport = FakeTransport::new(vec![ok(ITEMS)]);
+
+    let items = MarketItems::fetch(&transport).expect("items fetch");
+
+    assert_eq!(items.len(), 7);
+    let seen = transport.seen();
+    assert!(seen[0].url.ends_with("/v2/items"), "url: {}", seen[0].url);
+    // The item table is public. Sending the credential with it would spend the account's identity
+    // on a request that does not need it.
+    assert_eq!(seen[0].token, None);
+}
+
+#[test]
+fn a_plain_collection_row_resolves_to_a_listing_with_no_context() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.listing_for("/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint", false),
+        Some(Listing {
+            item_id: "54a73e65e779893a797fff33",
+            rank: None,
+            subtype: None,
+            per_trade: None,
+        })
+    );
+    assert_eq!(items.listing_for("/Lotus/Types/Nothing", false), None);
+}
+
+#[test]
+fn the_two_quoted_ranks_are_the_unranked_stack_and_a_maxed_copy() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+    const MOD: &str = "/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol";
+
+    // Still reconciled, still flaggable, still removable: comparability is a different question.
+    assert!(items.comparable("54ca39abe7798915c1c11e10"));
+
+    assert_eq!(
+        items.listing_for(MOD, false),
+        Some(Listing {
+            item_id: "54ca39abe7798915c1c11e10",
+            rank: Some(0),
+            subtype: None,
+            per_trade: None,
+        })
+    );
+    assert_eq!(
+        items.listing_for(&format!("{MOD}#5"), true),
+        Some(Listing {
+            item_id: "54ca39abe7798915c1c11e10",
+            rank: Some(5),
+            subtype: None,
+            per_trade: None,
+        })
+    );
+    assert_eq!(items.listing_for(&format!("{MOD}#3"), false), None);
+}
+
+#[test]
+fn a_relic_row_resolves_to_its_refinement_subtype() {
+    const RELIC: &str = r#"{"apiVersion":"0.25.0","data":[
+        {"id":"6054dd685221e30057500f63","slug":"axi_a1_relic",
+         "gameRef":"/Lotus/Types/Game/Projections/T4VoidProjectionE","tags":["relic","axi"],
+         "bulkTradable":true,"subtypes":["intact","exceptional","flawless","radiant"],
+         "i18n":{"en":{"name":"Axi A1 Relic"}}}
+    ],"error":null}"#;
+    let items = MarketItems::from_response(RELIC.as_bytes()).expect("items parse");
+    const BASE: &str = "/Lotus/Types/Game/Projections/T4VoidProjectionE";
+
+    // One market entry for four rows: the refinement is what tells them apart.
+    assert!(!items.comparable("6054dd685221e30057500f63"));
+
+    assert_eq!(
+        items.listing_for(&format!("{BASE}Bronze"), false),
+        Some(Listing {
+            item_id: "6054dd685221e30057500f63",
+            rank: None,
+            subtype: Some("intact"),
+            per_trade: Some(1),
+        })
+    );
+    assert_eq!(
+        items.listing_for(&format!("{BASE}Platinum"), false),
+        Some(Listing {
+            item_id: "6054dd685221e30057500f63",
+            rank: None,
+            subtype: Some("radiant"),
+            per_trade: Some(1),
+        })
+    );
+    // The base path names no refinement, and a listing has to name one.
+    assert_eq!(items.listing_for(BASE, false), None);
+    // A suffix that is not a tier is not a refinement this table knows.
+    assert_eq!(items.listing_for(&format!("{BASE}Copper"), false), None);
+}
+
+#[test]
+fn an_arcane_declares_its_rank_and_its_trade_size_together() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+    const ARCANE: &str = "/Lotus/Upgrades/CosmeticEnhancers/Defensive/InstantShieldOnDamage";
+
+    assert_eq!(
+        items.listing_for(ARCANE, false),
+        Some(Listing {
+            item_id: "551085aee77989729e1416d0",
+            rank: Some(0),
+            subtype: None,
+            per_trade: Some(1),
+        })
+    );
+    assert_eq!(
+        items.listing_for(&format!("{ARCANE}#5"), true),
+        Some(Listing {
+            item_id: "551085aee77989729e1416d0",
+            rank: Some(5),
+            subtype: None,
+            per_trade: Some(1),
+        })
+    );
+}
+
+#[test]
+fn a_sculpture_whose_stars_are_unknown_resolves_to_nothing() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.listing_for("/Lotus/Types/Items/FusionTreasures/OroFusexC", false),
+        None
+    );
+}
+
+#[test]
+fn a_path_shared_by_subtypes_that_are_not_refinements_resolves_to_nothing() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.listing_for(
+            "/Lotus/Upgrades/Mods/Warframe/AvatarAbilityEfficiencyMod",
+            false
+        ),
+        None
+    );
+}
+
+#[test]
+fn a_plain_order_names_the_row_of_its_path() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.row_of("54a73e65e779893a797fff33", None, None),
+        Some("/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint".to_owned())
+    );
+}
+
+#[test]
+fn a_mod_order_names_the_row_of_its_rank() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+    const MOD: &str = "/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol";
+
+    assert_eq!(
+        items.row_of("54ca39abe7798915c1c11e10", Some(0), None),
+        Some(MOD.to_owned())
+    );
+    assert_eq!(
+        items.row_of("54ca39abe7798915c1c11e10", Some(5), None),
+        Some(format!("{MOD}#5"))
+    );
+    assert_eq!(
+        items.row_of("54ca39abe7798915c1c11e10", Some(3), None),
+        None
+    );
+    assert_eq!(items.row_of("54ca39abe7798915c1c11e10", None, None), None);
+}
+
+#[test]
+fn a_relic_order_names_the_row_of_its_refinement() {
+    const RELIC: &str = r#"{"apiVersion":"0.25.0","data":[
+        {"id":"6054dd685221e30057500f63","slug":"axi_a1_relic",
+         "gameRef":"/Lotus/Types/Game/Projections/T4VoidProjectionE","tags":["relic","axi"],
+         "bulkTradable":true,"subtypes":["intact","exceptional","flawless","radiant"],
+         "i18n":{"en":{"name":"Axi A1 Relic"}}}
+    ],"error":null}"#;
+    let items = MarketItems::from_response(RELIC.as_bytes()).expect("items parse");
+    const BASE: &str = "/Lotus/Types/Game/Projections/T4VoidProjectionE";
+
+    assert_eq!(
+        items.row_of("6054dd685221e30057500f63", None, Some("intact")),
+        Some(format!("{BASE}Bronze"))
+    );
+    assert_eq!(
+        items.row_of("6054dd685221e30057500f63", None, Some("radiant")),
+        Some(format!("{BASE}Platinum"))
+    );
+    assert_eq!(items.row_of("6054dd685221e30057500f63", None, None), None);
+    assert_eq!(
+        items.row_of("6054dd685221e30057500f63", None, Some("gilded")),
+        None
+    );
+}
+
+#[test]
+fn an_order_on_a_path_shared_by_subtypes_that_are_not_refinements_names_no_row() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(
+        items.row_of("54a74454e779892d5e5155ff", None, Some("regular")),
+        None
+    );
+}
+
+#[test]
+fn what_no_row_can_be_named_for_resolves_to_nothing() {
+    let items = MarketItems::from_response(ITEMS.as_bytes()).expect("items parse");
+
+    assert_eq!(items.row_of("57e91e65c76eb74c087f492f", None, None), None);
+    assert_eq!(items.row_of("5program0000000000000000", None, None), None);
+    assert_eq!(items.row_of("not-an-item-id", None, None), None);
+    // A set's path names the built item, and the collection carries only its parts.
+    assert_eq!(items.row_of("54a73e65e779893a797ffef1", None, None), None);
+    assert_eq!(
+        items.row_of("54a73e65e779893a797fff33", Some(2), None),
+        None
+    );
+    assert_eq!(
+        items.row_of("54a73e65e779893a797fff33", None, Some("intact")),
+        None
+    );
+}
+
+#[test]
+fn selling_requires_unambiguous_non_set_identity_and_exact_rank() {
+    let items = MarketItems::from_response(br#"{"data":[
+      {"id":"set","gameRef":"/Lotus/Pet","tags":["set"],"i18n":{"en":{"name":"Pet Set"}}},
+      {"id":"pet","gameRef":"/Lotus/Pet","i18n":{"en":{"name":"Pet"}}},
+      {"id":"mod","gameRef":"/Lotus/Mod","maxRank":10,"i18n":{"en":{"name":"Primed Continuity"}}},
+      {"id":"amb1","gameRef":"/Lotus/Amb","i18n":{"en":{"name":"A"}}},
+      {"id":"amb2","gameRef":"/Lotus/Amb","subtypes":["regular","atragraph"],"i18n":{"en":{"name":"B"}}}
+    ]}"#).unwrap();
+    assert_eq!(
+        items.holding_listing("/Lotus/Pet", None).unwrap().item_id,
+        "pet"
+    );
+    assert_eq!(items.set_listing("/Lotus/Pet").unwrap().item_id, "set");
+    assert!(items.holding_listing("/Lotus/Amb", None).is_none());
+    assert_eq!(
+        items.holding_listing("/Lotus/Mod", Some(10)).unwrap().rank,
+        Some(0)
+    );
+    assert_eq!(
+        items
+            .holding_listing("/Lotus/Mod#10", Some(10))
+            .unwrap()
+            .rank,
+        Some(10)
+    );
+    assert_eq!(
+        items
+            .holding_listing("/Lotus/Mod#5", Some(10))
+            .unwrap()
+            .rank,
+        Some(5)
+    );
+    assert_eq!(
+        items
+            .holding_listing("/Lotus/Mod#10", Some(5))
+            .unwrap()
+            .rank,
+        Some(10)
+    );
+    assert!(items.holding_listing("/Lotus/Mod#11", Some(10)).is_none());
+}
+
+#[test]
+fn empty_public_table_is_unavailable() {
+    let transport = FakeTransport::new(vec![ok("{\"data\":[]}")]);
+    assert_eq!(
+        MarketItems::fetch(&transport).unwrap_err(),
+        MarketError::Malformed
+    );
+}
+
+#[test]
+fn duplicate_and_blank_public_ids_reject_the_table() {
+    for body in [
+        r#"{"data":[{"id":"same"},{"id":"same","gameRef":"/Lotus/Foo"}]}"#,
+        r#"{"data":[{"id":"  "}]}"#,
+        r#"{"data":[{"id":""}]}"#,
+    ] {
+        let transport = FakeTransport::new(vec![ok(body)]);
+        assert_eq!(
+            MarketItems::fetch(&transport).unwrap_err(),
+            MarketError::Malformed
+        );
+    }
+}
+
+#[test]
+fn nameless_siblings_do_not_become_selling_identities() {
+    let items = MarketItems::from_response(
+        br#"{"data":[
+      {"id":"named","gameRef":"/Lotus/Foo","i18n":{"en":{"name":"Foo"}}},
+      {"id":"nameless","gameRef":"/Lotus/Foo","i18n":{"en":{"name":" "}}},
+      {"id":"nameless-set","gameRef":"/Lotus/Set","tags":["set"]},
+      {"id":"named-set","gameRef":"/Lotus/Set","tags":["set"],"i18n":{"en":{"name":"Example Set"}}},
+      {"id":"retired","i18n":{"en":{"name":"Retired"}}}
+    ]}"#,
+    )
+    .unwrap();
+    assert!(items.holding_listing("/Lotus/Foo", None).is_none());
+    assert!(items.set_listing("/Lotus/Set").is_none());
+    assert_eq!(items.name("retired"), Some("Retired"));
+    assert_eq!(items.catalog_path("retired"), None);
+}
+
+const SET_BULK: &str = r#"{"data":[
+  {"id":"set","slug":"example_prime_set","gameRef":"/Lotus/Example","tags":["set"],"i18n":{"en":{"name":"Example Prime Set"}}},
+  {"id":"bp","slug":"example_prime_blueprint","gameRef":"/Lotus/Bp","i18n":{"en":{"name":"Example Prime Blueprint"}}},
+  {"id":"blade","slug":"example_prime_blade","gameRef":"/Lotus/Blade","i18n":{"en":{"name":"Example Prime Blade"}}}
+]}"#;
+const SET_DETAIL: &str = r#"{"data":{"id":"set","items":[
+  {"id":"set","slug":"example_prime_set","gameRef":"/Lotus/Example","setRoot":true,"setParts":["set","bp","blade"],"tradable":true},
+  {"id":"bp","slug":"example_prime_blueprint","gameRef":"/Lotus/Bp","setRoot":false,"quantityInSet":1,"tradable":true},
+  {"id":"blade","slug":"example_prime_blade","gameRef":"/Lotus/Blade","setRoot":false,"quantityInSet":2,"tradable":true}
+]}}"#;
+
+#[test]
+fn public_set_detail_validates_root_members_quantities_and_sends_no_credentials() {
+    let items = MarketItems::from_response(SET_BULK.as_bytes()).unwrap();
+    let transport = FakeTransport::new(vec![ok(SET_DETAIL)]);
+    let bundle = items
+        .fetch_set(&transport, "set", "example_prime_set")
+        .unwrap();
+    assert_eq!(
+        bundle
+            .members
+            .iter()
+            .map(|m| (m.item_id.as_str(), m.quantity))
+            .collect::<Vec<_>>(),
+        [("bp", 1), ("blade", 2)]
+    );
+    let seen = transport.seen();
+    assert!(seen[0].url.ends_with("/v2/item/example_prime_set/set"));
+    assert!(seen[0].token.is_none() && seen[0].body.is_none());
+    assert_eq!(
+        items.fetch_set(&transport, "set", "../orders"),
+        Err(MarketError::Malformed)
+    );
+    assert_eq!(transport.seen().len(), 1);
+}
+
+#[test]
+fn public_set_detail_rejects_missing_or_ambiguous_members_and_bad_quantities() {
+    let items = MarketItems::from_response(SET_BULK.as_bytes()).unwrap();
+    let original: serde_json::Value = serde_json::from_str(SET_DETAIL).unwrap();
+    let mut bad = Vec::new();
+    let mut v = original.clone();
+    v["data"]["id"] = "wrong".into();
+    bad.push(v);
+    let mut v = original.clone();
+    v["data"]["items"][2]["quantityInSet"] = 0.into();
+    bad.push(v);
+    let mut v = original.clone();
+    v["data"]["items"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("quantityInSet");
+    bad.push(v);
+    let mut v = original.clone();
+    v["data"]["items"][2]["id"] = "bp".into();
+    bad.push(v);
+    let mut v = original.clone();
+    v["data"]["items"][0]["setParts"] = serde_json::json!(["set", "bp"]);
+    bad.push(v);
+    let mut v = original.clone();
+    v["data"]["items"][2]["gameRef"] = "/Lotus/Wrong".into();
+    bad.push(v);
+    for v in bad {
+        let transport = FakeTransport::new(vec![ok(&v.to_string())]);
+        assert_eq!(
+            items.fetch_set(&transport, "set", "example_prime_set"),
+            Err(MarketError::Malformed)
+        );
+    }
+    let missing = FakeTransport::new(vec![common::status(404)]);
+    assert_eq!(
+        items.fetch_set(&missing, "set", "example_prime_set"),
+        Err(MarketError::Rejected)
+    );
+    let limited = FakeTransport::new(vec![common::status(429)]);
+    assert_eq!(
+        items.fetch_set(&limited, "set", "example_prime_set"),
+        Err(MarketError::RateLimited)
+    );
+}
+
+#[test]
+fn same_name_and_dimensions_do_not_identify_a_dump_quote() {
+    let items = MarketItems::from_response(
+        br#"{"data":[
+      {"id":"one","gameRef":"/Lotus/One","i18n":{"en":{"name":"Twin"}}},
+      {"id":"two","gameRef":"/Lotus/Two","i18n":{"en":{"name":"Twin"}}},
+      {"id":"ranked","gameRef":"/Lotus/Ranked","maxRank":10,"i18n":{"en":{"name":"Twin"}}}
+    ]}"#,
+    )
+    .unwrap();
+    assert!(!items.quote_identity_is_unique(&items.holding_listing("/Lotus/One", None).unwrap()));
+    assert!(
+        items
+            .quote_identity_is_unique(&items.holding_listing("/Lotus/Ranked#5", Some(10)).unwrap())
+    );
+}
+
+#[test]
+fn malformed_ranked_relic_and_unmatched_quote_identity_are_rejected() {
+    let items = MarketItems::from_response(br#"{"data":[
+      {"id":"relic","slug":"relic","gameRef":"/Lotus/Types/Game/Projections/Test","maxRank":5,"subtypes":["intact"],"i18n":{"en":{"name":"Relic"}}},
+      {"id":"plain","gameRef":"/Lotus/Plain","i18n":{"en":{"name":"Twin"}}},
+      {"id":"ranked","gameRef":"/Lotus/Ranked","maxRank":5,"i18n":{"en":{"name":"Twin"}}}
+    ]}"#).unwrap();
+    assert!(
+        items
+            .holding_listing("/Lotus/Types/Game/Projections/TestBronze", None)
+            .is_none()
+    );
+    assert!(!items.quote_identity_is_unique(&Listing {
+        item_id: "ranked",
+        rank: None,
+        subtype: None,
+        per_trade: None
+    }));
+}
+
+#[test]
+fn shared_paths_resolve_only_unique_non_set_holdings() {
+    let body = br#"{"data":[
+        {"id":"set","gameRef":"/Lotus/A","tags":["set"],"i18n":{"en":{"name":"Bundle"}}},
+        {"id":"part","gameRef":"/Lotus/A","i18n":{"en":{"name":"Item"}}},
+        {"id":"one","gameRef":"/Lotus/B"},
+        {"id":"two","gameRef":"/Lotus/B"},
+        {"id":"mod","gameRef":"/Lotus/C","maxRank":5}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    assert_eq!(
+        items.listing_for("/Lotus/A", false).unwrap().item_id,
+        "part"
+    );
+    assert!(!items.comparable("set"));
+    assert_eq!(items.row_of("set", None, None), None);
+    assert_eq!(items.listing_for("/Lotus/B", false), None);
+    assert_eq!(items.listing_for("/Lotus/A#1", true), None);
+    assert_eq!(items.listing_for("/Lotus/C#6", true), None);
+}

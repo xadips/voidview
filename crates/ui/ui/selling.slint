@@ -1,0 +1,753 @@
+import { Pager } from "pager.slint";
+import { EquippedFilter } from "data.slint";
+import { CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Rule } from "components.slint";
+import { NavIcon } from "rail.slint";
+import { SellingCard } from "data.slint";
+
+export global MarketCategoryIcons {
+    out property <[string]> paths: [
+        "M 3 3 H 10 V 10 H 3 Z M 14 3 H 21 V 10 H 14 Z M 3 14 H 10 V 21 H 3 Z M 14 14 H 21 V 21 H 14 Z",
+        "M 12 3 L 21 12 L 12 21 L 3 12 Z",
+        "M 12 2 L 20 7 V 17 L 12 22 L 4 17 V 7 Z M 4 7 L 12 12 L 20 7 M 12 12 V 22",
+        "M 5 4 H 20 L 18 20 H 3 Z M 7 9 H 16 M 6 14 H 14",
+        "M 12 2 L 15 9 L 22 12 L 15 15 L 12 22 L 9 15 L 2 12 L 9 9 Z",
+        "M 4 12 H 5 M 11 12 H 12 M 18 12 H 19",
+        "M 3 6 L 12 2 L 21 6 L 12 10 Z M 3 11 L 12 15 L 21 11 M 3 16 L 12 20 L 21 16"
+    ];
+}
+
+// Compact controls keep their label available to assistive technology and their focus visible.
+export component SellingButton inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    in property <string> hint;
+    in property <color> tone: transparent;
+    in property <length> side-padding: 8px;
+    out property <bool> keyboard-focused: focus.has-focus && !root.pointer-focused;
+    private property <bool> pointer-focused;
+    in property <string> icon;
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    in property <bool> checkable: false;
+    property <string> pressed-key;
+    in property <int> focus-request;
+    changed focus-request => { if self.focus-request != 0 { self.focus-control(); } }
+    callback clicked;
+    public function focus-control() { focus.focus(); }
+    height: 30px;
+    min-width: root.text == "" ? 32px : content.preferred-width + 2 * root.side-padding;
+    preferred-width: root.min-width;
+    horizontal-stretch: 0;
+    border-width: focus.has-focus ? 2px : 1px;
+    border-color: focus.has-focus ? Tokens.gold : root.checkable ? transparent : root.active ? Tokens.gold : Tokens.rule-control;
+    background: root.checkable ? transparent : root.active ? Tokens.gold.with-alpha(0.18) : area.has-hover ? Tokens.raised : root.tone;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.active;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        enabled: root.enabled;
+        changed has-focus => {
+            if !self.has-focus {
+                root.pressed-key = "";
+                root.pointer-focused = false;
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat && root.pressed-key == "" { root.pressed-key = event.text; }
+                return accept;
+            }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if root.pressed-key == event.text { root.pressed-key = ""; root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea {
+            enabled: root.enabled;
+            clicked => { root.pointer-focused = true; focus.focus(); root.clicked(); }
+        }
+        Tooltip {
+            Rectangle {
+                visible: root.hint != "";
+                width: min(320px, tip.preferred-width + 16px);
+                height: tip.preferred-height + 12px;
+                background: Tokens.plate;
+                border-width: 1px; border-color: Tokens.rule-control;
+                tip := Label {
+                    x: 8px; y: 6px; width: parent.width - 16px;
+                    text: root.hint; wrap: true;
+                }
+            }
+        }
+    }
+    content := HorizontalLayout {
+        padding-left: root.side-padding; padding-right: root.side-padding; spacing: 5px;
+        if root.checkable: Rectangle {
+            width: 16px; height: 16px; cross-axis-self-alignment: center;
+            border-width: 1px; border-color: root.active ? Tokens.gold : Tokens.rule-control;
+            background: root.active ? Tokens.gold : transparent;
+            Label { width: parent.width; height: parent.height; text: "✓"; h-align: center; v-align: center; font-weight: 700; tint: Tokens.touchstone; visible: root.active; }
+        }
+        if root.icon != "": Rectangle {
+            width: 16px;
+            NavIcon { y: (parent.height - self.height) / 2; glyph-size: 16px; commands: root.icon; tint: root.active ? Tokens.gold : Tokens.platinum; }
+        }
+        if root.text != "": Label { text: root.text; v-align: center; tint: root.active ? Tokens.gold : Tokens.platinum; }
+    }
+}
+
+component SellingCheckBox inherits SellingButton {
+    checkable: true;
+    accessible-role: checkbox;
+}
+
+component InventoryBadge inherits SellingButton {
+    height: 20px; side-padding: 3px;
+    border-width: root.keyboard-focused ? 1px : 0px;
+    accessible-description: root.hint;
+}
+
+component InventoryCard inherits Rectangle {
+    in property <SellingCard> card;
+    in property <bool> show-quotes;
+    private property <string> info;
+    private property <string> focused-info;
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    in property <bool> listings-open;
+    in property <string> listings-return;
+    in property <string> trade-id;
+    in property <int> focus-revision;
+    in property <int> focus-action;
+    callback action-focus(int, bool);
+    private property <bool> trading: root.trade-id != "" && root.trade-id == root.card.id;
+    private property <bool> explanation-open;
+    callback listings(string, bool);
+    callback favorite(string);
+    callback trade(string);
+    callback reveal(length, length);
+
+    changed trading => { if !self.trading && root.trade-id == "" { trade-button.focus-control(); } }
+    background: Tokens.raised;
+    border-width: 1px;
+    border-color: root.trading ? Tokens.gold : Tokens.rule-control;
+    accessible-role: list-item;
+    accessible-label: root.card.accessible-detail;
+    VerticalLayout {
+        padding: 8px; spacing: 5px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 52px; height: 58px;
+                background: Tokens.touchstone;
+                border-width: 1px; border-color: Tokens.rule-control;
+                Image {
+                    width: parent.width; height: parent.height;
+                    source: root.card.portrait; image-fit: contain;
+                    visible: root.card.portrait.width > 0;
+                }
+                if root.card.portrait.width == 0: Label {
+                    width: parent.width; height: parent.height;
+                    text: "◇"; h-align: center; v-align: center; tint: Tokens.platinum-dim;
+                }
+                Rectangle {
+                    y: parent.height - self.height;
+                    width: parent.width; height: 17px;
+                    background: Tokens.touchstone.with-alpha(0.85);
+                    Label {
+                        width: parent.width; height: parent.height;
+                        text: "×" + root.card.count; h-align: center; v-align: center;
+                        accessible-role: text; accessible-label: root.card.count-label;
+                    }
+                }
+            }
+            VerticalLayout {
+                min-width: 0px; horizontal-stretch: 1; spacing: 1px;
+                Label { text: root.card.name; min-width: 0px; elide: true; font-weight: 700; accessible-role: text; accessible-label: self.text; }
+                if root.card.variant != "" || (root.card.rank != "" && root.card.rank != "—") || root.card.equipment-applicable: Label {
+                    text: root.card.variant != "" ? root.card.variant : root.card.rank != "" && root.card.rank != "—" ? "Rank " + root.card.rank : root.card.ownership;
+                    min-width: 0px; elide: true; tint: Tokens.platinum-dim;
+                    accessible-role: text; accessible-label: self.text;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    if root.currency-art-available: Image { source: root.currency-art; width: 15px; height: 15px; image-fit: contain; }
+                    Label {
+                        text: root.card.price == "—" ? "Est. —p" : "Est. " + root.card.price + "p";
+                        accessible-role: text;
+                        accessible-label: root.card.price == "—" ? "Platinum estimate unavailable" : root.card.price + (root.card.set-label == "" ? " platinum per copy" : " platinum per set");
+                    }
+                    if root.card.ducats != "": Image { source: @image-url("../../overlay/assets/ducats.svg"); width: 15px; height: 15px; image-fit: contain; }
+                    if root.card.ducats != "": Label { text: root.card.ducats; accessible-role: text; accessible-label: root.card.ducats + " redeemable Ducats per unit"; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 3px;
+                    if root.card.id != "": InventoryBadge {
+                        text: root.card.favorite ? "★" : "☆"; label: root.card.favorite ? "Remove " + root.card.name + " from favorites" : "Favorite " + root.card.name;
+                        hint: self.label; accessible-checkable: true; active: root.card.favorite;
+                        clicked => { root.favorite(root.card.id); }
+                    }
+                    if root.card.vault != "": InventoryBadge {
+                        text: root.card.vault == "Vault status unknown" ? "Vault ?" : "";
+                        label: root.card.vault; hint: self.label;
+                        icon: root.card.vault == "Vaulted"
+                            ? "M 6 10 H 18 V 21 H 6 Z M 8 10 V 7 A 4 4 0 0 1 16 7 V 10 M 12 14 V 17"
+                            : root.card.vault == "Unvaulted"
+                                ? "M 6 10 H 18 V 21 H 6 Z M 8 10 V 7 A 4 4 0 0 1 15 4 M 12 14 V 17" : "";
+                        changed keyboard-focused => {
+                            if self.keyboard-focused { root.focused-info = self.label; }
+                            else if root.focused-info == self.label { root.focused-info = ""; }
+                        }
+                        clicked => { root.info = root.info == self.label ? "" : self.label; }
+                    }
+                    if root.card.parent != "": InventoryBadge { text: root.card.parent == "Resulting item owned or mastered" ? "✓ Parent" : root.card.parent == "Resulting item unowned and unmastered" ? "◇ Parent" : "Parent ?"; label: root.card.parent; hint: self.label; changed keyboard-focused => { if self.keyboard-focused { root.focused-info = self.label; } else if root.focused-info == self.label { root.focused-info = ""; } } clicked => { root.info = root.info == self.label ? "" : self.label; } }
+                    if root.card.listed != "": InventoryBadge {
+                        text: "≡"; label: root.card.listed;
+                        hint: root.card.listed + ". Open order editor.";
+                        clicked => { root.trade(root.card.id); }
+                    }
+                    if root.card.set-label != "" || root.card.price == "—": InventoryBadge {
+                        text: "Details";
+                        label: root.card.set-label != "" ? "Explain " + root.card.set-label + ": " + root.card.name : "Explain missing price: " + root.card.name;
+                        active: root.explanation-open;
+                        accessible-expanded: root.explanation-open;
+                        clicked => { root.explanation-open = !root.explanation-open; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        if root.show-quotes && root.card.listing-source != "": HorizontalLayout {
+            spacing: 4px;
+            sell := SellingButton {
+                text: root.card.best-sell == "" ? "Sell (WTS)" : "WTS " + root.card.best-sell;
+                label: "Sell listings for " + root.card.name;
+                hint: "Offers from sellers. Lowest eligible ask: " + (root.card.best-sell == "" ? "unavailable" : root.card.best-sell);
+                tone: #592739;
+                focus-request: root.focus-action == 1 ? root.focus-revision : 0;
+                changed keyboard-focused => { root.action-focus(1, self.keyboard-focused); }
+                property <bool> return-focus: root.listings-open && root.listings-return == root.card.listing-source + "/sell";
+                changed return-focus => { if !self.return-focus && !root.listings-open && root.listings-return == root.card.listing-source + "/sell" { self.focus-control(); } }
+                clicked => { root.listings(root.card.listing-source, false); }
+            }
+            buy := SellingButton {
+                text: root.card.best-buy == "" ? "Buy (WTB)" : "WTB " + root.card.best-buy;
+                label: "Buy listings for " + root.card.name;
+                hint: "Offers from buyers. Highest eligible bid: " + (root.card.best-buy == "" ? "unavailable" : root.card.best-buy);
+                tone: #174e4c;
+                focus-request: root.focus-action == 2 ? root.focus-revision : 0;
+                changed keyboard-focused => { root.action-focus(2, self.keyboard-focused); }
+                property <bool> return-focus: root.listings-open && root.listings-return == root.card.listing-source + "/buy";
+                changed return-focus => { if !self.return-focus && !root.listings-open && root.listings-return == root.card.listing-source + "/buy" { self.focus-control(); } }
+                clicked => { root.listings(root.card.listing-source, true); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            if root.card.stock != "": SellingButton {
+                text: root.card.stock; label: root.card.name + ": " + root.card.stock;
+                hint: root.card.breakdown;
+                height: 26px; active: root.explanation-open;
+                tone: root.card.stock-tone == 1 ? #244341 : root.card.stock-tone == 2 ? #5c4125 : transparent;
+                clicked => { root.explanation-open = !root.explanation-open; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            trade-button := SellingButton {
+                text: root.card.trade; label: root.card.trade + " " + root.card.name; height: 26px;
+                visible: root.card.trade != ""; clicked => { root.trade(root.card.id); }
+                focus-request: root.focus-action == 3 ? root.focus-revision : 0;
+                changed keyboard-focused => {
+                    root.action-focus(3, self.keyboard-focused);
+                    if self.keyboard-focused { root.reveal(self.absolute-position.y, self.height); }
+                }
+            }
+        }
+        if root.info != "" || root.focused-info != "": Label { text: root.focused-info != "" ? root.focused-info : root.info; tint: Tokens.platinum-dim; wrap: true; }
+        if root.explanation-open && root.card.set-label != "": Label {
+            text: root.card.set-explanation; tint: Tokens.platinum-dim; wrap: true;
+            accessible-role: text; accessible-label: self.text;
+        }
+        if root.explanation-open && root.card.breakdown != "": Label { text: root.card.breakdown; tint: Tokens.platinum-dim; wrap: true; }
+        if root.explanation-open && root.card.price == "—": Label {
+            text: "A matching public price could not be verified for this item and rank. The item may still be listed.";
+            tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: self.text;
+        }
+    }
+}
+
+struct InventoryFilterData {
+    title: string,
+    choices: [string],
+    values: [int],
+}
+
+component InventoryFilterGroup inherits VerticalLayout {
+    in property <[string]> choices;
+    in property <string> title;
+    in property <int> value;
+    in property <[int]> values;
+    callback chose(int);
+    spacing: 2px;
+    Label { text: root.title; tint: Tokens.platinum-dim; }
+    HorizontalLayout {
+        spacing: 3px;
+        for choice[index] in root.choices: SellingButton {
+            height: 24px; side-padding: 3px;
+            text: choice; label: root.title + ": " + choice;
+            active: root.value == (root.values.length > index ? root.values[index] : index + 1);
+            checkable: true;
+            clicked => { root.chose(root.values.length > index ? root.values[index] : index + 1); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+export component SellingPage inherits Rectangle {
+    in property <[int]> inventory-filters;
+    in property <[string]> recipes;
+    in property <[bool]> recipe-selected;
+    in property <string> craft-status;
+    in property <string> coverage;
+    in property <bool> reverse;
+    in property <bool> crafting;
+    in property <string> trade-id;
+    in property <string> stock-status;
+    in property <bool> can-retry-orders;
+    callback retry-orders();
+    in property <bool> trade-pending;
+    in property <bool> trade-complete;
+    in property <int> trade-created-order: -1;
+    in-out property <bool> create-open;
+    callback begin-trade();
+    callback cancel-draft();
+    callback view-orders();
+    in property <string> trade-name;
+    in property <string> trade-detail;
+    in property <string> trade-feedback;
+    in-out property <string> trade-validation;
+    private property <string> trade-message: root.trade-validation != "" ? root.trade-validation : root.trade-feedback;
+    in property <string> trade-stock;
+    in property <[string]> trade-orders;
+    in property <bool> trade-can-create;
+    in property <bool> market-linked;
+    callback sign-in-trade();
+    in property <bool> trade-can-quote;
+    in property <int> trade-lot;
+    in-out property <string> trade-price;
+    in-out property <string> trade-quantity;
+    in-out property <bool> trade-visible;
+    in-out property <length> scroll-offset;
+    in-out property <int> viewport-start: max(0, floor(-scroller.content-offset / 160px - 2) * root.columns);
+    in-out property <int> viewport-size: max(root.columns, (ceil(scroller.viewport-height / 160px) + 6) * root.columns);
+    in property <int> extra-count;
+    private property <int> columns: root.width >= 1060px ? 3 : root.width >= 670px ? 2 : 1;
+    private property <int> filter-columns: root.width >= 1060px ? 3 : root.width >= 670px ? 2 : 1;
+    private property <[InventoryFilterData]> filter-groups: [
+        { title: "Selling", choices: ["Safe to list", "Overlisted"], values: [] },
+        { title: "Resulting item", choices: ["Owned or mastered", "Neither"], values: [] },
+        { title: "Copies owned", choices: ["More than one", "At most one"], values: [] },
+        { title: "Vault", choices: ["Vaulted", "Unvaulted"], values: [] },
+        { title: "Market order", choices: ["Listed", "Unlisted"], values: [] },
+        { title: "Part type", choices: ["Prime", "Non-Prime"], values: [] },
+        { title: "Favorites", choices: ["Only favorites", "Exclude favorites"], values: [] },
+        { title: "Minimum ask", choices: [">5p", ">10p", ">15p"], values: [5, 10, 15] },
+        { title: "Sets", choices: ["Complete", "Incomplete"], values: [] },
+        { title: "Refinement", choices: ["Intact", "Exceptional", "Flawless", "Radiant"], values: [] },
+        { title: "Ducats", choices: ["Redeemable", "None"], values: [] },
+    ];
+    private property <bool> crafting-open;
+    private property <string> trade-listings-return;
+    callback extra-filter(int, int);
+    callback toggle-recipe(int);
+    callback apply-crafting(bool);
+    callback sort-indexed(int);
+    callback reverse-sort();
+    callback favorite(string);
+    callback trade(string);
+    callback close-trade();
+    callback quote-trade(bool);
+    callback edit-trade(int);
+    callback submit-trade();
+    changed height => {
+        if root.height < 550px {
+            if root.trade-id != "" { root.filters-open = false; root.crafting-open = false; }
+            else if root.filters-open && root.crafting-open { root.crafting-open = false; }
+        }
+    }
+    changed trade-id => {
+        root.trade-listings-return = "";
+        if root.trade-id != "" && root.height < 550px {
+            root.filters-open = false;
+            root.crafting-open = false;
+        }
+    }
+    function chip(index: int) -> int { return index < root.inventory-filters.length ? root.inventory-filters[index] : 0; }
+    in-out property <string> focused-card;
+    in-out property <int> focused-action;
+    in property <string> focus-card;
+    in property <int> focus-action;
+    in property <int> focus-revision;
+    changed focus-revision => { if root.focus-card == "" { scroller.focus-list(); } }
+    in property <[SellingCard]> rows;
+    in property <bool> listings-open;
+    property <string> listings-return;
+    callback listings(string, bool);
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    in property <string> status;
+    in property <string> totals;
+    in property <bool> catalogue-ready;
+    in property <bool> can-refresh-catalogue;
+    in property <bool> can-refresh-inventory;
+    in-out property <int> category;
+    in property <string> set-status;
+    in property <bool> can-retry-sets;
+    in property <string> page-label;
+    in-out property <string> search-text;
+    in property <int> duplicate-index;
+    in property <int> sort-index;
+    in property <int> rank-index;
+    in property <int> price-index;
+    in property <[string]> price-labels;
+    in property <[int]> price-values;
+    in property <[string]> price-short-labels;
+    in property <int> equipped-index;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    private property <string> duplicate-rule: "Mods and arcanes count across ranks, except individual rolls. Other items need two copies and sets need two complete sets. Select Equipped to see fully equipped rows.";
+    property <bool> filters-open: false;
+    property <int> filter-count: root.extra-count + (root.rank-index != 0 ? 1 : 0) + (root.price-index != 0 ? 1 : 0) + (root.equipped-index != 0 ? 1 : 0);
+    property <string> active-filters: (root.rank-index != 0 ? "Rank " + (root.rank-index - 1) : "")
+        + (root.rank-index != 0 && (root.price-index != 0 || root.equipped-index != 0) ? " · " : "")
+        + (root.price-index >= 0 && root.price-index < root.price-short-labels.length ? root.price-short-labels[root.price-index] : "")
+        + (root.price-index != 0 && root.equipped-index != 0 ? " · " : "")
+        + (root.equipped-index == 1 ? "Equipped" : root.equipped-index == 2 ? "Unequipped" : "");
+    callback search(string); callback duplicate(bool); callback sort(bool); callback rank(int);
+    callback clear-rank(); callback price(int); callback equipped(EquippedFilter); callback clear-filters(); callback previous();
+    callback next(); callback refresh(); callback inventory(); callback retry-sets();
+    VerticalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding: Tokens.course; padding-top: Tokens.step; spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.totals; v-align: center; horizontal-stretch: 1; }
+            SellingButton {
+                label: "Refresh item list";
+                hint: root.catalogue-ready ? "Public item data ready. Refresh the item list." : "Refresh item list";
+                icon: root.catalogue-ready ? "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 12 7 V 12 L 15 14" : "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
+                enabled: root.can-refresh-catalogue;
+                clicked => { root.refresh(); }
+            }
+            if root.can-refresh-inventory: SellingButton {
+                label: "Refresh inventory"; hint: "Refresh inventory";
+                icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
+                clicked => { root.inventory(); }
+            }
+        }
+        if root.status != "": Label { text: root.status; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: root.status; }
+        if root.height >= 550px || root.trade-id == "": HorizontalLayout {
+            spacing: Tokens.tight;
+            for title[index] in ["All parts", "Parts", "Relics", "Mods", "Arcanes", "Misc", "Sets"]: SellingButton {
+                label: title; text: title; active: root.category == index;
+                icon: MarketCategoryIcons.paths[index];
+                clicked => { root.category = index; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.height >= 550px || root.trade-id == "": HorizontalLayout {
+            spacing: Tokens.tight;
+            for caption[index] in ["All owned parts", "Safe to list", "Overlisted"]: SellingButton {
+                text: caption; label: caption; accessible-checkable: true;
+                active: root.chip(0) == index;
+                clicked => { root.extra-filter(0, index); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            SellingButton { text: root.crafting ? "Keep for crafting ✓" : "Keep for crafting"; label: "Keep for crafting"; enabled: root.height >= 550px || root.trade-id == ""; hint: root.trade-id != "" && root.height < 550px ? "Close trade to change crafting options." : ""; accessible-expanded: root.crafting-open; active: root.crafting || root.crafting-open; clicked => { root.crafting-open = !root.crafting-open; if root.crafting-open && root.height < 550px { root.filters-open = false; } } }
+        }
+        if root.crafting-open: VerticalLayout {
+            spacing: 4px;
+            Label { text: root.craft-status; wrap: true; tint: Tokens.platinum-dim; }
+            if root.recipes.length > 0: KeyboardScroll {
+                height: 82px; label: "Recipes to reserve";
+                VerticalLayout {
+                    for recipe[index] in root.recipes: CheckBox {
+                        text: recipe; checked: index < root.recipe-selected.length && root.recipe-selected[index];
+                        toggled => { root.toggle-recipe(index); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                SellingButton { text: root.crafting ? "Disable reserve" : "Apply reserve"; label: self.text; enabled: root.crafting || root.craft-status != "Select outstanding recipes to preview the reserve."; clicked => { root.apply-crafting(!root.crafting); } }
+                SellingButton { text: "Done"; label: "Close crafting options"; clicked => { root.crafting-open = false; } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Rectangle { width: 17px; NavIcon {
+                glyph-size: 15px; y: (parent.height - self.height) / 2;
+                commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21";
+                tint: Tokens.platinum-dim;
+            } }
+            LineEdit { horizontal-stretch: 1; min-width: 100px; text <=> root.search-text; placeholder-text: "Search owned items"; accessible-label: "Search selling items"; edited(value) => { root.search(value); } }
+            ComboBox {
+                width: 165px; model: ["Name", "Platinum", "Ducats", "Amount", "Ducats per Platinum", "Live sell price", "Live buy price"];
+                current-index: root.sort-index; accessible-label: "Sort selling items";
+                Tooltip { text: @markdown("Ducats per Platinum uses redeemable Ducats divided by the lowest current online sell price per unit."); }
+                selected(_) => { root.sort-indexed(self.current-index); }
+            }
+            SellingButton { text: root.reverse ? "↑" : "↓"; label: "Reverse sorting direction"; hint: self.label; active: root.reverse; clicked => { root.reverse-sort(); } }
+            duplicates := SellingCheckBox { label: "Duplicates only"; text: "Duplicates only"; hint: root.duplicate-rule; active: root.duplicate-index == 1; clicked => { root.duplicate(root.duplicate-index != 1); } }
+            SellingButton { label: "Filters"; text: root.filter-count == 0 ? "Filters" : "Filters (" + root.filter-count + ")"; icon: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; active: root.filters-open || root.filter-count > 0; enabled: root.height >= 550px || root.trade-id == ""; hint: root.trade-id != "" && root.height < 550px ? "Close trade to change filters." : ""; accessible-expanded: root.filters-open; clicked => { root.filters-open = !root.filters-open; if root.filters-open && root.height < 550px { root.crafting-open = false; } } }
+        }
+        if root.trade-id != "" && root.height < 550px: Label {
+            text: "Close trade to change categories, filters or crafting options.";
+            tint: Tokens.platinum-dim; accessible-role: text;
+        }
+        if root.filter-count > 0 && (root.height >= 550px || root.trade-id == ""): HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.active-filters == "" ? root.filter-count + (root.filter-count == 1 ? " active filter" : " active filters") : "Active filters: " + root.active-filters; tint: Tokens.gold; v-align: center; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
+            SellingButton { label: "Clear filters"; text: "Clear filters"; clicked => { root.clear-filters(); } }
+        }
+        if root.filters-open: HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: "Rank"; v-align: center; }
+            ComboBox { model: ["Any rank", "Rank 0", "Rank 1", "Rank 2", "Rank 3", "Rank 4", "Rank 5", "Rank 6", "Rank 7", "Rank 8", "Rank 9", "Rank 10"]; current-index: root.rank-index; accessible-label: "Rank filter"; selected(_) => { if self.current-index == 0 { root.clear-rank(); } else if self.current-index > 0 { root.rank(self.current-index - 1); } } }
+            Label { text: "Est. Platinum"; v-align: center; }
+            ComboBox { model: root.price-labels; current-index: root.price-index; accessible-label: "Minimum platinum"; selected(_) => { if self.current-index >= 0 && self.current-index < root.price-values.length { root.price(root.price-values[self.current-index]); } } }
+            Label { text: "Equipped"; v-align: center; }
+            ComboBox { Tooltip { text: @markdown("At least one copy matches. Unknown equipped counts and sets are excluded."); } model: ["Any state", "Equipped", "Unequipped"]; current-index: root.equipped-index; accessible-label: "Equipped filter"; selected(_) => { root.equipped(self.current-index == 1 ? EquippedFilter.equipped : self.current-index == 2 ? EquippedFilter.unequipped : EquippedFilter.any); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.filters-open: KeyboardScroll {
+            height: root.height < 550px ? 78px : root.filter-columns == 3 ? 204px : 140px;
+            label: "Inventory filter groups";
+            VerticalLayout {
+                spacing: 5px;
+                padding-right: 14px;
+                for line in ceil(root.filter-groups.length / root.filter-columns): HorizontalLayout {
+                    spacing: 10px;
+                    for column in root.filter-columns: slot := Rectangle {
+                        property <int> group: line * root.filter-columns + column;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                        preferred-height: filter-cell.preferred-height;
+                        filter-cell := VerticalLayout {
+                            if slot.group < root.filter-groups.length: InventoryFilterGroup {
+                                title: root.filter-groups[slot.group].title;
+                                choices: root.filter-groups[slot.group].choices;
+                                values: root.filter-groups[slot.group].values;
+                                value: root.chip(slot.group);
+                                chose(v) => { root.extra-filter(slot.group, v); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if root.coverage != "": Label { text: root.coverage; tint: Tokens.platinum-dim; wrap: true; }
+        if root.category == 6 && root.set-status != "": HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.set-status; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: root.set-status; }
+            if root.can-retry-sets: SellingButton { label: "Retry set data"; text: "Retry sets"; icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16"; clicked => { root.retry-sets(); } }
+        }
+        if root.stock-status != "": HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.stock-status; tint: Tokens.gold; wrap: true; v-align: center; horizontal-stretch: 1; accessible-role: text; accessible-label: self.text; }
+            if root.can-retry-orders: SellingButton { text: "Retry account orders"; label: self.text; clicked => { root.retry-orders(); } }
+        }
+        if root.rows.length == 0 && root.catalogue-ready && (root.stock-status == "" || root.search-text != ""): HorizontalLayout {
+            spacing: Tokens.tight; vertical-stretch: 0;
+            if root.stock-status == "": Label { text: "No matching items."; tint: Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: self.text; }
+            if root.search-text != "": SellingButton { text: "Clear search"; label: self.text; clicked => { root.search-text = ""; root.search(""); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rule {}
+        scroller := KeyboardScroll {
+            label: "Selling items"; min-height: 80px;
+            content-offset <=> root.scroll-offset;
+            VerticalLayout {
+                spacing: 6px; padding-right: 14px;
+                for line in ceil(root.rows.length / root.columns): HorizontalLayout {
+                    spacing: 6px;
+                    for column in root.columns: Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px; preferred-width: 0px;
+                        preferred-height: grid-card.preferred-height;
+                        grid-card := VerticalLayout {
+                            if line * root.columns + column < root.rows.length: InventoryCard {
+                                card: root.rows[line * root.columns + column];
+                                show-quotes: root.width >= 320px;
+                                currency-art: root.currency-art; currency-art-available: root.currency-art-available;
+                                listings-open: root.listings-open; listings-return: root.listings-return; trade-id: root.trade-id;
+                                listings(id, buy) => {
+                                    root.trade-listings-return = "";
+                                    root.listings-return = id + (buy ? "/buy" : "/sell");
+                                    root.listings(id, buy);
+                                }
+                                focus-revision: self.card.id == root.focus-card ? root.focus-revision : 0;
+                                focus-action: root.focus-action;
+                                action-focus(action, focused) => {
+                                    if focused {
+                                        root.focused-card = self.card.id;
+                                        root.focused-action = action;
+                                    } else if root.focused-card == self.card.id && root.focused-action == action {
+                                        root.focused-card = "";
+                                        root.focused-action = 0;
+                                    }
+                                }
+                                favorite(id) => { root.favorite(id); }
+                                trade(id) => { root.trade(id); }
+                                reveal(y, height) => { scroller.reveal(y, height); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if root.trade-id != "": Rectangle {
+            background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control;
+            FocusScope {
+                width: parent.width; height: parent.height;
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                capture-key-pressed(event) => {
+                    if event.text == Key.Escape && root.create-open && !root.trade-pending && !root.listings-open {
+                        root.cancel-draft();
+                        return accept;
+                    }
+                    return reject;
+                }
+                VerticalLayout {
+                    padding: 8px; spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Label { text: root.trade-name; font-weight: 700; min-width: 0px; horizontal-stretch: 1; elide: true; }
+                        SellingButton {
+                            text: "Close"; label: "Close trade panel"; enabled: !root.trade-pending;
+                            property <bool> composing: root.create-open;
+                            init => { self.focus-control(); }
+                            changed composing => { if !self.composing && !root.listings-open { self.focus-control(); } }
+                            clicked => { root.close-trade(); }
+                        }
+                    }
+                    if root.trade-detail != "": Label { text: root.trade-detail; elide: true; tint: Tokens.platinum-dim; }
+                    if root.trade-stock != "": Label { text: root.trade-stock; elide: true; tint: Tokens.platinum-dim; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        if root.trade-can-quote: SellingButton {
+                            text: "Sell (WTS)"; label: "Open sell listings"; tone: #592739;
+                            property <bool> return-focus: root.listings-open && root.trade-listings-return == root.trade-id + "/sell";
+                            changed return-focus => {
+                                if !self.return-focus && !root.listings-open && root.visible && root.trade-listings-return == root.trade-id + "/sell" { self.focus-control(); }
+                            }
+                            clicked => {
+                                root.listings-return = "";
+                                root.trade-listings-return = root.trade-id + "/sell";
+                                root.quote-trade(false);
+                            }
+                        }
+                        if root.trade-can-quote: SellingButton {
+                            text: "Buy (WTB)"; label: "Open buy listings"; tone: #174e4c;
+                            property <bool> return-focus: root.listings-open && root.trade-listings-return == root.trade-id + "/buy";
+                            changed return-focus => {
+                                if !self.return-focus && !root.listings-open && root.visible && root.trade-listings-return == root.trade-id + "/buy" { self.focus-control(); }
+                            }
+                            clicked => {
+                                root.listings-return = "";
+                                root.trade-listings-return = root.trade-id + "/buy";
+                                root.quote-trade(true);
+                            }
+                        }
+                        if root.trade-created-order >= 0: SellingButton {
+                            text: "Edit created listing"; label: self.text;
+                            clicked => { root.edit-trade(root.trade-created-order); }
+                        }
+                        if root.trade-complete && root.trade-created-order < 0: SellingButton {
+                            text: "View My orders"; label: self.text;
+                            clicked => { root.view-orders(); }
+                        }
+                        if !root.trade-complete && root.trade-orders.length == 1: SellingButton {
+                            text: "Edit listing"; label: self.text;
+                            clicked => { root.edit-trade(0); }
+                        }
+                        if !root.trade-complete && root.trade-orders.length > 1: ComboBox {
+                            model: root.trade-orders; current-index: -1; accessible-label: "Choose listing to edit"; min-width: 155px;
+                            selected(_) => { root.edit-trade(self.current-index); }
+                        }
+                        if !root.market-linked && root.trade-can-quote: SellingButton { text: "Sign in to list"; label: self.text; clicked => { root.sign-in-trade(); } }
+                        if !root.create-open && root.trade-can-create: SellingButton {
+                            text: root.trade-complete ? "List more" : "List for sale";
+                            label: self.text; clicked => { root.begin-trade(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    if root.create-open: HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Label { text: "Price per trade"; accessible-role: none; }
+                            LineEdit {
+                                text <=> root.trade-price; accessible-label: "Price per trade";
+                                edited(_) => { root.trade-validation = ""; }
+                                input-type: InputType.number; min-width: 100px; enabled: !root.trade-pending;
+                                init => { self.focus(); }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            Label { text: "Units to list"; accessible-role: none; }
+                            LineEdit {
+                                text <=> root.trade-quantity; accessible-label: "Units to list";
+                                edited(_) => { root.trade-validation = ""; }
+                                input-type: InputType.number; min-width: 95px; enabled: !root.trade-pending;
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            Label { text: "Units per trade"; }
+                            Label { text: root.trade-lot; height: 32px; v-align: center; }
+                        }
+                        CheckBox { text: "Visible"; checked <=> root.trade-visible; enabled: !root.trade-pending; cross-axis-self-alignment: end; }
+                        SellingButton { text: "Cancel"; label: "Cancel listing draft"; enabled: !root.trade-pending; cross-axis-self-alignment: end; clicked => { root.cancel-draft(); } }
+                        SellingButton { text: "Publish sell order"; label: self.text; enabled: root.trade-can-create && !root.trade-pending; cross-axis-self-alignment: end; clicked => { root.submit-trade(); } }
+                    }
+                    if root.trade-message != "": Label { text: root.trade-message; wrap: true; tint: Tokens.gold; accessible-role: text; accessible-label: self.text; }
+                }
+            }
+        }
+        Pager {
+            context: "Selling"; range: root.page-label;
+            can-previous: root.can-previous; can-next: root.can-next;
+            previous => { root.previous(); } next => { root.next(); }
+        }
+    }
+    if duplicates.keyboard-focused: Rectangle {
+        width: 320px;
+        height: keyboard-tip.preferred-height + 12px;
+        x: min(duplicates.absolute-position.x - root.absolute-position.x, root.width - self.width - Tokens.course);
+        y: duplicates.absolute-position.y - root.absolute-position.y + duplicates.height + 4px;
+        background: Tokens.plate;
+        border-width: 1px; border-color: Tokens.rule-control;
+        keyboard-tip := Label {
+            x: 8px; y: 6px; width: parent.width - 16px;
+            text: root.duplicate-rule; wrap: true;
+        }
+    }
+
+}

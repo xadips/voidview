@@ -1,0 +1,303 @@
+import { Pager } from "pager.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+
+export struct RelicBrowseArtwork {
+    image: image,
+    has-image: bool,
+}
+
+export struct RelicBrowseDrop {
+    name: string,
+    rarity: string,
+    rarity-code: int,
+    match-kind: int,
+    original-index: int,
+    artwork: [RelicBrowseArtwork],
+}
+
+export struct RelicBrowseCard {
+    name: string,
+    ownership: string,
+    availability: string,
+    rewards: [RelicBrowseDrop],
+    artwork: [RelicBrowseArtwork],
+    accessible-detail: string,
+    highlighted: bool,
+    selected-refinement: string,
+}
+
+component RewardTile inherits Rectangle {
+    in property <RelicBrowseDrop> reward;
+    in property <bool> compact;
+    property <string> detail: root.reward.name + " · " + root.reward.rarity
+        + (root.compact && root.reward.match-kind == 2 ? " · Exact match" : root.compact && root.reward.match-kind == 1 ? " · Match" : "");
+    callback hover-detail(string, bool);
+    callback focus-detail(string, bool);
+    callback reveal(length, length);
+    changed detail => {
+        if focus.has-focus { root.focus-detail(root.detail, true); }
+        if area.has-hover { root.hover-detail(root.detail, true); }
+    }
+    min-width: 0px;
+    height: root.compact ? max(32px, name-label.y + name-label.height + 9px) : max(64px, rarity-label.y + rarity-label.height + 4px);
+    background: Tokens.well;
+    border-width: focus.has-focus || root.reward.match-kind > 0 ? 2px : 1px;
+    border-color: focus.has-focus ? Tokens.platinum : root.reward.match-kind > 0 ? Tokens.gold : Tokens.rule-bright;
+    accessible-role: list-item;
+    accessible-label: root.reward.name + ", " + root.reward.rarity
+        + (root.compact && root.reward.match-kind == 2 ? ", Exact match" : root.compact && root.reward.match-kind == 1 ? ", Match" : "");
+    forward-focus: focus;
+    if !root.compact: Rectangle {
+        x: 4px; y: 4px; width: 32px; height: 32px;
+        if root.reward.artwork.length > 0 && root.reward.artwork[0].has-image: Image {
+            width: parent.width; height: parent.height;
+            source: root.reward.artwork[0].image; image-fit: contain;
+        }
+        if root.reward.artwork.length == 0 || !root.reward.artwork[0].has-image: Label {
+            width: parent.width; height: parent.height;
+            text: "◇"; font-size: Tokens.size-mark; tint: Tokens.platinum-deep;
+            h-align: center; v-align: center;
+        }
+    }
+    Rectangle {
+        x: root.compact ? 8px : 4px;
+        y: root.compact ? name-label.y + name-label.height + 3px : 38px;
+        width: root.compact ? max(0px, parent.width - 16px) : 32px; height: 3px;
+        background: root.reward.rarity-code == 1 ? #b68159 : root.reward.rarity-code == 2 ? #abb4c1
+            : root.reward.rarity-code == 3 ? #d8b04a : Tokens.rule-control;
+    }
+    name-label := Label {
+        x: root.compact ? 8px : 40px; y: 4px; width: max(0px, parent.width - (root.compact ? 16px : 44px)); height: self.preferred-height;
+        text: root.reward.name; font-family: ReadingType.sans; font-size: ReadingType.body-size;
+        tint: Tokens.platinum; wrap: true; elide: true; max-lines: 2;
+        accessible-role: text; accessible-label: root.reward.name;
+    }
+    rarity-label := Label {
+        visible: !root.compact;
+        x: 40px; y: max(44px, name-label.height + 6px);
+        width: max(0px, parent.width - 44px); height: self.preferred-height;
+        wrap: true;
+        text: root.reward.rarity + (root.reward.match-kind == 2 ? " · Exact match" : root.reward.match-kind == 1 ? " · Match" : "");
+        font-family: ReadingType.sans; font-size: ReadingType.detail-size;
+        tint: Tokens.platinum-dim;
+        accessible-role: text; accessible-label: self.text;
+    }
+    focus := FocusScope {
+        width: parent.width; height: parent.height;
+        changed has-focus => {
+            if self.has-focus {
+                root.focus-detail(root.detail, true);
+                root.reveal(root.absolute-position.y, root.height);
+            } else {
+                root.focus-detail(root.detail, false);
+            }
+        }
+        area := TouchArea {
+            changed has-hover => {
+                root.hover-detail(root.detail, self.has-hover);
+            }
+            clicked => { focus.focus(); }
+        }
+    }
+}
+
+component BrowseCard inherits Rectangle {
+    in property <RelicBrowseCard> card;
+    in property <length> column-width;
+    in property <bool> compact;
+    property <int> reward-columns: 2;
+    property <length> reward-width: max(1px, (root.column-width - 3 * Tokens.tight) / 2);
+    callback hover-detail(string, bool);
+    callback focus-detail(string, bool);
+    callback reveal(length, length);
+    background: Tokens.raised;
+    border-width: root.card.highlighted ? 2px : 0px;
+    border-color: Tokens.gold;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    preferred-height: content.preferred-height;
+    accessible-role: list-item;
+    accessible-label: root.card.accessible-detail;
+    content := VerticalLayout {
+        alignment: start;
+        padding: Tokens.tight;
+        spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                background: Tokens.well;
+                if root.card.artwork.length > 0 && root.card.artwork[0].has-image: Image {
+                    source: root.card.artwork[0].image;
+                    image-fit: contain;
+                    width: parent.width;
+                    height: parent.height;
+                }
+                if root.card.artwork.length == 0 || !root.card.artwork[0].has-image: Label {
+                    text: "RELIC";
+                    tint: Tokens.platinum-deep;
+                    font-size: Tokens.size-small;
+                    width: parent.width;
+                    height: parent.height;
+                    h-align: center;
+                    v-align: center;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label { text: root.card.name; font-weight: 700; wrap: true; }
+                if root.card.highlighted: Label { text: "Selected: " + root.card.selected-refinement; tint: Tokens.gold; wrap: true; }
+                Label { text: root.card.ownership; tint: Tokens.gold; wrap: true; }
+                Label { text: root.card.availability; tint: Tokens.platinum-dim; wrap: true; }
+            }
+        }
+        Label { text: "POSSIBLE DROPS"; tint: Tokens.platinum-dim; font-family: ReadingType.sans; font-size: ReadingType.detail-size; }
+        GridLayout {
+            spacing: Tokens.tight;
+            vertical-stretch: 0;
+            for row in (root.card.rewards.length + root.reward-columns - 1) / root.reward-columns: Row {
+                for column in min(root.reward-columns, root.card.rewards.length - row * root.reward-columns): RewardTile {
+                    min-width: root.reward-width;
+                    max-width: root.reward-width;
+                    reward: root.card.rewards[row * root.reward-columns + column];
+                    compact: root.compact;
+                    hover-detail(detail, active) => { root.hover-detail(detail, active); }
+                    focus-detail(detail, active) => { root.focus-detail(detail, active); }
+                    reveal(y, height) => { root.reveal(y, height); }
+                }
+            }
+        }
+    }
+}
+
+export component RelicBrowser inherits Rectangle {
+    in property <[RelicBrowseCard]> cards;
+    property <string> hover-detail;
+    property <string> focus-detail;
+    changed cards => { root.hover-detail = ""; root.focus-detail = ""; }
+    in property <int> density-preference;
+    property <length> min-card-width: root.density-preference == 1 ? 420px : root.density-preference == 2 ? 340px : 380px;
+    property <int> columns: max(1, min(3, floor((root.width - 24px + Tokens.tight) / (root.min-card-width + Tokens.tight))));
+    property <length> card-width: max(1px, (root.width - 24px - (root.columns - 1) * Tokens.tight) / root.columns);
+    in-out property <string> search-text;
+    in-out property <bool> search-pending;
+    property <string> pending-search;
+    changed search-text => {
+        if root.search-pending && root.search-text != root.pending-search {
+            search-timer.running = false;
+            root.search-pending = false;
+        }
+    }
+    in-out property <int> owned;
+    in property <string> status;
+    in property <bool> catalogue-available;
+    in property <bool> catalogue-loading;
+    in property <bool> ownership-available;
+    in property <string> page-label;
+    in property <int> scroll-revision;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    callback search(string);
+    callback set-owned(int);
+    callback previous();
+    callback next();
+    callback refresh-data();
+    callback refresh-inventory();
+
+    search-timer := Timer {
+        interval: 150ms;
+        triggered => {
+            self.running = false;
+            if root.search-pending && root.search-text == root.pending-search {
+                root.search-pending = false;
+                root.search(root.search-text);
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            LineEdit {
+                text <=> root.search-text;
+                placeholder-text: "Search relics or rewards";
+                accessible-label: "Search relics or rewards";
+                horizontal-stretch: 1;
+                edited(value) => {
+                    root.pending-search = value;
+                    root.search-pending = true;
+                    search-timer.running = false;
+                    search-timer.running = true;
+                }
+            }
+            ComboBox { horizontal-stretch: 0; enabled: root.ownership-available; model: ["All relics", "Owned only"]; current-index <=> root.owned; accessible-label: "Browse relic ownership"; selected(_) => { root.set-owned(self.current-index); } }
+            Stamp {
+                text: root.catalogue-loading ? "Loading relic catalogue…" : root.catalogue-available ? "Refresh data" : "Load relic catalogue";
+                enabled: !root.catalogue-loading;
+                clicked => { root.refresh-data(); }
+            }
+            if root.catalogue-available: Stamp { text: "Refresh inventory"; clicked => { root.refresh-inventory(); } }
+        }
+        Label { text: root.search-pending ? "Searching…" : root.status; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: self.text; }
+        Label {
+            text: root.hover-detail != "" ? root.hover-detail : root.focus-detail != "" ? root.focus-detail : " ";
+            tint: Tokens.platinum;
+            wrap: true;
+            height: 26px;
+            horizontal-stretch: 1;
+            accessible-role: text;
+            accessible-label: self.text;
+        }
+        catalogue-scroll := KeyboardScroll {
+            label: "Relic catalogue";
+            reset-revision: root.scroll-revision;
+            VerticalLayout {
+                spacing: Tokens.tight;
+                GridLayout {
+                    spacing: Tokens.tight;
+                    vertical-stretch: 0;
+                    Row {
+                        for column in root.columns: Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: root.card-width;
+                            max-width: root.card-width;
+                            min-height: 0px;
+                            max-height: 0px;
+                            preferred-height: 0px;
+                            vertical-stretch: 0;
+                        }
+                    }
+                    for row in (root.cards.length + root.columns - 1) / root.columns: Row {
+                        for column in min(root.columns, root.cards.length - row * root.columns): BrowseCard {
+                            min-width: root.card-width;
+                            max-width: root.card-width;
+                            column-width: root.card-width;
+                            card: root.cards[row * root.columns + column];
+                            compact: root.density-preference == 2;
+                            hover-detail(detail, active) => {
+                                if active { root.hover-detail = detail; }
+                                else if root.hover-detail == detail { root.hover-detail = ""; }
+                            }
+                            focus-detail(detail, active) => {
+                                if active { root.focus-detail = detail; }
+                                else if root.focus-detail == detail { root.focus-detail = ""; }
+                            }
+                            reveal(y, height) => { catalogue-scroll.reveal(y, height); }
+                        }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        Pager {
+            context: "Relic Browse"; range: root.page-label;
+            can-previous: root.can-previous; can-next: root.can-next;
+            previous => { root.previous(); } next => { root.next(); }
+        }
+    }
+}

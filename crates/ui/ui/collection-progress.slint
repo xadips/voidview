@@ -1,0 +1,58 @@
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { CollectionProgressRow } from "data.slint";
+
+export component CollectionProgressPage inherits Rectangle {
+    in property <string> summary;
+    in property <string> status;
+    in property <[CollectionProgressRow]> rows;
+    callback back();
+
+    VerticalLayout {
+        padding: Tokens.step; spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: "Progress"; font-family: ReadingType.sans; font-size: 19px; font-weight: 700; v-align: center; }
+            Stamp { text: "BACK TO COLLECTION"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; clicked => { root.back(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Label { text: root.summary; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.summary; }
+        Label { text: root.status; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                padding: 8px; spacing: 10px;
+                Label { text: "CATEGORY"; accessible-role: text; accessible-label: "CATEGORY"; width: 150px; font-family: ReadingType.sans; font-size: 12px; font-weight: 700; }
+                Label { text: "OWNED / ENTRIES"; accessible-role: text; accessible-label: "OWNED / ENTRIES"; horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; wrap: true; font-family: ReadingType.sans; font-size: 12px; font-weight: 700; }
+                Label { text: "MASTERED / POSSIBLY ELIGIBLE"; accessible-role: text; accessible-label: "MASTERED / POSSIBLY ELIGIBLE"; horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; wrap: true; font-family: ReadingType.sans; font-size: 12px; font-weight: 700; }
+            }
+            KeyboardScroll {
+                label: "Collection progress";
+                VerticalLayout {
+                    spacing: 4px;
+                    for row in root.rows: Rectangle {
+                        min-height: 50px; vertical-stretch: 0; background: Tokens.raised;
+                        accessible-role: list-item;
+                        accessible-label: row.category + "; owned " + row.ownership + "; " + row.ownership_detail + "; mastered " + row.mastery + "; " + row.mastery_detail;
+                        HorizontalLayout {
+                            padding-left: 8px; padding-right: 8px;
+                            padding-top: 5px; padding-bottom: 5px; spacing: 10px;
+                            Label { text: row.category; width: 150px; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; v-align: center; wrap: true; }
+                            VerticalLayout {
+                                horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; spacing: 3px;
+                                Label { text: row.ownership; wrap: true; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; }
+                                if row.ownership_detail != "": Label { text: row.ownership_detail; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; wrap: true; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; spacing: 3px;
+                                Label { text: row.mastery; wrap: true; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; }
+                                if row.mastery_detail != "": Label { text: row.mastery_detail; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; wrap: true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

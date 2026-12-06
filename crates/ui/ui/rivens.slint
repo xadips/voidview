@@ -1,0 +1,171 @@
+import { Pager } from "pager.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { RivenCard, RivenStat } from "data.slint";
+
+component RivenStatRow inherits Rectangle {
+    in property <RivenStat> stat;
+    in property <bool> compact;
+    height: max(root.compact ? 36px : 46px, stat-label.preferred-height + (root.compact ? 8px : 12px));
+    background: #22252a;
+    border-width: 1px;
+    border-color: Tokens.rule-bright;
+    accessible-role: text;
+    accessible-label: root.stat.accessible-detail;
+    HorizontalLayout {
+        padding-left: root.compact ? 8px : 10px; padding-right: root.compact ? 8px : 10px; spacing: root.compact ? 6px : 8px;
+        Rectangle {
+            min-width: 70px; max-width: 70px;
+            Rectangle {
+                width: parent.width; height: 26px; y: (parent.height - self.height) / 2;
+                background: root.stat.curse ? #342020 : #1b3025;
+                border-width: 1px; border-color: root.stat.curse ? #77463f : #426c50;
+                direction-label := Label {
+                    width: parent.width; height: parent.height;
+                    text: root.stat.curse ? "Negative" : "Positive";
+                    font-family: ReadingType.sans; font-size: 12px;
+                    tint: root.stat.curse ? #f0a89b : #a8d9ad;
+                    font-weight: 700; h-align: center; v-align: center;
+                }
+            }
+        }
+        stat-label := Label { text: root.stat.text; font-family: ReadingType.sans; font-size: 14px; wrap: true; v-align: center; horizontal-stretch: 1; }
+        grade-label := Label {
+            text: "Grade " + root.stat.grade; font-weight: 700; h-align: center; v-align: center;
+            font-family: ReadingType.sans; font-size: 12px;
+            min-width: 58px; max-width: 58px;
+        }
+        Rectangle {
+            min-width: 128px; max-width: 128px;
+            quality-label := Label {
+                text: "Quality: low → high"; font-family: ReadingType.sans; font-size: 12px;
+                tint: Tokens.platinum-dim; y: (parent.height - 30px) / 2;
+            }
+            track := Rectangle {
+                width: parent.width; height: 10px; y: (parent.height - 30px) / 2 + 20px;
+                background: Tokens.well; border-width: 1px; border-color: Tokens.rule-bright;
+                Rectangle {
+                    x: 2px; y: 2px; height: parent.height - 4px;
+                    width: (parent.width - 4px) * root.stat.quality;
+                    background: Tokens.gold;
+                }
+                marker := Rectangle {
+                    x: 2px + (parent.width - 6px) * root.stat.quality; y: 1px;
+                    width: 2px; height: parent.height - 2px; background: Tokens.platinum;
+                }
+            }
+        }
+    }
+}
+
+component RivenTile inherits Rectangle {
+    in property <RivenCard> card;
+    in property <bool> public;
+    in property <bool> compact;
+    property <string> metadata: root.card.summary + (root.card.polarity-mark == "" ? "" : " · Polarity: " + root.card.polarity-mark);
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    min-height: root.public ? 75px + root.card.lines * 21px : card-content.preferred-height;
+    background: Tokens.raised;
+    border-width: 1px;
+    border-color: Tokens.rule;
+    accessible-role: list-item;
+    accessible-label: root.card.weapon + (root.card.title-affix == "" ? "" : " " + root.card.title-affix) + (root.card.grade-summary == "" ? "" : "; " + root.card.grade-summary) + "; " + root.metadata + "; " + root.card.details;
+    card-content := VerticalLayout {
+        padding: root.compact ? 6px : 8px; spacing: 2px; alignment: start;
+        HorizontalLayout {
+            spacing: 6px;
+            Label { text: root.card.weapon; font-weight: 700; wrap: true; }
+            if root.card.title-affix != "": Label { text: root.card.title-affix; wrap: true; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.card.grade-summary != "": Label { text: root.card.grade-summary; tint: Tokens.gold; wrap: true; }
+        Label { text: root.metadata; tint: root.public ? Tokens.gold : Tokens.platinum-dim; wrap: true; }
+        if root.public: Label { text: root.card.details; tint: Tokens.platinum-dim; wrap: true; }
+        for stat in root.card.stats: RivenStatRow { stat: stat; compact: root.compact; }
+    }
+}
+
+export component RivensPage inherits Rectangle {
+    in property <[RivenCard]> rows;
+    in property <int> density-preference;
+    property <bool> compact-owned: !root.public && root.density-preference == 2;
+    in property <string> status;
+    in property <string> public-status;
+    in property <string> public-detail;
+    property <bool> sources-open;
+    in property <bool> can-inventory;
+    in property <bool> public;
+    in property <string> pending;
+    in property <string> page-label;
+    in-out property <string> search-text;
+    in property <int> grade;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    callback search(string);
+    callback set-grade(int);
+    callback previous();
+    callback next();
+    callback refresh-data();
+    callback refresh-inventory();
+    callback open-settings();
+
+    VerticalLayout {
+        padding: Tokens.step; spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.status; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; v-align: center; accessible-role: text; accessible-label: root.status; }
+            Stamp { text: "REFRESH PUBLIC DATA"; clicked => { root.refresh-data(); } }
+            if root.can-inventory: Stamp { text: "REFRESH INVENTORY"; clicked => { root.refresh-inventory(); } }
+            if !root.can-inventory: Stamp { text: "OPEN SETTINGS"; clicked => { root.open-settings(); } }
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: (root.public ? "Community weapon builds · " : "Owned Rivens · ") + root.public-status; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; v-align: center; accessible-role: text; accessible-label: self.text; }
+            Stamp {
+                text: root.sources-open ? "Hide sources" : "Show sources";
+                text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                accessible-expanded: root.sources-open;
+                clicked => { root.sources-open = !root.sources-open; }
+            }
+        }
+        if root.sources-open: Label {
+            text: root.public-detail; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true;
+            accessible-role: text; accessible-label: root.public-detail;
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            LineEdit { horizontal-stretch: 1; text <=> root.search-text; placeholder-text: "Search weapon"; accessible-label: "Search Riven weapon"; edited(value) => { root.search(value); } }
+            if !root.public: ComboBox { model: ["All grades", "S or better", "A+ or better", "A or better", "A- or better", "B+ or better", "B or better", "B- or better", "C+ or better", "C or better", "C- or better", "F or better"]; current-index: root.grade; accessible-label: "Minimum Riven grade"; selected(_) => { root.set-grade(self.current-index); } }
+        }
+        if root.pending != "": Label { text: root.pending; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.pending; }
+        KeyboardScroll {
+            label: root.public ? "Community weapon builds" : "Owned Rivens";
+            card-list := VerticalLayout {
+                spacing: 4px; alignment: start;
+                // Reserve 16px for the scrollbar and keep each paired card at least 440px wide.
+                property <int> columns: root.public || root.width < (root.density-preference == 1 ? 1084px : 884px) + 2 * Tokens.step + 16px ? 1 : 2;
+                for row-index in ceil(root.rows.length / card-list.columns): HorizontalLayout {
+                    spacing: 4px; vertical-stretch: 0;
+                    RivenTile {
+                        card: root.rows[row-index * card-list.columns]; public: root.public; compact: root.compact-owned;
+                    }
+                    if card-list.columns == 2 && row-index * 2 + 1 < root.rows.length: RivenTile {
+                        card: root.rows[row-index * 2 + 1]; public: false; compact: root.compact-owned;
+                    }
+                    if card-list.columns == 2 && row-index * 2 + 1 >= root.rows.length: Rectangle {
+                        min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+        Pager {
+            context: "Rivens"; range: root.page-label;
+            can-previous: root.can-previous; can-next: root.can-next;
+            previous => { root.previous(); } next => { root.next(); }
+        }
+    }
+}

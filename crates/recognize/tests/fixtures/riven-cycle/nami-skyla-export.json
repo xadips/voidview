@@ -1,0 +1,89 @@
+{
+  "affixes": {
+    "Melee": {
+      "WeaponMeleeComboEfficiencyMod": {
+        "prefix": "forti",
+        "suffix": "us"
+      },
+      "WeaponMeleeDamageMod": {
+        "prefix": "visi",
+        "suffix": "ata"
+      },
+      "WeaponMeleeFactionDamageCorpus": {
+        "prefix": "manti",
+        "suffix": "tron"
+      },
+      "WeaponMeleeRangeIncMod": {
+        "prefix": "locti",
+        "suffix": "tor"
+      },
+      "WeaponStunChanceMod": {
+        "prefix": "hexa",
+        "suffix": "dex"
+      },
+      "WeaponProcTimeMod": {
+        "prefix": "deci",
+        "suffix": "des"
+      },
+      "WeaponMeleeFactionDamageGrineer": {
+        "prefix": "argi",
+        "suffix": "con"
+      },
+      "WeaponMeleeFinisherDamageMod": {
+        "prefix": "exi",
+        "suffix": "cta"
+      }
+    }
+  },
+  "classes": {
+    "Melee": {
+      "WeaponMeleeComboEfficiencyMod": {
+        "value": 0.00816,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponMeleeDamageMod": {
+        "value": 0.0183,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponMeleeFactionDamageCorpus": {
+        "value": 0.005,
+        "unit": "Multiplier",
+        "reverse": false
+      },
+      "WeaponMeleeRangeIncMod": {
+        "value": 0.02158,
+        "unit": "Flat",
+        "reverse": false
+      },
+      "WeaponStunChanceMod": {
+        "value": 0.01,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponProcTimeMod": {
+        "value": 0.01111,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponMeleeFactionDamageGrineer": {
+        "value": 0.005,
+        "unit": "Multiplier",
+        "reverse": false
+      },
+      "WeaponMeleeFinisherDamageMod": {
+        "value": 0.0133,
+        "unit": "Percent",
+        "reverse": false
+      }
+    }
+  },
+  "weapons": {
+    "/Lotus/Weapons/Tenno/Melee/Swords/CutlassAndPoignard/CutlassPoignardSwords": {
+      "name": "Nami Skyla",
+      "attenuation": 1.2,
+      "category": "Melee"
+    }
+  }
+}

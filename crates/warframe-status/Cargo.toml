@@ -1,0 +1,35 @@
+[package]
+name = "warframe-status"
+version.workspace = true
+description = "The warframe.market presence socket: online, in-game, invisible"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+live = ["dep:net", "dep:tungstenite", "dep:tracing"]
+
+[dependencies]
+net = { path = "../net", optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# Linux WSS uses net's platform verifier. Windows keeps tungstenite's native-root/WebPKI
+# verifier: platform chain revocation retrieval can block synchronously for 10 seconds and cannot
+# be interrupted by shutting down the active socket during a presence-worker join.
+tungstenite = { optional = true, version = "0.30", default-features = false, features = ["rustls-tls-native-roots", "handshake"] }
+zeroize.workspace = true
+tracing = { version = "0.1", optional = true }
+
+[dev-dependencies]
+# For `examples/presence_probe.rs`, which reads the credential the way the app does and talks to
+# the live socket, an escape hatch for when a bug only shows in the real server's behaviour.
+warframe-market = { path = "../warframe-market", features = ["live"] }
+
+[lints]
+workspace = true
+
+[[example]]
+name = "presence_probe"
+required-features = ["live"]

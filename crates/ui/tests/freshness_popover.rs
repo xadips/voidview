@@ -1,0 +1,372 @@
+//! Hover, keyboard, and minimum-size layout of the shared freshness panel.
+use i_slint_backend_testing::{
+    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
+};
+use runtime::{
+    Observation, Runtime,
+    access::{AccessMode, PersistedSetup, Preferences},
+    collection::{CollectionIntent, fake_session},
+    fake::FakeBackend,
+};
+use slint::{
+    ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, PhysicalSize, VecModel,
+    platform::{Key, PointerEventButton, WindowEvent},
+};
+use std::{path::Path, sync::Arc, time::Duration};
+use ui::{
+    FreshnessIndicator, FreshnessTone,
+    shell::{Shell, ShellOptions},
+};
+
+fn capture(shell: &Shell, name: &str) {
+    let image = shell.window().window().take_snapshot().unwrap();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = std::fs::File::create(dir.join(name)).unwrap();
+    let mut png = png::Encoder::new(file, image.width(), image.height());
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    png.write_header()
+        .unwrap()
+        .write_image_data(image.as_bytes())
+        .unwrap();
+}
+
+fn move_pointer(shell: &Shell, position: LogicalPosition) {
+    shell
+        .window()
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    shell.window().window().take_snapshot().unwrap();
+}
+fn click(shell: &Shell, position: LogicalPosition) {
+    let window = shell.window().window();
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window.take_snapshot().unwrap();
+}
+fn key(shell: &Shell, key: Key) {
+    let window = shell.window().window();
+    window.dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    window.dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    window.take_snapshot().unwrap();
+}
+
+fn row_description(label: &str, status: &str, source: &str, coverage: &str, age: &str) -> String {
+    let coverage = if coverage.is_empty() {
+        String::new()
+    } else {
+        format!(", {coverage}")
+    };
+    let age = if age.is_empty() {
+        if label == "Inventory" {
+            "Scan time unknown".to_owned()
+        } else {
+            "Fetch time unknown".to_owned()
+        }
+    } else if label == "Inventory" {
+        format!("Scanned {age}")
+    } else {
+        format!("Fetched {age}")
+    };
+    format!("{label}, {status}{coverage}, {age}, {source}")
+}
+
+fn wait_for<T>(shell: &Shell, condition: impl Fn() -> Option<T>) -> T {
+    let start = std::time::Instant::now();
+    loop {
+        shell.pump();
+        if let Some(result) = condition() {
+            return result;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn check_game_transitions(shell: &Shell, runtime: &Runtime, fake: &FakeBackend) {
+    let sink = wait_for(shell, || fake.monitor_sinks().last().cloned());
+    let ui = shell.window();
+    let inventory = || ui.get_freshness_indicators().row_data(0).unwrap();
+    let status = |label: &str| (inventory().status == label).then_some(());
+
+    assert!(sink.send(Observation::GameProcess { running: true }));
+    wait_for(shell, || shell.slices().health.game_running.then_some(()));
+    runtime.dispatch(CollectionIntent::RefreshInventory);
+    wait_for(shell, || status("Live"));
+
+    assert!(sink.send(Observation::GameProcess { running: false }));
+    wait_for(shell, || status("Stale snapshot"));
+    assert_eq!(inventory().source, "Account snapshot");
+    assert!(!inventory().age.is_empty());
+
+    assert!(sink.send(Observation::GameProcess { running: true }));
+    wait_for(shell, || shell.slices().health.game_running.then_some(()));
+    assert_eq!(inventory().status, "Stale snapshot");
+    runtime.dispatch(CollectionIntent::RefreshInventory);
+    wait_for(shell, || status("Live"));
+}
+
+#[test]
+fn freshness_control_opens_on_hover_and_supports_pinning() {
+    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+        mock_time: true,
+        threading: false,
+        renderer_name: Some("software".into()),
+    })))
+    .unwrap();
+    let fake = Arc::new(FakeBackend::new().with_setup(PersistedSetup {
+        mode: AccessMode::Full,
+        preferences: Preferences::default(),
+    }));
+    fake.set_game_read(fake_session::inventory());
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let shell = Shell::new(runtime.clone(), ShellOptions::default()).unwrap();
+    let ui = shell.window();
+    ui.window().set_size(PhysicalSize::new(900, 560));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: LogicalSize::new(900.0, 560.0),
+    });
+    ui.show().unwrap();
+    check_game_transitions(&shell, &runtime, &fake);
+    let fixtures = [
+        (
+            "Inventory",
+            "Saved",
+            "Account snapshot",
+            "",
+            "2h ago",
+            FreshnessTone::Saved,
+        ),
+        (
+            "Items",
+            "Fresh",
+            "WFCD items",
+            "",
+            "4h ago",
+            FreshnessTone::Fresh,
+        ),
+        (
+            "Relics",
+            "Stale",
+            "WFCD pinned Relics catalogue",
+            "Snapshot 2026-11-01",
+            "8d ago",
+            FreshnessTone::Stale,
+        ),
+        (
+            "Bulk prices",
+            "Failed · cached",
+            "relics.run warframe.market dump",
+            "Prices cover 2026-11-27",
+            "2d ago",
+            FreshnessTone::RetainedFailure,
+        ),
+        (
+            "Riven export",
+            "Refreshing",
+            "DE Public Export",
+            "Upgrades 2026-11-20, weapons 2026-11-21",
+            "3h ago",
+            FreshnessTone::Refreshing,
+        ),
+        (
+            "Riven sheet",
+            "Unavailable",
+            "44bananas community sheet",
+            "",
+            "",
+            FreshnessTone::Unavailable,
+        ),
+        (
+            "Worldstate",
+            "Fresh",
+            "DE worldState.php",
+            "Payload 2026-11-29 12:00:00 UTC",
+            "35s ago",
+            FreshnessTone::Fresh,
+        ),
+    ];
+    let rows = fixtures
+        .iter()
+        .map(
+            |(label, status, source, coverage, age, tone)| FreshnessIndicator {
+                label: (*label).into(),
+                status: (*status).into(),
+                source: (*source).into(),
+                coverage: (*coverage).into(),
+                age: (*age).into(),
+                tone: *tone,
+            },
+        )
+        .collect::<Vec<_>>();
+    ui.set_freshness_indicators(ModelRc::new(VecModel::from(rows)));
+    ui.set_freshness_overall_status("Attention".into());
+    ui.set_freshness_overall_tone(FreshnessTone::Stale);
+    capture(&shell, "freshness-closed-900.png");
+    assert!(!ui.get_freshness_open());
+    let button = ElementHandle::find_by_accessible_label(ui, "Data freshness, Attention")
+        .next()
+        .unwrap();
+    assert_eq!(button.accessible_expanded(), Some(false));
+    for _ in 0..64 {
+        if ui.get_freshness_focused() {
+            break;
+        }
+        key(&shell, Key::Tab);
+    }
+    assert!(
+        ui.get_freshness_focused(),
+        "freshness control is reachable by Tab"
+    );
+    key(&shell, Key::Return);
+    assert!(ui.get_freshness_open(), "keyboard opens the panel");
+    key(&shell, Key::Escape);
+    assert!(!ui.get_freshness_open());
+    let origin = button.absolute_position();
+    let size = button.size();
+    assert!(
+        (origin.y - 6.0).abs() < 1.0,
+        "freshness control is centered in the title bar"
+    );
+    let chip = LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
+    assert!(origin.x >= 0.0 && origin.x + size.width <= 900.0 && origin.y + size.height <= 40.0);
+    for label in ["Minimize", "Maximize", "Close"] {
+        let control = ElementHandle::find_by_accessible_label(ui, label)
+            .next()
+            .unwrap();
+        assert!(control.absolute_position().x + control.size().width <= 900.0);
+    }
+    move_pointer(&shell, chip);
+    assert!(ui.get_freshness_open());
+    assert_eq!(button.accessible_expanded(), Some(true));
+    capture(&shell, "freshness-open-900.png");
+    let panel = ElementHandle::find_by_accessible_label(ui, "Data freshness details")
+        .next()
+        .unwrap();
+    let origin = panel.absolute_position();
+    let size = panel.size();
+    assert!(origin.x >= 0.0 && origin.x + size.width <= 900.0 && origin.y + size.height <= 560.0);
+    for (label, status, source, coverage, age, _) in fixtures {
+        let description = row_description(label, status, source, coverage, age);
+        let row = ElementHandle::find_by_accessible_label(ui, &description)
+            .next()
+            .unwrap();
+        let pos = row.absolute_position();
+        assert!(
+            pos.y >= origin.y && pos.y + row.size().height <= origin.y + size.height,
+            "{label}"
+        );
+    }
+    move_pointer(&shell, LogicalPosition::new(chip.x, 37.0));
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ui.get_freshness_open(),
+        "hover remains open in the gap above the panel"
+    );
+    move_pointer(&shell, LogicalPosition::new(chip.x, origin.y + 8.0));
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(ui.get_freshness_open(), "hover crossing stays open");
+    move_pointer(&shell, LogicalPosition::new(80.0, 500.0));
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(!ui.get_freshness_open());
+    move_pointer(&shell, chip);
+    click(&shell, chip);
+    move_pointer(&shell, LogicalPosition::new(80.0, 500.0));
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(ui.get_freshness_open(), "click pins the panel");
+    key(&shell, Key::Escape);
+    assert!(!ui.get_freshness_open());
+    key(&shell, Key::Return);
+    assert!(ui.get_freshness_open(), "Enter pins the panel");
+    key(&shell, Key::Return);
+    assert!(!ui.get_freshness_open(), "Enter toggles the panel");
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+    ui.window().take_snapshot().unwrap();
+    assert!(ui.get_freshness_open(), "Space pins the panel");
+    key(&shell, Key::Tab);
+    assert!(
+        !ui.get_freshness_open(),
+        "leaving the control dismisses the pinned panel"
+    );
+    move_pointer(&shell, chip);
+    click(&shell, chip);
+    click(&shell, LogicalPosition::new(80.0, 500.0));
+    assert!(
+        !ui.get_freshness_open(),
+        "outside click dismisses the panel"
+    );
+    ui.window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.6 });
+    ui.window().set_size(PhysicalSize::new(1440, 896));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: LogicalSize::new(900.0, 560.0),
+    });
+    capture(&shell, "freshness-closed-1.6.png");
+    let button = ElementHandle::find_by_accessible_label(ui, "Data freshness, Attention")
+        .next()
+        .unwrap();
+    let origin = button.absolute_position();
+    move_pointer(
+        &shell,
+        LogicalPosition::new(
+            origin.x + button.size().width / 2.0,
+            origin.y + button.size().height / 2.0,
+        ),
+    );
+    assert!(ui.get_freshness_open());
+    capture(&shell, "freshness-open-1.6.png");
+    let panel = ElementHandle::find_by_accessible_label(ui, "Data freshness details")
+        .next()
+        .unwrap();
+    let pos = panel.absolute_position();
+    assert!(
+        pos.x >= 0.0 && pos.x + panel.size().width <= 900.0 && pos.y + panel.size().height <= 560.0
+    );
+    for (label, status, source, coverage, age, _) in fixtures {
+        let description = row_description(label, status, source, coverage, age);
+        let row = ElementHandle::find_by_accessible_label(ui, &description)
+            .next()
+            .unwrap();
+        let row_pos = row.absolute_position();
+        assert!(
+            row_pos.y >= pos.y && row_pos.y + row.size().height <= pos.y + panel.size().height,
+            "{label} at 1.6 scale"
+        );
+    }
+    ui.set_freshness_overall_status("Saved".into());
+    ui.set_freshness_overall_tone(FreshnessTone::Saved);
+    capture(&shell, "freshness-saved-1.6.png");
+    let chip = ElementHandle::find_by_accessible_label(ui, "Data freshness, Saved")
+        .next()
+        .unwrap();
+    assert!(chip.absolute_position().x + chip.size().width <= 900.0);
+    let image = ui.window().take_snapshot().unwrap();
+    assert!(
+        image
+            .as_bytes()
+            .as_chunks::<4>()
+            .0
+            .contains(&[0xaa, 0xb7, 0xe1, 0xff]),
+        "saved inventory uses its own cool status color"
+    );
+    ui.set_freshness_overall_status("Public only".into());
+    ui.set_freshness_overall_tone(FreshnessTone::Unavailable);
+    capture(&shell, "freshness-public-only-1.6.png");
+    assert_eq!(ui.get_freshness_indicators().row_count(), 7);
+    ui.hide().unwrap();
+    runtime.shutdown();
+}

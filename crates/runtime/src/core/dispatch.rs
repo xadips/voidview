@@ -1,0 +1,346 @@
+//! Intent and monitor observation dispatch on the core thread.
+
+use crate::access;
+use crate::collection;
+use crate::intent::{Intent, IntentError, IntentId, Outcome};
+use crate::kiosk_poller;
+use crate::market;
+use crate::monitor;
+use crate::reward_session;
+use crate::rivens;
+use crate::selling;
+use crate::worker::Capability;
+use crate::worldstate;
+
+use super::{Core, Ctx, Observation, market_holdings};
+
+impl Core {
+    pub(super) fn invalidate_overlay_scans(&mut self) {
+        self.invalidate_screen_scan();
+        self.riven_chat_sequence = self.riven_chat_sequence.wrapping_add(1);
+        self.hub
+            .publish([crate::hub::SliceUpdate::RivenChat(std::sync::Arc::new(
+                crate::overlay::RivenChatCue {
+                    sequence: self.riven_chat_sequence,
+                    observed_at: None,
+                },
+            ))]);
+        self.riven_cycle_sequence = self.riven_cycle_sequence.wrapping_add(1);
+        self.hub
+            .publish([crate::hub::SliceUpdate::RivenCycle(std::sync::Arc::new(
+                crate::overlay::RivenCycleCue {
+                    sequence: self.riven_cycle_sequence,
+                    observed_at: None,
+                },
+            ))]);
+    }
+
+    fn invalidate_screen_scan(&mut self) {
+        self.overlay_scan_sequence = self.overlay_scan_sequence.wrapping_add(1);
+        self.hub.publish([
+            crate::hub::SliceUpdate::OverlayScan(std::sync::Arc::new(
+                crate::overlay::OverlayScanRequest {
+                    sequence: self.overlay_scan_sequence,
+                    generation: self.overlay_generation,
+                    requested_at: None,
+                },
+            )),
+            crate::hub::SliceUpdate::OverlayScanStatus(std::sync::Arc::new(
+                crate::overlay::OverlayScanResult {
+                    sequence: self.overlay_scan_sequence,
+                    generation: self.overlay_generation,
+                    status: crate::overlay::OverlayScanStatus::Idle,
+                },
+            )),
+        ]);
+    }
+
+    fn scan_screen(&mut self) -> crate::Outcome {
+        use crate::intent::{IntentError, Outcome};
+        if !self.access.policy().capture_screen {
+            return Outcome::Failed(IntentError::Denied("screen capture is disabled"));
+        }
+        let preferences = self.hub.snapshot().slices.setup.preferences;
+        if !preferences.riven_overlay && !preferences.relic_overlay && !preferences.kiosk_overlay {
+            return Outcome::Failed(IntentError::Denied("all overlays are disabled"));
+        }
+        if !self.overlay_ready || self.workers.count(Capability::Overlay) == 0 {
+            return Outcome::Failed(IntentError::Backend(crate::BackendError::Refused(
+                "overlay is not ready",
+            )));
+        }
+        self.overlay_scan_sequence = self.overlay_scan_sequence.wrapping_add(1);
+        self.hub
+            .publish([crate::hub::SliceUpdate::OverlayScan(std::sync::Arc::new(
+                crate::overlay::OverlayScanRequest {
+                    sequence: self.overlay_scan_sequence,
+                    generation: self.overlay_generation,
+                    requested_at: Some(std::time::Instant::now()),
+                },
+            ))]);
+        Outcome::Done
+    }
+
+    fn overlay_intent(&mut self, id: IntentId, overlay: crate::OverlayIntent) {
+        let outcome = if overlay == crate::OverlayIntent::ScanScreen {
+            self.scan_screen()
+        } else {
+            self.start_overlay(
+                Some(id),
+                matches!(overlay, crate::OverlayIntent::PreviewReward),
+            )
+        };
+        self.outcomes.push((id, outcome));
+    }
+
+    fn invalidate_for_intent(&mut self, intent: &Intent) {
+        if matches!(
+            intent,
+            Intent::Access(
+                access::AccessIntent::SetAccessMode(_)
+                    | access::AccessIntent::SetRivenOverlay(false)
+            )
+        ) {
+            self.invalidate_overlay_scans();
+        } else if matches!(
+            intent,
+            Intent::Access(
+                access::AccessIntent::SetRelicOverlay(false)
+                    | access::AccessIntent::SetKioskOverlay(false)
+            )
+        ) {
+            self.invalidate_screen_scan();
+        }
+    }
+
+    pub(super) fn intent(&mut self, id: IntentId, intent: Intent, resumed: bool) {
+        if let Intent::Overlay(overlay) = intent {
+            self.overlay_intent(id, overlay);
+            return;
+        }
+        self.invalidate_for_intent(&intent);
+        let before = self.access.policy();
+        let is_market = matches!(&intent, Intent::Market(_));
+        let retirement_revision = self.market.retirement_revision();
+        let waits_for_retirement = matches!(
+            &intent,
+            Intent::Market(market::MarketIntent::SignOut)
+                | Intent::Market(market::MarketIntent::SetPresence {
+                    status: None,
+                    auto: false
+                })
+        );
+        if is_market {
+            market::retry_retirement(&mut self.market);
+        }
+        let outcome_start = self.outcomes.len();
+        let backends = self.backends.clone();
+        let mut ctx = ctx!(self);
+        let outcome = match intent {
+            Intent::Access(i) => {
+                let recheck = matches!(i, access::AccessIntent::RecheckMemoryAccess);
+                let retry_cleanup = self.access.suspended()
+                    && !self.access.policy().allows(Capability::Capture)
+                    && matches!(
+                        i,
+                        access::AccessIntent::SetAccessMode(_)
+                            | access::AccessIntent::SetMasteryMarks(_)
+                            | access::AccessIntent::SetRivenOverlay(_)
+                            | access::AccessIntent::SetKioskOverlay(_)
+                            | access::AccessIntent::SetRelicOverlay(_)
+                    );
+                let dropping_capture = matches!(&i, access::AccessIntent::SetAccessMode(mode)
+                    if *mode < self.access.mode() && (!mode.policy().allows(Capability::Capture) || backends.access.portal_capture_status().is_some()));
+                let cleanup =
+                    if !self.access.transition_pending() && (retry_cleanup || dropping_capture) {
+                        kiosk_poller::retirement_backend(&self.kiosk_poller)
+                    } else {
+                        None
+                    };
+                let outcome = access::handle(
+                    &mut self.access,
+                    &backends.access,
+                    id,
+                    i,
+                    cleanup.clone(),
+                    &mut ctx,
+                );
+                if cleanup.is_some() && self.access.transition_pending() {
+                    kiosk_poller::prepare_retirement(&mut self.kiosk_poller, &mut ctx);
+                }
+                if recheck && self.access.memory_denied() && before.acquire_inventory {
+                    selling::on_game_lost(&mut self.selling);
+                    self.collection.invalidate_inventory_reads();
+                }
+                outcome
+            }
+            Intent::Collection(i) => {
+                let refresh_data = matches!(i, collection::CollectionIntent::RefreshItemData);
+                let outcome =
+                    collection::handle(&mut self.collection, &backends.inventory, id, i, &mut ctx);
+                if refresh_data {
+                    rivens::on_refresh_item_data(&mut self.rivens, &backends.inventory, &mut ctx);
+                }
+                outcome
+            }
+            Intent::Rivens(i) => {
+                rivens::handle(&mut self.rivens, &backends.inventory, id, i, &mut ctx)
+            }
+            Intent::Selling(i) => selling::handle(
+                &mut self.selling,
+                &self.market,
+                &backends.market,
+                id,
+                i,
+                &mut ctx,
+            ),
+            Intent::Market(i) => {
+                let holdings = market_holdings(&self.collection, &self.selling);
+                market::handle(
+                    &mut self.market,
+                    &backends.market,
+                    holdings,
+                    (
+                        &selling::public_books(&self.selling),
+                        selling::set_details(&self.selling),
+                    ),
+                    id,
+                    i,
+                    &mut ctx,
+                )
+            }
+            Intent::Worldstate(i) => {
+                worldstate::handle(&mut self.worldstate, &backends.worldstate, id, i, &mut ctx)
+            }
+            Intent::Overlay(_) => unreachable!("handled above"),
+            Intent::CollectReport => Outcome::Failed(IntentError::NotImplemented {}),
+        };
+        self.apply_policy_change(before);
+        if !resumed || outcome != Outcome::Accepted {
+            self.outcomes.push((id, outcome));
+        }
+        if is_market {
+            self.finish_market(
+                outcome_start,
+                Some(id),
+                retirement_revision,
+                waits_for_retirement,
+                false,
+            );
+        }
+    }
+
+    pub(super) fn finish_market(
+        &mut self,
+        start: usize,
+        intent: Option<IntentId>,
+        revision: u64,
+        explicit: bool,
+        is_write: bool,
+    ) {
+        let mut ctx = ctx!(self);
+        market::retire_presence(&mut self.market, &mut ctx);
+        self.market
+            .wait_for_retirement(intent, revision, explicit, is_write);
+        market::hold_outcomes(
+            &mut self.market,
+            &mut self.outcomes,
+            start,
+            &self.hub.active_intents(),
+        );
+    }
+
+    pub(super) fn observation(&mut self, generation: u64, observation: Observation) {
+        if !self.access.monitor_is_live(generation) {
+            return;
+        }
+        if matches!(
+            &observation,
+            Observation::GameProcess { running: false } | Observation::GameReplaced
+        ) {
+            self.invalidate_overlay_scans();
+        }
+        let backends = self.backends.clone();
+        let mut ctx = ctx!(self);
+        match observation {
+            Observation::GameProcess { running } => {
+                if !running {
+                    selling::on_game_lost(&mut self.selling);
+                    self.collection.invalidate_inventory_reads();
+                    self.collection.on_game_lost(&mut ctx);
+                }
+                access::on_game_process(&mut self.access, &backends.access, running, &mut ctx);
+                if running && self.access.memory_denied() && ctx.policy().acquire_inventory {
+                    selling::on_game_lost(&mut self.selling);
+                    self.collection.invalidate_inventory_reads();
+                }
+                ctx.update_health(|h| collection::on_game_process(h, running));
+            }
+            Observation::GameReplaced => {
+                selling::on_game_lost(&mut self.selling);
+                self.collection.invalidate_inventory_reads();
+                self.collection.on_game_lost(&mut ctx);
+                access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
+            }
+            Observation::InventorySynced => {
+                if ctx.policy().acquire_inventory {
+                    selling::on_game_lost(&mut self.selling);
+                }
+                collection::on_inventory_synced(
+                    &mut self.collection,
+                    &backends.inventory,
+                    &mut ctx,
+                );
+            }
+            Observation::LogMonitor(report) => {
+                ctx.update_health(|h| monitor::on_log_monitor(h, report));
+            }
+            Observation::RewardScreen { event, at } => {
+                reward_session::on_log(
+                    &mut self.reward_session,
+                    &backends.reward_session,
+                    event,
+                    at,
+                    self.collection.relic_index(),
+                    &mut ctx,
+                );
+            }
+            Observation::RivenCycle { at } => {
+                if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 5_000 {
+                    self.riven_cycle_sequence = self.riven_cycle_sequence.wrapping_add(1);
+                    ctx.publish(crate::hub::SliceUpdate::RivenCycle(std::sync::Arc::new(
+                        crate::overlay::RivenCycleCue {
+                            sequence: self.riven_cycle_sequence,
+                            observed_at: Some(
+                                at.observed_at.unwrap_or_else(std::time::Instant::now),
+                            ),
+                        },
+                    )));
+                }
+            }
+            Observation::RivenChatPreview { open, at } => {
+                if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 2_000 {
+                    self.riven_chat_sequence = self.riven_chat_sequence.wrapping_add(1);
+                    ctx.publish(crate::hub::SliceUpdate::RivenChat(std::sync::Arc::new(
+                        crate::overlay::RivenChatCue {
+                            sequence: self.riven_chat_sequence,
+                            observed_at: open
+                                .then(|| at.observed_at.unwrap_or_else(std::time::Instant::now)),
+                        },
+                    )));
+                }
+            }
+            Observation::Kiosk { event, at } => {
+                kiosk_poller::on_log(
+                    &mut self.kiosk_poller,
+                    &backends.kiosk_poller,
+                    event,
+                    at,
+                    self.collection.relic_index(),
+                    self.collection.relic_index_failed(),
+                    &mut ctx,
+                );
+            }
+        }
+    }
+}

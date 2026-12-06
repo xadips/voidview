@@ -1,0 +1,328 @@
+import { Pager } from "pager.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { MasteryHelperCard, MasteryHelperPart, MasteryHelperPrice } from "data.slint";
+import { RelicGlyph, NavIcon } from "rail.slint";
+import { IngredientRow } from "collection-crafting.slint";
+
+component HelperPrice inherits Rectangle {
+    in property <MasteryHelperPrice> price;
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    height: 38px;
+    accessible-role: text; accessible-label: root.price.accessible;
+    content := HorizontalLayout {
+        spacing: 5px;
+        if root.currency-art-available: Image { source: root.currency-art; width: 16px; height: 16px; image-fit: contain; }
+        if !root.currency-art-available: Label { text: "p"; width: 16px; height: 16px; h-align: center; tint: Tokens.platinum; }
+        VerticalLayout {
+            spacing: 0px; horizontal-stretch: 1;
+            Label { text: root.price.label; font-weight: 700; tint: Tokens.platinum; elide: true; }
+            Label { text: root.price.detail; font-size: Tokens.size-small; tint: Tokens.platinum-dim; elide: true; }
+        }
+    }
+}
+
+component HelperPart inherits Rectangle {
+    in property <MasteryHelperPart> part;
+    in property <string> item-path;
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    property <bool> expanded: root.part.routes-open;
+    callback routes-open(string, string, bool);
+    callback open-relic(string, string, string);
+    height: content.preferred-height;
+    focus := FocusScope {
+        width: parent.width; height: parent.height;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.expanded {
+                root.expanded = false; root.routes-open(root.item-path, root.part.path, false); badge-focus.focus(); return accept;
+            }
+            return reject;
+        }
+        content := VerticalLayout {
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 4px;
+                IngredientRow {
+                    horizontal-stretch: 1;
+                    ingredient: root.part.ingredient;
+                    image: root.part.artwork[0].image; has-image: root.part.artwork[0].has-image;
+                }
+                Rectangle {
+                    width: 90px; height: 56px; background: Tokens.plate;
+                    border-width: badge-focus.has-focus ? 2px : 1px;
+                    border-color: badge-focus.has-focus ? Tokens.gold : Tokens.rule;
+                    accessible-role: button; accessible-label: root.part.route-accessible;
+                    accessible-action-default => { badge-focus.focus(); root.expanded = !root.expanded; root.routes-open(root.item-path, root.part.path, root.expanded); }
+                    forward-focus: badge-focus;
+                    badge-focus := FocusScope {
+                        key-pressed(event) => {
+                            if event.text == Key.Return || event.text == " " {
+                                root.expanded = !root.expanded; root.routes-open(root.item-path, root.part.path, root.expanded); return accept;
+                            }
+                            return reject;
+                        }
+                        TouchArea { clicked => { badge-focus.focus(); root.expanded = !root.expanded; root.routes-open(root.item-path, root.part.path, root.expanded); } }
+                    }
+                    HorizontalLayout {
+                        padding: 5px; spacing: 4px;
+                        NavIcon { commands: RelicGlyph.commands; tint: Tokens.platinum; glyph-size: 24px; stroke-size: 1px; }
+                        Label { text: root.part.route-badge; font-weight: 700; v-align: center; horizontal-stretch: 1; }
+                    }
+                }
+            }
+            if root.part.quote[0].visible: HelperPrice {
+                price: root.part.quote[0]; currency-art: root.currency-art; currency-art-available: root.currency-art-available;
+            }
+            if root.expanded: VerticalLayout {
+                spacing: 3px; padding-left: 8px;
+                Label { text: root.part.route-accessible; font-size: Tokens.size-small; tint: Tokens.platinum-dim; wrap: true; }
+                for route in root.part.routes: Rectangle {
+                    height: 44px; background: Tokens.well;
+                    border-width: route-focus.has-focus ? 2px : 1px; border-color: route-focus.has-focus ? Tokens.gold : Tokens.rule;
+                    accessible-role: button; accessible-enabled: route.navigable;
+                    accessible-label: "Open " + route.name + ", " + route.quantity + " in Relics Browse";
+                    accessible-action-default => { if route.navigable { root.open-relic(root.item-path, route.path, route.name); } }
+                    forward-focus: route-focus;
+                    route-focus := FocusScope {
+                        enabled: route.navigable;
+                        key-pressed(event) => {
+                            if event.text == Key.Return || event.text == " " { root.open-relic(root.item-path, route.path, route.name); return accept; }
+                            return reject;
+                        }
+                        TouchArea { enabled: route.navigable; clicked => { route-focus.focus(); root.open-relic(root.item-path, route.path, route.name); } }
+                    }
+                    HorizontalLayout {
+                        padding: 3px; spacing: 8px;
+                        Rectangle {
+                            width: 36px; height: 36px; background: Tokens.plate;
+                            Image { width: parent.width; height: parent.height; image-fit: contain; source: route.artwork[0].image; }
+                            if !route.artwork[0].has-image: NavIcon { x: 6px; y: 6px; commands: RelicGlyph.commands; tint: Tokens.platinum-deep; glyph-size: 24px; stroke-size: 1px; }
+                        }
+                        Label { text: route.name; font-weight: 700; v-align: center; horizontal-stretch: 1; elide: true; }
+                        Label { text: route.quantity; tint: Tokens.platinum-dim; v-align: center; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component HelperCard inherits Rectangle {
+    in property <MasteryHelperCard> card;
+    in property <int> view;
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    in property <length> scroll-offset;
+    in property <length> viewport-height;
+    property <bool> in-viewport: self.y + root.scroll-offset < root.viewport-height && self.y + self.height + root.scroll-offset > 0px;
+    callback visibility(string, bool);
+    changed in-viewport => { root.visibility(root.card.path, root.in-viewport); }
+    changed card => { root.visibility(root.card.path, root.in-viewport); }
+    // Change trackers start with the current value, so report once after layout too.
+    Timer {
+        interval: 1ms;
+        running: true;
+        triggered => { root.visibility(root.card.path, root.in-viewport); self.running = false; }
+    }
+    property <bool> parts-expanded: root.card.parts-open;
+    property <bool> show-details: root.card.details-open;
+    callback parts-open(string, bool);
+    callback details-open(string, bool);
+    callback routes-open(string, string, bool);
+    callback open-relic(string, string, string);
+    callback open-foundry(string);
+    height: content.preferred-height;
+    background: Tokens.raised;
+    border-width: 1px; border-color: Tokens.rule;
+    accessible-role: list-item;
+    accessible-label: root.card.name + "; " + root.card.state + "; " + root.card.rank-label + "; " + root.card.action;
+    content := VerticalLayout {
+        padding: 10px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 72px; height: 72px; background: Tokens.well;
+                Image { width: parent.width; height: parent.height; source: root.card.artwork[0].image; image-fit: contain; }
+                if !root.card.artwork[0].has-image: Label {
+                    width: parent.width; height: parent.height;
+                    text: "◇"; font-size: 24px; tint: Tokens.platinum-deep; h-align: center; v-align: center;
+                }
+            }
+            VerticalLayout {
+                spacing: 3px; horizontal-stretch: 1;
+                Label { text: root.card.name; font-family: ReadingType.sans; font-size: 16px; font-weight: 700; wrap: true; }
+                if root.card.show-state: Label {
+                    text: root.card.state; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.gold; wrap: true;
+                }
+                Label { text: root.card.action; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.platinum; wrap: true; }
+                Label { text: root.card.rank-label + " · " + root.card.remaining-label; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; }
+            }
+        }
+        HorizontalLayout {
+            Rectangle { width: 82px; }
+            Rectangle {
+                width: 240px; height: 8px; background: Tokens.well; border-width: 1px; border-color: Tokens.rule-bright;
+                if root.card.cap-known && root.card.cap-fraction < 1: Rectangle {
+                    x: parent.width * root.card.cap-fraction; y: 1px; height: parent.height - 2px;
+                    width: max(0px, parent.width * (1 - root.card.cap-fraction) - 1px); background: Tokens.rule-bright;
+                }
+                if root.card.rank-known: Rectangle {
+                    x: 1px; y: 1px; height: parent.height - 2px;
+                    width: max(0px, (parent.width - 2px) * root.card.rank-fraction);
+                    background: Tokens.gold;
+                }
+                if root.card.cap-known && root.card.cap-fraction < 1: Rectangle {
+                    x: parent.width * root.card.cap-fraction; y: 0px; width: 2px; height: parent.height;
+                    background: Tokens.platinum;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.card.cap-label != "": Label {
+            text: root.card.cap-label; tint: Tokens.platinum-dim; font-family: ReadingType.sans; font-size: 12px; wrap: true;
+        }
+        if root.card.estimate != "": Label {
+            text: root.card.estimate; tint: Tokens.platinum-dim; font-family: ReadingType.sans; font-size: 12px; wrap: true;
+        }
+        if root.card.details != "" || root.card.has-recipe || (root.view == 0 && root.card.parts.length > 0): HorizontalLayout {
+            spacing: 8px;
+            if root.view == 0 && root.card.parts.length > 0: Stamp {
+                text: root.parts-expanded ? "HIDE PARTS" : "SHOW PARTS"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                accessible-label: self.text + " for " + root.card.name;
+                clicked => { root.parts-expanded = !root.parts-expanded; root.parts-open(root.card.path, root.parts-expanded); }
+            }
+            if root.card.details != "": Stamp {
+                text: root.show-details ? "HIDE DETAILS" : "DETAILS"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                accessible-label: self.text + " for " + root.card.name;
+                clicked => { root.show-details = !root.show-details; root.details-open(root.card.path, root.show-details); }
+            }
+            if root.card.has-recipe && (root.show-details || !root.card.foundry-in-details): Stamp { text: "OPEN IN FOUNDRY"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; accessible-label: "Open " + root.card.name + " in Foundry"; clicked => { root.open-foundry(root.card.path); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.view != 0 || root.parts-expanded: VerticalLayout {
+            spacing: 4px;
+            if root.card.set-quote[0].visible: HelperPrice {
+                price: root.card.set-quote[0]; currency-art: root.currency-art; currency-art-available: root.currency-art-available;
+            }
+            for part in root.card.parts: HelperPart {
+                part: part; item-path: root.card.path;
+                currency-art: root.currency-art; currency-art-available: root.currency-art-available;
+                routes-open(item, path, open) => { root.routes-open(item, path, open); }
+                open-relic(item, path, name) => { root.open-relic(item, path, name); }
+            }
+        }
+        if root.show-details: Label {
+            text: root.card.details; tint: Tokens.platinum-dim; wrap: true; font-family: ReadingType.sans; font-size: 12px;
+        }
+    }
+}
+
+export component MasteryHelperPage inherits Rectangle {
+    in property <[MasteryHelperCard]> rows;
+    in property <string> status;
+    in property <string> page-label;
+    in-out property <length> saved-scroll-offset;
+    in-out property <bool> restore-list-focus;
+    in property <int> filter;
+    in property <int> view;
+    in property <int> category;
+    in property <int> progress;
+    in property <int> sort;
+    in-out property <string> search-text;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    in property <image> currency-art;
+    in property <bool> currency-art-available;
+    callback back();
+    callback set-filter(int);
+    callback set-view(int);
+    callback set-category(int);
+    callback set-progress(int);
+    callback set-sort(int);
+    callback search(string);
+    callback previous();
+    callback next();
+    callback parts-open(string, bool);
+    callback details-open(string, bool);
+    callback routes-open(string, string, bool);
+    callback open-relic(string, string, string);
+    callback open-foundry(string);
+    callback card-visibility(string, bool);
+
+    init => {
+        if root.restore-list-focus {
+            root.restore-list-focus = false;
+            scroll.focus-list();
+        }
+    }
+    VerticalLayout {
+        padding: Tokens.step; spacing: Tokens.tight;
+        Label { text: "MASTERY HELPER"; font-size: Tokens.size-mark; font-weight: 700; }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Stamp { text: "COLLECTION"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; clicked => { root.back(); } }
+            ComboBox {
+                model: ["Suggestions", "Relics", "Platinum"];
+                current-index: root.view; accessible-label: "Mastery helper view";
+                selected(_) => { root.set-view(self.current-index); }
+            }
+            LineEdit {
+                horizontal-stretch: 1; text <=> root.search-text;
+                placeholder-text: "Search items, parts or relics";
+                accessible-label: "Search Mastery Helper";
+                edited(value) => { root.search(value); }
+            }
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            ComboBox {
+                model: ["All categories", "Warframes", "Weapons", "Companions", "Vehicles"];
+                current-index: root.category; accessible-label: "Mastery helper category";
+                selected(_) => { root.set-category(self.current-index); }
+            }
+            ComboBox {
+                model: ["All progress", "Unranked", "In progress", "History unknown"];
+                current-index: root.progress; accessible-label: "Mastery helper progress";
+                selected(_) => { root.set-progress(self.current-index); }
+            }
+            ComboBox {
+                model: ["All items", "Owned", "Missing / unowned", "In foundry", "Ownership unknown"];
+                current-index: root.filter; accessible-label: "Mastery helper filter";
+                selected(_) => { root.set-filter(self.current-index); }
+            }
+            ComboBox {
+                model: ["Recommended", "Name", "Remaining Mastery", "Missing parts cost"];
+                current-index: root.sort; accessible-label: "Sort Mastery Helper";
+                selected(_) => { root.set-sort(self.current-index); }
+            }
+        }
+        Label { text: root.status; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
+        scroll := KeyboardScroll {
+            label: "Mastery helper";
+            content-offset <=> root.saved-scroll-offset;
+            VerticalLayout {
+                spacing: 4px;
+                for row in root.rows: HelperCard {
+                    card: row; view: root.view;
+                    currency-art: root.currency-art; currency-art-available: root.currency-art-available;
+                    scroll-offset: scroll.content-offset; viewport-height: scroll.viewport-height;
+                    visibility(path, visible) => { root.card-visibility(path, visible); }
+                    parts-open(path, open) => { root.parts-open(path, open); }
+                    details-open(path, open) => { root.details-open(path, open); }
+                    routes-open(item, path, open) => { root.routes-open(item, path, open); }
+                    open-relic(item, path, name) => { root.open-relic(item, path, name); }
+                    open-foundry(path) => { root.open-foundry(path); }
+                }
+            }
+        }
+        Pager {
+            context: "Mastery Helper"; range: root.page-label;
+            can-previous: root.can-previous; can-next: root.can-next;
+            previous => { root.previous(); } next => { root.next(); }
+        }
+    }
+}

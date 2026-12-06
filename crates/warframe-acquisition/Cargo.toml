@@ -1,0 +1,86 @@
+[package]
+name = "warframe-acquisition"
+version.workspace = true
+description = "Read-only acquisition of Warframe inventory, rewards and market prices"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+test-fixtures = ["live"]
+live = ["dep:net", "dep:reqwest", "dep:libc", "dep:nix", "dep:proc-maps", "dep:read-process-memory", "dep:sysinfo", "dep:url"]
+
+[dependencies]
+heap-release = { path = "../heap-release" }
+time = "0.3"
+tracing = "0.1"
+secret = { path = "../secret" }
+net = { path = "../net", optional = true }
+atomicwrites = "0.4"
+memchr = "2"
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.10"
+tempfile.workspace = true
+thiserror.workspace = true
+url = { version = "2", optional = true }
+warframe-domain = { path = "../warframe-domain" }
+zeroize.workspace = true
+
+# Linux-only procfs and process_vm_readv support.
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+nix = { optional = true, version = "0.32", features = ["process", "uio"] }
+
+# Windows process-memory access is delegated to crates that contain their own unsafe code.
+# Pin `read-process-memory`: its preceding release was yanked.
+[target.'cfg(windows)'.dependencies]
+proc-maps = { version = "0.5", optional = true }
+read-process-memory = { version = "=0.2.0", optional = true }
+sysinfo = { optional = true, version = "0.39", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+static_assertions = "1"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "http_clients"
+required-features = ["live"]
+
+[[test]]
+name = "inventory_transport"
+required-features = ["live"]
+
+[[test]]
+name = "linux_proc"
+required-features = ["live"]
+
+[[test]]
+name = "live_inventory_acquisition"
+required-features = ["live"]
+
+[[test]]
+name = "live_linux_proc"
+required-features = ["live"]
+
+[[test]]
+name = "live_windows_proc"
+required-features = ["live"]
+
+[[test]]
+name = "market"
+required-features = ["live"]
+
+[[test]]
+name = "memory_access"
+required-features = ["live"]
+
+[[test]]
+name = "windows_proc"
+required-features = ["live"]

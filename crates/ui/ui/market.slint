@@ -1,0 +1,462 @@
+import { MarketCategoryIcons, SellingButton } from "selling.slint";
+import { NavIcon } from "rail.slint";
+import { MarketOrderRow, OrderIconButton } from "market-order-row.slint";
+import { Pager } from "pager.slint";
+import { MarketAction, MarketPresence, MarketRowAction } from "data.slint";
+import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Rule, Stamp } from "components.slint";
+import { MarketOrderCard, MarketListing } from "data.slint";
+
+// The standard LineEdit binds its accessibility value to raw text even in password mode.
+// Keep credential values out of accessibility snapshots while allowing keyboard input.
+component CredentialField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> secret: true;
+    callback focused(length, length);
+    min-width: 120px;
+    height: 32px;
+    horizontal-stretch: 1;
+    background: Tokens.raised;
+    border-width: 1px;
+    border-color: input.has-focus ? Tokens.gold : Tokens.rule-control;
+    clip: true;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value: "";
+    accessible-enabled: root.enabled;
+    accessible-action-set-value(value) => { if root.enabled { root.text = value; } }
+    forward-focus: input;
+    input := TextInput {
+        changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
+        x: 8px; width: parent.width - 16px; height: parent.height;
+        text <=> root.text;
+        color: Tokens.platinum;
+        font-family: ReadingType.sans;
+        font-size: ReadingType.body-size;
+        vertical-alignment: center;
+        input-type: root.secret ? InputType.password : InputType.text;
+        single-line: true;
+        enabled: root.enabled;
+        accessible-role: none;
+    }
+}
+
+component MarketButton inherits Stamp {
+    text-face: ReadingType.sans;
+    text-size: ReadingType.label-size;
+    text-tracking: 0px;
+    callback focused(length, length);
+    changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
+}
+
+component MarketField inherits LineEdit {
+    callback focused(length, length);
+    changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
+}
+
+component MarketCombo inherits ComboBox {
+    callback focused(length, length);
+    changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
+}
+
+export component MarketAccount inherits Rectangle {
+    private property <bool> show-token: false;
+    private property <bool> token-result: false;
+    in property <bool> linked;
+    in property <bool> can-sign-out;
+    in property <bool> busy;
+    in property <string> account;
+    in property <string> result;
+    in property <string> presence;
+    in property <int> presence-index;
+    in-out property <string> email;
+    in-out property <string> password;
+    in-out property <string> token;
+    callback action(MarketAction);
+    callback set-presence(MarketPresence);
+
+    background: Tokens.plate;
+    VerticalLayout {
+        padding: Tokens.step;
+        spacing: Tokens.tight;
+        if !root.linked: Label { text: "Link warframe.market account"; font-family: ReadingType.sans; font-size: ReadingType.label-size; font-weight: 700; }
+        Label { text: root.account; tint: Tokens.gold; wrap: true; }
+        if root.linked && root.result != "": Label { text: root.result; tint: Tokens.platinum-dim; wrap: true; }
+        scroll := KeyboardScroll {
+            label: "Market account";
+            min-height: 120px;
+            VerticalLayout {
+                padding-right: 14px;
+                spacing: Tokens.tight;
+                if !root.linked: HorizontalLayout {
+                    vertical-stretch: 0;
+                    VerticalLayout {
+                        preferred-width: 440px;
+                        max-width: 440px;
+                        spacing: Tokens.tight;
+                        Label { text: "Credentials are cleared on submission."; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; wrap: true; }
+                        Label { text: "Email"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
+                        CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.email; label: "Account email"; secret: false; enabled: !root.busy; }
+                        Label { text: "Password"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
+                        CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.password; label: "Account password"; enabled: !root.busy; }
+                        HorizontalLayout {
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Sign in"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; enabled: !root.busy; clicked => { root.token-result = false; root.action(MarketAction.sign-in); } }
+                            Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
+                        }
+                        if root.result != "" && (!root.token-result || !root.show-token): Label { text: root.result; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; wrap: true; accessible-role: text; accessible-label: self.text; }
+                        HorizontalLayout {
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); }
+                                text: root.show-token ? "Hide token link" : "Link with token";
+                                text-face: ReadingType.sans;
+                                text-size: ReadingType.label-size;
+                                text-tracking: 0px;
+                                quiet: true;
+                                accessible-expanded: root.show-token;
+                                clicked => {
+                                    root.show-token = !root.show-token;
+                                    if !root.show-token { root.token = ""; }
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
+                        }
+                        if root.show-token: VerticalLayout {
+                            spacing: Tokens.tight;
+                            Label { text: "Market token"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
+                            CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.token; label: "Market token"; enabled: !root.busy; }
+                            HorizontalLayout {
+                                MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Link token"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; enabled: !root.busy; clicked => { root.token-result = true; root.action(MarketAction.link-token); } }
+                                Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
+                            }
+                            if root.result != "" && root.token-result: Label { text: root.result; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; wrap: true; accessible-role: text; accessible-label: self.text; }
+                        }
+                        if root.can-sign-out: HorizontalLayout {
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Clear account"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.action(MarketAction.sign-out); } }
+                            Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
+                }
+                if root.linked: VerticalLayout {
+                    spacing: Tokens.tight;
+                    Label { text: root.presence; tint: Tokens.platinum-dim; wrap: true; }
+                    HorizontalLayout {
+                        spacing: Tokens.tight;
+                        MarketCombo {
+                            focused(y, height) => { scroll.reveal(y, height); }
+                            model: ["Offline", "Online", "In game", "Invisible", "Follow game"];
+                            current-index: root.presence-index;
+                            accessible-label: "Set market presence";
+                            enabled: !root.busy;
+                            selected(_) => { root.set-presence(self.current-index == 1 ? MarketPresence.online : self.current-index == 2 ? MarketPresence.in-game : self.current-index == 3 ? MarketPresence.invisible : self.current-index == 4 ? MarketPresence.follow-game : MarketPresence.offline); }
+                        }
+                        MarketButton { text: "SIGN OUT"; clicked => { root.action(MarketAction.sign-out); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+}
+
+component OrderTotal inherits Label {
+    tint: Tokens.platinum;
+    v-align: center;
+    font-weight: 700;
+}
+
+component OrderColumn inherits Label {
+    tint: Tokens.platinum-dim;
+    font-size: Tokens.size-small;
+    font-weight: 700;
+    elide: true;
+}
+
+component OrderChip inherits Stamp {
+    in property <bool> selected;
+    height: 28px;
+    min-width: 40px;
+    text-size: Tokens.size-small;
+    border-color: root.has-focus || root.selected ? Tokens.gold : Tokens.rule-control;
+    background: root.selected ? Tokens.gold.with-alpha(0.17) : Tokens.raised;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+}
+
+export component MarketPage inherits Rectangle {
+    in property <bool> linked;
+    callback open-account();
+    in property <bool> busy;
+    in property <string> result;
+    in property <[MarketOrderCard]> orders;
+    in property <bool> listings-open;
+    property <string> listings-return;
+    callback compare-listings(string);
+    in property <[MarketListing]> listings;
+    in property <[string]> listing-labels;
+    in property <string> selected-order;
+    in property <int> selected-listing;
+    in property <bool> confirm-remove;
+    in property <bool> can-lower;
+    in-out property <string> listing-search;
+    in-out property <string> order-price;
+    in-out property <string> order-quantity;
+    in-out property <string> create-price;
+    in-out property <string> create-quantity;
+    in-out property <bool> create-visible;
+    callback action(MarketAction);
+    callback select-order(string);
+    callback select-listing(int);
+
+    in-out property <string> order-search;
+    in-out property <int> order-side;
+    in-out property <int> order-category;
+    in-out property <int> order-visibility;
+    in-out property <int> order-position;
+    in-out property <bool> order-shortage;
+    in-out property <int> order-sort;
+    in-out property <bool> order-descending;
+    in-out property <int> order-page;
+    in property <int> order-page-count;
+    in property <string> order-page-label;
+    in property <string> order-sell-value;
+    in property <string> order-buy-value;
+    in property <string> order-visible-count;
+    in property <bool> order-incomplete;
+    in property <int> order-mode;
+    in-out property <string> order-focus-id;
+    in property <int> order-focus-revision;
+    private property <bool> filters-open;
+    private property <bool> creating;
+    changed selected-order => { if root.selected-order != "" { root.creating = false; } }
+    property <bool> compact: root.width < 945px;
+    property <int> active-filters: (root.order-side != 0 ? 1 : 0) + (root.order-visibility != 0 ? 1 : 0)
+        + (root.order-shortage ? 1 : 0) + (root.order-position != 0 ? 1 : 0);
+    callback order-query(bool);
+    callback row-action(MarketRowAction, MarketOrderCard);
+    VerticalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        padding: Tokens.step;
+        spacing: Tokens.tight;
+        if !root.linked: HorizontalLayout {
+            spacing: Tokens.tight;
+            MarketButton { text: "Sign in"; clicked => { root.open-account(); } }
+            Label { text: "Sign in to view and manage your orders."; v-align: center; wrap: true; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.linked: HorizontalLayout {
+            spacing: Tokens.tight;
+            OrderTotal { text: "Sell value  " + root.order-sell-value; Tooltip { text: @markdown("Value covers all matching pages, or the current page when marked page. It uses the published price multiplied by whole lots. Totals marked known exclude orders with invalid lot terms."); } }
+            OrderTotal { text: "Buy value  " + root.order-buy-value; Tooltip { text: @markdown("Value covers all matching pages, or the current page when marked page. It uses the published price multiplied by whole lots. Totals marked known exclude orders with invalid lot terms."); } }
+            HorizontalLayout {
+                spacing: 5px;
+                NavIcon { commands: "M 2 12 C 6 5 18 5 22 12 C 18 19 6 19 2 12 Z M 12 9 A 3 3 0 1 0 12 15 A 3 3 0 1 0 12 9"; tint: Tokens.platinum-dim; glyph-size: 15px; cross-axis-self-alignment: center; }
+                OrderTotal { text: root.order-visible-count + " visible"; Tooltip { text: @markdown("Visible out of matching orders before the visibility filter, across all pages or on the current page when marked page."); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            MarketButton { text: root.creating ? "Hide sell form" : "List item"; min-width: 76px; clicked => { root.creating = !root.creating; } }
+            OrderIconButton {
+                description: "Refresh orders"; enabled: !root.busy;
+                icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
+                clicked => { root.action(MarketAction.refresh-orders); }
+            }
+        }
+        if root.linked: HorizontalLayout {
+            spacing: 5px;
+            for category[index] in ["All", "Parts", "Relics", "Mods", "Arcanes", "Misc", "Sets"]: SellingButton {
+                text: category; label: category;
+                icon: MarketCategoryIcons.paths[index];
+                active: root.order-category == index;
+                accessible-checkable: true;
+                clicked => { root.order-category = index; root.order-query(true); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.linked: HorizontalLayout {
+            spacing: Tokens.tight;
+            NavIcon { commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21"; tint: Tokens.platinum-dim; glyph-size: 15px; cross-axis-self-alignment: center; }
+            order-search-control := MarketField { property <int> focus-revision: root.order-focus-revision; changed focus-revision => { if root.order-focus-id == "@search" && self.focus-revision > 0 { self.focus(); } } text <=> root.order-search; placeholder-text: "Search orders"; accessible-label: "Search orders"; horizontal-stretch: 1; edited(_) => { root.order-query(true); } }
+            MarketCombo {
+                model: ["Name", "Your price", "Market benchmark", "Price difference", "Quantity", "Last update"];
+                accessible-label: "Sort orders";
+                current-index: root.order-sort;
+                selected(_) => { root.order-sort = self.current-index; root.order-query(true); }
+            }
+            OrderIconButton {
+                description: root.order-descending ? "Sort ascending" : "Sort descending";
+                icon: root.order-descending ? "M 12 4 V 20 M 5 13 L 12 20 L 19 13" : "M 12 20 V 4 M 5 11 L 12 4 L 19 11";
+                clicked => { root.order-descending = !root.order-descending; root.order-query(true); }
+            }
+            OrderChip {
+                text: root.active-filters > 0 ? "Filters (" + root.active-filters + ")" : "Filters";
+                min-width: root.active-filters > 0 ? 99px : 72px;
+                NavIcon { x: 5px; y: (parent.height - self.height) / 2; glyph-size: 13px; tint: Tokens.platinum-dim; commands: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; }
+                accessible-expanded: root.filters-open; selected: root.filters-open || root.active-filters > 0;
+                clicked => { root.filters-open = !root.filters-open; }
+            }
+        }
+        if root.linked && root.filters-open: VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 5px;
+                for type[i] in ["Sell", "Buy"]: OrderChip {
+                    text: type; selected: root.order-side == i + 1;
+                    clicked => { root.order-side = self.selected ? 0 : i + 1; root.order-query(true); }
+                }
+                for visibility[i] in ["Visible", "Hidden"]: OrderChip {
+                    text: visibility; selected: root.order-visibility == i + 1;
+                    clicked => { root.order-visibility = self.selected ? 0 : i + 1; root.order-query(true); }
+                }
+                OrderChip { text: "Shortage"; selected: root.order-shortage; clicked => { root.order-shortage = !root.order-shortage; root.order-query(true); } }
+                Rectangle { horizontal-stretch: 1; }
+                OrderChip {
+                    text: "Clear filters";
+                    clicked => { root.order-side = 0; root.order-visibility = 0; root.order-shortage = false; root.order-position = 0; root.order-category = 0; root.order-query(true); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                Label { text: "Price vs market"; v-align: center; tint: Tokens.platinum-dim; }
+                for position[index] in ["Above", "At", "Below", "Unavailable"]: OrderChip {
+                    text: position; selected: root.order-position == index + 1;
+                    clicked => { root.order-position = self.selected ? 0 : index + 1; root.order-query(true); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if root.linked && root.result != "": Label { text: root.result; tint: Tokens.platinum-dim; wrap: true; }
+        if root.linked && root.order-incomplete: Label {
+            text: "Public price coverage is incomplete"; tint: Tokens.platinum-dim; font-size: Tokens.size-small;
+        }
+        if root.linked: Rule {}
+        if root.linked && !root.creating && !root.compact: HorizontalLayout {
+            padding-left: 8px; padding-right: 22px; spacing: 10px;
+            OrderColumn { text: "Item"; horizontal-stretch: 1; }
+            OrderColumn { text: "Visibility"; width: 75px; }
+            OrderColumn { text: "Quantity"; width: 110px; }
+            HorizontalLayout {
+                width: 270px; spacing: 8px;
+                OrderColumn { text: "Your price"; width: 92px; }
+                OrderColumn { text: "‹"; width: 30px; h-align: center; }
+                OrderColumn { text: root.order-side == 2 ? "Highest buy" : root.order-side == 1 ? "Lowest sell" : "Market benchmark"; width: 130px; }
+            }
+            OrderColumn { text: "Actions"; width: 166px; h-align: right; }
+        }
+        scroll := KeyboardScroll {
+            label: "Market controls";
+            visible: root.linked && !root.creating;
+            max-height: self.visible ? 100000px : 0px;
+            vertical-stretch: self.visible ? 1 : 0;
+            VerticalLayout {
+                padding-right: 14px; spacing: 5px; alignment: start;
+                if root.linked && root.orders.length == 0: HorizontalLayout {
+                    Label { text: "No matching orders."; tint: Tokens.platinum-dim; wrap: true; }
+                    if root.order-search != "": OrderChip { text: "Clear search"; clicked => { root.order-search = ""; root.order-query(true); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                for row in root.orders: MarketOrderRow {
+                    order: row; compact: root.compact; busy: root.busy;
+                    listings-open: root.listings-open; compare-selected: root.listings-return == row.id;
+                    focus-id: root.order-focus-id; focus-revision: root.order-focus-revision;
+                    row-action(action, value) => { root.row-action(action, value); }
+                    compare(id) => { root.listings-return = id; root.compare-listings(id); }
+                    focused(y, height) => { scroll.reveal(y, height); }
+                    focus-delivered => { root.order-focus-id = ""; }
+
+                    if root.selected-order == row.id: VerticalLayout {
+                        vertical-stretch: 0; alignment: start;
+                        spacing: Tokens.tight;
+                        if root.confirm-remove: Label {
+                            text: "Remove published " + row.name + "? The order lists " + row.quantity + " units.";
+                            tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text;
+                        }
+                        if root.order-mode == 1 && !root.confirm-remove: HorizontalLayout {
+                            spacing: Tokens.tight;
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Price (platinum per trade)"; font-size: ReadingType.label-size; }
+                                MarketField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.order-price; input-type: InputType.number; accessible-label: "Order platinum"; enabled: row.can-edit && !root.busy; }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Quantity"; font-size: ReadingType.label-size; }
+                                MarketField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.order-quantity; input-type: InputType.number; accessible-label: "Order quantity"; enabled: row.can-edit && !root.busy; }
+                            }
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "UPDATE"; enabled: row.can-edit && !root.busy; clicked => { root.action(MarketAction.update-order); } }
+                        }
+                        if root.order-mode == 2 && !root.confirm-remove: Label {
+                            text: row.quantity + " listed · " + row.owned; tint: Tokens.gold; wrap: true;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        if root.order-mode == 3: Label {
+                            text: row.quantity == row.lot ? "Record the final lot sold and close this order?"
+                                : "Record " + row.lot + " sold? " + (row.quantity - row.lot) + " units will remain.";
+                            tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text;
+                        }
+                        HorizontalLayout {
+                            spacing: Tokens.tight;
+                            if root.can-lower && !root.confirm-remove && root.order-mode != 3: MarketButton {
+                                focused(y, height) => { scroll.reveal(y, height); } text: "LOWER TO OWNED";
+                                enabled: !root.busy; clicked => { root.action(MarketAction.lower-order); }
+                            }
+                            remove-button := MarketButton {
+                                visible: root.confirm-remove || root.order-mode != 3;
+                                focused(y, height) => { scroll.reveal(y, height); } text: root.confirm-remove ? "Confirm remove" : "Remove";
+                                enabled: !root.busy; clicked => { root.action(root.confirm-remove ? MarketAction.confirm-remove : MarketAction.remove-order); }
+                            }
+                            if root.order-mode == 3: MarketButton {
+                                focused(y, height) => { scroll.reveal(y, height); }
+                                text: row.quantity == row.lot ? "Close final lot" : "Confirm sold";
+                                enabled: row.can-sold; clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
+                            }
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Cancel"; clicked => { let confirming = root.confirm-remove; root.action(MarketAction.cancel-remove); if confirming { remove-button.focus-control(); } } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                }
+            }
+        }
+        if root.linked && !root.creating && root.order-page-count > 1: Pager {
+            context: "Orders"; range: root.order-page-label;
+            can-previous: root.order-page > 0; can-next: root.order-page + 1 < root.order-page-count;
+            previous => { root.order-page -= 1; root.order-query(false); }
+            next => { root.order-page += 1; root.order-query(false); }
+        }
+        create-scroll := KeyboardScroll {
+            label: "Create sell order";
+            visible: root.linked && root.creating;
+            max-height: self.visible ? 100000px : 0px;
+            vertical-stretch: self.visible ? 1 : 0;
+            VerticalLayout {
+                padding-right: 14px; spacing: Tokens.tight;
+                    Rule { }
+                    Label { text: "CREATE SELL ORDER"; font-weight: 700; }
+                    if root.listings.length <= 1: Label { text: "No matching verified listable items. Check the search, Full access, inventory and market orders."; tint: Tokens.platinum-dim; wrap: true; }
+                    MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.listing-search; placeholder-text: "Search listable items"; accessible-label: "Search items to list"; enabled: !root.busy; edited(_) => { root.action(MarketAction.search-listings); } }
+                    if root.listings.length > 1: VerticalLayout {
+                        spacing: Tokens.tight;
+                        MarketCombo { focused(y, height) => { create-scroll.reveal(y, height); } model: root.listing-labels; current-index: root.selected-listing; accessible-label: "Item to list"; enabled: !root.busy; selected(_) => { root.select-listing(self.current-index); } }
+                        HorizontalLayout {
+                            spacing: Tokens.tight;
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Price (platinum per trade)"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
+                                MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.create-price; input-type: InputType.number; accessible-label: "New order platinum"; enabled: !root.busy; }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Quantity"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
+                                MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.create-quantity; input-type: InputType.number; accessible-label: "New order quantity"; enabled: !root.busy; }
+                            }
+                            CheckBox { changed has-focus => { if self.has-focus { create-scroll.reveal(self.absolute-position.y, self.height); } } text: "Visible"; checked <=> root.create-visible; enabled: !root.busy; }
+                            MarketButton { focused(y, height) => { create-scroll.reveal(y, height); } text: "CREATE"; enabled: !root.busy && root.selected-listing > 0; clicked => { root.action(MarketAction.create-order); } }
+                        }
+                    }
+            }
+        }
+    }
+}

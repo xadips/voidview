@@ -1,0 +1,19 @@
+[package]
+name = "net"
+description = "Shared HTTP and TLS policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+reqwest.workspace = true
+rustls.workspace = true
+rustls-platform-verifier = "0.7.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
+tower = "0.5.3"
+
+[lints]
+workspace = true

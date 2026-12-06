@@ -1,0 +1,531 @@
+import { Pager } from "pager.slint";
+import { OwnershipFilter, MasterySelection, MasteryAction } from "data.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { VerticalScrollBar, Label, Rule, Stamp, ScrollBackground } from "components.slint";
+import { CollectionCard, CraftCard } from "data.slint";
+import { CollectionCrafting } from "collection-crafting.slint";
+import { RelicGlyph } from "rail.slint";
+
+// A filter control follows the same focus and activation behavior as Stamp while keeping
+// the selected state visible and accessible.
+component FilterControl inherits Rectangle {
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <bool> checkable: true;
+    callback clicked;
+    height: 28px;
+    min-width: content.preferred-width + 12px;
+    preferred-width: content.preferred-width + 12px;
+    horizontal-stretch: 0;
+    border-width: focus.has-focus ? 2px : 1px;
+    border-color: focus.has-focus || root.active ? Tokens.gold : Tokens.rule-control;
+    background: root.active ? Tokens.gold.with-alpha(0.18) : (area.has-hover && root.enabled ? Tokens.raised : transparent);
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.active;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+        area := TouchArea {
+            enabled: root.enabled;
+            clicked => { focus.focus(); root.clicked(); }
+        }
+    }
+    content := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        Label { text: root.text; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: root.active ? Tokens.gold : Tokens.platinum; v-align: center; h-align: center; }
+    }
+}
+
+
+// Destinations have a tab-like underline, distinct from bordered action buttons.
+component CollectionDestination inherits Rectangle {
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <bool> current: false;
+    callback clicked;
+    height: 26px;
+    min-width: label.preferred-width + 12px;
+    preferred-width: label.preferred-width + 12px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { if !root.current { root.clicked(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        enabled: !root.current;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+        area := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+    }
+    label := Label {
+        text: root.text; font-family: ReadingType.sans; font-size: ReadingType.body-size;
+        font-weight: root.current ? 700 : 400;
+        tint: root.current ? Tokens.gold : Tokens.platinum;
+        width: parent.width; height: parent.height; h-align: center; v-align: center;
+    }
+    Rectangle {
+        x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
+        background: root.current || focus.has-focus ? Tokens.gold : (area.has-hover ? Tokens.rule-control : transparent);
+    }
+}
+
+
+// The compact picker retains the active name even while a different search is open.
+component CategoryPicker inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> selected;
+    callback chosen(int);
+    property <string> query;
+    min-width: 250px;
+    max-width: 250px;
+    preferred-width: 250px;
+    height: 28px;
+    function open-picker() {
+        root.query = "";
+        popup.show();
+    }
+    FilterControl {
+        width: parent.width; height: parent.height;
+        text: "Category: " + (root.selected >= 0 && root.selected < root.labels.length ? root.labels[root.selected] : "All") + "  ▾";
+        description: "Category: " + (root.selected >= 0 && root.selected < root.labels.length ? root.labels[root.selected] : "All");
+        checkable: false;
+        clicked => { root.open-picker(); }
+    }
+    popup := PopupWindow {
+        x: 0px; y: root.height;
+        width: 250px; height: 320px;
+        close-policy: close-on-click-outside;
+        forward-focus: search;
+        Rectangle {
+            background: Tokens.plate;
+            border-width: 1px;
+            border-color: Tokens.rule-control;
+        }
+        VerticalLayout {
+            padding: 6px; spacing: 4px;
+            search := LineEdit {
+                text <=> root.query;
+                placeholder-text: "Search categories";
+                accessible-label: "Search categories";
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    for name[i] in root.labels: VerticalLayout {
+                        if root.query == "" || name.to-lowercase().replace-all(root.query.to-lowercase(), "") != name.to-lowercase(): FilterControl {
+                        text: name;
+                        description: "Category: " + name;
+                        active: root.selected == i;
+                        clicked => { root.chosen(i); popup.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Muted in-app category marks occupy the same box as asynchronously loaded art.
+component CategorySilhouette inherits Rectangle {
+    in property <int> category;
+    width: 48px; height: 48px;
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: root.category == 10 ? RelicGlyph.commands
+            : root.category == 14 || root.category == 15 ? "M 3 5 H 21 L 12 20 Z M 5.5 16 L 12 5 L 18.5 16 Z"
+            : root.category == 12 ? "M 4 5 H 20 V 19 H 4 Z M 7 9 H 17 M 7 13 H 14 M 7 16 H 12"
+            : root.category >= 2 && root.category <= 7 ? "M 5 20 L 19 4 M 14 4 H 20 V 10 M 4 15 L 9 20"
+            : root.category == 1 || root.category == 8 ? "M 12 3 C 8 3 6 6 6 10 C 6 13 8 15 12 15 C 16 15 18 13 18 10 C 18 6 16 3 12 3 Z M 4 21 C 4 17 8 15 12 15 C 16 15 20 17 20 21"
+            : "M 12 3 L 20 8 V 16 L 12 21 L 4 16 V 8 Z M 4 8 L 12 13 L 20 8 M 12 13 V 21";
+        fill: transparent;
+        stroke: Tokens.platinum-deep.with-alpha(0.32);
+        stroke-width: 1px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+export component CollectionPage inherits Rectangle {
+    in property <int> density-preference;
+    property <length> collection-column-width: root.density-preference == 1 ? 200px : root.density-preference == 2 ? 170px : 180px;
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <[CollectionCard]> cards;
+    in property <[CraftCard]> craft-cards;
+    in property <bool> craft-tree-open;
+    in property <string> craft-status;
+    in property <length> craft-card-height;
+    in property <bool> foundry: false;
+    in-out property <string> search-text;
+    in property <int> scroll-revision;
+    in property <string> catalogue-age;
+    in property <string> inventory-age;
+    in property <string> status;
+    in property <string> source-qualifier;
+    in property <bool> source-warning;
+    in property <string> page-label;
+    in property <int> ownership-index;
+    in property <int> mastery-filter-index;
+    in property <image> mastered-art;
+    in property <bool> mastered-art-available;
+    in property <int> category-index;
+    in property <[string]> category-labels;
+    in property <MasteryAction> mastery-action;
+    in property <bool> verified;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    in property <bool> refresh-enabled;
+    callback craft-open(string);
+    callback craft-close();
+    callback craft-toggle(string);
+    callback open-helper();
+    callback open-progress();
+    callback search(string);
+    callback ownership(OwnershipFilter);
+    callback mastery-filter(MasterySelection);
+    callback category(int);
+    callback mastery-action-clicked(MasteryAction);
+    callback previous();
+    callback next();
+    callback refresh-inventory();
+    callback geometry(float, float, float);
+    callback craft-card-geometry(float, float, float);
+    callback grid-focus-changed(bool);
+
+
+    VerticalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding: root.foundry ? Tokens.course : 8px;
+        spacing: root.foundry ? Tokens.tight : 3px;
+        if !root.foundry: HorizontalLayout {
+            spacing: 4px;
+            CollectionDestination { text: "Catalogue"; description: "Catalogue"; current: true; }
+            CollectionDestination { text: "Progress"; description: "PROGRESS"; clicked => { root.open-progress(); } }
+            CollectionDestination { text: "Mastery Helper"; description: "MASTERY HELPER"; clicked => { root.open-helper(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Label { text: root.catalogue-age; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: root.catalogue-age; }
+            Label { text: "·"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; }
+            Label { text: root.inventory-age; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: root.inventory-age; }
+            if root.source-qualifier != "": Label { text: "·"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; }
+            if root.source-qualifier != "": Label { text: root.source-qualifier; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: root.source-warning ? Tokens.gold : Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: root.source-qualifier; }
+        }
+        Rule { }
+        if root.foundry: LineEdit {
+            text <=> root.search-text;
+            placeholder-text: "Search Foundry";
+            accessible-label: "Search Foundry";
+            edited(value) => { root.search(value); }
+        }
+        if !root.foundry && root.width >= 1050px: category-scope := FocusScope {
+            height: 28px;
+            accessible-role: tab-list;
+            accessible-label: "Collection categories. Use left and right arrows, Home or End";
+            key-pressed(event) => {
+                if event.text == Key.LeftArrow { root.category(max(0, root.category-index - 1)); return accept; }
+                if event.text == Key.RightArrow { root.category(min(root.category-labels.length - 1, root.category-index + 1)); return accept; }
+                if event.text == Key.Home { root.category(0); return accept; }
+                if event.text == Key.End { root.category(root.category-labels.length - 1); return accept; }
+                if event.text == Key.Return || event.text == " " { root.category(root.category-index); return accept; }
+                return reject;
+            }
+            HorizontalLayout {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                spacing: 2px;
+                if category-content.preferred-width > category-scope.width: FilterControl {
+                    text: "‹"; description: "Scroll categories left"; checkable: false;
+                    min-width: 32px; preferred-width: 32px;
+                    enabled: category-strip.content-x < 0px;
+                    clicked => { category-strip.content-x = min(0px, category-strip.content-x + category-strip.width); }
+                }
+                category-strip := Flickable {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    content-width: category-content.preferred-width;
+                    content-height: self.height;
+                    property <length> selected-left;
+                    property <length> selected-width;
+                    function ensure-selected-visible() {
+                        if self.selected-left + self.content-x < 0px { self.content-x = -self.selected-left; }
+                        else if self.selected-left + self.selected-width + self.content-x > self.width {
+                            self.content-x = self.width - self.selected-left - self.selected-width;
+                        }
+                        self.content-x = max(min(0px, self.width - self.content-width), min(0px, self.content-x));
+                    }
+                    changed width => { self.ensure-selected-visible(); }
+                    category-content := HorizontalLayout {
+                        width: category-strip.content-width;
+                        height: 28px;
+                        spacing: 2px;
+                        for name[i] in root.category-labels: Rectangle {
+                            property <bool> selected: root.category-index == i;
+                            function report-selection() {
+                                if self.selected {
+                                    category-strip.selected-left = self.x;
+                                    category-strip.selected-width = self.width;
+                                    category-strip.ensure-selected-visible();
+                                }
+                            }
+                            changed selected => { self.report-selection(); }
+                            changed x => { self.report-selection(); }
+                            changed width => { self.report-selection(); }
+                            min-width: label.preferred-width + 8px;
+                            preferred-width: label.preferred-width + 12px;
+                            horizontal-stretch: 0;
+                            border-width: self.selected ? 1px : 0px;
+                            border-color: category-scope.has-focus ? Tokens.platinum : Tokens.gold;
+                            background: self.selected ? Tokens.gold.with-alpha(0.18) : (area.has-hover ? Tokens.raised : transparent);
+                            accessible-role: tab;
+                            accessible-label: "Category: " + name;
+                            accessible-checkable: true;
+                            accessible-checked: self.selected;
+                            accessible-action-default => { root.category(i); }
+                            area := TouchArea { clicked => { category-scope.focus(); root.category(i); } }
+                            label := Label {
+                                text: name; font-family: ReadingType.sans; font-size: ReadingType.body-size;
+                                font-weight: parent.selected ? 700 : 400;
+                                tint: parent.selected ? Tokens.gold : Tokens.platinum-dim;
+                                width: parent.width; height: parent.height; h-align: center; v-align: center;
+                            }
+                        }
+                    }
+                }
+                if category-content.preferred-width > category-scope.width: FilterControl {
+                    text: "›"; description: "Scroll categories right"; checkable: false;
+                    min-width: 32px; preferred-width: 32px;
+                    enabled: category-strip.content-x > min(0px, category-strip.width - category-strip.content-width);
+                    clicked => { category-strip.content-x = max(min(0px, category-strip.width - category-strip.content-width), category-strip.content-x - category-strip.width); }
+                }
+            }
+        }
+        if !root.foundry && root.width < 1050px: HorizontalLayout {
+            height: 28px;
+            CategoryPicker {
+                labels: root.category-labels;
+                selected: root.category-index;
+                chosen(index) => { root.category(index); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.foundry: HorizontalLayout {
+            spacing: 2px;
+            for name[i] in ["Warframes", "Primary", "Secondary", "Melee", "Archwing", "Other weapons", "Companions"]: FilterControl {
+                text: name;
+                description: "Foundry category: " + name;
+                active: root.category-index == i + 1;
+                clicked => { root.category(i + 1); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rule { }
+        if !root.foundry: HorizontalLayout {
+            spacing: 4px;
+            LineEdit {
+                horizontal-stretch: 1; min-width: 100px;
+                font-family: ReadingType.sans; font-size: ReadingType.body-size;
+                text <=> root.search-text;
+                placeholder-text: "Search collection";
+                accessible-label: "Search collection";
+                edited(value) => { root.search(value); }
+            }
+            Label { text: "Ownership"; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; v-align: center; }
+            FilterControl { text: "Any"; description: "Ownership: Any"; enabled: root.verified; active: root.ownership-index == 0; clicked => { root.ownership(OwnershipFilter.all); } }
+            FilterControl { text: "Owned"; description: "Ownership: Owned"; enabled: root.verified; active: root.ownership-index == 1; clicked => { root.ownership(OwnershipFilter.owned); } }
+            FilterControl { text: "Unowned"; description: "Ownership: Unowned"; enabled: root.verified; active: root.ownership-index == 2; clicked => { root.ownership(OwnershipFilter.missing); } }
+            Label { text: "Mastery"; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; v-align: center; }
+            FilterControl { text: "Any"; description: "Mastery: Any"; enabled: root.verified; active: root.mastery-filter-index == 0; clicked => { root.mastery-filter(MasterySelection.all); } }
+            FilterControl { text: "Mastered"; description: "Mastery: Mastered"; enabled: root.verified; active: root.mastery-filter-index == 1; clicked => { root.mastery-filter(MasterySelection.mastered); } }
+            FilterControl { text: "Unmastered"; description: "Mastery: Unmastered"; enabled: root.verified; active: root.mastery-filter-index == 2; clicked => { root.mastery-filter(MasterySelection.unmastered); } }
+        }
+        if root.foundry: Label { text: root.craft-status; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.craft-status; }
+        if !root.foundry && root.status != "" && root.source-qualifier == "": Label { text: root.status; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.gold; wrap: true; }
+        Rule { }
+        if root.foundry: CollectionCrafting {
+            density-preference: root.density-preference;
+            scroll-revision: root.scroll-revision;
+            cards: root.craft-cards;
+            artwork: root.cards;
+            tree-open: root.craft-tree-open;
+            card-height: root.craft-card-height;
+            open-tree(path) => { root.craft-open(path); }
+            geometry(width, height, offset) => { root.craft-card-geometry(width, height, offset); }
+        }
+        if !root.foundry: Rectangle {
+            vertical-stretch: 1;
+            min-height: 100px;
+            accessible-role: list;
+            accessible-label: "Collection grid. Use arrow keys, Page Up, Page Down, Home and End to scroll";
+            forward-focus: focus;
+            focus := FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                property <bool> pointer-focus;
+                changed has-focus => { if !self.has-focus { self.pointer-focus = false; } root.grid-focus-changed(self.has-focus); }
+                key-pressed(event) => {
+                    self.pointer-focus = false;
+                    if event.text == Key.UpArrow || event.text == Key.LeftArrow {
+                        grid.content-y = min(0px, grid.content-y + 190px);
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow || event.text == Key.RightArrow {
+                        grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - 190px);
+                        return accept;
+                    }
+                    if event.text == Key.PageUp {
+                        grid.content-y = min(0px, grid.content-y + grid.height);
+                        return accept;
+                    }
+                    if event.text == Key.PageDown {
+                        grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - grid.height);
+                        return accept;
+                    }
+                    if event.text == Key.Home { grid.content-y = 0px; return accept; }
+                    if event.text == Key.End { grid.content-y = min(0px, grid.height - grid.content-height); return accept; }
+                    return reject;
+                }
+                // Cover both empty viewport space and card content inside the Flickable.
+                ScrollBackground {
+                    width: parent.width; height: parent.height;
+                    background-pressed => { focus.pointer-focus = true; focus.focus(); }
+                }
+                grid := Flickable {
+                    property <int> revision: root.scroll-revision;
+                    changed revision => { self.content-y = 0px; }
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    property <int> columns: max(1, floor(max(0px, self.width - 12px) / root.collection-column-width));
+                    content-height: ceil(root.cards.length / self.columns) * 190px;
+                    function report-geometry() {
+                        root.geometry(self.columns * 170, self.height / 1px, -self.content-y / 1px);
+                    }
+                    function clamp-and-report() {
+                        let bottom = min(0px, self.height - self.content-height);
+                        if self.content-y < bottom { self.content-y = bottom; }
+                        else if self.content-y > 0px { self.content-y = 0px; }
+                        self.report-geometry();
+                    }
+                    changed content-y => { self.report-geometry(); }
+                    changed content-height => { self.clamp-and-report(); }
+                    changed columns => { self.clamp-and-report(); }
+                    changed width => { self.clamp-and-report(); }
+                    changed height => { self.clamp-and-report(); }
+                    ScrollBackground {
+                        width: grid.width; height: max(grid.height, grid.content-height);
+                        background-pressed => { focus.pointer-focus = true; focus.focus(); }
+                    }
+                    for card[i] in root.cards: Rectangle {
+                        x: mod(i, grid.columns) * root.collection-column-width;
+                        y: floor(i / grid.columns) * 190px;
+                        width: root.collection-column-width - 6px;
+                        height: 184px;
+                        background: Tokens.raised;
+                        border-width: root.hair;
+                        border-color: Tokens.rule;
+                        accessible-role: list-item;
+                        accessible-label: card.name + ", " + card.accessible-detail;
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 3px;
+                            Rectangle {
+                                height: 94px;
+                                Rectangle {
+                                    x: (parent.width - self.width) / 2; y: 0px;
+                                    width: min(84px, parent.width);
+                                    height: parent.height;
+                                    accessible-role: image;
+                                    accessible-label: "Artwork: " + card.name;
+                                    Image { source: card.image; image-fit: contain; width: parent.width; height: parent.height; opacity: card.unowned ? 0.3 : 1; }
+                                    if !card.has-image: CategorySilhouette {
+                                        category: card.category;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                                if card.mastered: Rectangle {
+                                    width: 22px; height: 22px; x: parent.width - self.width; y: 0px;
+                                    accessible-role: image;
+                                    accessible-label: "Mastered badge: " + card.name;
+                                    if root.mastered-art-available: Image {
+                                        source: root.mastered-art; image-fit: contain;
+                                        x: 1px; y: 1px; width: 20px; height: 20px;
+                                    }
+                                    if !root.mastered-art-available: Label {
+                                        text: "✦"; tint: Tokens.gold; font-size: 14px;
+                                        width: parent.width; height: parent.height;
+                                        h-align: center; v-align: center;
+                                    }
+                                }
+                            }
+                            Label { text: card.name; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
+                            Label { text: card.detail; font-family: ReadingType.sans; font-size: ReadingType.body-size; tint: Tokens.platinum; elide: true; }
+                            Label { text: card.equipped; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    background: transparent;
+                    border-width: focus.has-focus && !focus.pointer-focus ? 2px : 0px;
+                    border-color: Tokens.gold;
+                }
+                if grid.content-height > grid.height: VerticalScrollBar {
+                    x: parent.width - self.width;
+                    height: parent.height;
+                    content-height: grid.content-height;
+                    content-y <=> grid.content-y;
+                }
+            }
+        }
+        if !root.foundry: HorizontalLayout {
+            spacing: 4px;
+            FilterControl { text: "Refresh inventory"; description: "REFRESH INVENTORY"; checkable: false; enabled: root.refresh-enabled; clicked => { root.refresh-inventory(); } }
+            if root.mastery-action != MasteryAction.hidden: FilterControl {
+                text: root.mastery-action == MasteryAction.setup ? "Open settings" : root.mastery-action == MasteryAction.refresh-data ? "Refresh item data" : "Open diagnostics";
+                checkable: false;
+                clicked => { root.mastery-action-clicked(root.mastery-action); }
+            }
+            Pager {
+                context: "Collection"; range: root.page-label;
+                can-previous: root.can-previous; can-next: root.can-next;
+                previous => { root.previous(); } next => { root.next(); }
+            }
+        }
+        if root.foundry: HorizontalLayout {
+            spacing: Tokens.tight;
+            Stamp { text: "REFRESH ITEM DATA"; clicked => { root.mastery-action-clicked(MasteryAction.refresh-data); } }
+            Stamp { text: "REFRESH INVENTORY"; enabled: root.refresh-enabled; clicked => { root.refresh-inventory(); } }
+            if root.mastery-action != MasteryAction.hidden && root.mastery-action != MasteryAction.refresh-data: Stamp {
+                text: root.mastery-action == MasteryAction.setup ? "OPEN SETTINGS" : root.mastery-action == MasteryAction.refresh-data ? "REFRESH ITEM DATA" : "OPEN DIAGNOSTICS";
+                clicked => { root.mastery-action-clicked(root.mastery-action); }
+            }
+            Pager {
+                context: "Foundry"; range: root.page-label;
+                can-previous: root.can-previous; can-next: root.can-next;
+                previous => { root.previous(); } next => { root.next(); }
+            }
+        }
+    }
+}

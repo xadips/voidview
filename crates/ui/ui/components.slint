@@ -1,0 +1,417 @@
+// The shell's building blocks. Every piece of text goes through `Label`, which places the glyphs
+// at whole physical pixels; a test rejects a bare `Text` anywhere else (`RawText` is for the live
+// check's side-by-side comparison only).
+
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { Stat, SectionData } from "data.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component VerticalScrollBar inherits Rectangle {
+    in property <length> content-height;
+    in-out property <length> content-y;
+    property <length> max-offset: max(0px, root.content-height - root.height);
+    property <length> thumb-height: min(root.height, max(24px, root.height * root.height / max(1px, root.content-height)));
+    property <length> travel: max(1px, root.height - root.thumb-height);
+    width: 12px;
+    background: Tokens.well;
+    thumb := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.travel * (-root.content-y / max(1px, root.max-offset));
+        width: 6px;
+        height: root.thumb-height;
+        border-radius: 3px;
+        background: Tokens.platinum-dim;
+    }
+    area := TouchArea {
+        property <length> anchor-y;
+        property <length> anchor-offset;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                if self.mouse-y < thumb.y || self.mouse-y > thumb.y + thumb.height {
+                    root.content-y = -max(0px, min(root.max-offset, (self.mouse-y - thumb.height / 2) * root.max-offset / root.travel));
+                }
+                self.anchor-y = self.mouse-y;
+                self.anchor-offset = root.content-y;
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.content-y = min(0px, max(-root.max-offset, self.anchor-offset - (self.mouse-y - self.anchor-y) * root.max-offset / root.travel));
+            }
+        }
+        scroll-event(event) => {
+            root.content-y = min(0px, max(-root.max-offset, root.content-y + event.delta-y));
+            return accept;
+        }
+    }
+}
+
+// Placed behind scroll content so controls receive pointer input first.
+export component ScrollBackground inherits TouchArea {
+    callback background-pressed();
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down { root.background-pressed(); }
+    }
+}
+
+export component KeyboardScroll inherits Rectangle {
+    in property <string> label;
+    in property <int> reset-revision;
+    in-out property <length> content-offset <=> scroller.content-y;
+    out property <bool> has-focus: focus.has-focus;
+    public function focus-list() { focus.focus(); }
+    out property <length> viewport-height: scroller.height;
+    public function reveal(y: length, height: length) {
+        let top = scroller.absolute-position.y;
+        let bottom = top + scroller.height;
+        if y < top {
+            scroller.content-y = min(0px, scroller.content-y + top - y);
+        } else if y + height > bottom {
+            scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - (y + height - bottom));
+        }
+    }
+    changed reset-revision => { scroller.content-y = 0px; }
+    vertical-stretch: 1;
+    border-width: focus.has-focus && !focus.pointer-focus ? 2px : 0px;
+    border-color: Tokens.gold;
+    accessible-role: list;
+    accessible-label: root.label + ". Use arrow keys, Page Up, Page Down, Home and End to scroll";
+    forward-focus: focus;
+    focus := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-click: false;
+        // Pointer input retains keyboard scrolling without drawing the keyboard ring.
+        property <bool> pointer-focus;
+        changed has-focus => { if !self.has-focus { self.pointer-focus = false; } }
+        key-pressed(event) => {
+            self.pointer-focus = false;
+            if event.text == Key.UpArrow { scroller.content-y = min(0px, scroller.content-y + 48px); return accept; }
+            if event.text == Key.DownArrow { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - 48px); return accept; }
+            if event.text == Key.PageUp { scroller.content-y = min(0px, scroller.content-y + scroller.height); return accept; }
+            if event.text == Key.PageDown { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - scroller.height); return accept; }
+            if event.text == Key.Home { scroller.content-y = 0px; return accept; }
+            if event.text == Key.End { scroller.content-y = min(0px, scroller.height - scroller.content-height); return accept; }
+            return reject;
+        }
+        ScrollBackground {
+            width: parent.width; height: parent.height;
+            background-pressed => { focus.pointer-focus = true; focus.focus(); }
+        }
+        scroller := ScrollView {
+            width: parent.width; height: parent.height;
+            content-width: self.visible-width;
+            vertical-scrollbar-policy: always-off;
+            function clamp-offset() {
+                self.content-y = min(0px, max(min(0px, self.height - self.content-height), self.content-y));
+            }
+            changed content-height => { self.clamp-offset(); }
+            changed height => { self.clamp-offset(); }
+            @children
+        }
+        if scroller.content-height > scroller.height: VerticalScrollBar {
+            x: parent.width - self.width;
+            height: parent.height;
+            content-height: scroller.content-height;
+            content-y <=> scroller.content-y;
+        }
+    }
+}
+
+// Unsnapped text used by the live-check sharpness board.
+export component RawText inherits Text { }
+
+// Text placed at whole physical pixels. In a layout it takes the text's natural size; give it a
+// size and `h-align`/`v-align` place the text in that box, with the centring rounded through the
+// scale factor (a centred `Text` is placed by the renderer at a half pixel when the box and the
+// text differ by an odd number of physical pixels).
+//
+// The Text's own origin is made a whole window-absolute physical pixel: `rel` rounds the
+// parent's absolute position plus the wanted offset, then subtracts the parent's position again.
+export component Label inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Tokens.platinum;
+    in property <length> font-size: Tokens.size-body;
+    in property <int> font-weight: 400;
+    in property <string> font-family: Tokens.face-text;
+    in property <length> letter-spacing: 0px;
+    in property <TextHorizontalAlignment> h-align: left;
+    in property <TextVerticalAlignment> v-align: top;
+    in property <bool> wrap: false;
+    in property <bool> elide: false;
+    in property <int> max-lines: 0;
+
+    out property <length> placed-x: t.absolute-position.x;
+    out property <length> placed-y: t.absolute-position.y;
+    out property <length> text-height: t.height;
+    out property <length> text-width: t.width;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    preferred-width: t.preferred-width;
+    preferred-height: t.preferred-height;
+    min-width: root.wrap || root.elide ? 0px : t.preferred-width;
+    min-height: t.preferred-height;
+
+    // Rounds a logical length to whole physical pixels. `1phx` is one physical pixel, so this goes
+    // through the window's scale factor. Rust mirror: `ui::snap`.
+    pure function snap(v: length) -> length {
+        round(v / 1phx) * 1phx
+    }
+    // The offset, relative to `origin` (a window-absolute position), at which `origin + offset`
+    // falls on a whole physical pixel.
+    pure function rel(origin: length, offset: length) -> length {
+        root.snap(origin + offset) - origin
+    }
+
+    property <length> offset-x: root.h-align == TextHorizontalAlignment.center ? (root.width - t.width) / 2
+        : root.h-align == TextHorizontalAlignment.right ? root.width - t.width
+        : 0px;
+    property <length> offset-y: root.v-align == TextVerticalAlignment.center ? (root.height - t.height) / 2
+        : root.v-align == TextVerticalAlignment.bottom ? root.height - t.height
+        : 0px;
+
+    t := Text {
+        text: root.text;
+        color: root.tint;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-family: root.font-family;
+        letter-spacing: root.letter-spacing;
+        wrap: root.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
+        overflow: root.elide ? TextOverflow.elide : TextOverflow.clip;
+        max-lines: root.max-lines;
+        horizontal-alignment: root.wrap ? root.h-align : TextHorizontalAlignment.left;
+        vertical-alignment: TextVerticalAlignment.top;
+        width: root.wrap ? root.width : min(self.preferred-width, root.width);
+        height: self.preferred-height;
+        x: root.rel(root.absolute-position.x, root.wrap ? 0px : root.offset-x);
+        y: root.rel(root.absolute-position.y, root.offset-y);
+    }
+}
+
+export component Rule inherits Rectangle {
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <color> tint: Tokens.rule;
+    height: root.hair;
+    background: root.tint;
+}
+
+// State silhouettes use shape as well as colour; `tone` uses the Tokens.tone integers.
+export component StateMark inherits Rectangle {
+    in property <int> tone: 1;
+    width: 11px;
+    height: 13px;
+    // Idle is neutral; degraded and failed states use an explicit attention mark.
+    if root.tone == 1: Rectangle {
+        background: Tokens.platinum-deep;
+    }
+    if root.tone != 1 && root.tone != 2 && root.tone != 3: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 11;
+        viewbox-height: 13;
+        commands: "M 0 0 L 11 0 L 11 9 L 5.5 13 L 0 9 Z";
+        fill: Tokens.platinum;
+    }
+    if root.tone == 2 || root.tone == 3: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 11;
+        viewbox-height: 13;
+        commands: "M 5.5 0 L 11 12 H 0 Z";
+        fill: root.tone == 3 ? Tokens.oxblood : Tokens.gold;
+    }
+    if root.tone == 2 || root.tone == 3: Path {
+        width: 100%; height: 100%; viewbox-width: 11; viewbox-height: 13;
+        commands: "M 5 4 H 6 V 8 H 5 Z M 5 9 H 6 V 10 H 5 Z";
+        fill: Tokens.touchstone;
+    }
+}
+
+export component WindowControl inherits Rectangle {
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <bool> danger;
+    in property <string> label;
+    property <string> pressed-key;
+    callback clicked;
+    width: 34px;
+    height: 28px;
+    border-width: root.hair;
+    border-color: scope.has-focus ? Tokens.gold : area.has-hover ? (root.danger ? Tokens.oxblood : Tokens.rule-control) : transparent;
+    background: area.has-hover && root.danger ? Tokens.oxblood : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    forward-focus: scope;
+    scope := FocusScope {
+        changed has-focus => {
+            if !self.has-focus { root.pressed-key = ""; }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat && root.pressed-key == "" { root.pressed-key = event.text; }
+                return accept;
+            }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if root.pressed-key == event.text {
+                    root.pressed-key = "";
+                    root.clicked();
+                }
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea {
+            clicked => {
+                scope.focus();
+                root.clicked();
+            }
+        }
+    }
+    @children
+}
+
+export component Figure inherits VerticalLayout {
+    in property <Stat> stat;
+    spacing: 6px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    Label {
+        text: root.stat.value;
+        font-family: Tokens.face-mark;
+        font-weight: 700;
+        font-size: Tokens.size-figure;
+        tint: Tokens.tone(root.stat.tone == 0 ? 4 : root.stat.tone);
+        elide: true;
+    }
+    Label {
+        text: root.stat.label;
+        font-family: Tokens.face-register;
+        font-size: Tokens.size-register;
+        letter-spacing: 1.5px;
+        tint: Tokens.platinum-dim;
+        elide: true;
+    }
+}
+
+export component ReadoutRow inherits VerticalLayout {
+    in property <Stat> stat;
+    spacing: 0px;
+    HorizontalLayout {
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: Tokens.step;
+        Label {
+            text: root.stat.label;
+            font-family: Tokens.face-register;
+            font-size: Tokens.size-register;
+            letter-spacing: 1.2px;
+            tint: Tokens.platinum-deep;
+            width: 230px;
+            height: Tokens.line-body;
+            v-align: center;
+            elide: true;
+        }
+        Label {
+            text: root.stat.value;
+            font-size: Tokens.size-body;
+            tint: Tokens.tone(root.stat.tone);
+            horizontal-stretch: 1;
+            wrap: true;
+        }
+    }
+    Rule { }
+}
+
+export component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 6px;
+    Label {
+        text: root.title;
+        font-family: Tokens.face-register;
+        font-size: Tokens.size-register;
+        font-weight: 700;
+        letter-spacing: 1.8px;
+        tint: Tokens.platinum-dim;
+    }
+    Rule {
+        tint: Tokens.rule-bright;
+    }
+    @children
+}
+
+export component Stamp inherits Rectangle {
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> quiet;
+    in property <string> text-face: ReadingType.sans;
+    in property <length> text-size: ReadingType.label-size;
+    in property <length> text-tracking: 0px;
+    property <string> pressed-key;
+    callback clicked;
+    out property <bool> has-focus: scope.has-focus;
+    public function focus-control() { scope.focus(); }
+    height: 32px;
+    min-width: 120px;
+    preferred-width: label.preferred-width + 2 * Tokens.step;
+    border-width: scope.has-focus ? root.hair * 2 : root.hair;
+    border-color: scope.has-focus ? Tokens.gold : root.quiet ? (area.has-hover ? Tokens.rule-control : transparent) : Tokens.rule-control;
+    background: root.quiet ? (area.has-hover && root.enabled ? Tokens.raised : transparent) : (area.has-hover && root.enabled ? Tokens.platinum : Tokens.raised);
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+    forward-focus: scope;
+    scope := FocusScope {
+        enabled: root.enabled;
+        changed has-focus => { if !self.has-focus { root.pressed-key = ""; } }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat && root.pressed-key == "" { root.pressed-key = event.text; }
+                return accept;
+            }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if root.pressed-key == event.text {
+                    root.pressed-key = "";
+                    root.clicked();
+                }
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                scope.focus();
+                root.clicked();
+            }
+        }
+    }
+    label := Label {
+        text: root.text;
+        font-family: root.text-face;
+        font-size: root.text-size;
+        font-weight: 700;
+        letter-spacing: root.text-tracking;
+        tint: root.quiet ? (area.has-hover && root.enabled ? Tokens.platinum : Tokens.platinum-dim) : (area.has-hover && root.enabled ? Tokens.touchstone : Tokens.platinum);
+        width: parent.width;
+        height: parent.height;
+        h-align: center;
+        v-align: center;
+    }
+}

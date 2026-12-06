@@ -1,0 +1,52 @@
+{
+  "set": "reward-masked",
+  "license": "MIT",
+  "provenance": "Reward screen captures with squad names and account icons masked, plus slot-title crops. Card labels were taken from annotations or read from the captures. See THIRD_PARTY_NOTICES for attribution.",
+  "frames": [
+    {
+      "id": "reward-masked-2card-tooltip",
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-2p.png",
+      "kind": "reward",
+      "theme": "brown-gold",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked.",
+      "cards": ["Khora Prime Systems Blueprint", "Fang Prime Handle"],
+      "blank_cards": [[4, 0], [4, 3]]
+    },
+    {
+      "id": "reward-masked-4card-fps",
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-fps.png",
+      "kind": "reward",
+      "theme": "brown-gold",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked.",
+      "cards": ["Xaku Prime Chassis Blueprint", "Bronco Prime Receiver", "Paris Prime Lower Limb", "Vadarya Prime Barrel"],
+      "blank_rects": [[100, 620, 240, 58], [1500, 700, 240, 58]]
+    },
+    {
+      "id": "reward-masked-4card-607p",
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-1080x607.png",
+      "kind": "reward",
+      "theme": "brown-gold",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked.",
+      "cards": ["Okina Prime Handle", "Velox Prime Barrel", "Caliban Prime Blueprint", "Grendel Prime Blueprint"],
+      "blank_rects": [[60, 330, 135, 33]]
+    },
+    {
+      "id": "reward-masked-4card-1199p",
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-16x10.png",
+      "kind": "reward",
+      "theme": "brown-gold",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked.",
+      "cards": ["2 X Forma Blueprint", "2 X Forma Blueprint", "2 X Forma Blueprint", "2 X Forma Blueprint"],
+      "card_rects": [[457, 470, 240, 58], [699, 470, 240, 58], [941, 470, 240, 58], [1183, 470, 240, 58]]
+    }
+  ],
+  "crops": [
+    { "id": "reward-slot-2p-0", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/2_players_slot0_title_710x413_326x44.png", "kind": "reward-title", "expected": "Braton Prime Stock", "resolution": [1920, 1080], "theme": "brown-gold", "notes": "A 326x44 title strip; the next card's first letters bleed in on the right." },
+    { "id": "reward-slot-3p-0", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/3_players_slot0_title_557x413_288x44.png", "kind": "reward-title", "expected": "2 X Forma Blueprint", "resolution": [1920, 1080], "theme": "brown-gold" },
+    { "id": "reward-slot-3p-1", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/3_players_slot1_title_845x413_288x44.png", "kind": "reward-title", "expected": "Caliban Prime Neuroptics Blueprint", "resolution": [1920, 1080], "theme": "brown-gold", "notes": "Wrapped onto two lines; the next card's first letters bleed in on the right." },
+    { "id": "reward-slot-4p-0", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/4_players_slot0_title_470x413_234x44.png", "kind": "reward-title", "expected": "Epitaph Prime Receiver", "resolution": [1920, 1080], "theme": "brown-gold" },
+    { "id": "reward-slot-4p-1", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/4_players_slot1_title_714x413_234x44.png", "kind": "reward-title", "expected": "Forma Blueprint", "resolution": [1920, 1080], "theme": "brown-gold" },
+    { "id": "reward-slot-4p-2", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/4_players_slot2_title_958x413_234x44.png", "kind": "reward-title", "expected": "Zephyr Prime Neuroptics Blueprint", "resolution": [1920, 1080], "theme": "brown-gold", "notes": "Wrapped onto two lines." },
+    { "id": "reward-slot-4p-3", "source": "scripts/reward-scan-e2e/fixtures/slot-crops/4_players_slot3_title_1202x413_234x44.png", "kind": "reward-title", "expected": "Wukong Prime Chassis Blueprint", "resolution": [1920, 1080], "theme": "brown-gold", "notes": "Wrapped onto two lines." }
+  ]
+}

@@ -1,0 +1,816 @@
+//! Convert process and EE.log updates into runtime observations, one tick at a time.
+#[path = "engine_riven.rs"]
+mod riven;
+use riven::{
+    RivenKind, RivenMarker, observe_ee_riven, observe_proton_riven, select_realtime_authority,
+    withdraw_chat,
+};
+use std::collections::VecDeque;
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::io::Read;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use runtime_api::{
+    BackendHealth, HealthState, KioskEvent, LogSource, LogStamp, Observation, RewardEvent,
+};
+
+use crate::config::Config;
+use crate::discovery::{self, Candidate};
+use crate::kiosk_log::{KioskLogEvent, KioskLogMachine, is_kiosk_line};
+use crate::lines::{
+    ATTACH_GRACE_SECS, REWARD_STALE_LIMIT_MS, UptimeTracker, complete_lines,
+    is_inventory_sync_line, latest_session_start, leading_uptime_ms, rotation_keep_from,
+    session_start_utc, stale_prefix_end,
+};
+use crate::process::{Detection, GameProcess, ProcessProbe};
+use crate::proton::{self, LineSource};
+use crate::reward_log::{RewardLogEvent, RewardLogMachine};
+use crate::tail::{Chunk, Start, Tailer, read_tail};
+
+/// What a recovered kiosk visit may have scrolled out of: enough to carry a visit's open marker
+/// through the game's ordinary chatter, without replaying an evening into anything.
+const KIOSK_TAIL_SCAN: u64 = 1024 * 1024;
+
+/// The moment of a tick, on both clocks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Time {
+    /// Milliseconds on a monotonic clock; only differences mean anything.
+    pub mono_ms: u64,
+    /// Seconds since the Unix epoch.
+    pub unix_secs: u64,
+}
+
+/// Coalesces inventory-sync reports: the first one goes out at once, the rest wait for the
+/// cooldown and go out as one.
+#[derive(Debug)]
+pub(crate) struct RefreshGate {
+    cooldown_ms: u64,
+    last: Option<u64>,
+    pending: bool,
+}
+
+impl RefreshGate {
+    pub(crate) const fn new(cooldown_ms: u64) -> Self {
+        Self {
+            cooldown_ms,
+            last: None,
+            pending: false,
+        }
+    }
+
+    pub(crate) fn request(&mut self) {
+        self.pending = true;
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        self.pending = false;
+    }
+
+    pub(crate) fn poll(&mut self, now_ms: u64) -> bool {
+        let ready = self
+            .last
+            .is_none_or(|last| now_ms.saturating_sub(last) >= self.cooldown_ms);
+        if self.pending && ready {
+            self.pending = false;
+            self.last = Some(now_ms);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+struct Session {
+    process: GameProcess,
+    attached_mono: u64,
+    attached_unix: u64,
+    tailer: Option<Tailer>,
+    proton: Tailer,
+    echoes: VecDeque<(u64, LogSource, u64)>,
+    riven_echoes: VecDeque<(u64, LogSource, RivenKind, Option<u64>)>,
+    riven_chat: crate::riven_chat::Machine,
+    riven_chat_proton_untimed: bool,
+    wine_wide: VecDeque<(u64, (u32, u32), u64)>,
+    /// A look for the log has happened since the process was attached.
+    resolved_once: bool,
+    last_resolve: Option<u64>,
+    resolve_soon: bool,
+    read_failed: bool,
+    proton_observed: bool,
+    /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
+    kiosk_proton: bool,
+    reward: RewardLogMachine,
+    kiosk: KioskLogMachine,
+    uptime: UptimeTracker,
+    last_uptime_ms: Option<u64>,
+}
+
+impl Session {
+    fn new(process: GameProcess, now: Time, config: &Config) -> Self {
+        let log_dir = config
+            .env
+            .get("PROTON_LOG_DIR")
+            .map_or_else(|| config.home.clone(), std::path::PathBuf::from);
+        Self {
+            process,
+            attached_mono: now.mono_ms,
+            attached_unix: now.unix_secs,
+            tailer: None,
+            proton: proton::source(log_dir.join("steam-230410.log"), now.unix_secs),
+            echoes: VecDeque::new(),
+            riven_echoes: VecDeque::new(),
+            riven_chat: crate::riven_chat::Machine::default(),
+            riven_chat_proton_untimed: false,
+            wine_wide: VecDeque::new(),
+            resolved_once: false,
+            last_resolve: None,
+            resolve_soon: false,
+            read_failed: false,
+            proton_observed: false,
+            kiosk_proton: false,
+            reward: RewardLogMachine::default(),
+            kiosk: KioskLogMachine::default(),
+            uptime: UptimeTracker::default(),
+            last_uptime_ms: None,
+        }
+    }
+
+    fn stamp(&self, stale_ms: u64) -> LogStamp {
+        LogStamp {
+            uptime_ms: self.last_uptime_ms,
+            stale_ms,
+            ..LogStamp::default()
+        }
+    }
+
+    /// What the log narrates is over: close what it left open, forget the rest.
+    fn close_screens(&mut self, out: &mut Vec<Observation>) {
+        let stamp = self.stamp(0);
+        if self.reward.reward_window_open() {
+            out.push(Observation::RewardScreen {
+                event: RewardEvent::Closed,
+                at: stamp,
+            });
+        }
+        if self.kiosk.is_open() {
+            out.push(Observation::Kiosk {
+                event: KioskEvent::Closed,
+                at: stamp,
+            });
+        }
+        withdraw_chat(self, out);
+        self.reward = RewardLogMachine::default();
+        self.kiosk = KioskLogMachine::default();
+        self.kiosk_proton = false;
+        self.uptime.reset();
+        self.last_uptime_ms = None;
+        self.echoes.clear();
+        self.riven_echoes.clear();
+        self.wine_wide.clear();
+    }
+}
+
+/// The monitor without its thread: feed it the time, get the observations to send.
+pub struct Engine {
+    config: Config,
+    probe: Arc<dyn ProcessProbe>,
+    gate: RefreshGate,
+    announced: Option<bool>,
+    last_probe: Option<u64>,
+    probe_failed: bool,
+    launcher: bool,
+    session: Option<Session>,
+    reported: Option<(HealthState, String)>,
+}
+
+impl Engine {
+    pub fn new(config: Config, probe: Arc<dyn ProcessProbe>) -> Self {
+        Self {
+            gate: RefreshGate::new(duration_ms(config.sync_cooldown)),
+            config,
+            probe,
+            announced: None,
+            last_probe: None,
+            probe_failed: false,
+            launcher: false,
+            session: None,
+            reported: None,
+        }
+    }
+
+    /// Looks at the process and the log once, as of `now`.
+    pub fn tick(&mut self, now: Time) -> Vec<Observation> {
+        let mut out = Vec::new();
+        if due(
+            self.last_probe,
+            now.mono_ms,
+            duration_ms(self.config.process_interval),
+        ) {
+            self.last_probe = Some(now.mono_ms);
+            match self.probe.probe() {
+                Ok(detection) => {
+                    self.probe_failed = false;
+                    self.apply_detection(detection, now, &mut out);
+                }
+                Err(error) => {
+                    // Not evidence that the game exited: keep what was last confirmed.
+                    if !self.probe_failed {
+                        tracing::warn!(error = %error.0, "the process table could not be read");
+                    }
+                    self.probe_failed = true;
+                }
+            }
+        }
+        if let Some(session) = &mut self.session {
+            step_session(session, &self.config, &mut self.gate, now, &mut out);
+        }
+        if self.gate.poll(now.mono_ms) {
+            out.push(Observation::InventorySynced);
+        }
+        let health = self.health(now);
+        let key = (health.state, health.message.clone());
+        if self.reported.as_ref() != Some(&key) {
+            self.reported = Some(key);
+            out.push(Observation::LogMonitor(health));
+        }
+        out
+    }
+
+    fn apply_detection(&mut self, detection: Detection, now: Time, out: &mut Vec<Observation>) {
+        self.launcher = detection.launcher;
+        let running = detection.game.is_some();
+        if self.announced != Some(running) {
+            if running {
+                tracing::info!("game process found");
+            } else if self.announced == Some(true) {
+                tracing::info!("game process gone, resetting");
+            }
+            self.announced = Some(running);
+            out.push(Observation::GameProcess { running });
+        }
+        let current = self.session.as_ref().map(|session| session.process);
+        match (current, detection.game) {
+            (None, None) => {}
+            (Some(_), None) => {
+                if let Some(mut session) = self.session.take() {
+                    session.close_screens(out);
+                }
+                self.gate.cancel();
+            }
+            (previous, Some(game)) => {
+                if previous == Some(game) {
+                    return;
+                }
+                if previous.is_some() {
+                    out.push(Observation::GameReplaced);
+                }
+                if let Some(mut session) = self.session.take() {
+                    session.close_screens(out);
+                }
+                self.session = Some(Session::new(game, now, &self.config));
+                // Attaching is itself a reason to read the inventory: the game may have synced
+                // long before anything was watching.
+                self.gate.cancel();
+                self.gate.request();
+            }
+        }
+    }
+
+    fn health(&self, now: Time) -> BackendHealth {
+        let Some(session) = &self.session else {
+            return BackendHealth::new(
+                HealthState::Idle,
+                if self.launcher {
+                    "Waiting for Warframe (the launcher is open)"
+                } else {
+                    "Waiting for Warframe"
+                },
+            );
+        };
+        let mut health = if session.read_failed {
+            BackendHealth::new(HealthState::Failed, "EE.log could not be read")
+        } else if session.tailer.is_some() {
+            BackendHealth::new(HealthState::Ready, "Reading EE.log")
+                .with_last_success(Some(now.unix_secs))
+        } else if now.mono_ms.saturating_sub(session.attached_mono)
+            < duration_ms(self.config.log_grace)
+        {
+            BackendHealth::new(HealthState::Idle, "Waiting for EE.log")
+        } else {
+            BackendHealth::new(
+                HealthState::Degraded,
+                "EE.log was not found for the running game",
+            )
+        };
+        if session.proton_observed {
+            health
+                .message
+                .push_str("; Proton reward debug strings observed this session");
+        }
+        health
+    }
+}
+
+fn step_session(
+    session: &mut Session,
+    config: &Config,
+    gate: &mut RefreshGate,
+    now: Time,
+    out: &mut Vec<Observation>,
+) {
+    let resolve_every = duration_ms(config.resolve_interval);
+    if session.resolve_soon || due(session.last_resolve, now.mono_ms, resolve_every) {
+        session.last_resolve = Some(now.mono_ms);
+        session.resolve_soon = false;
+        follow(session, discovery::resolve(&config.home, &config.env), out);
+    }
+    let polled = session.tailer.as_mut().map(Tailer::poll);
+    let mut ee_bytes = Vec::new();
+    if let Some(polled) = polled {
+        match polled {
+            Ok(Chunk { bytes, replaced }) => {
+                if session.read_failed {
+                    tracing::info!("EE.log is readable again");
+                    session.read_failed = false;
+                }
+                if replaced {
+                    session.close_screens(out);
+                }
+                ee_bytes = bytes;
+            }
+            Err(error) => {
+                if !session.read_failed {
+                    tracing::warn!(error = %error.0, "EE.log could not be read");
+                    session.resolve_soon = true;
+                }
+                session.read_failed = true;
+            }
+        }
+    }
+    let mut proton_lines = VecDeque::new();
+    let mut kiosk_lines = Vec::new();
+    let mut riven_lines = Vec::new();
+    let prior_identity = session.proton.identity().map(str::to_owned);
+    let mut proton_new_file = false;
+    if let Ok(chunk) = LineSource::poll(&mut session.proton) {
+        proton_new_file = prior_identity
+            .as_deref()
+            .zip(session.proton.identity())
+            .is_some_and(|(before, after)| before != after);
+        if chunk.replaced {
+            if prior_identity.is_some() {
+                withdraw_chat(session, out);
+            }
+            session.echoes.clear();
+            session.riven_echoes.clear();
+            session.wine_wide.clear();
+            session.kiosk_proton = false;
+        }
+        for line in complete_lines(&chunk.bytes) {
+            let record = std::str::from_utf8(line).ok().and_then(proton::parse);
+            if let Some(record) = record {
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                record.text.hash(&mut hasher);
+                let hash = hasher.finish();
+                session
+                    .wine_wide
+                    .retain(|(at, _, _)| now.mono_ms.saturating_sub(*at) <= 1_000);
+                let previous = record.thread.and_then(|thread| {
+                    session
+                        .wine_wide
+                        .iter()
+                        .position(|(_, old_thread, _)| *old_thread == thread)
+                        .and_then(|index| session.wine_wide.remove(index))
+                });
+                if !record.wide && previous.is_some_and(|(_, _, old_hash)| hash == old_hash) {
+                    continue;
+                }
+                if record.wide
+                    && let Some(thread) = record.thread
+                {
+                    if session.wine_wide.len() == 64 {
+                        session.wine_wide.pop_front();
+                    }
+                    session.wine_wide.push_back((now.mono_ms, thread, hash));
+                }
+                kiosk_lines.extend(
+                    record
+                        .text
+                        .lines()
+                        .filter(|line| is_kiosk_line(line))
+                        .map(str::to_owned),
+                );
+                let remaining = 128 - riven_lines.len();
+                riven_lines.extend(
+                    record
+                        .text
+                        .lines()
+                        .filter_map(RivenMarker::parse)
+                        .take(remaining),
+                );
+                for line in record.text.lines().filter(|line| relevant_reward(line)) {
+                    if proton_lines.len() == 512 {
+                        break;
+                    }
+                    proton_lines.push_back(line.to_owned());
+                }
+            }
+        }
+    }
+    for line in kiosk_lines {
+        observe_proton_kiosk(session, &line, out);
+    }
+    let mut pending = PendingProton {
+        rewards: proton_lines,
+        riven: riven_lines,
+        new_file: proton_new_file,
+    };
+    read_lines(session, gate, &ee_bytes, &mut pending, now, out);
+    observe_proton_riven(session, pending.riven, now, out);
+    while let Some(line) = pending.rewards.pop_front() {
+        observe_reward(
+            session,
+            &line,
+            LogSource::ProtonDebugStr,
+            0,
+            false,
+            now,
+            out,
+        );
+    }
+}
+
+/// Points the session at `candidate`: the first log found beside a game that is already writing
+/// it is followed from its end; any later one is new, and is read from its beginning.
+fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Observation>) {
+    let first_look = !session.resolved_once;
+    session.resolved_once = true;
+    let Some(candidate) = candidate else {
+        return;
+    };
+    if session
+        .tailer
+        .as_ref()
+        .is_some_and(|tailer| tailer.path() == candidate.path)
+    {
+        return;
+    }
+    if session.tailer.is_some() {
+        tracing::info!(source = ?candidate.source, "following another EE.log");
+        session.close_screens(out);
+    } else {
+        tracing::info!(source = ?candidate.source, "following EE.log");
+    }
+    let start = if first_look {
+        Start::End
+    } else {
+        Start::Beginning
+    };
+    if first_look {
+        adopt_open_kiosk(session, &candidate, out);
+    }
+    session.read_failed = false;
+    session.tailer = Some(Tailer::new(
+        candidate.path,
+        start,
+        Some(session.attached_unix),
+    ));
+}
+
+/// A kiosk already on screen when the monitor attached left its open marker in the past. Fold
+/// the recent tail once to adopt it, if the log is from this session at all.
+fn adopt_open_kiosk(session: &mut Session, candidate: &Candidate, out: &mut Vec<Observation>) {
+    let modified = candidate
+        .modified
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    if modified < session.attached_unix.saturating_sub(ATTACH_GRACE_SECS) {
+        return;
+    }
+    let tail = read_tail(&candidate.path, KIOSK_TAIL_SCAN);
+    let Some(keep) = kiosk_tail_keep_from(&candidate.path, &tail, session.attached_unix) else {
+        return;
+    };
+    if KioskLogMachine::state_after(&tail[keep..]) {
+        session.kiosk.adopt_open();
+        out.push(Observation::Kiosk {
+            event: KioskEvent::Opened,
+            at: session.stamp(0),
+        });
+    }
+}
+
+fn kiosk_tail_keep_from(path: &Path, tail: &[u8], attached_unix: u64) -> Option<usize> {
+    let metadata = fs::metadata(path).ok();
+    let created = metadata
+        .as_ref()
+        .and_then(|meta| meta.created().ok())
+        .and_then(|created| created.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs());
+    // A log longer than KIOSK_TAIL_SCAN has its [UTC: ...] header before the tail; read the top
+    // so long sessions still get a wall-clock floor when the tail carries no newer header.
+    if latest_session_start(tail).is_none()
+        && metadata
+            .as_ref()
+            .is_some_and(|meta| meta.len() > KIOSK_TAIL_SCAN)
+        && let Some(session_start) = read_head_session_start(path)
+    {
+        let floor = attached_unix.saturating_sub(ATTACH_GRACE_SECS);
+        return stale_prefix_end(tail, session_start, floor);
+    }
+    rotation_keep_from(tail, created, Some(attached_unix))
+}
+
+fn read_head_session_start(path: &Path) -> Option<u64> {
+    let file = fs::File::open(path).ok()?;
+    let mut head = Vec::new();
+    file.take(4096).read_to_end(&mut head).ok()?;
+    session_start_utc(&head)
+}
+
+struct PendingProton {
+    rewards: VecDeque<String>,
+    riven: Vec<RivenMarker>,
+    new_file: bool,
+}
+
+fn read_lines(
+    session: &mut Session,
+    gate: &mut RefreshGate,
+    bytes: &[u8],
+    pending: &mut PendingProton,
+    now: Time,
+    out: &mut Vec<Observation>,
+) {
+    let lines = complete_lines(bytes);
+    let was_open = session.reward.reward_window_open();
+    let uptimes: Vec<Option<u64>> = lines.iter().map(|line| leading_uptime_ms(line)).collect();
+    let (staleness, restart_at) = session.uptime.observe_batch_split(&uptimes, now.mono_ms);
+    // Matching text cannot distinguish an old session from the new one. At a rollback,
+    // only a newly identified Proton file qualifies; otherwise EE supplies this batch.
+    if restart_at.is_some() && !pending.new_file {
+        pending.rewards.clear();
+        pending
+            .riven
+            .retain(|marker| matches!(marker.kind, RivenKind::Chat(_)));
+        session.proton.discard_pending();
+    }
+    select_realtime_authority(session, &pending.riven);
+    let mut alignments = 0;
+    let mut riven_alignments = 0;
+    for (index, ((line, uptime), stale_ms)) in
+        lines.into_iter().zip(uptimes).zip(staleness).enumerate()
+    {
+        if restart_at == Some(index) {
+            if was_open && session.reward.reward_window_open() {
+                out.push(Observation::RewardScreen {
+                    event: RewardEvent::Closed,
+                    at: session.stamp(0),
+                });
+            }
+            withdraw_chat(session, out);
+            session.reward = RewardLogMachine::default();
+            session.echoes.clear();
+            session.riven_echoes.clear();
+            session.wine_wide.clear();
+            session.proton_observed = false;
+            session.kiosk_proton = false;
+        }
+        if uptime.is_some() {
+            session.last_uptime_ms = uptime;
+        }
+        if is_inventory_sync_line(line) {
+            gate.request();
+        }
+        let text = String::from_utf8_lossy(line);
+        // Align the two streams on common records, retaining EE-only precursors in order.
+        let pre_restart = restart_at.is_some_and(|restart| index < restart);
+        let align = !pre_restart && alignments < 512 && relevant_reward(&text);
+        if align {
+            alignments += 1;
+        }
+        if align
+            && let Some(index) = pending
+                .rewards
+                .iter()
+                .position(|candidate| canonical(candidate) == canonical(&text))
+        {
+            for _ in 0..=index {
+                if let Some(candidate) = pending.rewards.pop_front() {
+                    observe_reward(
+                        session,
+                        &candidate,
+                        LogSource::ProtonDebugStr,
+                        0,
+                        false,
+                        now,
+                        out,
+                    );
+                }
+            }
+        } else if align
+            && !session.reward.reward_window_open()
+            && !text.contains("OpenVoidProjectionRewardScreen")
+            && text.contains("ProjectionRewardChoice.lua:")
+            && let Some(index) = pending
+                .rewards
+                .iter()
+                .position(|candidate| candidate.contains("OpenVoidProjectionRewardScreen"))
+        {
+            for _ in 0..=index {
+                if let Some(candidate) = pending.rewards.pop_front() {
+                    observe_reward(
+                        session,
+                        &candidate,
+                        LogSource::ProtonDebugStr,
+                        0,
+                        false,
+                        now,
+                        out,
+                    );
+                }
+            }
+        }
+        let at = session.stamp(stale_ms);
+        observe_reward(
+            session,
+            &text,
+            LogSource::EeLog,
+            stale_ms,
+            pre_restart,
+            now,
+            out,
+        );
+        if !pre_restart {
+            let mut riven_at = at;
+            riven_at.uptime_ms = uptime;
+            observe_ee_riven(
+                session,
+                &text,
+                riven_at,
+                now,
+                &mut pending.riven,
+                &mut riven_alignments,
+                out,
+            );
+        }
+        if !session.kiosk_proton {
+            for event in session.kiosk.observe_line(&text) {
+                out.push(Observation::Kiosk {
+                    event: kiosk_event(&event),
+                    at,
+                });
+            }
+        }
+    }
+}
+
+/// Kiosk markers from the realtime Proton stream. Once one arrives, it is the only source: the
+/// EE.log copies come seconds late and would replay finished visits.
+fn observe_proton_kiosk(session: &mut Session, line: &str, out: &mut Vec<Observation>) {
+    let mut at = session.stamp(0);
+    at.source = LogSource::ProtonDebugStr;
+    at.uptime_ms = leading_uptime_ms(line.as_bytes());
+    if !session.kiosk_proton {
+        session.kiosk_proton = true;
+        tracing::debug!("kiosk events now come from the Proton stream");
+        // A visit adopted from the EE.log tail may be stale; a fresh open marker proves it ended.
+        if session.kiosk.is_open() && KioskLogMachine::state_after(format!("{line}\n").as_bytes()) {
+            session.kiosk = KioskLogMachine::default();
+            out.push(Observation::Kiosk {
+                event: KioskEvent::Closed,
+                at,
+            });
+        }
+    }
+    for event in session.kiosk.observe_line(line) {
+        out.push(Observation::Kiosk {
+            event: kiosk_event(&event),
+            at,
+        });
+    }
+}
+
+fn canonical(line: &str) -> &str {
+    let line = line.trim();
+    if leading_uptime_ms(line.as_bytes()).is_some() {
+        line.split_once(char::is_whitespace)
+            .map_or(line, |(_, rest)| rest.trim())
+    } else {
+        line
+    }
+}
+
+fn relevant_reward(content: &str) -> bool {
+    [
+        "/Lotus/Types/Game/Projections/",
+        "OpenVoidProjectionRewardScreen",
+        "got reward info from ",
+        "Still waiting on response from ",
+        "has reward info for all players now",
+        "ProjectionRewardChoice.lua:",
+        "ProjectionsCountdown.lua: Initialize timer",
+        " gets reward ",
+    ]
+    .iter()
+    .any(|marker| content.contains(marker))
+}
+
+// Keep only fixed-size hashes of relevant lines, pairing one occurrence with one echo. A same
+// source repeat is always delivered, including the identical rendered-card markers.
+fn observe_reward(
+    session: &mut Session,
+    line: &str,
+    source: LogSource,
+    stale_ms: u64,
+    pre_restart: bool,
+    now: Time,
+    out: &mut Vec<Observation>,
+) {
+    let content = canonical(line);
+    if !relevant_reward(content) {
+        return;
+    }
+    if source == LogSource::ProtonDebugStr && !session.proton_observed {
+        session.proton_observed = true;
+        tracing::info!("Proton reward debug strings observed this session");
+    }
+    session
+        .echoes
+        .retain(|(time, _, _)| now.mono_ms.saturating_sub(*time) <= 30_000);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    content.hash(&mut hasher);
+    let hash = hasher.finish();
+    if let Some(index) = session
+        .echoes
+        .iter()
+        .position(|(_, other, key)| *other != source && *key == hash)
+    {
+        session.echoes.remove(index);
+        return;
+    }
+    // Card/roster lines have no effect until the parser has an open screen. Do not
+    // claim their later EE counterparts: those may follow an EE-only opener.
+    if !session.reward.reward_window_open()
+        && !content.contains("OpenVoidProjectionRewardScreen")
+        && !content.contains("/Lotus/Types/Game/Projections/")
+    {
+        return;
+    }
+    // Completion and timer lines may need to be folded again after EE supplies roster or
+    // card evidence that was absent from the realtime stream.
+    let repeatable = content.contains("has reward info for all players now")
+        || content.contains("ProjectionRewardChoice.lua: Got rewards")
+        || content.contains("ProjectionsCountdown.lua: Initialize timer");
+    if !repeatable {
+        if session.echoes.len() >= 2048 {
+            session.echoes.pop_front();
+        }
+        session.echoes.push_back((now.mono_ms, source, hash));
+    }
+    let mut at = session.stamp(stale_ms);
+    at.source = source;
+    if source == LogSource::ProtonDebugStr {
+        at.uptime_ms = leading_uptime_ms(line.as_bytes());
+    }
+    for event in session.reward.observe_line(line) {
+        if let Some(event) = reward_event(event, stale_ms, pre_restart) {
+            out.push(Observation::RewardScreen { event, at });
+        }
+    }
+}
+
+/// The reward events that mean "the screen is up right now" are dropped when the line is too old
+/// for that to be true: the flush lag put it past the vote window. Relic loads arm minutes ahead
+/// and a close is a close whenever it arrives, except a relic load from before an in-batch
+/// restart cannot arm a poller for the new process.
+fn reward_event(event: RewardLogEvent, stale_ms: u64, pre_restart: bool) -> Option<RewardEvent> {
+    match event {
+        RewardEvent::RelicsLoaded { .. } if pre_restart => None,
+        RewardEvent::RelicsLoaded { .. } | RewardEvent::Closed => Some(event),
+        _ if stale_ms > REWARD_STALE_LIMIT_MS => {
+            tracing::debug!(stale_ms, "reward trigger dropped: its screen is gone");
+            None
+        }
+        _ => Some(event),
+    }
+}
+
+const fn kiosk_event(event: &KioskLogEvent) -> KioskEvent {
+    match event {
+        KioskLogEvent::KioskOpened => KioskEvent::Opened,
+        KioskLogEvent::GridPopulated => KioskEvent::GridPopulated,
+        KioskLogEvent::KioskClosed => KioskEvent::Closed,
+    }
+}
+
+fn due(last: Option<u64>, now_ms: u64, every_ms: u64) -> bool {
+    last.is_none_or(|last| now_ms.saturating_sub(last) >= every_ms)
+}
+
+fn duration_ms(duration: std::time::Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}

@@ -1,0 +1,341 @@
+import { LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { CheckItem } from "data.slint";
+import { Label, RawText, Section, Stamp } from "components.slint";
+
+component Pill inherits Rectangle {
+    // A hairline is whole physical pixels thick and never thinner than one.
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <string> text;
+    in property <bool> active;
+    in property <color> tone;
+    callback clicked;
+    height: 24px;
+    min-width: 72px;
+    horizontal-stretch: 1;
+    background: root.active ? root.tone.with-alpha(0.18) : (area.has-hover ? Tokens.raised : transparent);
+    border-width: root.hair;
+    border-color: root.active ? root.tone : Tokens.rule-control;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => {
+        root.clicked();
+    }
+    area := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    Label {
+        text: root.text;
+        font-family: Tokens.face-register;
+        font-size: Tokens.size-register;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        tint: root.active ? root.tone : Tokens.platinum-dim;
+        width: parent.width;
+        height: parent.height;
+        h-align: center;
+        v-align: center;
+    }
+}
+
+// Two columns of the same words in boxes of odd and even widths, one drawn by Slint's own Text
+// (the renderer centres it, at a half pixel whenever the box and the text differ by an odd
+// number of physical pixels) and one by Label (the origin is rounded to a physical pixel). At
+// scale 1.6 the left column smears.
+component SharpnessBoard inherits VerticalLayout {
+    spacing: 6px;
+    for box-width[i] in [61px, 62px, 63px, 64px, 65px, 66px]: HorizontalLayout {
+        spacing: Tokens.step;
+        alignment: start;
+        Label {
+            text: "BOX \{box-width / 1px} PX";
+            tint: Tokens.platinum-deep;
+            font-family: Tokens.face-register;
+            font-size: Tokens.size-register;
+            width: 70px;
+            height: 20px;
+            v-align: center;
+        }
+        Rectangle {
+            width: box-width;
+            height: 20px;
+            background: Tokens.raised;
+            RawText {
+                text: "VOIDVIEW";
+                color: Tokens.platinum;
+                font-family: Tokens.face-register;
+                font-size: Tokens.size-register;
+                font-weight: 700;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            width: box-width;
+            height: 20px;
+            background: Tokens.raised;
+            Label {
+                text: "VOIDVIEW";
+                tint: Tokens.platinum;
+                font-family: Tokens.face-register;
+                font-size: Tokens.size-register;
+                font-weight: 700;
+                width: parent.width;
+                height: parent.height;
+                h-align: center;
+                v-align: center;
+            }
+        }
+        // The same at half-pixel offsets, left aligned: the parent sits at a fractional position.
+        Rectangle {
+            width: 90px;
+            height: 20px;
+            Rectangle {
+                x: 0.5px;
+                y: 0.3px;
+                width: parent.width - 1px;
+                height: parent.height - 1px;
+                RawText {
+                    text: "OFFSET \{i}";
+                    color: Tokens.platinum-dim;
+                    font-family: Tokens.face-register;
+                    font-size: Tokens.size-register;
+                    x: 0px;
+                    y: 0px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                }
+            }
+        }
+        Rectangle {
+            width: 90px;
+            height: 20px;
+            Rectangle {
+                x: 0.5px;
+                y: 0.3px;
+                width: parent.width - 1px;
+                height: parent.height - 1px;
+                Label {
+                    text: "OFFSET \{i}";
+                    tint: Tokens.platinum-dim;
+                    font-family: Tokens.face-register;
+                    font-size: Tokens.size-register;
+                    x: 0px;
+                    y: 0px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                }
+            }
+        }
+    }
+}
+
+// The reflow probe: wrapped text whose content changes after the first layout.
+component ReflowSection inherits Section {
+    in property <string> reflow-text;
+    in property <bool> reflow-long;
+    // The paragraph's height and the gap between its bottom and the bar under it, as laid out.
+    // The gap is the layout's 4 px spacing unless the paragraph's height is stale.
+    out property <length> paragraph-height: paragraph.height;
+    out property <length> paragraph-gap: marker.absolute-position.y - paragraph.absolute-position.y - paragraph.height;
+    callback toggle-reflow();
+    callback measured(bool, length, length);
+
+    changed paragraph-height => {
+        root.measured(root.reflow-long, root.paragraph-height, root.paragraph-gap);
+    }
+    changed paragraph-gap => {
+        root.measured(root.reflow-long, root.paragraph-height, root.paragraph-gap);
+    }
+
+        title: "REFLOW (wrapped text whose content changes after the first layout)";
+        Label {
+            text: "Press the button. The paragraph must grow or shrink at once and the bar below it must move with it, with no click or typing elsewhere. Do it several times at each scale.";
+            tint: Tokens.platinum-dim;
+            wrap: true;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Stamp {
+                text: root.reflow-long ? "SHORTEN THE PARAGRAPH" : "LENGTHEN THE PARAGRAPH";
+                clicked => {
+                    root.toggle-reflow();
+                }
+            }
+        }
+        VerticalLayout {
+            width: 520px;
+            spacing: 4px;
+            paragraph := Label {
+                text: root.reflow-long
+                    ? "A longer paragraph, set after the window was laid out the first time. It wraps across several lines at this width, and the layout has to ask the text again how tall it is. If the old one-line height is kept, this text overlaps the bar under it until something else forces a relayout. That is what the check looks for, so read to the end of this sentence."
+                    : "Short.";
+                wrap: true;
+                tint: Tokens.platinum;
+            }
+            marker := Rectangle {
+                height: 6px;
+                background: Tokens.gold;
+            }
+        }
+        Label {
+            text: root.reflow-text;
+            font-family: Tokens.face-register;
+            font-size: Tokens.size-register;
+            tint: Tokens.platinum-deep;
+            wrap: true;
+        }
+}
+
+// The live check of the shell: what only a real session can show (glyph sharpness at scale 1.0
+// and 1.6, a wrapped paragraph reflowing at once) plus a checklist that goes to the result file.
+export component LiveCheckPage inherits Rectangle {
+    in property <[CheckItem]> checks;
+    in property <string> environment-text;
+    in property <string> result-text;
+    in property <string> reflow-text;
+    in property <bool> reflow-long;
+    in property <string> title-text: "LIVE CHECK: SHELL";
+    in property <string> intro-text;
+    // The shell's own probes: the sharpness board and the reflow paragraph.
+    in property <bool> probes: true;
+    callback toggle-reflow();
+    callback measured(bool, length, length);
+    callback check-status(int, int);
+    callback check-notes(int, string);
+    callback save-result();
+
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        VerticalLayout {
+            width: flick.width;
+            padding: Tokens.course;
+            spacing: Tokens.course;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: Tokens.tight;
+                Label {
+                    text: root.title-text;
+                    font-family: Tokens.face-mark;
+                    font-weight: 700;
+                    font-size: Tokens.size-mark * 1.6;
+                    elide: true;
+                }
+                Label {
+                    text: root.environment-text;
+                    font-family: Tokens.face-register;
+                    font-size: Tokens.size-register;
+                    letter-spacing: 1.2px;
+                    tint: Tokens.gold;
+                    wrap: true;
+                }
+                if root.intro-text != "": Label {
+                    text: root.intro-text;
+                    tint: Tokens.platinum-dim;
+                    wrap: true;
+                }
+            }
+
+            if root.probes: Section {
+                title: "TEXT SHARPNESS (left: Slint's own text; right: placed on whole pixels)";
+                Label {
+                    text: "Look at the two columns at scale 1.0 and again at 1.6 (steps in --help). Every glyph in the right column must have even, crisp strokes. The left column is allowed to smear: that is the problem the right column avoids.";
+                    tint: Tokens.platinum-dim;
+                    wrap: true;
+                }
+                SharpnessBoard { }
+            }
+
+            if root.probes: ReflowSection {
+                reflow-text: root.reflow-text;
+                reflow-long: root.reflow-long;
+                toggle-reflow => {
+                    root.toggle-reflow();
+                }
+                measured(long, height, gap) => {
+                    root.measured(long, height, gap);
+                }
+            }
+
+            Section {
+                title: "CHECKLIST";
+                for item[i] in root.checks: VerticalLayout {
+                    spacing: 4px;
+                    padding-bottom: 8px;
+                    Label {
+                        text: item.title;
+                        font-weight: 700;
+                        wrap: true;
+                    }
+                    Label {
+                        text: item.hint;
+                        tint: Tokens.platinum-dim;
+                        font-size: Tokens.size-small;
+                        wrap: true;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Pill {
+                            text: "PASS";
+                            tone: Tokens.platinum;
+                            active: item.status == 1;
+                            clicked => {
+                                root.check-status(i, 1);
+                            }
+                        }
+                        Pill {
+                            text: "FAIL";
+                            tone: Tokens.oxblood;
+                            active: item.status == 2;
+                            clicked => {
+                                root.check-status(i, 2);
+                            }
+                        }
+                        Pill {
+                            text: "UNVERIFIED";
+                            tone: Tokens.gold;
+                            active: item.status == 3;
+                            clicked => {
+                                root.check-status(i, 3);
+                            }
+                        }
+                    }
+                    LineEdit {
+                        placeholder-text: "notes (saved to the result file)";
+                        accessible-label: "Notes for " + item.title;
+                        edited(text) => {
+                            root.check-notes(i, text);
+                        }
+                    }
+                }
+            }
+
+            Section {
+                title: "RESULT FILE";
+                Label {
+                    text: root.result-text;
+                    tint: Tokens.platinum-dim;
+                    font-size: Tokens.size-small;
+                    wrap: true;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Stamp {
+                        text: "SAVE RESULT NOW";
+                        clicked => {
+                            root.save-result();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

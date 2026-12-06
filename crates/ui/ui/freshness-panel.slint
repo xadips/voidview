@@ -1,0 +1,128 @@
+import { Label, Rule } from "components.slint";
+import { FreshnessIndicator, FreshnessTone } from "data.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+
+global FreshnessColors {
+    public pure function color(tone: FreshnessTone) -> color {
+        tone == FreshnessTone.fresh ? #83d99d
+        : tone == FreshnessTone.saved ? #aab7e1
+        : tone == FreshnessTone.stale || tone == FreshnessTone.retained-failure ? Tokens.gold
+        : tone == FreshnessTone.failed ? Tokens.oxblood
+        : tone == FreshnessTone.refreshing ? #91c7eb : Tokens.platinum-deep
+    }
+}
+
+export component FreshnessButton inherits Rectangle {
+    in property <string> status;
+    in property <FreshnessTone> tone;
+    in property <bool> expanded;
+    out property <bool> hovered: area.has-hover;
+    out property <bool> focused: focus.has-focus;
+    callback toggle();
+    callback dismiss();
+    callback focus-lost();
+    callback hover-changed(bool);
+    public function focus-control() { focus.focus(); }
+
+    width: 192px;
+    height: 28px;
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    border-width: root.hair;
+    border-color: focus.has-focus ? Tokens.gold : area.has-hover || root.expanded ? Tokens.platinum-dim : Tokens.rule-control;
+    background: area.has-hover || root.expanded ? Tokens.raised : Tokens.plate;
+    accessible-role: button;
+    accessible-label: "Data freshness, " + root.status;
+    accessible-expanded: root.expanded;
+    accessible-action-default => { root.toggle(); }
+    forward-focus: focus;
+    focus := FocusScope {
+        changed has-focus => { if !self.has-focus { root.focus-lost(); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.expanded { root.dismiss(); return accept; }
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat { root.toggle(); }
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea {
+            changed has-hover => { root.hover-changed(self.has-hover); }
+            clicked => { focus.focus(); root.toggle(); }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 6px;
+        Rectangle { width: 7px; height: 7px; border-radius: 4px; y: (parent.height - self.height) / 2; background: FreshnessColors.color(root.tone); }
+        Label { text: "Data freshness"; font-size: Tokens.size-small; tint: Tokens.platinum; v-align: center; }
+        Label { text: root.status; font-size: Tokens.size-small; tint: FreshnessColors.color(root.tone); v-align: center; elide: true; horizontal-stretch: 1; }
+        Label { text: root.expanded ? "▴" : "▾"; font-size: Tokens.size-body; tint: Tokens.platinum-dim; v-align: center; }
+    }
+}
+
+component FreshnessRow inherits Rectangle {
+    in property <FreshnessIndicator> item;
+    property <string> age-label: root.item.age == ""
+        ? (root.item.label == "Inventory" ? "Scan time unknown" : "Fetch time unknown")
+        : (root.item.label == "Inventory" ? "Scanned " : "Fetched ") + root.item.age;
+    height: 50px;
+    accessible-role: list-item;
+    accessible-label: root.item.label + ", " + root.item.status
+        + (root.item.coverage == "" ? "" : ", " + root.item.coverage)
+        + ", " + root.age-label + ", " + root.item.source;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 1px;
+            Label { text: root.item.label; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; elide: true; }
+            if root.item.coverage != "": Label { text: root.item.coverage; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
+            Label { text: root.item.source; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-deep; elide: true; }
+            Rectangle { vertical-stretch: 1; }
+        }
+        VerticalLayout {
+            width: 155px;
+            spacing: 1px;
+            Label { text: root.item.status; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: FreshnessColors.color(root.item.tone); h-align: right; elide: true; }
+            Label { text: root.age-label; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-deep; h-align: right; elide: true; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}
+
+export component FreshnessPanel inherits Rectangle {
+    in property <[FreshnessIndicator]> rows;
+    out property <bool> hovered: area.has-hover;
+    callback hover-changed(bool);
+    width: 550px;
+    height: 480px;
+    background: Tokens.well;
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    border-width: root.hair;
+    border-color: Tokens.rule-control;
+    accessible-role: list;
+    accessible-label: "Data freshness details";
+    VerticalLayout {
+        padding: 16px;
+        spacing: 4px;
+        HorizontalLayout {
+            Label { text: "DATA FRESHNESS"; font-family: Tokens.face-register; font-weight: 700; font-size: Tokens.size-body; letter-spacing: 0.8px; tint: Tokens.platinum; horizontal-stretch: 1; }
+        }
+        Rule { }
+        Label { text: "ACCOUNT"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; }
+        if root.rows.length > 0: FreshnessRow { item: root.rows[0]; }
+        Rule { }
+        Label { text: "PUBLIC DATA"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; }
+        for item[i] in root.rows: Rectangle {
+            height: i == 0 ? 0px : 50px;
+            if i > 0: FreshnessRow { width: parent.width; height: parent.height; item: item; }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+    area := TouchArea {
+        changed has-hover => { root.hover-changed(self.has-hover); }
+    }
+}

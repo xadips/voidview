@@ -1,0 +1,370 @@
+{
+  "set": "own-reward",
+  "license": "GPL-3.0-only",
+  "provenance": "Own captures of the reward screen, taken by the Voidview maintainers (GPL-3.0-only). Everything outside the labelled title bands is blanked before commit, so no squad or player names appear. Labels read by eye.",
+  "frames": [
+    {
+      "id": "reward-1440-full-1",
+      "source": "own-reward/frames/reward-1440-full-1.png",
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "notes": "native 1440p, full interface scale; Owned badge on card 1",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [
+        "Paris Prime String",
+        "Akjagara Prime Link",
+        "Gyre Prime Systems Blueprint",
+        "Shade Prime Cerebrum"
+      ],
+      "card_rects": null,
+      "tiles": [],
+      "basket": [],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "reward-1440-full-2",
+      "source": "own-reward/frames/reward-1440-full-2.png",
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "notes": "native 1440p, full interface scale",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [
+        "Paris Prime String",
+        "Bronco Prime Blueprint",
+        "2 X Forma Blueprint",
+        "Cedo Prime Receiver"
+      ],
+      "card_rects": null,
+      "tiles": [],
+      "basket": [],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "reward-1440-full-3",
+      "source": "own-reward/frames/reward-1440-full-3.png",
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 100,
+      "hdr": false,
+      "notes": "native 1440p, full interface scale",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          544
+        ],
+        [
+          0,
+          621,
+          2560,
+          819
+        ],
+        [
+          0,
+          544,
+          637,
+          77
+        ],
+        [
+          957,
+          544,
+          3,
+          77
+        ],
+        [
+          1280,
+          544,
+          2,
+          77
+        ],
+        [
+          1602,
+          544,
+          3,
+          77
+        ],
+        [
+          1925,
+          544,
+          635,
+          77
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [
+        "Braton Prime Stock",
+        "Forma Blueprint",
+        "Steflos Prime Stock",
+        "Gyre Prime Systems Blueprint"
+      ],
+      "card_rects": null,
+      "tiles": [],
+      "basket": [],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "reward-1440-legacy-1",
+      "source": "own-reward/frames/reward-1440-legacy-1.png",
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          609
+        ],
+        [
+          0,
+          657,
+          2560,
+          783
+        ],
+        [
+          0,
+          609,
+          875,
+          48
+        ],
+        [
+          1075,
+          609,
+          2,
+          48
+        ],
+        [
+          1277,
+          609,
+          2,
+          48
+        ],
+        [
+          1479,
+          609,
+          2,
+          48
+        ],
+        [
+          1681,
+          609,
+          879,
+          48
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [
+        "Paris Prime String",
+        "Voruna Prime Neuroptics Blueprint",
+        "Braton Prime Blueprint",
+        "Fang Prime Blueprint"
+      ],
+      "card_rects": null,
+      "tiles": [],
+      "basket": [],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    },
+    {
+      "id": "reward-1440-legacy-2",
+      "source": "own-reward/frames/reward-1440-legacy-2.png",
+      "kind": "reward",
+      "origin": "real",
+      "theme": "grey-copper",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "notes": "native 1440p, Legacy interface; Owned badge on card 1; everything outside the title bands blanked",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          609
+        ],
+        [
+          0,
+          657,
+          2560,
+          783
+        ],
+        [
+          0,
+          609,
+          875,
+          48
+        ],
+        [
+          1075,
+          609,
+          2,
+          48
+        ],
+        [
+          1277,
+          609,
+          2,
+          48
+        ],
+        [
+          1479,
+          609,
+          2,
+          48
+        ],
+        [
+          1681,
+          609,
+          879,
+          48
+        ]
+      ],
+      "keep_frame": true,
+      "scroll_dy": 0,
+      "fill": null,
+      "size": null,
+      "relay": null,
+      "cards": [
+        "Paris Prime String",
+        "Vadarya Prime Stock",
+        "Forma Blueprint",
+        "Lavos Prime Blueprint"
+      ],
+      "card_rects": null,
+      "tiles": [],
+      "basket": [],
+      "blank_rects": [],
+      "blank_cards": [],
+      "blank_basket_rows": [],
+      "variants": []
+    }
+  ],
+  "crops": []
+}

@@ -1,0 +1,30 @@
+[package]
+name = "overlay"
+description = "Overlay draw list, renderer and surfaces"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+# Distributors can disable this feature and omit the Digital Extremes currency images.
+
+[dependencies]
+hud-geometry = { path = "../hud-geometry" }
+capture = { path = "../capture" }
+resvg = { version = "0.49.0", default-features = false }
+# No fontconfig and no system fonts: the font database holds the bundled faces only.
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+thiserror.workspace = true
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+
+[dev-dependencies]
+corpus-test-data = { path = "../corpus-test-data" }
+overlay = { path = ".", default-features = false, features = ["test-support"] }
+png = "0.18"

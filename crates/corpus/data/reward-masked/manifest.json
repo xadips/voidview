@@ -1,0 +1,763 @@
+{
+  "set": "reward-masked",
+  "license": "MIT",
+  "provenance": "Reward screen captures with squad names and account icons masked, plus slot-title crops. Card labels were taken from annotations or read from the captures. See THIRD_PARTY_NOTICES for attribution.",
+  "frames": [
+    {
+      "id": "reward-masked-2card-tooltip",
+      "file": "frames/reward-masked-2card-tooltip.png",
+      "sha256": "60e82ad47e9458ed5b78d88c10de8508badc5ecab9b1c9a01cff1fe9ebb915c7",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-2p.png",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Khora Prime Systems Blueprint",
+          "rect": [
+            720,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Fang Prime Handle",
+          "rect": [
+            962,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-masked-4card-fps",
+      "file": "frames/reward-masked-4card-fps.png",
+      "sha256": "13bc67cebad614447d211182360a81e77a3b0074e519f171daaefd05b0d2495b",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-fps.png",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Xaku Prime Chassis Blueprint",
+          "rect": [
+            478,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Bronco Prime Receiver",
+          "rect": [
+            720,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Paris Prime Lower Limb",
+          "rect": [
+            962,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Vadarya Prime Barrel",
+          "rect": [
+            1204,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-masked-4card-607p",
+      "file": "frames/reward-masked-4card-607p.png",
+      "sha256": "348f9d8cd40132ec212b6386d9f1d65e743b7b603d2480fa4f76f37355f0dff2",
+      "width": 1080,
+      "height": 607,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-1080x607.png",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Okina Prime Handle",
+          "rect": [
+            269,
+            229,
+            134,
+            32
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Velox Prime Barrel",
+          "rect": [
+            405,
+            229,
+            134,
+            32
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Caliban Prime Blueprint",
+          "rect": [
+            541,
+            229,
+            134,
+            32
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Grendel Prime Blueprint",
+          "rect": [
+            677,
+            229,
+            134,
+            32
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-masked-4card-1199p",
+      "file": "frames/reward-masked-4card-1199p.png",
+      "sha256": "9af01d08c0dd97fa1b34fe509d7169e395fcf1ab342d5fa7566d1e79cbc0004d",
+      "width": 1899,
+      "height": 1199,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "scripts/reward-scan-e2e/fixtures/public/real-full-4p-16x10.png",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            457,
+            470,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            699,
+            470,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            941,
+            470,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            1183,
+            470,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    }
+  ],
+  "samples": [
+    {
+      "id": "reward-masked-2card-tooltip-card0",
+      "file": "crops/reward-masked-2card-tooltip-card0.png",
+      "sha256": "53ac9d1e83796357b95f87dbb669352e7be06d629b2759aa3bdf01d0eaae62d5",
+      "kind": "reward-title",
+      "expected": "Khora Prime Systems Blueprint",
+      "frame": "reward-masked-2card-tooltip",
+      "rect": [
+        720,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-2card-tooltip-card1",
+      "file": "crops/reward-masked-2card-tooltip-card1.png",
+      "sha256": "2ef5a7a18341df378f16ff5368b3a70a528af963edee0b9649e445f3f5c9b861",
+      "kind": "reward-title",
+      "expected": "Fang Prime Handle",
+      "frame": "reward-masked-2card-tooltip",
+      "rect": [
+        962,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-2card-tooltip-blank0",
+      "file": "crops/reward-masked-2card-tooltip-blank0.png",
+      "sha256": "107d338a8dfdc850afbd1e4bb75cc4409ffc39458367976cdb1040f7fba2ad98",
+      "kind": "blank",
+      "expected": "",
+      "frame": "reward-masked-2card-tooltip",
+      "rect": [
+        478,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-2card-tooltip-blank1",
+      "file": "crops/reward-masked-2card-tooltip-blank1.png",
+      "sha256": "1e086b63f63c021826f6f82227ea0cba42dff33470b5aad6a2b407203f16c9ca",
+      "kind": "blank",
+      "expected": "",
+      "frame": "reward-masked-2card-tooltip",
+      "rect": [
+        1204,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped Khora title beside Fang, with an open item tooltip below the cards. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-card0",
+      "file": "crops/reward-masked-4card-fps-card0.png",
+      "sha256": "8dadf5d6f2c77a9950b2b721098a77aeedabeab8c80d140798fe7420bd3cc360",
+      "kind": "reward-title",
+      "expected": "Xaku Prime Chassis Blueprint",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        478,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-card1",
+      "file": "crops/reward-masked-4card-fps-card1.png",
+      "sha256": "9b5a8b763bbe2af73f1e6750ffbfd9d6aa955f47939651732b977e38bdfdc81c",
+      "kind": "reward-title",
+      "expected": "Bronco Prime Receiver",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        720,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-card2",
+      "file": "crops/reward-masked-4card-fps-card2.png",
+      "sha256": "f282ee41d16985b5edf40c390536d08446394773224099ea5c14d0e69a689f5f",
+      "kind": "reward-title",
+      "expected": "Paris Prime Lower Limb",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        962,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-card3",
+      "file": "crops/reward-masked-4card-fps-card3.png",
+      "sha256": "72daeeade6b1cf7320261a3ee170356a271c49a84153d7d17de7edfae7454e0e",
+      "kind": "reward-title",
+      "expected": "Vadarya Prime Barrel",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        1204,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-blank0",
+      "file": "crops/reward-masked-4card-fps-blank0.png",
+      "sha256": "86d204f5b6c41510dc9abd6c5d22e35a00fbcacb6de2810bbd044d1096938afc",
+      "kind": "blank",
+      "expected": "",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        100,
+        620,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-fps-blank1",
+      "file": "crops/reward-masked-4card-fps-blank1.png",
+      "sha256": "2f7329c5aa5208a694d4b2dab751ad6720f1c71e0eef009dceca08bc318aed3f",
+      "kind": "blank",
+      "expected": "",
+      "frame": "reward-masked-4card-fps",
+      "rect": [
+        1500,
+        700,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items, a wrapped Xaku title, and a frame-rate overlay in the top-left and bottom-left. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-607p-card0",
+      "file": "crops/reward-masked-4card-607p-card0.png",
+      "sha256": "16ee0f766048c00d277fae5d721a29231acf4f3c695da9e5ca3a3333c6a0486e",
+      "kind": "reward-title",
+      "expected": "Okina Prime Handle",
+      "frame": "reward-masked-4card-607p",
+      "rect": [
+        269,
+        229,
+        134,
+        32
+      ],
+      "resolution": [
+        1080,
+        607
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-607p-card1",
+      "file": "crops/reward-masked-4card-607p-card1.png",
+      "sha256": "5f667171b7c6c762a70d47382716876195f621b55df5c4a901cf16d1cb41473d",
+      "kind": "reward-title",
+      "expected": "Velox Prime Barrel",
+      "frame": "reward-masked-4card-607p",
+      "rect": [
+        405,
+        229,
+        134,
+        32
+      ],
+      "resolution": [
+        1080,
+        607
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-607p-card2",
+      "file": "crops/reward-masked-4card-607p-card2.png",
+      "sha256": "1cdbb519f9a3dc0a7c6b8c1bb2d91e66c8847670cce61f40bdaeb64525f73480",
+      "kind": "reward-title",
+      "expected": "Caliban Prime Blueprint",
+      "frame": "reward-masked-4card-607p",
+      "rect": [
+        541,
+        229,
+        134,
+        32
+      ],
+      "resolution": [
+        1080,
+        607
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-607p-card3",
+      "file": "crops/reward-masked-4card-607p-card3.png",
+      "sha256": "07398255761470dcd252ce1826381795218a0411926c5c9fd08f53021cd8efcc",
+      "kind": "reward-title",
+      "expected": "Grendel Prime Blueprint",
+      "frame": "reward-masked-4card-607p",
+      "rect": [
+        677,
+        229,
+        134,
+        32
+      ],
+      "resolution": [
+        1080,
+        607
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-607p-blank0",
+      "file": "crops/reward-masked-4card-607p-blank0.png",
+      "sha256": "8df1157bf91f021c37b533ad827fc58db1bb1b9b1753d12b3fa3c569cdbdca31",
+      "kind": "blank",
+      "expected": "",
+      "frame": "reward-masked-4card-607p",
+      "rect": [
+        60,
+        330,
+        135,
+        33
+      ],
+      "resolution": [
+        1080,
+        607
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Four different items at 1080x607: small text. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-1199p-card0",
+      "file": "crops/reward-masked-4card-1199p-card0.png",
+      "sha256": "a2fa7de656a0e77b1d6e1f84a2b7fc75eefce9505d6adb8669dc08d1ecf0b5ff",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-masked-4card-1199p",
+      "rect": [
+        457,
+        470,
+        240,
+        58
+      ],
+      "resolution": [
+        1899,
+        1199
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-1199p-card1",
+      "file": "crops/reward-masked-4card-1199p-card1.png",
+      "sha256": "09131899134fd477490b561679c6419328920a4c8b2596afdb8c768c04832fb9",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-masked-4card-1199p",
+      "rect": [
+        699,
+        470,
+        240,
+        58
+      ],
+      "resolution": [
+        1899,
+        1199
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-1199p-card2",
+      "file": "crops/reward-masked-4card-1199p-card2.png",
+      "sha256": "99b741670cc26631e4cc6a234c17895c4b42977c9f78b0665a6ad28ef84de08c",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-masked-4card-1199p",
+      "rect": [
+        941,
+        470,
+        240,
+        58
+      ],
+      "resolution": [
+        1899,
+        1199
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-masked-4card-1199p-card3",
+      "file": "crops/reward-masked-4card-1199p-card3.png",
+      "sha256": "9f10796e37de1cadf87e5c6062e9d2421db9905743b193c3e9efd220d1fc602b",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-masked-4card-1199p",
+      "rect": [
+        1183,
+        470,
+        240,
+        58
+      ],
+      "resolution": [
+        1899,
+        1199
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "1899x1199, four identical stacked Forma slots, an item tooltip beside the last card. The HUD sits 62 px lower than the 1080p geometry puts it, so the rectangles are explicit. Squad names and account icons are masked."
+    },
+    {
+      "id": "reward-slot-2p-0",
+      "file": "crops/reward-slot-2p-0.png",
+      "sha256": "be751154628991c9634463d140bb440b23d4affe71570765ad7d1fb6ead8d537",
+      "kind": "reward-title",
+      "expected": "Braton Prime Stock",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A 326x44 title strip; the next card's first letters bleed in on the right."
+    },
+    {
+      "id": "reward-slot-3p-0",
+      "file": "crops/reward-slot-3p-0.png",
+      "sha256": "a822c056321493e1dae9f1626f35a32e4d4fad44791220e45341d9f7b7a79c85",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real"
+    },
+    {
+      "id": "reward-slot-3p-1",
+      "file": "crops/reward-slot-3p-1.png",
+      "sha256": "4dbc4dfa21f48fcdc888667838dd3ed65d214566a774846c6a943207aa4a3313",
+      "kind": "reward-title",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped onto two lines; the next card's first letters bleed in on the right."
+    },
+    {
+      "id": "reward-slot-4p-0",
+      "file": "crops/reward-slot-4p-0.png",
+      "sha256": "3e2e5efb9d2bb02facb25d2309d4b56ecbd2a8ab682dc6233750bc03124b0fb9",
+      "kind": "reward-title",
+      "expected": "Epitaph Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real"
+    },
+    {
+      "id": "reward-slot-4p-1",
+      "file": "crops/reward-slot-4p-1.png",
+      "sha256": "9eca49b4d30e14eecc244c598c5a68f466ec46f61c27f06a5274a2a91aeb9de7",
+      "kind": "reward-title",
+      "expected": "Forma Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real"
+    },
+    {
+      "id": "reward-slot-4p-2",
+      "file": "crops/reward-slot-4p-2.png",
+      "sha256": "c05773666d1545eb82f4418812e8daba53eff6b4cf151a1dc76c1382a3ff8dbd",
+      "kind": "reward-title",
+      "expected": "Zephyr Prime Neuroptics Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped onto two lines."
+    },
+    {
+      "id": "reward-slot-4p-3",
+      "file": "crops/reward-slot-4p-3.png",
+      "sha256": "a72e5719dffca9044458767888cefd128e6fe6d95094ab376856a97679bbf322",
+      "kind": "reward-title",
+      "expected": "Wukong Prime Chassis Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "brown-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Wrapped onto two lines."
+    }
+  ]
+}

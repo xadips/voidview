@@ -1,0 +1,205 @@
+import { Label, Stamp, VerticalScrollBar, ScrollBackground } from "components.slint";
+import { PageData, RewardsAction, SectionData } from "data.slint";
+import { ReadingType } from "reading-type.slint";
+import { Tokens } from "tokens.slint";
+
+component RewardText inherits Label {
+    font-family: ReadingType.sans;
+    font-size: ReadingType.body-size;
+    wrap: true;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+component RewardPanel inherits Rectangle {
+    in property <SectionData> section;
+    in property <bool> show-details;
+
+    background: Tokens.plate;
+    border-color: Tokens.rule;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: Tokens.step;
+        spacing: Tokens.tight;
+        RewardText {
+            text: root.section.title;
+            font-size: 16px;
+            font-weight: 700;
+        }
+        for row in root.section.rows: VerticalLayout {
+            spacing: 2px;
+            if row.label != "" && row.label != "STATUS": RewardText {
+                text: row.label;
+                font-size: ReadingType.label-size;
+                tint: Tokens.platinum-dim;
+            }
+            RewardText { text: row.value; tint: Tokens.tone(row.tone); }
+            if root.show-details && row.detail != "": RewardText {
+                text: row.detail;
+                font-size: ReadingType.detail-size;
+                tint: Tokens.platinum-dim;
+            }
+        }
+    }
+}
+
+component RewardButton inherits Stamp {
+    text-face: ReadingType.sans;
+    text-size: ReadingType.label-size;
+    text-tracking: 0px;
+    height: 36px;
+}
+
+component ReaderDisclosure inherits RewardButton {
+    in property <bool> open;
+    text: root.open ? "Hide reader details" : "Show reader details";
+    quiet: true;
+    accessible-expanded: root.open;
+}
+
+export component RewardsPage inherits Rectangle {
+    in property <PageData> data;
+    in property <bool> can-scan;
+    in property <string> scan-status;
+    in property <bool> scan-requested;
+    callback open-settings();
+    callback open-relics();
+    callback open-diagnostics();
+    callback scan();
+
+    property <bool> details-open;
+    property <bool> has-details: root.data.sections.length > 0;
+    property <RewardsAction> action: root.data.rewards-action;
+    property <bool> has-action: root.action != RewardsAction.none;
+    property <bool> requesting-scan: root.action == RewardsAction.scan;
+    property <string> first-section: root.has-details ? root.data.sections[0].title : "";
+    changed first-section => { flick.content-y = 0px; }
+    changed has-details => {
+        if !self.has-details { self.details-open = false; }
+    }
+
+    property <int> pointer-dismiss-serial;
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        ScrollBackground {
+            width: flick.width; height: max(flick.height, content.preferred-height);
+            background-pressed => { root.pointer-dismiss-serial += 1; }
+        }
+        content := VerticalLayout {
+            x: 0px;
+            width: min(flick.width, 836px);
+            horizontal-stretch: 1;
+            alignment: start;
+            padding: Tokens.step;
+            padding-right: Tokens.step + 8px;
+            spacing: Tokens.step;
+
+            if !root.has-action && root.has-details: HorizontalLayout {
+                Rectangle { horizontal-stretch: 1; }
+                ReaderDisclosure {
+                    open: root.details-open;
+                    clicked => { root.details-open = !root.details-open; }
+                }
+            }
+
+            if root.has-action: Rectangle {
+                background: Tokens.plate;
+                border-color: Tokens.rule;
+                border-width: 1px;
+                VerticalLayout {
+                    alignment: start;
+                    padding: Tokens.step;
+                    spacing: Tokens.tight;
+                    RewardText { text: root.data.note; }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.tight;
+                        RewardButton {
+                            text: root.action == RewardsAction.scan ? "Scan for in-game overlay"
+                                : root.action == RewardsAction.open-settings ? "Open Settings"
+                                : root.action == RewardsAction.open-diagnostics ? "Open Diagnostics"
+                                : "Browse relics";
+                            enabled: !root.requesting-scan || root.can-scan;
+                            clicked => {
+                                if root.action == RewardsAction.scan {
+                                    root.scan();
+                                } else if root.action == RewardsAction.open-settings {
+                                    root.open-settings();
+                                } else if root.action == RewardsAction.open-diagnostics {
+                                    root.open-diagnostics();
+                                } else if root.action == RewardsAction.browse-relics {
+                                    root.open-relics();
+                                }
+                            }
+                        }
+                        if root.data.secondary-action != "": RewardButton {
+                            text: root.data.secondary-action;
+                            quiet: true;
+                            clicked => { root.open-settings(); }
+                        }
+                        if root.has-details: ReaderDisclosure {
+                            open: root.details-open;
+                            clicked => { root.details-open = !root.details-open; }
+                        }
+                    }
+                    if root.has-details && (root.scan-requested || (root.requesting-scan && !root.can-scan)) && root.scan-status != "": RewardText {
+                        text: root.scan-status;
+                        accessible-label: (root.scan-requested ? "Scan result. " : "Scan availability. ") + self.text;
+                        font-size: ReadingType.detail-size;
+                        tint: Tokens.platinum-dim;
+                    }
+                }
+            }
+
+            for section in root.data.sections: VerticalLayout {
+                if section.title != "Reader details" || root.details-open: RewardPanel {
+                    section: section;
+                    show-details: root.details-open;
+                }
+            }
+        }
+    }
+
+    if flick.content-height > flick.height: Rectangle {
+        accessible-role: list;
+        accessible-label: "Rewards. Use arrow keys, Page Up, Page Down, Home and End to scroll";
+        forward-focus: scroll-focus;
+        scroll-focus := FocusScope {
+            focus-on-click: false;
+            property <int> dismiss-serial: root.pointer-dismiss-serial;
+            changed dismiss-serial => { self.clear-focus(); }
+            key-pressed(event) => {
+                if event.text == Key.UpArrow {
+                    flick.content-y = min(0px, flick.content-y + 64px);
+                } else if event.text == Key.DownArrow {
+                    flick.content-y = max(flick.height - flick.content-height, flick.content-y - 64px);
+                } else if event.text == Key.PageUp {
+                    flick.content-y = min(0px, flick.content-y + flick.height);
+                } else if event.text == Key.PageDown {
+                    flick.content-y = max(flick.height - flick.content-height, flick.content-y - flick.height);
+                } else if event.text == Key.Home {
+                    flick.content-y = 0px;
+                } else if event.text == Key.End {
+                    flick.content-y = flick.height - flick.content-height;
+                } else {
+                    return reject;
+                }
+                return accept;
+            }
+
+            Rectangle {
+                border-width: scroll-focus.has-focus ? 2px : 0px;
+                border-color: Tokens.gold;
+            }
+        }
+    }
+
+    if flick.content-height > flick.height: VerticalScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+}

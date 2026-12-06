@@ -1,0 +1,74 @@
+//! Applying and withdrawing [`AccessPolicy`] changes across core modules.
+
+use crate::access::{self, AccessPolicy};
+use crate::collection;
+use crate::intent::{IntentError, Outcome};
+use crate::kiosk_poller;
+use crate::reward_session;
+use crate::slices;
+
+use super::{Core, Ctx};
+
+impl Core {
+    pub(super) fn apply_policy_change(&mut self, before: AccessPolicy) {
+        let after = self.access.policy();
+        if after != before {
+            if (before.acquire_inventory && !after.acquire_inventory)
+                || (before.observe_process_presence && !after.observe_process_presence)
+                || (before.capture_screen && !after.capture_screen)
+                || (before.show_overlays && !after.show_overlays)
+            {
+                self.withdraw_policy();
+            }
+            if !self.access.transition_pending() && !self.access.suspended() {
+                self.apply_policy();
+            }
+        }
+    }
+
+    fn withdraw_policy(&mut self) {
+        let policy = self.access.policy();
+        let backend = self.backends.inventory.clone();
+        if !policy.show_overlays {
+            self.overlay_generation = self.overlay_generation.wrapping_add(1);
+            self.overlay_ready = false;
+            for id in self.overlay_pending.drain(..) {
+                self.outcomes
+                    .push((id, Outcome::Failed(IntentError::Cancelled)));
+            }
+        }
+        let mut ctx = ctx!(self);
+        ctx.update_health(|health| {
+            if !policy.observe_process_presence {
+                health.game_running = false;
+                health.game_presence_observed = false;
+            }
+            access::apply_policy_health(health, policy);
+        });
+        collection::on_policy(&mut self.collection, &backend, policy, &mut ctx);
+        reward_session::on_policy(&mut self.reward_session, policy, &mut ctx);
+        if !policy.capture_screen {
+            kiosk_poller::prepare_retirement(&mut self.kiosk_poller, &mut ctx);
+        }
+        slices::on_policy(&mut self.cache, policy);
+    }
+
+    pub(super) fn apply_policy(&mut self) {
+        let policy = self.access.policy();
+        let backends = self.backends.clone();
+        let mut ctx = ctx!(self);
+        access::on_policy(
+            &mut self.access,
+            &backends.monitor,
+            &backends.access,
+            &mut ctx,
+        );
+        collection::on_policy(&mut self.collection, &backends.inventory, policy, &mut ctx);
+        reward_session::on_policy(&mut self.reward_session, policy, &mut ctx);
+        kiosk_poller::on_policy(&mut self.kiosk_poller, policy, &mut ctx);
+        slices::on_policy(&mut self.cache, policy);
+        if self.overlay_auto && policy.show_overlays {
+            let _ = self.start_overlay(None, false);
+        }
+    }
+}

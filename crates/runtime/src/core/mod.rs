@@ -1,0 +1,523 @@
+//! The core thread, the [`Runtime`] handle and the [`Ctx`] module handlers work through.
+
+use std::cell::Cell;
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::{Arc, Mutex, mpsc};
+
+use crate::access::{self, AccessBackend, AccessPolicy, AccessState};
+use crate::arbitrations::{self, ArbitrationBackend};
+use crate::collection::{self, CollectionState, Holdings, InventoryBackend};
+use crate::hub::{Hub, SliceUpdate};
+use crate::intent::{Intent, IntentError, IntentId, Outcome};
+use crate::kiosk_poller::{self, KioskBackend, KioskPollerState};
+use crate::market::{self, MarketBackend, MarketState};
+use crate::model::{BackendError, BackendHealth, HealthSlice, HealthState};
+use crate::monitor::{MonitorBackend, MonitorGeneration, ObservationSink};
+use crate::overlay::OverlayBackend;
+use crate::reward_session::{self, RewardBackend, RewardSessionState};
+use crate::rivens::{self, RivensState};
+use crate::selling::{self, SellingState};
+use crate::slices::SliceCache;
+use crate::worker::{CancelToken, Capability, WorkerId, Workers};
+use crate::worldstate::{self, WorldstateBackend, WorldstateState};
+
+macro_rules! ctx {
+    ($core:expr) => {
+        Ctx {
+            hub: &$core.hub,
+            commands: &$core.commands,
+            workers: &mut $core.workers,
+            health: &mut $core.health,
+            pending: &mut $core.pending,
+            outcomes: &mut $core.outcomes,
+            policy: $core.access.policy(),
+        }
+    };
+}
+
+mod dispatch;
+mod policy;
+mod shutdown;
+mod workers;
+
+pub use runtime_api::Observation;
+pub use shutdown::Runtime;
+
+/// The outside world, one trait per module so each downstream chunk owns its own seam.
+#[derive(Clone)]
+pub struct Backends {
+    pub access: Arc<dyn AccessBackend>,
+    pub inventory: Arc<dyn InventoryBackend>,
+    pub market: Arc<dyn MarketBackend>,
+    pub monitor: Arc<dyn MonitorBackend>,
+    pub worldstate: Arc<dyn WorldstateBackend>,
+    pub arbitrations: Arc<dyn ArbitrationBackend>,
+    pub reward_session: Arc<dyn RewardBackend>,
+    pub kiosk_poller: Arc<dyn KioskBackend>,
+}
+
+/// A worker's result, routed to the module that spawned it.
+#[derive(Debug)]
+pub enum Event {
+    Access(access::Event),
+    Collection(collection::Event),
+    KioskPoller(kiosk_poller::Event),
+    Market(market::Event),
+    Overlay {
+        generation: u64,
+        result: Result<(), BackendError>,
+    },
+    RewardSession(reward_session::Event),
+    Rivens(rivens::Event),
+    Selling(selling::Event),
+    Worldstate(worldstate::Event),
+    Arbitrations(arbitrations::Event),
+}
+
+thread_local! {
+    /// True on the core thread and on workers. Shutdown from either must not wait for the core,
+    /// which may be joining the very thread asking.
+    static RUNTIME_THREAD: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) enum Command {
+    Intent(IntentId, Intent),
+    /// Stamped with the generation of the monitor that sent it.
+    Observation(u64, Observation),
+    Worker(WorkerId, Result<Event, Event>),
+    ArbitrationsUpdated(Box<arbitrations::ArbitrationSlice>),
+    WorldstateStarted(i64),
+    WorldstateCached(Box<worldstate::CachedWorldstate>),
+    CatalogObservation(collection::CatalogObservation),
+    /// An upgrade's save has completed; its existing monitor may now be retired.
+    UpgradeSaved(IntentId),
+    OverlayReady(u64, Result<(), BackendError>),
+    Flush(mpsc::SyncSender<()>),
+    Shutdown,
+}
+
+/// Module handler context. Slice updates and final outcomes are queued until derived slices are
+/// current; the core publishes them together before exposing outcomes.
+pub struct Ctx<'a> {
+    hub: &'a Hub,
+    commands: &'a mpsc::Sender<Command>,
+    workers: &'a mut Workers,
+    health: &'a mut HealthSlice,
+    pending: &'a mut Vec<SliceUpdate>,
+    outcomes: &'a mut Vec<(IntentId, Outcome)>,
+    policy: AccessPolicy,
+}
+
+impl Ctx<'_> {
+    /// The policy in force when this intent or event arrived.
+    pub fn policy(&self) -> AccessPolicy {
+        self.policy
+    }
+
+    /// Queue a slice update for the command's batch publish.
+    pub fn publish(&mut self, update: SliceUpdate) {
+        self.pending.push(update);
+    }
+
+    /// Queue the final outcome of an accepted intent.
+    pub fn complete(&mut self, intent: IntentId, outcome: Outcome) {
+        self.outcomes.push((intent, outcome));
+    }
+
+    /// Update health and queue a slice only when it changes.
+    pub fn update_health(&mut self, change: impl FnOnce(&mut HealthSlice)) {
+        let mut next = self.health.clone();
+        change(&mut next);
+        if next != *self.health {
+            *self.health = next;
+            self.pending
+                .push(SliceUpdate::Health(Arc::new(self.health.clone())));
+        }
+    }
+
+    /// Runs `job` on a new worker thread; its event comes back to this module's `on_event`.
+    /// Refused when the current policy prohibits `capability`. If the worker is stopped by a
+    /// downgrade, `intent` fails with `Cancelled` and the worker's event is dropped.
+    pub fn spawn(
+        &mut self,
+        name: &str,
+        capability: Capability,
+        intent: Option<IntentId>,
+        on_panic: Event,
+        job: impl FnOnce(&CancelToken) -> Event + Send + 'static,
+    ) -> Result<(), IntentError> {
+        if !self.policy.allows(capability) {
+            return Err(IntentError::Denied(
+                "the current access mode prohibits this work",
+            ));
+        }
+        let commands = self.commands.clone();
+        self.workers
+            .spawn(name, capability, intent, move |id, cancel| {
+                RUNTIME_THREAD.set(true);
+                let result = panic::catch_unwind(AssertUnwindSafe(|| job(&cancel)));
+                let _ = commands.send(Command::Worker(id, result.map_err(|_| on_panic)));
+            })
+            .map(|_| ())
+            .map_err(|_| IntentError::Spawn)
+    }
+
+    pub(crate) fn command_sender(&self) -> mpsc::Sender<Command> {
+        self.commands.clone()
+    }
+
+    pub(crate) fn retire_for_transition(
+        &mut self,
+        policy: AccessPolicy,
+        mode_change: bool,
+        retire_capture: bool,
+    ) -> crate::worker::Retiring {
+        self.workers.retire(|capability| {
+            !policy.allows(capability)
+                || (mode_change && capability == Capability::ProcessPresence)
+                || (retire_capture && capability == Capability::Capture)
+        })
+    }
+
+    pub(crate) fn restore_retired(&mut self, retiring: crate::worker::Retiring) {
+        self.workers.restore_retired(retiring);
+    }
+
+    pub(crate) fn cancel_retained(
+        &mut self,
+        policy: AccessPolicy,
+        mode_change: bool,
+        retire_capture: bool,
+    ) {
+        self.workers.cancel_retained(|capability| {
+            !policy.allows(capability)
+                || (mode_change && capability == Capability::ProcessPresence)
+                || (retire_capture && capability == Capability::Capture)
+        });
+    }
+
+    /// Cancels and joins every worker of `capability`, whatever the policy says.
+    pub(crate) fn stop_capability(&mut self, capability: Capability) {
+        for intent in self.workers.cancel_and_join(|c| c == capability) {
+            self.hub
+                .record(intent, Outcome::Failed(IntentError::Cancelled));
+        }
+    }
+
+    pub(crate) fn sink(&self, generation: MonitorGeneration) -> ObservationSink {
+        {
+            let commands = self.commands.clone();
+            let id = generation.id();
+            ObservationSink::new(id, move |observation| {
+                let mut queued = false;
+                let current = generation.publish(|| {
+                    queued = commands.send(Command::Observation(id, observation)).is_ok();
+                });
+                current && queued
+            })
+        }
+    }
+
+    pub fn running(&self, capability: Capability) -> usize {
+        self.workers.count(capability)
+    }
+}
+
+struct Core {
+    hub: Arc<Hub>,
+    commands: mpsc::Sender<Command>,
+    backends: Backends,
+    overlay: Option<Arc<dyn OverlayBackend>>,
+    overlay_auto: bool,
+    overlay_generation: u64,
+    overlay_ready: bool,
+    overlay_pending: Vec<IntentId>,
+    workers: Workers,
+    health: HealthSlice,
+    portal_generation: Option<u64>,
+    access: AccessState,
+    collection: CollectionState,
+    market: MarketState,
+    worldstate: WorldstateState,
+    rivens: RivensState,
+    selling: SellingState,
+    reward_session: RewardSessionState,
+    kiosk_poller: KioskPollerState,
+    riven_cycle_sequence: u64,
+    riven_chat_sequence: u64,
+    overlay_scan_sequence: u64,
+    cache: SliceCache,
+    pending: Vec<SliceUpdate>,
+    outcomes: Vec<(IntentId, Outcome)>,
+}
+
+/// Market and Selling must use the same current-generation inventory evidence.
+fn market_holdings<'a>(collection: &'a CollectionState, selling: &SellingState) -> Holdings<'a> {
+    let mut holdings = collection.holdings();
+    holdings.verified = selling.inventory_verified(holdings.verified);
+    holdings
+}
+
+impl Core {
+    fn new(
+        hub: Arc<Hub>,
+        commands: mpsc::Sender<Command>,
+        backends: Backends,
+        overlay: Option<Arc<dyn OverlayBackend>>,
+        overlay_auto: bool,
+    ) -> Self {
+        let (access, access_error) = AccessState::load(&*backends.access);
+        let (collection, collection_error) = CollectionState::load(&*backends.inventory);
+        let health = HealthSlice {
+            runtime: BackendHealth::new(HealthState::Ready, "Runtime running"),
+            database: match access_error.or(collection_error) {
+                Some(error) => BackendHealth::new(HealthState::Degraded, error.to_string()),
+                None => BackendHealth::new(HealthState::Ready, "Local store available"),
+            },
+            ..HealthSlice::default()
+        };
+        let cache = SliceCache::new(access.policy());
+        Self {
+            hub,
+            commands,
+            backends,
+            overlay,
+            overlay_auto,
+            overlay_generation: 0,
+            overlay_ready: false,
+            overlay_pending: Vec::new(),
+            workers: Workers::default(),
+            health,
+            portal_generation: None,
+            access,
+            collection,
+            market: MarketState::default(),
+            worldstate: WorldstateState::default(),
+            rivens: RivensState::default(),
+            selling: SellingState::default(),
+            reward_session: RewardSessionState::default(),
+            kiosk_poller: KioskPollerState::default(),
+            riven_cycle_sequence: 0,
+            riven_chat_sequence: 0,
+            overlay_scan_sequence: 0,
+            cache,
+            pending: Vec::new(),
+            outcomes: Vec::new(),
+        }
+    }
+
+    fn refresh_portal_status(&mut self) {
+        // A transition may already have withdrawn access while its cleanup is still joining.
+        // Do not consume a generation from that retiring session.
+        let allowed = self.access.policy().capture_screen;
+        if allowed && (self.access.transition_pending() || self.access.suspended()) {
+            return;
+        }
+        let generation = if allowed {
+            self.backends.access.portal_capture_generation()
+        } else {
+            None
+        };
+        let status = if allowed {
+            self.backends.access.portal_capture_status()
+        } else {
+            None
+        };
+        if self.health.portal_capture != status {
+            self.health.portal_capture = status;
+            self.pending
+                .push(SliceUpdate::Health(Arc::new(self.health.clone())));
+        }
+        if generation != self.portal_generation {
+            let previous = self.portal_generation;
+            self.portal_generation = generation;
+            if previous.is_some() || generation.is_some() {
+                self.invalidate_overlay_scans();
+                let backend = self.backends.kiosk_poller.clone();
+                let mut ctx = ctx!(self);
+                reward_session::on_policy(
+                    &mut self.reward_session,
+                    AccessPolicy::COMPANION,
+                    &mut ctx,
+                );
+                kiosk_poller::on_source_change(&mut self.kiosk_poller, &backend, &mut ctx);
+            }
+        }
+    }
+
+    fn publish_all(&mut self) {
+        self.cache.mastery(&self.collection.mastery_inputs());
+        self.hub.publish([
+            SliceUpdate::Setup(Arc::new(self.access.slice())),
+            SliceUpdate::Collection(self.collection.initial_slice()),
+            SliceUpdate::Mastery(self.cache.current()),
+            SliceUpdate::Reward(Arc::default()),
+            SliceUpdate::Kiosk(Arc::default()),
+            SliceUpdate::RivenCycle(Arc::default()),
+            SliceUpdate::RivenChat(Arc::default()),
+            SliceUpdate::OverlayScan(Arc::default()),
+            SliceUpdate::OverlayScanStatus(Arc::default()),
+            SliceUpdate::Market(Arc::new(self.market.slice(&*self.backends.market))),
+            SliceUpdate::Health(Arc::new(self.health.clone())),
+            SliceUpdate::Worldstate(Arc::default()),
+            SliceUpdate::Arbitrations(Arc::default()),
+            SliceUpdate::Rivens(self.rivens.initial_slice()),
+            SliceUpdate::Selling(self.selling.initial_slice()),
+        ]);
+    }
+
+    /// Refresh derived state, publish queued slices as one batch, then expose outcomes. A `Done`
+    /// outcome therefore implies its resulting slices are already visible.
+    fn refresh_derived(&mut self) {
+        let mastery = self
+            .cache
+            .mastery(&self.collection.mastery_inputs())
+            .map(SliceUpdate::Mastery);
+        let holdings = market_holdings(&self.collection, &self.selling);
+        market::on_derived(
+            &mut self.market,
+            &*self.backends.market,
+            holdings,
+            self.access.policy(),
+            selling::set_details(&self.selling),
+            self.health.game_running,
+            &mut self.pending,
+        );
+        selling::on_derived(
+            &mut self.selling,
+            self.collection.selling_inputs(),
+            &mut self.pending,
+        );
+        let prices_changed = {
+            let backends = self.backends.clone();
+            let mut ctx = ctx!(self);
+            selling::start_set_fetch(&mut self.selling, &self.market, &backends.market, &mut ctx);
+            selling::start_mastery_quotes(
+                &mut self.selling,
+                &self.market,
+                &backends.market,
+                &mut ctx,
+            )
+        };
+        if prices_changed {
+            selling::on_derived(
+                &mut self.selling,
+                self.collection.selling_inputs(),
+                &mut self.pending,
+            );
+        }
+        rivens::on_derived(
+            &mut self.rivens,
+            self.collection.rivens(),
+            self.collection.saved_rivens(),
+            &mut self.pending,
+        );
+        if !self.pending.is_empty() || mastery.is_some() {
+            self.hub.publish(self.pending.drain(..).chain(mastery));
+        }
+        for (intent, outcome) in self.outcomes.drain(..) {
+            self.hub.record(intent, outcome);
+        }
+    }
+
+    fn run(mut self, commands: &mpsc::Receiver<Command>, closed: &Mutex<Option<IntentError>>) {
+        RUNTIME_THREAD.set(true);
+        let startup = panic::catch_unwind(AssertUnwindSafe(|| {
+            access::apply_policy_health(&mut self.health, self.access.policy());
+            self.publish_all();
+            {
+                let backends = self.backends.clone();
+                let mut ctx = ctx!(self);
+                access::on_policy(
+                    &mut self.access,
+                    &backends.monitor,
+                    &backends.access,
+                    &mut ctx,
+                );
+                collection::on_start(&mut self.collection, &backends.inventory, &mut ctx);
+                rivens::on_start(&mut self.rivens, &backends.inventory, &mut ctx);
+                worldstate::on_start(&mut self.worldstate, &backends.worldstate, &mut ctx);
+                arbitrations::on_start(&backends.arbitrations, &mut ctx);
+            }
+            self.refresh_portal_status();
+            self.refresh_derived();
+            if self.overlay_auto && self.access.policy().show_overlays {
+                let _ = self.start_overlay(None, false);
+            }
+        }));
+        let mut failure = startup.is_err();
+        let mut current = None;
+        while !failure {
+            let command = match commands.recv_timeout(std::time::Duration::from_secs(1)) {
+                Ok(command) => command,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    self.refresh_portal_status();
+                    self.refresh_derived();
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
+            if matches!(command, Command::Shutdown) {
+                break;
+            }
+            current = match &command {
+                Command::Intent(id, _) => Some(*id),
+                _ => None,
+            };
+            let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                match command {
+                    Command::Intent(id, intent) => self.intent(id, intent, false),
+                    Command::Observation(generation, observation) => {
+                        self.observation(generation, observation);
+                    }
+                    Command::Worker(id, result) => self.worker(id, result),
+                    Command::CatalogObservation(observation) => {
+                        let mut ctx = ctx!(self);
+                        collection::on_catalog_observation(
+                            &mut self.collection,
+                            &self.backends.inventory,
+                            observation,
+                            &mut ctx,
+                        );
+                    }
+                    Command::ArbitrationsUpdated(slice) => {
+                        self.pending
+                            .push(SliceUpdate::Arbitrations(Arc::new(*slice)));
+                    }
+                    Command::WorldstateCached(cached) => {
+                        let mut ctx = ctx!(self);
+                        worldstate::on_cached(&mut self.worldstate, *cached, &mut ctx);
+                    }
+                    Command::WorldstateStarted(at_ms) => {
+                        let mut ctx = ctx!(self);
+                        worldstate::on_started(&mut self.worldstate, at_ms, &mut ctx);
+                    }
+                    Command::OverlayReady(generation, result) => {
+                        self.overlay_ready(generation, result)
+                    }
+                    Command::UpgradeSaved(id) => {
+                        let mut ctx = ctx!(self);
+                        access::on_upgrade_saved(&mut self.access, id, &mut ctx);
+                    }
+                    Command::Flush(reply) => {
+                        let _ = reply.send(());
+                        return;
+                    }
+                    Command::Shutdown => unreachable!("shutdown handled above"),
+                }
+                self.refresh_portal_status();
+                self.refresh_derived();
+                while let Some((id, intent)) = self.access.next_ready() {
+                    self.intent(id, Intent::Access(intent), true);
+                    self.refresh_derived();
+                }
+            }));
+            if result.is_err() {
+                failure = true;
+            } else {
+                current = None;
+            }
+        }
+        self.finish_shutdown(failure, current, commands, closed);
+    }
+}

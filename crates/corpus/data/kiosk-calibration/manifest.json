@@ -1,0 +1,6566 @@
+{
+  "set": "kiosk-calibration",
+  "license": "GPL-3.0-only",
+  "provenance": "Ducat Kiosk captures showing the grid, basket and quantity dialog. Labels were taken from annotated fixtures or read from the captures. See NOTICE for attribution.",
+  "frames": [
+    {
+      "id": "kiosk-open",
+      "file": "frames/kiosk-open.png",
+      "sha256": "893224a56e3213fde780246ff472830bac73e246560a1342e3ec9392bc6040da",
+      "width": 1920,
+      "height": 1080,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-open.png",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Titania Prime Systems Blueprint",
+          "rect": [
+            76,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Trumna Prime Barrel",
+          "rect": [
+            284,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Trumna Prime Receiver",
+          "rect": [
+            491,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Vadarya Prime Blueprint",
+          "rect": [
+            699,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Venato Prime Blade",
+          "rect": [
+            906,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            1114,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Tiberon Prime Barrel",
+          "rect": [
+            76,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Wisp Prime Chassis Blueprint",
+          "rect": [
+            284,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Afuris Prime Link",
+          "rect": [
+            491,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Akbronco Prime Link",
+          "rect": [
+            699,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Aksomati Prime Barrel",
+          "rect": [
+            906,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Alternox Prime Barrel",
+          "rect": [
+            1114,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Atlas Prime Chassis Blueprint",
+          "rect": [
+            76,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Braton Prime Receiver",
+          "rect": [
+            284,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Bronco Prime Barrel",
+          "rect": [
+            491,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Burston Prime Barrel",
+          "rect": [
+            699,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Caliban Prime Blueprint",
+          "rect": [
+            906,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Cedo Prime Receiver",
+          "rect": [
+            1114,
+            765,
+            190,
+            68
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Afentis Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            222,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            222,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Alternox Prime Stock",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            260,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            260,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Athodai Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            299,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            299,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Caliban Prime Systems Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            337,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            337,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Epitaph Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            375,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            375,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Fulmin Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            414,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            414,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Hystrix Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            452,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            452,
+            668,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-quantity",
+      "file": "frames/kiosk-quantity.png",
+      "sha256": "d00484c4a975d756c534d909deec2d3a121b66c591f755d7adb5a9b4e92d20d4",
+      "width": 1920,
+      "height": 1080,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-quantity-game.png",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Afentis Prime Blade",
+          "rect": [
+            76,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Alternox Prime Stock",
+          "rect": [
+            284,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Athodai Prime Barrel",
+          "rect": [
+            491,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Caliban Prime Systems Blueprint",
+          "rect": [
+            699,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Epitaph Prime Receiver",
+          "rect": [
+            906,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Euphona Prime Receiver",
+          "rect": [
+            1114,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Fulmin Prime Receiver",
+          "rect": [
+            76,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Hystrix Prime Receiver",
+          "rect": [
+            284,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Khora Prime Neuroptics Blueprint",
+          "rect": [
+            491,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Kompressa Prime Barrel",
+          "rect": [
+            699,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Kronen Prime Blade",
+          "rect": [
+            906,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Nagantaka Prime Blueprint",
+          "rect": [
+            1114,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Nekros Prime Systems Blueprint",
+          "rect": [
+            76,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Panthera Prime Barrel",
+          "rect": [
+            284,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Styanax Prime Neuroptics Blueprint",
+          "rect": [
+            491,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Titania Prime Systems Blueprint",
+          "rect": [
+            699,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Trumna Prime Barrel",
+          "rect": [
+            906,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Trumna Prime Receiver",
+          "rect": [
+            1114,
+            765,
+            190,
+            68
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Braton Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            222,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            222,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Daikyu Prime Upper Limb",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            260,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            260,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Kompressa Prime Barrel",
+          "quantity": 2,
+          "name_rect": [
+            1256,
+            299,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            299,
+            668,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-basket16",
+      "width": 1920,
+      "height": 1080,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-basket-16-dev.png",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Fulmin Prime Receiver",
+          "rect": [
+            76,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Hystrix Prime Receiver",
+          "rect": [
+            284,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Khora Prime Neuroptics Blueprint",
+          "rect": [
+            491,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Kompressa Prime Barrel",
+          "rect": [
+            699,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Kronen Prime Blade",
+          "rect": [
+            906,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Nagantaka Prime Blueprint",
+          "rect": [
+            1114,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Nekros Prime Systems Blueprint",
+          "rect": [
+            76,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Panthera Prime Barrel",
+          "rect": [
+            284,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Styanax Prime Neuroptics Blueprint",
+          "rect": [
+            491,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Titania Prime Systems Blueprint",
+          "rect": [
+            699,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Trumna Prime Barrel",
+          "rect": [
+            906,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Trumna Prime Receiver",
+          "rect": [
+            1114,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Vadarya Prime Blueprint",
+          "rect": [
+            76,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Venato Prime Blade",
+          "rect": [
+            284,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            491,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Tiberon Prime Barrel",
+          "rect": [
+            699,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Wisp Prime Chassis Blueprint",
+          "rect": [
+            906,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Afuris Prime Link",
+          "rect": [
+            1114,
+            765,
+            190,
+            68
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Afuris Prime Link",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            222,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            222,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Atlas Prime Chassis Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            260,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            260,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Tiberon Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            299,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            299,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Vadarya Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            337,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            337,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Nekros Prime Systems Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            375,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            375,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Panthera Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            414,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            414,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Titania Prime Systems Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            452,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            452,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Trumna Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            490,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            490,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Trumna Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            529,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            529,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Wisp Prime Chassis Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            567,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            567,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Fragor Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            605,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            605,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 11,
+          "name": "Venato Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            644,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            644,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 12,
+          "name": "Aksomati Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            682,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            682,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 13,
+          "name": "Alternox Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            720,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            720,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 14,
+          "name": "Akbronco Prime Link",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            759,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            759,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 15,
+          "name": "Braton Prime Receiver",
+          "quantity": 3,
+          "name_rect": [
+            1256,
+            797,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            797,
+            668,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-dim-1440p",
+      "file": "frames/kiosk-dim-1440p.png",
+      "sha256": "721fbc79831782e7a391b288816e5eb99a438bca6a74e8c9444be9970423804a",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-dim-evening.png",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Afentis Prime Blade",
+          "rect": [
+            101,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Afuris Prime Receiver",
+          "rect": [
+            378,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Alternox Prime Blueprint",
+          "rect": [
+            655,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Banshee Prime Chassis Blueprint",
+          "rect": [
+            931,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Caliban Prime Neuroptics Blueprint",
+          "rect": [
+            1208,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Dual Kamas Prime Blade",
+          "rect": [
+            1485,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Dual Zoren Prime Blade",
+          "rect": [
+            101,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Hystrix Prime Receiver",
+          "rect": [
+            378,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Kestrel Prime Grip",
+          "rect": [
+            655,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Lavos Prime Systems Blueprint",
+          "rect": [
+            931,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Ninkondi Prime Handle",
+          "rect": [
+            1208,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Oberon Prime Neuroptics Blueprint",
+          "rect": [
+            1485,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Okina Prime Blueprint",
+          "rect": [
+            101,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Pangolin Prime Blueprint",
+          "rect": [
+            378,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Perigale Prime Barrel",
+          "rect": [
+            655,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Phantasma Prime Barrel",
+          "rect": [
+            931,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Revenant Prime Blueprint",
+          "rect": [
+            1208,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Scourge Prime Blueprint",
+          "rect": [
+            1485,
+            1020,
+            253,
+            91
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-hover",
+      "width": 1920,
+      "height": 1080,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-baseline.png",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Afentis Prime Blade",
+          "rect": [
+            76,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Alternox Prime Stock",
+          "rect": [
+            284,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Athodai Prime Barrel",
+          "rect": [
+            491,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Caliban Prime Systems Blueprint",
+          "rect": [
+            699,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Epitaph Prime Receiver",
+          "rect": [
+            906,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Fulmin Prime Receiver",
+          "rect": [
+            1114,
+            321,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Hystrix Prime Receiver",
+          "rect": [
+            76,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Kompressa Prime Barrel",
+          "rect": [
+            284,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Kronen Prime Blade",
+          "rect": [
+            491,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Styanax Prime Neuroptics Blueprint",
+          "rect": [
+            1114,
+            543,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Titania Prime Systems Blueprint",
+          "rect": [
+            76,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Trumna Prime Barrel",
+          "rect": [
+            284,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Trumna Prime Receiver",
+          "rect": [
+            491,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Vadarya Prime Blueprint",
+          "rect": [
+            699,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Venato Prime Blade",
+          "rect": [
+            906,
+            765,
+            190,
+            68
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            1114,
+            765,
+            190,
+            68
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Afentis Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            222,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            222,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Alternox Prime Stock",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            260,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            260,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Athodai Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            299,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            299,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Caliban Prime Systems Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            337,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            337,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Epitaph Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            375,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            375,
+            668,
+            26
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Fulmin Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1256,
+            414,
+            492,
+            26
+          ],
+          "quantity_rect": [
+            1080,
+            414,
+            668,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-chips-1440p",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-selected-chips-baked-1440p.png",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Afentis Prime Blade",
+          "rect": [
+            101,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Afuris Prime Receiver",
+          "rect": [
+            378,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Alternox Prime Blueprint",
+          "rect": [
+            655,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Banshee Prime Chassis Blueprint",
+          "rect": [
+            931,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Caliban Prime Neuroptics Blueprint",
+          "rect": [
+            1208,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Dual Kamas Prime Blade",
+          "rect": [
+            1485,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Dual Zoren Prime Blade",
+          "rect": [
+            101,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Hystrix Prime Receiver",
+          "rect": [
+            378,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Kestrel Prime Grip",
+          "rect": [
+            655,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Lavos Prime Systems Blueprint",
+          "rect": [
+            931,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Ninkondi Prime Handle",
+          "rect": [
+            1208,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Oberon Prime Neuroptics Blueprint",
+          "rect": [
+            1485,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Okina Prime Blueprint",
+          "rect": [
+            101,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Pangolin Prime Blueprint",
+          "rect": [
+            378,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Perigale Prime Barrel",
+          "rect": [
+            655,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Phantasma Prime Barrel",
+          "rect": [
+            931,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Revenant Prime Blueprint",
+          "rect": [
+            1208,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Scourge Prime Blueprint",
+          "rect": [
+            1485,
+            1020,
+            253,
+            91
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Afentis Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            296,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            296,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Afuris Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            347,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            347,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Alternox Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            398,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            398,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Banshee Prime Chassis Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            449,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            449,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Caliban Prime Neuroptics Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            500,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            500,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Dual Kamas Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            552,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            552,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Dual Zoren Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            603,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            603,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Hystrix Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            654,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            654,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Kestrel Prime Grip",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            705,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            705,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Lavos Prime Systems Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            756,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            756,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Ninkondi Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            807,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            807,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 11,
+          "name": "Oberon Prime Neuroptics Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            858,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            858,
+            891,
+            35
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-twins-1440p",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-bright-art-link-twins-1440p.png",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Afentis Prime Barrel",
+          "rect": [
+            101,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Afentis Prime Blade",
+          "rect": [
+            378,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Afuris Prime Barrel",
+          "rect": [
+            655,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Afuris Prime Link",
+          "rect": [
+            931,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Afuris Prime Receiver",
+          "rect": [
+            1208,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Afuris Prime Blueprint",
+          "rect": [
+            1485,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Akarius Prime Barrel",
+          "rect": [
+            101,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Akarius Prime Link",
+          "rect": [
+            378,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Akbolto Prime Barrel",
+          "rect": [
+            655,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Akbolto Prime Link",
+          "rect": [
+            931,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Akmagnus Prime Blueprint",
+          "rect": [
+            1208,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Aksomati Prime Receiver",
+          "rect": [
+            1485,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Alternox Prime Barrel",
+          "rect": [
+            101,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Alternox Prime Receiver",
+          "rect": [
+            378,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Alternox Prime Blueprint",
+          "rect": [
+            655,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Ash Prime Blueprint",
+          "rect": [
+            931,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Astilla Prime Blueprint",
+          "rect": [
+            1208,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Banshee Prime Chassis Blueprint",
+          "rect": [
+            1485,
+            1020,
+            253,
+            91
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Zylok Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            296,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            296,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Zephyr Prime Chassis Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            347,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            347,
+            891,
+            35
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "kiosk-hover-1413p",
+      "width": 2480,
+      "height": 1413,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-hover-polluted.png",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips.",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Corinth Prime Receiver",
+          "rect": [
+            83,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Dual Zoren Prime Blueprint",
+          "rect": [
+            355,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Epitaph Prime Barrel",
+          "rect": [
+            626,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Equinox Prime Neuroptics Blueprint",
+          "rect": [
+            898,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Equinox Prime Blueprint",
+          "rect": [
+            1169,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Euphona Prime Barrel",
+          "rect": [
+            1441,
+            420,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Frost Prime Systems Blueprint",
+          "rect": [
+            83,
+            710,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Fulmin Prime Blueprint",
+          "rect": [
+            355,
+            710,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Grendel Prime Chassis Blueprint",
+          "rect": [
+            626,
+            710,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Guandao Prime Blueprint",
+          "rect": [
+            898,
+            710,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Harrow Prime Blueprint",
+          "rect": [
+            83,
+            1001,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Hydroid Prime Blueprint",
+          "rect": [
+            355,
+            1001,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Karyst Prime Handle",
+          "rect": [
+            626,
+            1001,
+            249,
+            89
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Kavasa Prime Kubrow Collar Blueprint",
+          "rect": [
+            898,
+            1001,
+            249,
+            89
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Caliban Prime Neuroptics Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1627,
+            290,
+            644,
+            34
+          ],
+          "quantity_rect": [
+            1397,
+            290,
+            874,
+            34
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Ninkondi Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1627,
+            341,
+            644,
+            34
+          ],
+          "quantity_rect": [
+            1397,
+            341,
+            874,
+            34
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Revenant Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1627,
+            391,
+            644,
+            34
+          ],
+          "quantity_rect": [
+            1397,
+            391,
+            874,
+            34
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Guandao Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1627,
+            441,
+            644,
+            34
+          ],
+          "quantity_rect": [
+            1397,
+            441,
+            874,
+            34
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Kavasa Prime Kubrow Collar Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1627,
+            491,
+            644,
+            34
+          ],
+          "quantity_rect": [
+            1397,
+            491,
+            874,
+            34
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    }
+  ],
+  "samples": [
+    {
+      "id": "kiosk-open-c0r0",
+      "file": "crops/kiosk-open-c0r0.png",
+      "sha256": "73167db0f4753fdc14b1385db6bbcab32520fe3493e9adbd06248a09a4cad390",
+      "kind": "kiosk-label",
+      "expected": "Titania Prime Systems Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        76,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c1r0",
+      "file": "crops/kiosk-open-c1r0.png",
+      "sha256": "a4eb1bf63b8a7b977b27fd3f16b983fe0e01d69c8825f2158e588eeac947e2e8",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        284,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c2r0",
+      "file": "crops/kiosk-open-c2r0.png",
+      "sha256": "525561e0baad4561ca12c11aa8519a74241b8b8475f9260a517f85b36ca7d18d",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        491,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c3r0",
+      "file": "crops/kiosk-open-c3r0.png",
+      "sha256": "b9deb6f1fb1ba91880f67507cfad5a326cf34d10f8683547acdb050e701ba73c",
+      "kind": "kiosk-label",
+      "expected": "Vadarya Prime Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        699,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c4r0",
+      "file": "crops/kiosk-open-c4r0.png",
+      "sha256": "8b36171939006d45ada70bdc4491b3ee2252cf6ff495553d1598f7a4d53c121a",
+      "kind": "kiosk-label",
+      "expected": "Venato Prime Blade",
+      "frame": "kiosk-open",
+      "rect": [
+        906,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c5r0",
+      "file": "crops/kiosk-open-c5r0.png",
+      "sha256": "29fc0491c83d13d39df6a3ad8b9164141efab0de8671f404c0ac13ce858a42cf",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "frame": "kiosk-open",
+      "rect": [
+        1114,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c0r1",
+      "file": "crops/kiosk-open-c0r1.png",
+      "sha256": "67aa523d8a75ef021e31459afbd8f7404017fcf38b580538fbae136ed9aa8705",
+      "kind": "kiosk-label",
+      "expected": "Tiberon Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        76,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c1r1",
+      "file": "crops/kiosk-open-c1r1.png",
+      "sha256": "a6f561a1ddb22fe9bd29d31410697ee5208a441c641e5ceaf84b7a52d75f3d27",
+      "kind": "kiosk-label",
+      "expected": "Wisp Prime Chassis Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        284,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c2r1",
+      "file": "crops/kiosk-open-c2r1.png",
+      "sha256": "76777efa1ed43cc70ebd0691ff232770618d46c8bdf0e15897eb635e5f977fb4",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Link",
+      "frame": "kiosk-open",
+      "rect": [
+        491,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c3r1",
+      "file": "crops/kiosk-open-c3r1.png",
+      "sha256": "a9927c03c09c775faab072969576fa5e6fafb106d40f31d7f1e375741fbcee03",
+      "kind": "kiosk-label",
+      "expected": "Akbronco Prime Link",
+      "frame": "kiosk-open",
+      "rect": [
+        699,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c4r1",
+      "file": "crops/kiosk-open-c4r1.png",
+      "sha256": "fcb42d3c08fc747498906787ba76bade6ff45a30ca5bf5116c5dec5dc954706c",
+      "kind": "kiosk-label",
+      "expected": "Aksomati Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        906,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c5r1",
+      "file": "crops/kiosk-open-c5r1.png",
+      "sha256": "45d889989b492662967908f1b4963f584dba478f67dc35b6d9b884f96c95f5e2",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        1114,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c0r2",
+      "file": "crops/kiosk-open-c0r2.png",
+      "sha256": "0b40f93df6cce16eaa6a1c91f8605c8923a387d2b84fd881706ccc0918339733",
+      "kind": "kiosk-label",
+      "expected": "Atlas Prime Chassis Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        76,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c1r2",
+      "file": "crops/kiosk-open-c1r2.png",
+      "sha256": "3ebae70dd870a86e0fafe624e9373509f14e5a8f648e250ffd256768c2e1262f",
+      "kind": "kiosk-label",
+      "expected": "Braton Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        284,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c2r2",
+      "file": "crops/kiosk-open-c2r2.png",
+      "sha256": "793dabdcd115af99b65aa1e3f180a372fc1d435ea73ce24392a19ef1576cda14",
+      "kind": "kiosk-label",
+      "expected": "Bronco Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        491,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c3r2",
+      "file": "crops/kiosk-open-c3r2.png",
+      "sha256": "c2dbbc17088d53b0384963a46426c36c1c1044fb7cae7df94c4ebf9db84b5fdd",
+      "kind": "kiosk-label",
+      "expected": "Burston Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        699,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c4r2",
+      "file": "crops/kiosk-open-c4r2.png",
+      "sha256": "27533b997f9120cb9c77d192c69ff5568e057f80ad7e1462a6f9311a066af40e",
+      "kind": "kiosk-label",
+      "expected": "Caliban Prime Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        906,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-c5r2",
+      "file": "crops/kiosk-open-c5r2.png",
+      "sha256": "a79a8438ea478428acccf7dbd3f70ac2e1775dab332920ea7a313d7c1ec92858",
+      "kind": "kiosk-label",
+      "expected": "Cedo Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        1114,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket0-name",
+      "file": "crops/kiosk-open-basket0-name.png",
+      "sha256": "cfa2ed9c53a56ae160ad679d5abd4788e7d5a713fd5ab46aa7962806e12a3a81",
+      "kind": "basket-name",
+      "expected": "Afentis Prime Blade",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        222,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket0-qty",
+      "file": "crops/kiosk-open-basket0-qty.png",
+      "sha256": "9bccfd8fad51c3355a422b3b509688e4ae48611a0e9e044b717827c5047ac9e4",
+      "kind": "quantity",
+      "expected": "Afentis Prime Blade",
+      "quantity": 1,
+      "frame": "kiosk-open",
+      "rect": [
+        1080,
+        222,
+        668,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket1-name",
+      "file": "crops/kiosk-open-basket1-name.png",
+      "sha256": "05c5c5097aebe8fea6bfe91a57ea3ea7f8609e39688d8ce4ee59f0dafe0397aa",
+      "kind": "basket-name",
+      "expected": "Alternox Prime Stock",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        260,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket1-qty",
+      "file": "crops/kiosk-open-basket1-qty.png",
+      "sha256": "01ee9107c4c53a38604c88be8a945e25692ecb056f0273589cc967a99f4b0edc",
+      "kind": "quantity",
+      "expected": "Alternox Prime Stock",
+      "quantity": 1,
+      "frame": "kiosk-open",
+      "rect": [
+        1080,
+        260,
+        668,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket2-name",
+      "file": "crops/kiosk-open-basket2-name.png",
+      "sha256": "c205a56866f15604becfd8a472c8604b51b1d03e197f4d2f82558bbcb8c7a24b",
+      "kind": "basket-name",
+      "expected": "Athodai Prime Barrel",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        299,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket3-name",
+      "file": "crops/kiosk-open-basket3-name.png",
+      "sha256": "502635ff29130a6d792334c4a73fbaec344af9ba0596fc80e2e8b6ec2ac96516",
+      "kind": "basket-name",
+      "expected": "Caliban Prime Systems Blueprint",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        337,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket4-name",
+      "file": "crops/kiosk-open-basket4-name.png",
+      "sha256": "86b25ded84a3f9bc36a4bb2c3fefd64fa904f22847f12c40403bfd691cca2094",
+      "kind": "basket-name",
+      "expected": "Epitaph Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        375,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket5-name",
+      "file": "crops/kiosk-open-basket5-name.png",
+      "sha256": "6071bca43ebba3be32321f54bf15e0ae9d7c7129d67b370c36de747c84b857e1",
+      "kind": "basket-name",
+      "expected": "Fulmin Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        414,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-basket6-name",
+      "file": "crops/kiosk-open-basket6-name.png",
+      "sha256": "f9405d2b626cfce784f070ca74d3f40f6e3abfd5ed11380d75aa58152bd01655",
+      "kind": "basket-name",
+      "expected": "Hystrix Prime Receiver",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        452,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-blank0",
+      "file": "crops/kiosk-open-blank0.png",
+      "sha256": "157b03aafbbd97c220012d7940a2f88441a0e69be2daa4b11eab5ed6f8f3b1c8",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        529,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-blank1",
+      "file": "crops/kiosk-open-blank1.png",
+      "sha256": "90e4afc881973304700edbaed0e17b0938c07ae858348c515270fc5d1ab320f4",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        644,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-open-blank2",
+      "file": "crops/kiosk-open-blank2.png",
+      "sha256": "c5bd8db17f2dcc0d8e3bea4ce207b9ae271fd45cc0426a6f3355a8beda931326",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-open",
+      "rect": [
+        1256,
+        759,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2."
+    },
+    {
+      "id": "kiosk-quantity-c0r0",
+      "file": "crops/kiosk-quantity-c0r0.png",
+      "sha256": "876bb1c744f6b8f51662536e3e27bd6a5c16ffcba7cb7c4a90b3f4cae2ed920c",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Blade",
+      "frame": "kiosk-quantity",
+      "rect": [
+        76,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c1r0",
+      "file": "crops/kiosk-quantity-c1r0.png",
+      "sha256": "391789be6b9674d4fe388c68404069d2aea675762b93d89080b9199b283e21b8",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Stock",
+      "frame": "kiosk-quantity",
+      "rect": [
+        284,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c2r0",
+      "file": "crops/kiosk-quantity-c2r0.png",
+      "sha256": "96e21ce3ad09c42af35fe82db7b4f90f3e75195c8a79664a0ce95ed2c638ecb8",
+      "kind": "kiosk-label",
+      "expected": "Athodai Prime Barrel",
+      "frame": "kiosk-quantity",
+      "rect": [
+        491,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c3r0",
+      "file": "crops/kiosk-quantity-c3r0.png",
+      "sha256": "1339cedcd998310e371f9cc5ecf3140b77f593e74f0f6937f2b6c590f32f773e",
+      "kind": "kiosk-label",
+      "expected": "Caliban Prime Systems Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        699,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c4r0",
+      "file": "crops/kiosk-quantity-c4r0.png",
+      "sha256": "f0b3e38c6842154afc2abf38b37e328c8c6446eb55e309411582401a6c154d01",
+      "kind": "kiosk-label",
+      "expected": "Epitaph Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        906,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c5r0",
+      "file": "crops/kiosk-quantity-c5r0.png",
+      "sha256": "aae801a3a47a815ace1f92d49acf83f6b18fd741a008541ae606ff60cbe85337",
+      "kind": "kiosk-label",
+      "expected": "Euphona Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1114,
+        321,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c0r1",
+      "file": "crops/kiosk-quantity-c0r1.png",
+      "sha256": "800c4e1cde7c68d197a90eb0214c5f5605f52160ffc0956abae031a1ef261522",
+      "kind": "kiosk-label",
+      "expected": "Fulmin Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        76,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c1r1",
+      "file": "crops/kiosk-quantity-c1r1.png",
+      "sha256": "0571b6a0d8ebb562b2e6d6c087470a7ead8fc2c13d3a7911b784ebc1c13f37e1",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        284,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c2r1",
+      "file": "crops/kiosk-quantity-c2r1.png",
+      "sha256": "10fb043629cdd9e2a382c2db6026f61e6ea07988581024a653aeb6ba9af17d05",
+      "kind": "kiosk-label",
+      "expected": "Khora Prime Neuroptics Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        491,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c3r1",
+      "file": "crops/kiosk-quantity-c3r1.png",
+      "sha256": "e7606f257a93508b84a864c38981010198e196f2526f74ece5d1d9b20fed3d7b",
+      "kind": "kiosk-label",
+      "expected": "Kompressa Prime Barrel",
+      "frame": "kiosk-quantity",
+      "rect": [
+        699,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c4r1",
+      "file": "crops/kiosk-quantity-c4r1.png",
+      "sha256": "550400567946acafd7a2e1db6d3736c17e1ea610bcf4a77882475b6c09f81ec3",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Blade",
+      "frame": "kiosk-quantity",
+      "rect": [
+        906,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c5r1",
+      "file": "crops/kiosk-quantity-c5r1.png",
+      "sha256": "9d8030dad6a8d0d7d5b234b522765a245ba7633dbf6939caeac717a1afd68338",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1114,
+        543,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c0r2",
+      "file": "crops/kiosk-quantity-c0r2.png",
+      "sha256": "0c813c32ecb50f38f28393189b43fe94f8d80ffb3d16f1cbf7f6ebb3c0c0de3a",
+      "kind": "kiosk-label",
+      "expected": "Nekros Prime Systems Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        76,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c1r2",
+      "file": "crops/kiosk-quantity-c1r2.png",
+      "sha256": "31a47ec22a97e0016e44572270a8ce1a3f6e24e66f10b000e2ab8316393a3143",
+      "kind": "kiosk-label",
+      "expected": "Panthera Prime Barrel",
+      "frame": "kiosk-quantity",
+      "rect": [
+        284,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c2r2",
+      "file": "crops/kiosk-quantity-c2r2.png",
+      "sha256": "2f414b1e55a7c6619438ff3641e9d717ae224a224424e1a02f8c2e1881d10d62",
+      "kind": "kiosk-label",
+      "expected": "Styanax Prime Neuroptics Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        491,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c3r2",
+      "file": "crops/kiosk-quantity-c3r2.png",
+      "sha256": "768108d85eff50ce09667967194817cdcc871a42001c1d103cd299923d4d6018",
+      "kind": "kiosk-label",
+      "expected": "Titania Prime Systems Blueprint",
+      "frame": "kiosk-quantity",
+      "rect": [
+        699,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c4r2",
+      "file": "crops/kiosk-quantity-c4r2.png",
+      "sha256": "6faef7d202e84461ec4b234a31b550a59518741cd4e18a5e33da84a04588775d",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Barrel",
+      "frame": "kiosk-quantity",
+      "rect": [
+        906,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-c5r2",
+      "file": "crops/kiosk-quantity-c5r2.png",
+      "sha256": "cd502b23170d3b4fca1e6a31f94b1e8af84eaf04082e514771ebc98313e8ec11",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1114,
+        765,
+        190,
+        68
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket0-name",
+      "file": "crops/kiosk-quantity-basket0-name.png",
+      "sha256": "f602f9b73a148831ee3f7433a69eb147cb6613ae817761bdfe8dd8e8e4a0c046",
+      "kind": "basket-name",
+      "expected": "Braton Prime Receiver",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        222,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket0-qty",
+      "file": "crops/kiosk-quantity-basket0-qty.png",
+      "sha256": "5de14784e714abf2d6c79abd0bf711034d06fb738ef6d3ca5ed51e96f54b1ed0",
+      "kind": "quantity",
+      "expected": "Braton Prime Receiver",
+      "quantity": 1,
+      "frame": "kiosk-quantity",
+      "rect": [
+        1080,
+        222,
+        668,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket1-name",
+      "file": "crops/kiosk-quantity-basket1-name.png",
+      "sha256": "770b9ab12d9fc5729f0db330b112c3d57d5607973b42b1c21cc1dc20b147870f",
+      "kind": "basket-name",
+      "expected": "Daikyu Prime Upper Limb",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        260,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket1-qty",
+      "file": "crops/kiosk-quantity-basket1-qty.png",
+      "sha256": "2485a50455557d5a11f3fe59e8cafeaa5dad936f3b24c031393e09fc8c158395",
+      "kind": "quantity",
+      "expected": "Daikyu Prime Upper Limb",
+      "quantity": 1,
+      "frame": "kiosk-quantity",
+      "rect": [
+        1080,
+        260,
+        668,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket2-name",
+      "file": "crops/kiosk-quantity-basket2-name.png",
+      "sha256": "59e96217d5fb96bd8d3c48d25bfb0eaabcbb4042c7801b40db8ad04dd8f9c3f8",
+      "kind": "basket-name",
+      "expected": "Kompressa Prime Barrel",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        299,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-basket2-qty",
+      "file": "crops/kiosk-quantity-basket2-qty.png",
+      "sha256": "838c895b23abe35885e964c25f7bdef3fe5c4d03933f093b041f1eaa9a04dc2e",
+      "kind": "quantity",
+      "expected": "2 X Kompressa Prime Barrel",
+      "quantity": 2,
+      "frame": "kiosk-quantity",
+      "rect": [
+        1080,
+        299,
+        668,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-blank0",
+      "file": "crops/kiosk-quantity-blank0.png",
+      "sha256": "ddd0501ef79e87a1669ce66ae21632cc4d72ea13bae50189ac5e9a2694478479",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        414,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-blank1",
+      "file": "crops/kiosk-quantity-blank1.png",
+      "sha256": "2617e94a8df6ceff22588ae68e1a476994cd2cec6bf39142626037d686b79782",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        529,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-quantity-blank2",
+      "file": "crops/kiosk-quantity-blank2.png",
+      "sha256": "1572d5479549274c4193d3488128532f57046b0c452f3d93fab341b05efa8551",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-quantity",
+      "rect": [
+        1256,
+        682,
+        492,
+        26
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles."
+    },
+    {
+      "id": "kiosk-basket16-c0r0",
+      "file": "crops/kiosk-basket16-c0r0.png",
+      "sha256": "4befd597f72784dd59c8eadbdff46648463e57c35b0762de89389b7e7c14554c",
+      "kind": "kiosk-label",
+      "expected": "Fulmin Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c1r0",
+      "file": "crops/kiosk-basket16-c1r0.png",
+      "sha256": "b231f4f08f48823687c31efeca23f63a1853fcad9ec1024021f38860d2cb527f",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c2r0",
+      "file": "crops/kiosk-basket16-c2r0.png",
+      "sha256": "92d149f9fc76cae355a869fa5448d839e982eed3f6d37ab5dc1a29feb85c7ea9",
+      "kind": "kiosk-label",
+      "expected": "Khora Prime Neuroptics Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c3r0",
+      "file": "crops/kiosk-basket16-c3r0.png",
+      "sha256": "ed302f7cd52e1f3948dafbac19f93195f038ddce84bccfb77814d0109654d946",
+      "kind": "kiosk-label",
+      "expected": "Kompressa Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c4r0",
+      "file": "crops/kiosk-basket16-c4r0.png",
+      "sha256": "536749e63dcda54561052296317852ffa24d653d243f74bbb76ef521ce8a3ed8",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c5r0",
+      "file": "crops/kiosk-basket16-c5r0.png",
+      "sha256": "2565545954bc816210948a4316558033e074170f342f2cdb37c30da5034418c2",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c0r1",
+      "file": "crops/kiosk-basket16-c0r1.png",
+      "sha256": "7b66ac0f577b1cf61d7266e2ad9f52d0510b7d33435f279aedc0d171d9a8739d",
+      "kind": "kiosk-label",
+      "expected": "Nekros Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c1r1",
+      "file": "crops/kiosk-basket16-c1r1.png",
+      "sha256": "4d98e78f6773f706a666742e71d9dad9b013366cc42b0d39feb707a16a5b263b",
+      "kind": "kiosk-label",
+      "expected": "Panthera Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c2r1",
+      "file": "crops/kiosk-basket16-c2r1.png",
+      "sha256": "0c6ec472e9f5fc15b460c7b9aac87dd5e0e07a77a2f18c1ab02cad0dc228b727",
+      "kind": "kiosk-label",
+      "expected": "Styanax Prime Neuroptics Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c3r1",
+      "file": "crops/kiosk-basket16-c3r1.png",
+      "sha256": "79dcd375f45397b2fb7f57699e62989d22729b8c2a6b0189c19b848dc60a983d",
+      "kind": "kiosk-label",
+      "expected": "Titania Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c4r1",
+      "file": "crops/kiosk-basket16-c4r1.png",
+      "sha256": "50343efac55bb4328fc04929045a00a8daa374f52eafb0c914bdeb8a7d2411b4",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c5r1",
+      "file": "crops/kiosk-basket16-c5r1.png",
+      "sha256": "65b8f9c5ccd43522a19d660699797ecf066d7b586a022706268d4ff3c216125d",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c0r2",
+      "file": "crops/kiosk-basket16-c0r2.png",
+      "sha256": "d001f3537ea141e25b439dc073dd3a6f248f00f722d392cff59c48e0a8e4af2a",
+      "kind": "kiosk-label",
+      "expected": "Vadarya Prime Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c1r2",
+      "file": "crops/kiosk-basket16-c1r2.png",
+      "sha256": "c1bab74f615c3200c90371abc3fca785849c7071a27c421ba0b4f539d75774ed",
+      "kind": "kiosk-label",
+      "expected": "Venato Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c2r2",
+      "file": "crops/kiosk-basket16-c2r2.png",
+      "sha256": "ec5fa853e2e94e2e00cb5d128d389a5812546c6f1b63bb8e257e29326e619131",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c3r2",
+      "file": "crops/kiosk-basket16-c3r2.png",
+      "sha256": "916102457cf999baddb0118e300ec63b328dbe1b247480587ef61d091a1c1ab3",
+      "kind": "kiosk-label",
+      "expected": "Tiberon Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c4r2",
+      "file": "crops/kiosk-basket16-c4r2.png",
+      "sha256": "ccc623e22e8ce7a75a862a57fffaa9dfeb16c26d634dc7b8064d674e7c6160ce",
+      "kind": "kiosk-label",
+      "expected": "Wisp Prime Chassis Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-c5r2",
+      "file": "crops/kiosk-basket16-c5r2.png",
+      "sha256": "429b00b65da061a36704d1d9e5ecad1d311860f517e5480c0a9b949096e95924",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Link",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket0-name",
+      "file": "crops/kiosk-basket16-basket0-name.png",
+      "sha256": "f342493353baa29a6921f92de14a30ac02455267c51dd5d8dd678664d1ff99c5",
+      "kind": "basket-name",
+      "expected": "Afuris Prime Link",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket0-qty",
+      "file": "crops/kiosk-basket16-basket0-qty.png",
+      "sha256": "e2c134318aa574650f7f88ed2de21616915b60041d5efec28d6c1ba3a71a97d6",
+      "kind": "quantity",
+      "expected": "Afuris Prime Link",
+      "quantity": 1,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket1-name",
+      "file": "crops/kiosk-basket16-basket1-name.png",
+      "sha256": "1e45b9b9cc63d4f0a1f4fe589a4ecc0ad801929cdba1e2706c859914d5ff1cdf",
+      "kind": "basket-name",
+      "expected": "Atlas Prime Chassis Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket1-qty",
+      "file": "crops/kiosk-basket16-basket1-qty.png",
+      "sha256": "e1453f56bed6215d3d67d97d798b453f90a735c1b05059836d7380ac32e7fa8d",
+      "kind": "quantity",
+      "expected": "Atlas Prime Chassis Blueprint",
+      "quantity": 1,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket2-name",
+      "file": "crops/kiosk-basket16-basket2-name.png",
+      "sha256": "edd5da6fed66c1e330cba8a09be49490cb0c3b78543f249324ba8250982a14ca",
+      "kind": "basket-name",
+      "expected": "Tiberon Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket3-name",
+      "file": "crops/kiosk-basket16-basket3-name.png",
+      "sha256": "c250173c27abdf1130fa54f825b0cd4ed1320e398005dec633c4da1f0c78123b",
+      "kind": "basket-name",
+      "expected": "Vadarya Prime Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket4-name",
+      "file": "crops/kiosk-basket16-basket4-name.png",
+      "sha256": "172ad59698cd6ea18b78700985b4e45e05441a27fe57f3c241276c793c425b98",
+      "kind": "basket-name",
+      "expected": "Nekros Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket5-name",
+      "file": "crops/kiosk-basket16-basket5-name.png",
+      "sha256": "1322e8517aced2a84a0f841c7a7716ed52705bd70c81942920ec3c66187e85bd",
+      "kind": "basket-name",
+      "expected": "Panthera Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket6-name",
+      "file": "crops/kiosk-basket16-basket6-name.png",
+      "sha256": "78f49b42134140db8a545b9e16da16b0c09c38327ebca8d1b7ec319d2e12de60",
+      "kind": "basket-name",
+      "expected": "Titania Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket7-name",
+      "file": "crops/kiosk-basket16-basket7-name.png",
+      "sha256": "add500ed5ed008184c60642245fd333c876cc731216279370b9b0b4a04126609",
+      "kind": "basket-name",
+      "expected": "Trumna Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket8-name",
+      "file": "crops/kiosk-basket16-basket8-name.png",
+      "sha256": "f14e99b1c6b3035bd9312a00b8df2a3484839a5de1425bf45e5311551887f0bf",
+      "kind": "basket-name",
+      "expected": "Trumna Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket9-name",
+      "file": "crops/kiosk-basket16-basket9-name.png",
+      "sha256": "772b211a8bb2aa5dba0dc52a7cc8b67fcead16e32ce6e1eca292e68dd3cfee3e",
+      "kind": "basket-name",
+      "expected": "Wisp Prime Chassis Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket10-name",
+      "file": "crops/kiosk-basket16-basket10-name.png",
+      "sha256": "32960c157c5fd1e627804f8983495f4063430d14e7cf1a0c05eabd0ea4a989bf",
+      "kind": "basket-name",
+      "expected": "Fragor Prime Handle",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket11-name",
+      "file": "crops/kiosk-basket16-basket11-name.png",
+      "sha256": "d6375b616c5791e1d1ec11d6dac02e1cf4bf4d6bfebeae3a7676084d3c09205b",
+      "kind": "basket-name",
+      "expected": "Venato Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket12-name",
+      "file": "crops/kiosk-basket16-basket12-name.png",
+      "sha256": "29c7c95242fed6c14fe992e83fab4c49b3ab65c72839c9c5934d86a1c2b5b164",
+      "kind": "basket-name",
+      "expected": "Aksomati Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket13-name",
+      "file": "crops/kiosk-basket16-basket13-name.png",
+      "sha256": "ccbfe78aab2543f5096351d0c22868b1de753f24355dab8651fa4af255b5d479",
+      "kind": "basket-name",
+      "expected": "Alternox Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket14-name",
+      "file": "crops/kiosk-basket16-basket14-name.png",
+      "sha256": "39d219a62f4d6056cb1a79444fbc3ca5738a17ad2a19b76123d3ee30e3b7ab47",
+      "kind": "basket-name",
+      "expected": "Akbronco Prime Link",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket15-name",
+      "file": "crops/kiosk-basket16-basket15-name.png",
+      "sha256": "c714d7b1bf6c046c04e2186de788d76584ea121112a2288004a4438cf4ad218b",
+      "kind": "basket-name",
+      "expected": "Braton Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-basket16-basket15-qty",
+      "file": "crops/kiosk-basket16-basket15-qty.png",
+      "sha256": "e10d0bb5a0e5652dc4dc5f268d7c569dbd21b3843432317f274f9ba338ca5a94",
+      "kind": "quantity",
+      "expected": "3 X Braton Prime Receiver",
+      "quantity": 3,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles."
+    },
+    {
+      "id": "kiosk-dim-1440p-c0r0",
+      "file": "crops/kiosk-dim-1440p-c0r0.png",
+      "sha256": "23d3e16f259d344cdcd21f3709e35d35a0831de86a9cb024591bf90697e3161b",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Blade",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        101,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c1r0",
+      "file": "crops/kiosk-dim-1440p-c1r0.png",
+      "sha256": "ce1ebad2a9ac39b69a4b989d3d3a8a790e6ed3fc216404cf121d2024954785f9",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Receiver",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        378,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c2r0",
+      "file": "crops/kiosk-dim-1440p-c2r0.png",
+      "sha256": "74f341e712f1c6dfcd549ef8badbce775be2c1ad39241150c8daf18bfe982ebb",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        655,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c3r0",
+      "file": "crops/kiosk-dim-1440p-c3r0.png",
+      "sha256": "f666bf504b348701c5ebc237e9485ff91b687b7004e6987904017e5d168aee61",
+      "kind": "kiosk-label",
+      "expected": "Banshee Prime Chassis Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        931,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c4r0",
+      "file": "crops/kiosk-dim-1440p-c4r0.png",
+      "sha256": "2a97465d7728276b7e48b61a9bac8188341734c6861a78014e23e5196f20bcbd",
+      "kind": "kiosk-label",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1208,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c5r0",
+      "file": "crops/kiosk-dim-1440p-c5r0.png",
+      "sha256": "af235a3b64d859363cc83c581495aefa77f6e5f9ccc554b535d86c529e7fb887",
+      "kind": "kiosk-label",
+      "expected": "Dual Kamas Prime Blade",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1485,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c0r1",
+      "file": "crops/kiosk-dim-1440p-c0r1.png",
+      "sha256": "ab2770628ad4829de0dc30acfa4c47cd07512d9ab7aa210f33370eea2d4e8125",
+      "kind": "kiosk-label",
+      "expected": "Dual Zoren Prime Blade",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        101,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c1r1",
+      "file": "crops/kiosk-dim-1440p-c1r1.png",
+      "sha256": "2eb3b767c51a95d35db2dc22c1ad97970e8c04f1251e523518a21458c4e2afa5",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Receiver",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        378,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c2r1",
+      "file": "crops/kiosk-dim-1440p-c2r1.png",
+      "sha256": "a405f42f45b4f3feb47023523449681de4b3dccb7a05ceaaa87a88d5e263312a",
+      "kind": "kiosk-label",
+      "expected": "Kestrel Prime Grip",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        655,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c3r1",
+      "file": "crops/kiosk-dim-1440p-c3r1.png",
+      "sha256": "ee60c86dc891a2c8c149d3635a37885b8ab1fe3b041b06fddf40683bd656e606",
+      "kind": "kiosk-label",
+      "expected": "Lavos Prime Systems Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        931,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c4r1",
+      "file": "crops/kiosk-dim-1440p-c4r1.png",
+      "sha256": "f5db433f363d4cc0c15fb1f4a24f1fa190fa36a602921d8b9eeda35d6de97ac1",
+      "kind": "kiosk-label",
+      "expected": "Ninkondi Prime Handle",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1208,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c5r1",
+      "file": "crops/kiosk-dim-1440p-c5r1.png",
+      "sha256": "e8b1cbf896a6edef5f26a138955b5bff86b746f1e5925531313fea00716e53d0",
+      "kind": "kiosk-label",
+      "expected": "Oberon Prime Neuroptics Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1485,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c0r2",
+      "file": "crops/kiosk-dim-1440p-c0r2.png",
+      "sha256": "bc1950938f0cb4111a5472d2036141b9fa670593f437e820dbbe5d67e9b2b590",
+      "kind": "kiosk-label",
+      "expected": "Okina Prime Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        101,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c1r2",
+      "file": "crops/kiosk-dim-1440p-c1r2.png",
+      "sha256": "d06d91d016d150dc8a5f04633699ae9c6d6072f23455c3e6ebe3f8628cd1db63",
+      "kind": "kiosk-label",
+      "expected": "Pangolin Prime Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        378,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c2r2",
+      "file": "crops/kiosk-dim-1440p-c2r2.png",
+      "sha256": "86e3cc949fad63390a2a56d2150ed7bb168b333e82d2b5f11e4d591e9243adb9",
+      "kind": "kiosk-label",
+      "expected": "Perigale Prime Barrel",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        655,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c3r2",
+      "file": "crops/kiosk-dim-1440p-c3r2.png",
+      "sha256": "a8e737925d9fc09a5bb9cea57f18e69c559ca4ed332f10fb6d8c50bb4806183d",
+      "kind": "kiosk-label",
+      "expected": "Phantasma Prime Barrel",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        931,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c4r2",
+      "file": "crops/kiosk-dim-1440p-c4r2.png",
+      "sha256": "7f459c4af0521016315e76b76a0982ab3872422f7436e9dc686ad97decc3e196",
+      "kind": "kiosk-label",
+      "expected": "Revenant Prime Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1208,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-c5r2",
+      "file": "crops/kiosk-dim-1440p-c5r2.png",
+      "sha256": "87f9595ac6cc42be30bdfe84c81d0623f93fd2225fc5bf65fd737487f44bdf26",
+      "kind": "kiosk-label",
+      "expected": "Scourge Prime Blueprint",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1485,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-blank0",
+      "file": "crops/kiosk-dim-1440p-blank0.png",
+      "sha256": "12e51d0c2ddf46ca67ed2415ede62e94670f369b906913666358656740d13c88",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1675,
+        296,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-blank1",
+      "file": "crops/kiosk-dim-1440p-blank1.png",
+      "sha256": "9c73c7fc529f775f0ba087238bb302f66d5a59031b660fd5b1bf87940871b36c",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1675,
+        347,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-blank2",
+      "file": "crops/kiosk-dim-1440p-blank2.png",
+      "sha256": "1cd019f0a34eb5fd5e1a92a859073c21233788e67e3707246b2c749c33bd3f1c",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1675,
+        398,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-blank3",
+      "file": "crops/kiosk-dim-1440p-blank3.png",
+      "sha256": "f7656136cadf9f109fa8fb6b7de797a1df155ef77290d9a290c33cec0e5c4d54",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1675,
+        909,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-dim-1440p-blank4",
+      "file": "crops/kiosk-dim-1440p-blank4.png",
+      "sha256": "29825ed07f28f248946e526d66c2ed94a8e756660998be6eeb2d85590c0b96c6",
+      "kind": "blank",
+      "expected": "",
+      "frame": "kiosk-dim-1440p",
+      "rect": [
+        1675,
+        960,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right."
+    },
+    {
+      "id": "kiosk-hover-c0r0",
+      "file": "crops/kiosk-hover-c0r0.png",
+      "sha256": "490d7a2d11e534329b8390ef6ecbff86225b248bfad80f52dc82d6a93af5f7d7",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c1r0",
+      "file": "crops/kiosk-hover-c1r0.png",
+      "sha256": "b4840abcaceae80d322f903f6c57f2e3869f910f942bf13831dbea7ca03c92dd",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Stock",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c2r0",
+      "file": "crops/kiosk-hover-c2r0.png",
+      "sha256": "6bd1e9e65e6ef337e057f30a539f92b33d7fba488ade124707fac44b548c0e41",
+      "kind": "kiosk-label",
+      "expected": "Athodai Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c3r0",
+      "file": "crops/kiosk-hover-c3r0.png",
+      "sha256": "47a07131e31ca607b7713a1e353e9b1641f37557d5781390f7562db9ef66470a",
+      "kind": "kiosk-label",
+      "expected": "Caliban Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c4r0",
+      "file": "crops/kiosk-hover-c4r0.png",
+      "sha256": "e700464c6b20637ad9cbfd39001bb1c7bbdce0a97b375fc26ac321d67769c058",
+      "kind": "kiosk-label",
+      "expected": "Epitaph Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c5r0",
+      "file": "crops/kiosk-hover-c5r0.png",
+      "sha256": "99747c719649d5750dfb94f5484516efc46c96f5777041bcca92183746392ddb",
+      "kind": "kiosk-label",
+      "expected": "Fulmin Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c0r1",
+      "file": "crops/kiosk-hover-c0r1.png",
+      "sha256": "d2ffa2c504bcb7a886bde087ba414fd5fc74c777b257d75320bc1bdd6b04656a",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c1r1",
+      "file": "crops/kiosk-hover-c1r1.png",
+      "sha256": "e508e8059d9ba79e0017a8b442544d7da3442254aaf769e1e708baa0f0780306",
+      "kind": "kiosk-label",
+      "expected": "Kompressa Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c2r1",
+      "file": "crops/kiosk-hover-c2r1.png",
+      "sha256": "5acd660c486c7c0e9c0f19d158968582399ce37c9b9231ab69402355406bf84f",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c5r1",
+      "file": "crops/kiosk-hover-c5r1.png",
+      "sha256": "5706335d8417dbf17fcf260bb1a70bd250f0ec0983835d6257bc35a6fdb7d2fe",
+      "kind": "kiosk-label",
+      "expected": "Styanax Prime Neuroptics Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c0r2",
+      "file": "crops/kiosk-hover-c0r2.png",
+      "sha256": "83279dc91d78dc83406ffac29be9d9092c105505eeae043e05fe48c558714961",
+      "kind": "kiosk-label",
+      "expected": "Titania Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c1r2",
+      "file": "crops/kiosk-hover-c1r2.png",
+      "sha256": "5c6f0349536d7d85421fafcfa9758e8abd00ba131ea5bed88283a64b0474d1ae",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c2r2",
+      "file": "crops/kiosk-hover-c2r2.png",
+      "sha256": "4b12d09d3aa76bebc8068f81c5407d8d6ed38f2387a1ed641db18812030c486d",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c3r2",
+      "file": "crops/kiosk-hover-c3r2.png",
+      "sha256": "6c430a77c104573f9cacc2d0c30fe802a2f15dc3c8526f78df3ab10a0f6869cb",
+      "kind": "kiosk-label",
+      "expected": "Vadarya Prime Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c4r2",
+      "file": "crops/kiosk-hover-c4r2.png",
+      "sha256": "f969f22f56b5ac4302db6bedcebbb1ff5f93a6ed5585210d54f0773d78c8694e",
+      "kind": "kiosk-label",
+      "expected": "Venato Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-c5r2",
+      "file": "crops/kiosk-hover-c5r2.png",
+      "sha256": "ff139c53ae8b141ccfb81a8fac596fad02f970c7c239db5dd198fec9d3cc2934",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket0-name",
+      "file": "crops/kiosk-hover-basket0-name.png",
+      "sha256": "9a9aa02f0ea3ef83fd583e806383d22b59a26a76cf2807c20d0b3e5a2281af4e",
+      "kind": "basket-name",
+      "expected": "Afentis Prime Blade",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket0-qty",
+      "file": "crops/kiosk-hover-basket0-qty.png",
+      "sha256": "601157c4b664e62511323998f1e6c55b65a33e16a1177ac78841380faf134ae1",
+      "kind": "quantity",
+      "expected": "Afentis Prime Blade",
+      "quantity": 1,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket1-name",
+      "file": "crops/kiosk-hover-basket1-name.png",
+      "sha256": "e7a154dfcefc22501ab33c37a80566ff4f1904cd241fb2945eb1aeed58e2f871",
+      "kind": "basket-name",
+      "expected": "Alternox Prime Stock",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket1-qty",
+      "file": "crops/kiosk-hover-basket1-qty.png",
+      "sha256": "17086fef87d745e75506ab57bc7e845555e022f4f8bd467459b3b1084cf622ae",
+      "kind": "quantity",
+      "expected": "Alternox Prime Stock",
+      "quantity": 1,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket2-name",
+      "file": "crops/kiosk-hover-basket2-name.png",
+      "sha256": "fa29256def25d34a36fc9d825bd58c1bae14130fb726bb649331a6a11700484e",
+      "kind": "basket-name",
+      "expected": "Athodai Prime Barrel",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket3-name",
+      "file": "crops/kiosk-hover-basket3-name.png",
+      "sha256": "a641ad074af55db38262c358bed07ea032e09eead5feb98ec15542f671ec313e",
+      "kind": "basket-name",
+      "expected": "Caliban Prime Systems Blueprint",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket4-name",
+      "file": "crops/kiosk-hover-basket4-name.png",
+      "sha256": "af639bfb1680f8e5c76371dd673835ccd8dbe2ce95c4c8b0053d79873472b85a",
+      "kind": "basket-name",
+      "expected": "Epitaph Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-hover-basket5-name",
+      "file": "crops/kiosk-hover-basket5-name.png",
+      "sha256": "709fcdf6a68830b24a607280f2a06aef30bff60c4f13e275f2f9f021deb5238a",
+      "kind": "basket-name",
+      "expected": "Fulmin Prime Receiver",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled."
+    },
+    {
+      "id": "kiosk-chips-1440p-c0r0",
+      "file": "crops/kiosk-chips-1440p-c0r0.png",
+      "sha256": "1484d98ed697abd2b80706fda8221a3aaa9668624e1c10b649dbd0558cde5227",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c1r0",
+      "file": "crops/kiosk-chips-1440p-c1r0.png",
+      "sha256": "816788ed8cd14f62c24ed1d83b791d97e00fdd09caebdcbc1d2e26812f3cc176",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c2r0",
+      "file": "crops/kiosk-chips-1440p-c2r0.png",
+      "sha256": "47ace45333897bacc9642110e6418e5b293000544fe4e1ab5a29f0a6c84b2790",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c3r0",
+      "file": "crops/kiosk-chips-1440p-c3r0.png",
+      "sha256": "995aef151633a0c6108d23d7952da43d064e3789cfed31ecd30dfc5a39ebd741",
+      "kind": "kiosk-label",
+      "expected": "Banshee Prime Chassis Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c4r0",
+      "file": "crops/kiosk-chips-1440p-c4r0.png",
+      "sha256": "13267bfef3e6fcba37253bdb1f8a4a2814c31ab1f67b92c2446f7a978cd62a30",
+      "kind": "kiosk-label",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c5r0",
+      "file": "crops/kiosk-chips-1440p-c5r0.png",
+      "sha256": "24ac3a3a7d21d86bc49068801e3ff58a5269e2bdce18650e3fc4d165e5bf7804",
+      "kind": "kiosk-label",
+      "expected": "Dual Kamas Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c0r1",
+      "file": "crops/kiosk-chips-1440p-c0r1.png",
+      "sha256": "2227a8fdc6902d6115dc47ce0da760911bd2bf502e08c3007910c80590dc4b0e",
+      "kind": "kiosk-label",
+      "expected": "Dual Zoren Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c1r1",
+      "file": "crops/kiosk-chips-1440p-c1r1.png",
+      "sha256": "773da27b64b24341778d16aab482ba4624546a9a434cb07624762b8a45dd9207",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c2r1",
+      "file": "crops/kiosk-chips-1440p-c2r1.png",
+      "sha256": "253d3029ead4dc59c39ad0014d219bfe98d874ae414d3ccf086bb907a3ddc8bf",
+      "kind": "kiosk-label",
+      "expected": "Kestrel Prime Grip",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c3r1",
+      "file": "crops/kiosk-chips-1440p-c3r1.png",
+      "sha256": "fdb14fd904b6d51f8b0cc0e911b08ff57f62495c02a96f0062a3482418ca72dd",
+      "kind": "kiosk-label",
+      "expected": "Lavos Prime Systems Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c4r1",
+      "file": "crops/kiosk-chips-1440p-c4r1.png",
+      "sha256": "0025d8937a1d6bfa08cc650b543eab39957b26dae8538cca3483740aef548919",
+      "kind": "kiosk-label",
+      "expected": "Ninkondi Prime Handle",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c5r1",
+      "file": "crops/kiosk-chips-1440p-c5r1.png",
+      "sha256": "d0d4b2066b96eb090ce17fb779598eb42a616e9ee1b36d92dad70049c251753d",
+      "kind": "kiosk-label",
+      "expected": "Oberon Prime Neuroptics Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c0r2",
+      "file": "crops/kiosk-chips-1440p-c0r2.png",
+      "sha256": "d1499ddb51e0b6cab456c0fd9e553658c1b2c4518ae83afaf98c29f4d29bf4ee",
+      "kind": "kiosk-label",
+      "expected": "Okina Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c1r2",
+      "file": "crops/kiosk-chips-1440p-c1r2.png",
+      "sha256": "2448d3eda04c4718aa3fb11cd11c23ad09457cb37631b9348d87e11d4c8e383a",
+      "kind": "kiosk-label",
+      "expected": "Pangolin Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c2r2",
+      "file": "crops/kiosk-chips-1440p-c2r2.png",
+      "sha256": "94500c631ffdca658576b195ef3403a60ab1e9196117a9194454af3fd9c7606b",
+      "kind": "kiosk-label",
+      "expected": "Perigale Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c3r2",
+      "file": "crops/kiosk-chips-1440p-c3r2.png",
+      "sha256": "d0c3b3f4d69fbf8a3cb125995a6657b88d5544fa0e6e51b450776e1b24aa6542",
+      "kind": "kiosk-label",
+      "expected": "Phantasma Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c4r2",
+      "file": "crops/kiosk-chips-1440p-c4r2.png",
+      "sha256": "f1a9e7e58219047a4e59a9b4e777467f06802818d82a8a6e4e80454f082df2e5",
+      "kind": "kiosk-label",
+      "expected": "Revenant Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-c5r2",
+      "file": "crops/kiosk-chips-1440p-c5r2.png",
+      "sha256": "9d974d1260dc58f71d3f4cd18c748f6f049871b8657fcfc91d92342a6587888e",
+      "kind": "kiosk-label",
+      "expected": "Scourge Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket0-name",
+      "file": "crops/kiosk-chips-1440p-basket0-name.png",
+      "sha256": "9a3aaaf571d3e3c044ad767b0e4086d29568483811f77ff8255016923f98f585",
+      "kind": "basket-name",
+      "expected": "Afentis Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket0-qty",
+      "file": "crops/kiosk-chips-1440p-basket0-qty.png",
+      "sha256": "4f0bbe019e51231039dbce16a8fd4620b227b0ea0f37dacffaf49d655e902dd1",
+      "kind": "quantity",
+      "expected": "Afentis Prime Blade",
+      "quantity": 1,
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket1-name",
+      "file": "crops/kiosk-chips-1440p-basket1-name.png",
+      "sha256": "e1e769432043fa13aec4312bc41c8c40ed6d5c2f8e436a223d4f69e562e5936e",
+      "kind": "basket-name",
+      "expected": "Afuris Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket1-qty",
+      "file": "crops/kiosk-chips-1440p-basket1-qty.png",
+      "sha256": "59144da9fb97bcf31582e6b54e33453fb02faecfb1e38b434e33ad7d1ce1ba76",
+      "kind": "quantity",
+      "expected": "Afuris Prime Receiver",
+      "quantity": 1,
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket2-name",
+      "file": "crops/kiosk-chips-1440p-basket2-name.png",
+      "sha256": "3edbf721097816c6a410219722dbd18e837a10d1eae1ad72fc927bc9748c8129",
+      "kind": "basket-name",
+      "expected": "Alternox Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket3-name",
+      "file": "crops/kiosk-chips-1440p-basket3-name.png",
+      "sha256": "06d2c8ce75c465aa3ea710f99fec4b87adfbff8014beec7c192541b00a8bf2e5",
+      "kind": "basket-name",
+      "expected": "Banshee Prime Chassis Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket4-name",
+      "file": "crops/kiosk-chips-1440p-basket4-name.png",
+      "sha256": "4271f0e20ce09ba5a2ddd31e4bca90adaafac47c645e314a4b7f12afc06452e5",
+      "kind": "basket-name",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket5-name",
+      "file": "crops/kiosk-chips-1440p-basket5-name.png",
+      "sha256": "62efbdb8371ecba816baf9219d79c05847590769183eddb320fc4a378411e290",
+      "kind": "basket-name",
+      "expected": "Dual Kamas Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket6-name",
+      "file": "crops/kiosk-chips-1440p-basket6-name.png",
+      "sha256": "4c1e9c533da940379126e55f767cc09076df46b146aea9e58c80d78b1af8aa2a",
+      "kind": "basket-name",
+      "expected": "Dual Zoren Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket7-name",
+      "file": "crops/kiosk-chips-1440p-basket7-name.png",
+      "sha256": "28a4f23ab030f0bc97de026a937df8d5883eaf315f591a1bf9e4455c0493aaef",
+      "kind": "basket-name",
+      "expected": "Hystrix Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket8-name",
+      "file": "crops/kiosk-chips-1440p-basket8-name.png",
+      "sha256": "4072cb919a169b93463b0a9ab138d0348b8170d290bb5b612deb42d21ba43458",
+      "kind": "basket-name",
+      "expected": "Kestrel Prime Grip",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket9-name",
+      "file": "crops/kiosk-chips-1440p-basket9-name.png",
+      "sha256": "c64fd6fbf7edaf2ba48e00b8b328ca3297c3b11d193676240631518eff0c784e",
+      "kind": "basket-name",
+      "expected": "Lavos Prime Systems Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket10-name",
+      "file": "crops/kiosk-chips-1440p-basket10-name.png",
+      "sha256": "d73ffd4b7e7cc40bc9a186626d20cd859ce19d6fd61c48aa890f1aba94f14f48",
+      "kind": "basket-name",
+      "expected": "Ninkondi Prime Handle",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-chips-1440p-basket11-name",
+      "file": "crops/kiosk-chips-1440p-basket11-name.png",
+      "sha256": "2760d06115e1c9ebba818f4b39163c4793d45ec8fa6336ac83a7e67f1f636461",
+      "kind": "basket-name",
+      "expected": "Oberon Prime Neuroptics Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold-chips",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner."
+    },
+    {
+      "id": "kiosk-twins-1440p-c0r0",
+      "file": "crops/kiosk-twins-1440p-c0r0.png",
+      "sha256": "fd3ab3e3d892d06e7a7bb4a25c952c333fa57f47e715a70bb22a5faaae88232c",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c1r0",
+      "file": "crops/kiosk-twins-1440p-c1r0.png",
+      "sha256": "7c4f89ce6400e74df9a015f9be931bb923a221d563987a973b36e504f326ec97",
+      "kind": "kiosk-label",
+      "expected": "Afentis Prime Blade",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c2r0",
+      "file": "crops/kiosk-twins-1440p-c2r0.png",
+      "sha256": "9ed0cac52c4687d1d54f9fa5e860c13062a6ecd19630a92cdf04672b3ac118c2",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c3r0",
+      "file": "crops/kiosk-twins-1440p-c3r0.png",
+      "sha256": "843ff75fa0f076aea6de4cd2f645cd02f1522166df3ced4a87561b01973944ae",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Link",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c4r0",
+      "file": "crops/kiosk-twins-1440p-c4r0.png",
+      "sha256": "7c62114c1cec2bc2f9bd09304dddc219c2f946e5d1194e3af54648e53242f031",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c5r0",
+      "file": "crops/kiosk-twins-1440p-c5r0.png",
+      "sha256": "c3c3862c08d4b690316935edc8b318bfbb24680f1868b04457aafd5cd65c4211",
+      "kind": "kiosk-label",
+      "expected": "Afuris Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c0r1",
+      "file": "crops/kiosk-twins-1440p-c0r1.png",
+      "sha256": "1a4ac1eba16f721525ea07d5c68c5a229b335b347ed7d05737498da4cd4cf5e3",
+      "kind": "kiosk-label",
+      "expected": "Akarius Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c1r1",
+      "file": "crops/kiosk-twins-1440p-c1r1.png",
+      "sha256": "326b507792460e40857b19d600cefbea615e4ccffb6dcaf9cbc496ff149202e4",
+      "kind": "kiosk-label",
+      "expected": "Akarius Prime Link",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c2r1",
+      "file": "crops/kiosk-twins-1440p-c2r1.png",
+      "sha256": "1cbbcfa50a92addec3bf97521498736fa86e3508af8851d1032fff08cf02aa24",
+      "kind": "kiosk-label",
+      "expected": "Akbolto Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c3r1",
+      "file": "crops/kiosk-twins-1440p-c3r1.png",
+      "sha256": "499198718720053790b27774d757635136cbf20de5e006c844a021c8242ddcad",
+      "kind": "kiosk-label",
+      "expected": "Akbolto Prime Link",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c4r1",
+      "file": "crops/kiosk-twins-1440p-c4r1.png",
+      "sha256": "e4edc29e25d3c18294aece6e2508c9f92a9fc62aea9c7a198f956150a1a2d813",
+      "kind": "kiosk-label",
+      "expected": "Akmagnus Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c5r1",
+      "file": "crops/kiosk-twins-1440p-c5r1.png",
+      "sha256": "7b42ee28ace426faba411efc989c86799b7cccadbf2c8eab4c6090db12cc1187",
+      "kind": "kiosk-label",
+      "expected": "Aksomati Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c0r2",
+      "file": "crops/kiosk-twins-1440p-c0r2.png",
+      "sha256": "e65086e89e7d6fdef61e7dea1620cdf35293ec9cdb96027c618be4afbb7b1ba6",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Barrel",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c1r2",
+      "file": "crops/kiosk-twins-1440p-c1r2.png",
+      "sha256": "7e879365d0539b4508d66aad3a499fe150046d0ed919619818e361af3ce2f13c",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c2r2",
+      "file": "crops/kiosk-twins-1440p-c2r2.png",
+      "sha256": "01f383340f1782a66579d6a26d44c47c600ef959f14a61455b196907f6f2b55d",
+      "kind": "kiosk-label",
+      "expected": "Alternox Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c3r2",
+      "file": "crops/kiosk-twins-1440p-c3r2.png",
+      "sha256": "daa5284f989a455f3c425a00e932f4a2b7ef0be6cc1d60d660f735367410a539",
+      "kind": "kiosk-label",
+      "expected": "Ash Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c4r2",
+      "file": "crops/kiosk-twins-1440p-c4r2.png",
+      "sha256": "d26f4f93e877e957af1706b8f7ef5749cfd6245e000a1b6e4cc68ce31d1087b3",
+      "kind": "kiosk-label",
+      "expected": "Astilla Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-c5r2",
+      "file": "crops/kiosk-twins-1440p-c5r2.png",
+      "sha256": "fa673cdc5f200c06612b80d573f790a1c04435958bbe4fd422114120977dadde",
+      "kind": "kiosk-label",
+      "expected": "Banshee Prime Chassis Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-basket0-name",
+      "file": "crops/kiosk-twins-1440p-basket0-name.png",
+      "sha256": "50a978da0e733136e65ea4d551d989e4a1aa23956e1ea32dd797b2a08a588853",
+      "kind": "basket-name",
+      "expected": "Zylok Prime Receiver",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-basket0-qty",
+      "file": "crops/kiosk-twins-1440p-basket0-qty.png",
+      "sha256": "3f884406aac8e05fd76b112027fcd5ca1821aa0a1ac91e40d5072fcf35398692",
+      "kind": "quantity",
+      "expected": "Zylok Prime Receiver",
+      "quantity": 1,
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-basket1-name",
+      "file": "crops/kiosk-twins-1440p-basket1-name.png",
+      "sha256": "e10e5151ec6d5538454ac028641bd44c7cb60d18eb8657ca4a10eea96f150f85",
+      "kind": "basket-name",
+      "expected": "Zephyr Prime Chassis Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-twins-1440p-basket1-qty",
+      "file": "crops/kiosk-twins-1440p-basket1-qty.png",
+      "sha256": "315fe7757f81a6d8d25b14ee6f1660a1231cd05c23752d830653813f179de0a7",
+      "kind": "quantity",
+      "expected": "Zephyr Prime Chassis Blueprint",
+      "quantity": 1,
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners."
+    },
+    {
+      "id": "kiosk-hover-1413p-c0r0",
+      "file": "crops/kiosk-hover-1413p-c0r0.png",
+      "sha256": "158b525487a47f54d74cad238b2f26407f8ab3698b8e9ed7a0055095cc681157",
+      "kind": "kiosk-label",
+      "expected": "Corinth Prime Receiver",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c1r0",
+      "file": "crops/kiosk-hover-1413p-c1r0.png",
+      "sha256": "24a379cae011d818880a62a01ca463373e60705e511af81a268ffc897afb1dd0",
+      "kind": "kiosk-label",
+      "expected": "Dual Zoren Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c2r0",
+      "file": "crops/kiosk-hover-1413p-c2r0.png",
+      "sha256": "c63c606f98f5a023ec820db47c8c9a693f5aed0a7208c1a502f23c1d90ebefa3",
+      "kind": "kiosk-label",
+      "expected": "Epitaph Prime Barrel",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c3r0",
+      "file": "crops/kiosk-hover-1413p-c3r0.png",
+      "sha256": "515ebf4695fd5e38455af8665fe46c815f579a1199ecd95b5f188a998711f3ef",
+      "kind": "kiosk-label",
+      "expected": "Equinox Prime Neuroptics Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c4r0",
+      "file": "crops/kiosk-hover-1413p-c4r0.png",
+      "sha256": "660ec9435e73e39450b66099e7b9547ea2844a903f257dd856b5fb469b856b9e",
+      "kind": "kiosk-label",
+      "expected": "Equinox Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c5r0",
+      "file": "crops/kiosk-hover-1413p-c5r0.png",
+      "sha256": "8eb43f2d846d36637c0eb58a942e75f74e01bd065e04eb516d0d14860048de4b",
+      "kind": "kiosk-label",
+      "expected": "Euphona Prime Barrel",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c0r1",
+      "file": "crops/kiosk-hover-1413p-c0r1.png",
+      "sha256": "4408099b1cc38eac0213bdfc402775d50f806a7b8116ea90b3724efb94f45222",
+      "kind": "kiosk-label",
+      "expected": "Frost Prime Systems Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c1r1",
+      "file": "crops/kiosk-hover-1413p-c1r1.png",
+      "sha256": "2266324c1486f4f9283c9fa4c6b41c43080558511eb955e085f13a412648c47d",
+      "kind": "kiosk-label",
+      "expected": "Fulmin Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c2r1",
+      "file": "crops/kiosk-hover-1413p-c2r1.png",
+      "sha256": "022b999557b6347574d49c0c71775ac824355a1475dc8cb86af156ceefd06637",
+      "kind": "kiosk-label",
+      "expected": "Grendel Prime Chassis Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c3r1",
+      "file": "crops/kiosk-hover-1413p-c3r1.png",
+      "sha256": "994e5b2b570c1e55316173f847643b426e007785036aa81aed4dc15832f06d8a",
+      "kind": "kiosk-label",
+      "expected": "Guandao Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c0r2",
+      "file": "crops/kiosk-hover-1413p-c0r2.png",
+      "sha256": "90560a273866c83dff57a3c11ba86aa86ea5ef7d86d5e5192a424ce72f515d3f",
+      "kind": "kiosk-label",
+      "expected": "Harrow Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c1r2",
+      "file": "crops/kiosk-hover-1413p-c1r2.png",
+      "sha256": "a8fb65ca32bb5e9877d4a215b0f6e108808140f5b6ec2ff826c721a1375e0330",
+      "kind": "kiosk-label",
+      "expected": "Hydroid Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c2r2",
+      "file": "crops/kiosk-hover-1413p-c2r2.png",
+      "sha256": "8fe6d923b151348451602b488aa8f2d861889a3551f44ae61b93a5e13e1bc946",
+      "kind": "kiosk-label",
+      "expected": "Karyst Prime Handle",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-c3r2",
+      "file": "crops/kiosk-hover-1413p-c3r2.png",
+      "sha256": "40779d43a4d09f5bacafaa1be2800c8e95b5c97bf9f82bd1d50a175569e256f4",
+      "kind": "kiosk-label",
+      "expected": "Kavasa Prime Kubrow Collar Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket0-name",
+      "file": "crops/kiosk-hover-1413p-basket0-name.png",
+      "sha256": "6894b8357fdaa8c53c9b28c5172fa0206a4ab607a288035a934ab4dc273d74b7",
+      "kind": "basket-name",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket0-qty",
+      "file": "crops/kiosk-hover-1413p-basket0-qty.png",
+      "sha256": "9aea56cea528a2211e694884b48f6aface87b0d37990e5bd68afec34885af85a",
+      "kind": "quantity",
+      "expected": "Caliban Prime Neuroptics Blueprint",
+      "quantity": 1,
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket1-name",
+      "file": "crops/kiosk-hover-1413p-basket1-name.png",
+      "sha256": "370692adee0a3d74b65fa55c64502364a8f9fcf6005a492e5548db3f279e8f82",
+      "kind": "basket-name",
+      "expected": "Ninkondi Prime Handle",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket1-qty",
+      "file": "crops/kiosk-hover-1413p-basket1-qty.png",
+      "sha256": "a3009d91707d79334d4d19afb44064a5d8f00fc077febd41c15a296c86f26e0f",
+      "kind": "quantity",
+      "expected": "Ninkondi Prime Handle",
+      "quantity": 1,
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket2-name",
+      "file": "crops/kiosk-hover-1413p-basket2-name.png",
+      "sha256": "67474f7f5865557523ba1bbff8d6a7c5f740af4b89c821b0f5720dae70d9cdfa",
+      "kind": "basket-name",
+      "expected": "Revenant Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket3-name",
+      "file": "crops/kiosk-hover-1413p-basket3-name.png",
+      "sha256": "3d21137482e13bef7026af640999b8aa8a349d9261a5c0efa7299fdab0c42a2a",
+      "kind": "basket-name",
+      "expected": "Guandao Prime Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    },
+    {
+      "id": "kiosk-hover-1413p-basket4-name",
+      "file": "crops/kiosk-hover-1413p-basket4-name.png",
+      "sha256": "2ed36f068d2758349c0b5eba9408bc76cf757a0dd8482a31819aa9634bf36c7c",
+      "kind": "basket-name",
+      "expected": "Kavasa Prime Kubrow Collar Blueprint",
+      "resolution": [
+        2480,
+        1413
+      ],
+      "theme": "dark-gold",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips."
+    }
+  ]
+}

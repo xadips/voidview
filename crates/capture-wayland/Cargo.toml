@@ -1,0 +1,31 @@
+[package]
+name = "capture-wayland"
+description = "ext-image-copy-capture backend: toplevel capture of the game's Wayland window, output capture as fallback"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Everything below is Linux only; on other targets the crate is an empty library.
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture" }
+rustix = { version = "1.1.6", features = ["event", "fs", "net", "std"] }
+serde = { workspace = true }
+serde_json.workspace = true
+wayland-backend = "0.3.17"
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+wayland-scanner = "0.31.11"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+capture = { path = "../capture", features = ["test-support"] }
+wayland-test-support = { path = "../wayland-test-support" }
+wayland-protocols = { version = "0.32.13", features = ["client", "server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client", "server"] }
+wayland-server = "0.31.14"

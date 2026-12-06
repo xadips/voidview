@@ -1,0 +1,53 @@
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 3 }
+
+# Model-backed private compositor replays contend for CPU and have real lifecycle deadlines.
+[[profile.default.overrides]]
+filter = 'package(backends) & test(overlay_host::riven_fixture::)'
+threads-required = 8
+
+# Start long fixture binaries early so the last workers do not finish alone.
+[[profile.default.overrides]]
+filter = 'binary(authorization_scanner) | binary(riven_cycle) | binary(reward_pipeline)'
+priority = 50
+
+# Affected corpus runs cover one real blank, kiosk and solo frame; full runs replay the rest.
+[profile.corpus-affected]
+default-filter = 'not test(=additional_negative_frames_publish_nothing_on_every_engine)'
+
+[profile.hosted]
+# Reserve corpus replay and model fixtures that took over a minute for opt-in runs.
+default-filter = '''
+not (
+  package(corpus-bench)
+  | (package(backends) & (
+      test(overlay_host::riven_fixture::)
+      | test(riven_chat_preview::tests::ink_tests::)
+      | test(corpus_reward_frames_read_through_the_screen)
+      | test(real_model_reads_proven_reward_corpus_frames)
+      | test(pinned_native_weapon_labels_and_bounded_multiplier_retry)
+      | test(real_focus_switch_reacquires_both_rolls_and_grades_independently)
+      | test(real_selected_card_border_retry_produces_grades)
+  ))
+  | (package(recognize) & (
+      test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
+      | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
+      | test(strip_masks_leave_the_locator_and_the_grid_read_unchanged)
+      | test(supplied_preview_cards_read_all_visible_text)
+      | test(a_sixteen_row_live_basket_reads_through_its_last_row)
+      | test(a_scrolled_grid_reads_the_fourth_visible_row)
+  ))
+)
+'''
+
+[profile.hosted-ocr]
+# Desktop deadlines and the multi-image Riven cycle exceed hosted runner capacity.
+default-filter = '''
+not (
+  (package(backends) & test(overlay_host::riven_fixture::))
+  | (package(recognize) & binary(riven_cycle) & (
+      test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
+      | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
+  ))
+)
+'''

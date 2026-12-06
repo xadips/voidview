@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Voidview
+Comment=Warframe companion
+Exec=voidview
+Icon=io.github.xadips.voidview
+StartupWMClass=io.github.xadips.voidview
+Categories=Game;
+Terminal=false

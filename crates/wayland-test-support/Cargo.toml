@@ -1,0 +1,20 @@
+[package]
+name = "wayland-test-support"
+description = "Private Wayland test helpers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture", features = ["test-support"] }
+capture-wayland = { path = "../capture-wayland", default-features = false }
+rustix = { version = "1.1.6", features = ["event", "fs", "std"] }
+wayland-client = "0.31.15"
+tempfile.workspace = true
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }

@@ -1,0 +1,15 @@
+{"apiVersion":"0.25.0","data":[
+    {"id":"54a73e65e779893a797fff33","slug":"braton_prime_blueprint",
+     "gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint",
+     "i18n":{"en":{"name":"Braton Prime Blueprint"}}},
+    {"id":"54ca39abe7798915c1c11e10","slug":"creeping_bullseye",
+     "gameRef":"/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol",
+     "maxRank":5,"i18n":{"en":{"name":"Creeping Bullseye"}}},
+    {"id":"6054dd685221e30057500f63","slug":"axi_a1_relic",
+     "gameRef":"/Lotus/Types/Game/Projections/T4VoidProjectionE","bulkTradable":true,
+     "subtypes":["intact","exceptional","flawless","radiant"],
+     "i18n":{"en":{"name":"Axi A1 Relic"}}},
+    {"id":"54a73e65e779893a797ffef1","gameRef":"/Lotus/Weapons/Tenno/Rifle/BratonPrime",
+     "i18n":{"en":{"name":"Braton Prime Set"}}},
+    {"id":"5program0000000000000000","i18n":{"en":{"name":"Legendary Fusion Core"}}}
+],"error":null}

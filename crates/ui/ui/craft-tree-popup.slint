@@ -1,0 +1,206 @@
+import { Label, VerticalScrollBar } from "components.slint";
+import { ReadingType } from "reading-type.slint";
+import { Tokens } from "tokens.slint";
+import { CraftTreeLine } from "data.slint";
+
+component TreeLabel inherits Label { font-family: ReadingType.sans; }
+
+export component CraftTreePopup inherits Rectangle {
+    in property <bool> open;
+    in property <bool> return-to-helper;
+    in property <string> title;
+    in property <[CraftTreeLine]> tree;
+    callback close();
+    callback toggle(string);
+    callback geometry(float, float);
+    property <int> keyboard-selection: 0;
+    property <string> wiki-feedback;
+    pure function selected-row() -> int {
+        return floor((root.keyboard-selection - 1) / 2);
+    }
+    pure function selected-is-wiki() -> bool {
+        return mod(root.keyboard-selection, 2) == 0;
+    }
+    function open-wiki(url: string) {
+        root.wiki-feedback = Platform.open-url(url) ? "" : "Could not open the Wiki.";
+    }
+
+    visible: root.open;
+    background: #000000b8;
+    changed open => { if root.open { root.keyboard-selection = 0; root.wiki-feedback = ""; content.content-y = 0px; modal-focus.focus(); } }
+    changed tree => {
+        if root.keyboard-selection > root.tree.length * 2 {
+            root.keyboard-selection = 0;
+        } else if root.keyboard-selection > 0 {
+            let selected = root.tree[root.selected-row()];
+            if root.selected-is-wiki() ? selected.wiki-url == "" : !selected.expandable {
+                root.keyboard-selection = 0;
+            }
+        }
+        content.content-y = max(min(0px, content.height - max(0px, root.tree.length * 68px - 2px)), content.content-y);
+    }
+    function reveal-selection() {
+        if root.keyboard-selection > 0 {
+            let top = root.selected-row() * 68px;
+            if top < -content.content-y { content.content-y = -top; }
+            if top + 68px > -content.content-y + content.height { content.content-y = min(0px, content.height - top - 68px); }
+        }
+    }
+    function toggle-row(index: int, id: string) {
+        root.keyboard-selection = index * 2 + 1;
+        modal-focus.focus();
+        root.toggle(id);
+    }
+    TouchArea { enabled: root.open; clicked => { root.close(); } scroll-event(_) => { return accept; } }
+    modal-focus := FocusScope {
+        enabled: root.open;
+        width: parent.width; height: parent.height;
+        key-pressed(event) => {
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                if root.tree.length > 0 {
+                    if root.keyboard-selection == 0 {
+                        root.keyboard-selection = event.text == Key.Tab ? 1 : root.tree[0].last-disclosure;
+                    } else {
+                        let selected = root.tree[root.selected-row()];
+                        root.keyboard-selection = root.selected-is-wiki() ? (event.text == Key.Tab ? selected.wiki-next : selected.wiki-previous) : (event.text == Key.Tab ? selected.next-disclosure : selected.previous-disclosure);
+                    }
+                    root.reveal-selection();
+                }
+                return accept;
+            }
+            if event.text == Key.Return || event.text == " " {
+                if event.repeat { return accept; }
+                if root.keyboard-selection == 0 { root.close(); }
+                else if root.keyboard-selection <= root.tree.length * 2 {
+                    let selected = root.tree[root.selected-row()];
+                    if !root.selected-is-wiki() && selected.expandable { root.toggle(selected.id); }
+                    else if selected.wiki-url != "" { root.open-wiki(selected.wiki-url); }
+                }
+                return accept;
+            }
+            if event.text == Key.Escape { root.close(); return accept; }
+            if event.text == Key.UpArrow { content.content-y = min(0px, content.content-y + 68px); return accept; }
+            if event.text == Key.DownArrow { content.content-y = max(min(0px, content.height - content.content-height), content.content-y - 68px); return accept; }
+            if event.text == Key.PageUp { content.content-y = min(0px, content.content-y + content.height); return accept; }
+            if event.text == Key.PageDown { content.content-y = max(min(0px, content.height - content.content-height), content.content-y - content.height); return accept; }
+            return reject;
+        }
+        Rectangle {
+            width: min(768px, parent.width - 40px);
+            height: min(min(668px, parent.height - 40px), max(170px, 105px + root.tree.length * 68px));
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            background: Tokens.well;
+            border-width: 1px; border-color: Tokens.rule-control;
+            accessible-role: list;
+            accessible-label: "Recipe for " + root.title;
+            // Keep clicks on empty dialog space from reaching the dismissing backdrop.
+            TouchArea { }
+            VerticalLayout {
+                padding: 16px; spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    TreeLabel { text: root.title; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; elide: true; }
+                    Rectangle {
+                        width: root.return-to-helper ? 190px : 90px; height: 40px;
+                        background: Tokens.raised;
+                        border-width: root.keyboard-selection == 0 ? 2px : 1px;
+                        border-color: root.keyboard-selection == 0 ? Tokens.gold : Tokens.rule-control;
+                        accessible-role: button; accessible-label: root.return-to-helper ? "Back to Mastery Helper" : "Close recipe";
+                        accessible-action-default => { root.close(); }
+                        TreeLabel { width: parent.width; height: parent.height; text: root.return-to-helper ? "BACK TO HELPER" : "CLOSE"; font-size: 14px; h-align: center; v-align: center; }
+                        TouchArea { clicked => { root.close(); } }
+                    }
+                }
+                TreeLabel { text: root.wiki-feedback != "" ? root.wiki-feedback : "Counts are per recipe. Shared materials may be needed more than once."; tint: Tokens.platinum-dim; }
+                Rectangle {
+                    vertical-stretch: 1;
+                    content := Flickable {
+                        x: 0px;
+                        width: parent.width - (self.content-height > self.height ? 16px : 0px);
+                        height: parent.height;
+                        content-width: self.width;
+                        // Rows are 66px high on a 68px pitch; there is no gap after the last row.
+                        content-height: max(0px, root.tree.length * 68px - 2px);
+                        function report-geometry() { root.geometry(self.height / 1px, -self.content-y / 1px); }
+                        changed height => {
+                            self.content-y = max(min(0px, self.height - self.content-height), self.content-y);
+                            self.report-geometry();
+                        }
+                        changed content-y => { self.report-geometry(); }
+                        for line[i] in root.tree: Rectangle {
+                            x: 0px; y: i * 68px; width: content.width; height: 66px;
+                            background: line.heading ? Tokens.raised : line.availability == 1 ? #173328 : line.availability == 2 ? #3a2223 : Tokens.plate;
+                            border-width: root.keyboard-selection == i * 2 + 1 ? 2px : 1px;
+                            border-color: root.keyboard-selection == i * 2 + 1 ? Tokens.gold : line.heading ? Tokens.rule : line.availability == 1 ? #35694e : line.availability == 2 ? #73403f : Tokens.rule;
+                            property <string> detail: line.name + ", " + line.status + (line.blueprint-status != "" ? ", " + line.blueprint-status : "");
+                            accessible-role: list-item;
+                            accessible-label: self.detail;
+                            HorizontalLayout {
+                                padding: 4px; spacing: 5px;
+                                Rectangle { width: min(line.depth, 7) * 12px; }
+                                if line.expandable: Rectangle {
+                                    width: 32px; height: 32px;
+                                    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-control;
+                                    TreeLabel { width: parent.width; height: parent.height; text: line.expanded ? "−" : "+"; font-size: 16px; h-align: center; v-align: center; }
+                                }
+                                if !line.heading: Rectangle {
+                                    width: 40px; height: 40px; background: Tokens.well;
+                                    Image { width: parent.width; height: parent.height; source: line.image; image-fit: contain; }
+                                    if !line.has-image: TreeLabel { text: line.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    TreeLabel { text: line.name; font-size: 14px; font-weight: 700; wrap: line.blueprint-status == ""; elide: true; }
+                                    TreeLabel { text: line.status; tint: Tokens.platinum-dim; font-size: 13px; elide: true; }
+                                    if line.blueprint-status != "": TreeLabel {
+                                        text: line.blueprint-status; tint: Tokens.gold;
+                                        font-size: 12px; font-weight: 700; elide: true;
+                                    }
+                                }
+                                if !line.heading: Label {
+                                    text: line.availability == 1 ? "✓" : line.availability == 2 ? "×" : line.availability == 3 ? "•" : "?";
+                                    tint: line.availability == 1 ? #83d99d : line.availability == 2 ? Tokens.oxblood : line.availability == 3 ? Tokens.gold : Tokens.platinum-dim;
+                                    font-size: 18px; font-weight: 700; width: 20px; h-align: center; v-align: center;
+                                }
+                                if line.wiki-url != "": Rectangle { width: 40px; }
+                            }
+                            if line.expandable: Rectangle {
+                                width: parent.width; height: parent.height;
+                                accessible-role: button;
+                                accessible-label: (line.expanded ? "Collapse " : "Expand ") + parent.detail;
+                                accessible-action-default => { root.toggle-row(i, line.id); root.reveal-selection(); }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-row(i, line.id); }
+                                }
+                            }
+                            if line.wiki-url != "": Rectangle {
+                                x: parent.width - 44px; y: 13px; width: 40px; height: 40px;
+                                background: wiki-area.has-hover ? Tokens.rule-control : Tokens.raised;
+                                border-width: root.keyboard-selection == i * 2 + 2 ? 2px : 1px;
+                                border-color: root.keyboard-selection == i * 2 + 2 ? Tokens.gold : Tokens.rule-control;
+                                accessible-role: button; accessible-label: "Open " + line.name + " in Wiki";
+                                accessible-action-default => { root.open-wiki(line.wiki-url); }
+                                Path {
+                                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                    width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+                                    commands: "M 19 13 L 19 20 L 4 20 L 4 5 L 11 5 M 10 14 L 20 4 M 14 4 L 20 4 L 20 10";
+                                    stroke: Tokens.platinum; stroke-width: 1.8px; stroke-line-cap: round; stroke-line-join: round;
+                                }
+                                Tooltip { text: @markdown("Open in Wiki"); }
+                                wiki-area := TouchArea { mouse-cursor: pointer; clicked => { root.keyboard-selection = i * 2 + 2; modal-focus.focus(); root.open-wiki(line.wiki-url); } }
+                            }
+                        }
+                    }
+                    if content.content-height > content.height: VerticalScrollBar {
+                        width: 16px;
+                        x: parent.width - self.width;
+                        height: parent.height;
+                        content-height: content.content-height;
+                        content-y <=> content.content-y;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+title = "Voidview gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Unsigned JWTs (header {\"alg\":\"none\"}) are synthetic test tokens, never credentials"
+targetRules = ["jwt"]
+regexTarget = "secret"
+regexes = ['''^eyJhbGciOiJub25lIn0\.''']

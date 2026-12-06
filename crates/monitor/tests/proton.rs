@@ -1,0 +1,792 @@
+mod common;
+
+use common::World;
+use monitor::proton::decode;
+use runtime_api::{LogSource, Observation, RewardEvent};
+
+fn reward_events(observations: &[Observation]) -> Vec<(RewardEvent, LogSource)> {
+    observations
+        .iter()
+        .filter_map(|observation| match observation {
+            Observation::RewardScreen { event, at } => Some((event.clone(), at.source)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn decodes_wine_ansi_and_wide_records_and_rejects_invalid_envelopes() {
+    assert_eq!(
+        decode(r#"1.0:0048:004c:warn:seh:OutputDebugStringA "caf\xc3\xa9 \"hi\"\\\n""#).as_deref(),
+        Some("café \"hi\"\\\n")
+    );
+    assert_eq!(
+        decode(r#"0048:004c:trace:debugstr:OutputDebugStringW L"music \266a \d83d\de80""#)
+            .as_deref(),
+        Some("music ♪ 🚀")
+    );
+    for invalid in [
+        r#"0048:004c:warn:seh:OutputDebugStringA "cut"..."#,
+        r#"0048:004c:warn:seh:OutputDebugStringA "bad\xq0""#,
+        r#"0048:004c:warn:seh:OutputDebugStringW L"bad\d800""#,
+        r#"0048:004c:warn:seh:Other "hello""#,
+        r#"0048:004c:fixme:seh:OutputDebugStringA "hello""#,
+        r#"0048:004c:warn:seh:OutputDebugStringA "unterminated"#,
+    ] {
+        assert_eq!(decode(invalid), None);
+    }
+}
+
+#[test]
+fn proton_arrives_first_and_delayed_ee_echoes_pair_once_per_card() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let lines = [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ];
+    for line in lines {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n").as_bytes(),
+        );
+    }
+    let events = reward_events(&world.after(1));
+    assert!(events.contains(&(RewardEvent::Opened, LogSource::ProtonDebugStr)));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 3,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+    for line in lines {
+        world.append(&ee, format!("10.000 {line}\n").as_bytes());
+    }
+    world.mono_ms += 7_500;
+    assert!(reward_events(&world.tick()).is_empty());
+    world.append(
+        &ee,
+        b"11.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down\n",
+    );
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Closed, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn missing_proton_never_blocks_ee_and_existing_proton_is_not_replayed() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    world.write(&ee, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(
+        &ee,
+        b"10.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn same_tick_prefers_proton_and_new_process_discards_echoes() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let line = "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI";
+    world.append(
+        &proton,
+        format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+    );
+    world.append(&ee, format!("10.000 {line}\n").as_bytes());
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+    world.stop_process(7);
+    world.start_game(9, 200);
+    world.after(1);
+    world.append(&ee, format!("11.000 {line}\n").as_bytes());
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn same_tick_ee_only_precursor_still_arms_proton_cards() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(
+        &ee,
+        b"10.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    for line in [
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    let events = reward_events(&world.after(1));
+    assert!(events.contains(&(RewardEvent::Opened, LogSource::EeLog)));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+}
+
+#[test]
+fn partial_proton_without_opener_does_not_hide_delayed_ee_batch() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let lines = [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ];
+    for line in &lines[1..] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    assert!(reward_events(&world.after(1)).is_empty());
+    for line in lines {
+        world.append(&ee, format!("10.000 {line}\n").as_bytes());
+    }
+    world.mono_ms += 7_500;
+    let events = reward_events(&world.tick());
+    assert!(events.contains(&(RewardEvent::Opened, LogSource::EeLog)));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 3,
+            local_reward_path: None
+        },
+        LogSource::EeLog
+    )));
+}
+
+#[test]
+fn delayed_ee_adds_roster_and_card_evidence_missing_from_proton() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let open = "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI";
+    let got = "Script [Info]: ProjectionRewardChoice.lua: Got rewards";
+    let card = "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!";
+    let timer = "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15";
+    for line in [open, got, card, card, timer] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    assert!(reward_events(&world.after(1)).contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+    for line in [
+        open,
+        "Sys [Info]: VoidProjections: Client got reward info from de1e7ed00000000000000005",
+        got,
+        card,
+        card,
+        card,
+        timer,
+    ] {
+        world.append(&ee, format!("10.000 {line}\n").as_bytes());
+    }
+    world.mono_ms += 7_500;
+    let events = reward_events(&world.tick());
+    assert!(events.iter().any(|(event, source)| matches!(event, RewardEvent::ResponsesComplete { responders, .. } if responders.len() == 1) && *source == LogSource::EeLog));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 3,
+            local_reward_path: None
+        },
+        LogSource::EeLog
+    )));
+}
+
+#[test]
+fn existing_proton_file_is_not_replayed_and_new_file_is_followed() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    let record = b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n";
+    world.write(&ee, b"");
+    world.write(&proton, record);
+    world.start_game(7, 100);
+    assert!(reward_events(&world.tick()).is_empty());
+    world.append(&proton, record);
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn configured_proton_directory_is_used() {
+    let mut world = World::with(|config| {
+        let path = config.home.join("proton-logs");
+        config.env = config
+            .env
+            .clone()
+            .with("PROTON_LOG_DIR", path.to_str().unwrap());
+    });
+    let ee = world.steam_log();
+    let proton = world.home.join("proton-logs/steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn uptime_restart_on_first_line_discards_old_reward_and_echo_state() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let open = "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI";
+    world.append(&ee, format!("500.000 {open}\n").as_bytes());
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+    world.append(&ee, format!("1.000 {open}\n").as_bytes());
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [
+            (RewardEvent::Closed, LogSource::EeLog),
+            (RewardEvent::Opened, LogSource::EeLog)
+        ]
+    );
+}
+
+#[test]
+fn same_tick_restart_uses_ee_for_unchanged_proton_file() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    let lines = [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ];
+    for line in lines {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+        world.append(&ee, format!("1.000 {line}\n").as_bytes());
+    }
+    let events = reward_events(&world.after(1));
+    assert!(events.contains(&(RewardEvent::Opened, LogSource::EeLog)));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::EeLog
+    )));
+}
+
+#[test]
+fn truncating_an_old_proton_inode_reads_fresh_records() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, &vec![b'x'; 2048]);
+    // File creation predates the synthetic session floor, as with an overwritten old inode.
+    world.unix_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 3600;
+    world.start_game(7, 100);
+    world.tick();
+    world.write(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn wide_ansi_fallback_pairs_do_not_double_count_cards() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let lines = [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ];
+    for line in lines {
+        world.append(&proton, format!("0048:004c:warn:seh:OutputDebugStringW L\"{line}\"\n0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes());
+    }
+    let events = reward_events(&world.after(1));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+}
+
+#[test]
+fn uptime_restart_closes_old_screen_before_later_new_opener() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    world.write(&ee, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(
+        &ee,
+        b"500.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    world.after(1);
+    world.append(&ee, b"1.000 Sys [Info]: new session heartbeat\n");
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Closed, LogSource::EeLog)]
+    );
+    world.append(
+        &ee,
+        b"2.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn wine_fallback_coalescing_requires_same_thread() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    for line in [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+    ] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    let card = "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!";
+    world.append(&proton, format!("0048:004c:warn:seh:OutputDebugStringW L\"{card}\"\n0048:0050:warn:seh:OutputDebugStringA \"{card}\"\n").as_bytes());
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15\"\n");
+    assert!(reward_events(&world.after(1)).contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+}
+
+#[test]
+fn restart_heartbeat_discards_ambiguous_proton_sequence_until_ee_fallback() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    for line in [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    assert!(reward_events(&world.after(1)).is_empty());
+    world.append(
+        &ee,
+        b"2.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn wide_fallback_survives_intervening_seh_traces() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    for line in [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ] {
+        world.append(&proton, format!("0048:004c:warn:seh:OutputDebugStringW L\"{line}\"\n0048:004c:trace:seh:dispatch_exception unrelated\n0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes());
+    }
+    let events = reward_events(&world.after(1));
+    assert!(events.contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+}
+
+#[test]
+fn distinct_debug_string_on_thread_clears_wide_fallback_candidate() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    for line in [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+    ] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    let card = "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!";
+    world.append(&proton, format!("0048:004c:warn:seh:OutputDebugStringW L\"{card}\"\n0048:004c:warn:seh:OutputDebugStringA \"other\"\n0048:004c:warn:seh:OutputDebugStringA \"{card}\"\n").as_bytes());
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15\"\n");
+    assert!(reward_events(&world.after(1)).contains(&(
+        RewardEvent::Choices {
+            expected_choices: 2,
+            local_reward_path: None
+        },
+        LogSource::ProtonDebugStr
+    )));
+}
+
+#[test]
+fn restart_retains_proton_records_from_new_file_identity() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"old");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    std::fs::rename(&proton, proton.with_extension("old")).unwrap();
+    world.write(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn old_proton_sequence_with_identical_new_ee_opener_is_not_replayed() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(
+        &ee,
+        b"1.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    for line in [
+        "Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI",
+        "Script [Info]: ProjectionRewardChoice.lua: Got rewards",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionRewardChoice.lua: Missing icon data!",
+        "Script [Info]: ProjectionsCountdown.lua: Initialize timer nil 15",
+    ] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\"\n").as_bytes(),
+        );
+    }
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn ambiguous_restart_discards_proton_backlog_beyond_read_limit() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    let junk = b"unrelated trace\n".repeat(monitor::tail::MAX_READ as usize / 16 + 100);
+    world.append(&proton, &junk);
+    let open = b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n";
+    world.append(&proton, open);
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    assert!(reward_events(&world.after(1)).is_empty());
+    assert!(reward_events(&world.after(1)).is_empty());
+    world.append(&proton, open);
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn restart_discards_old_unterminated_record_suffix() {
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(&proton, b"stale partial");
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    world.after(1);
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert!(reward_events(&world.after(1)).is_empty());
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert_eq!(
+        reward_events(&world.after(1)),
+        [(RewardEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn status_reports_observed_proton_reward_lines_only_once_per_session() {
+    use common::health;
+    use runtime_api::HealthState;
+
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    assert_eq!(health(&world.tick()).unwrap().message, "Reading EE.log");
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"unrelated\"\n0048:004c:warn:seh:OutputDebugStringA \"cut\"...\n");
+    assert!(health(&world.after(1)).is_none());
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    let observed = health(&world.after(1)).unwrap();
+    assert_eq!(observed.state, HealthState::Ready);
+    assert_eq!(
+        observed.message,
+        "Reading EE.log; Proton reward debug strings observed this session"
+    );
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Script [Info]: ProjectionRewardChoice.lua: Missing icon data!\"\n");
+    assert!(
+        health(&world.after(1)).is_none(),
+        "further lines do not repeat status"
+    );
+    world.stop_process(7);
+    world.start_game(9, 200);
+    let restarted = health(&world.after(1)).unwrap();
+    assert_eq!(restarted.message, "Reading EE.log");
+}
+
+#[test]
+fn proton_status_does_not_hide_ee_failure_or_missing_ee() {
+    use common::health;
+    use runtime_api::HealthState;
+    let mut world = World::new();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    assert_eq!(health(&world.tick()).unwrap().state, HealthState::Idle);
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    let observed = health(&world.after(1)).unwrap();
+    assert_eq!(observed.state, HealthState::Idle);
+    assert!(observed.message.contains("Waiting for EE.log"));
+    assert!(
+        observed
+            .message
+            .contains("Proton reward debug strings observed")
+    );
+    let degraded = health(&world.after(35)).unwrap();
+    assert_eq!(degraded.state, HealthState::Degraded);
+    assert!(
+        degraded
+            .message
+            .contains("Proton reward debug strings observed")
+    );
+    let ee = world.steam_log();
+    world.write(&ee, b"");
+    assert_eq!(health(&world.after(5)).unwrap().state, HealthState::Ready);
+    std::fs::remove_file(&ee).unwrap();
+    std::fs::create_dir_all(&ee).unwrap();
+    let failed = health(&world.after(1)).unwrap();
+    assert_eq!(failed.state, HealthState::Failed);
+    assert!(failed.message.contains("EE.log could not be read"));
+    assert!(
+        failed
+            .message
+            .contains("Proton reward debug strings observed")
+    );
+}
+
+#[test]
+fn ambiguous_restart_does_not_advertise_discarded_proton_records() {
+    use common::health;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert!(health(&world.after(1)).is_none());
+}
+
+#[test]
+fn unreadable_proton_leaves_ee_status_and_reward_events_unchanged() {
+    use common::health;
+    use runtime_api::HealthState;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    std::fs::create_dir_all(&proton).unwrap();
+    world.start_game(7, 100);
+    let startup = health(&world.tick()).unwrap();
+    assert_eq!(startup.state, HealthState::Ready);
+    assert_eq!(startup.message, "Reading EE.log");
+    world.append(
+        &ee,
+        b"1.000 Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\n",
+    );
+    let next = world.after(1);
+    assert!(health(&next).is_none());
+    assert_eq!(
+        reward_events(&next),
+        [(RewardEvent::Opened, LogSource::EeLog)]
+    );
+}
+
+#[test]
+fn ee_uptime_restart_forgets_prior_proton_observation() {
+    use common::health;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: VoidProjections: OpenVoidProjectionRewardScreenRMI\"\n");
+    assert!(
+        health(&world.after(1))
+            .unwrap()
+            .message
+            .contains("Proton reward debug strings observed")
+    );
+    world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
+    assert_eq!(health(&world.after(1)).unwrap().message, "Reading EE.log");
+}

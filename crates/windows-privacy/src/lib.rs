@@ -1,0 +1,8 @@
+//! Narrow Windows filesystem security descriptor inspection.
+#![deny(unsafe_code)]
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows;
+#[cfg(windows)]
+pub use windows::account_database_is_private;

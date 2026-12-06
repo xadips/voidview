@@ -1,0 +1,37 @@
+[package]
+name = "xtask"
+description = "Voidview maintainer commands for verification, releases and data preparation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Only the pinned model list: without default features recognize builds no engine and links no
+# system library.
+recognize = { path = "../crates/recognize", default-features = false }
+net = { path = "../crates/net" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10.9"
+
+tempfile.workspace = true
+clap.workspace = true
+flate2 = "1.1.11"
+indexmap = { version = "2", features = ["serde"] }
+memchr = "2"
+regex = "1"
+semver = "1"
+tar = "0.4"
+toml = "1.2"
+toml_edit = "0.25"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+self_update = { version = "=1.3.4", default-features = false, features = ["reqwest", "archive-zip", "checksums"] }

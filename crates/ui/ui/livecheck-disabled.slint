@@ -1,0 +1,17 @@
+import { CheckItem } from "data.slint";
+
+export component LiveCheckPage inherits Rectangle {
+    in property <[CheckItem]> checks;
+    in property <string> environment-text;
+    in property <string> result-text;
+    in property <string> reflow-text;
+    in property <bool> reflow-long;
+    in property <string> title-text;
+    in property <string> intro-text;
+    in property <bool> probes;
+    callback toggle-reflow();
+    callback measured(bool, length, length);
+    callback check-status(int, int);
+    callback check-notes(int, string);
+    callback save-result();
+}

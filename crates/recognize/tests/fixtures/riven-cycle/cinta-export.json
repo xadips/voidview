@@ -1,0 +1,62 @@
+{
+  "affixes": {
+    "Rifle": {
+      "WeaponClipMaxMod": {
+        "prefix": "arma",
+        "suffix": "tin"
+      },
+      "WeaponToxinDamageMod": {
+        "prefix": "toxi",
+        "suffix": "tox"
+      },
+      "WeaponFactionDamageInfested": {
+        "prefix": "pura",
+        "suffix": "ada"
+      },
+      "WeaponFireIterationsMod": {
+        "prefix": "sati",
+        "suffix": "can"
+      },
+      "WeaponZoomFovMod": {
+        "prefix": "hera",
+        "suffix": "lis"
+      }
+    }
+  },
+  "classes": {
+    "Rifle": {
+      "WeaponClipMaxMod": {
+        "value": 0.005555,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponToxinDamageMod": {
+        "value": 0.01,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponFactionDamageInfested": {
+        "value": 0.005,
+        "unit": "Multiplier",
+        "reverse": false
+      },
+      "WeaponFireIterationsMod": {
+        "value": 0.01,
+        "unit": "Percent",
+        "reverse": false
+      },
+      "WeaponZoomFovMod": {
+        "value": 0.006666,
+        "unit": "Percent",
+        "reverse": false
+      }
+    }
+  },
+  "weapons": {
+    "/Lotus/Weapons/Tenno/Bows/DaxDuviriAsymetricalBow/DaxDuviriAsymmetricalLongBowPlayerWeapon": {
+      "name": "Cinta",
+      "attenuation": 1.2,
+      "category": "LongGuns"
+    }
+  }
+}

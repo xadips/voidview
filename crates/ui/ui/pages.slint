@@ -1,0 +1,511 @@
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { PageData, SectionData } from "data.slint";
+import { VerticalScrollBar, Label, Rule, Figure, ReadoutRow, Section, Stamp, StateMark, WindowControl, ScrollBackground } from "components.slint";
+import { TierBadge } from "arbitrations.slint";
+import { ActivitySection } from "timer-activities.slint";
+
+component CyclePhaseIcon inherits Label {
+    in property <string> phase;
+    text: root.phase == "day" ? "☀" : root.phase == "night" ? "☾"
+        : root.phase == "cold" ? "❄" : root.phase == "warm" ? "☼"
+        : root.phase == "fass" ? "▲" : "◆";
+    tint: root.phase == "fass" ? #ef8170 : root.phase == "vome" ? #7bbaf5
+        : root.phase == "cold" || root.phase == "night" ? #91c7eb : #e5b943;
+    font-size: 16px;
+    accessible-role: text;
+    accessible-label: root.phase + " phase";
+    v-align: center;
+}
+
+component DashboardSection inherits Rectangle {
+    in property <SectionData> section;
+    in property <bool> collapsed;
+    in property <bool> show-all;
+    in property <bool> compact-controls;
+    in property <int> reveal-serial;
+    in property <int> reveal-row;
+    callback reveal(length);
+    callback toggle();
+    callback more();
+    background: Tokens.plate;
+    border-width: 1px;
+    border-color: Tokens.rule;
+    VerticalLayout {
+        padding: Tokens.tight; spacing: 4px;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label {
+                text: root.section.title == "CYCLES" ? "◷" : root.section.title == "RESETS" ? "↻"
+                    : root.section.title == "VOID FISSURES" || root.section.title == "RAILJACK VOID STORMS" ? "✦"
+                    : root.section.title == "ARBITRATION" ? "✧" : root.section.title == "TRADERS" ? "¤"
+                    : root.section.title == "ROTATIONS" ? "◴" : root.section.title == "ALERTS" ? "!"
+                    : root.section.title == "NIGHTWAVE" ? "☾" : root.section.title == "DATASETS" ? "▤" : "●";
+                tint: root.compact-controls ? Tokens.timer-accent : Tokens.gold; font-size: Tokens.size-mark; v-align: center;
+            }
+            Label { text: root.section.title; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 14px; font-weight: 700; tint: root.compact-controls ? Tokens.platinum : Tokens.gold; horizontal-stretch: 1; v-align: center; }
+            if root.compact-controls: WindowControl {
+                label: (root.collapsed ? "Expand " : "Minimize ") + root.section.title;
+                accessible-expanded: !root.collapsed;
+                clicked => { root.toggle(); }
+                Path {
+                    width: 12px; height: 8px;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    viewbox-width: 12; viewbox-height: 8;
+                    commands: root.collapsed ? "M 1 2 L 6 7 L 11 2" : "M 1 6 L 6 1 L 11 6";
+                    stroke: Tokens.platinum; stroke-width: 1.5px;
+                }
+            }
+            if !root.compact-controls: Stamp {
+                text: root.collapsed ? "EXPAND" : "MINIMIZE";
+                text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                accessible-label: (root.collapsed ? "Expand " : "Minimize ") + root.section.title;
+                clicked => { root.toggle(); }
+            }
+        }
+        if !root.collapsed: VerticalLayout {
+            spacing: 4px;
+            for row[i] in (root.show-all ? root.section.rows : root.section.preview): Rectangle {
+                property <int> serial: root.reveal-serial;
+                changed serial => { if self.serial > 0 && i == root.reveal-row { root.reveal(self.absolute-position.y); } }
+                background: Tokens.raised;
+                if row.clock == "": HorizontalLayout {
+                    padding: 6px; spacing: Tokens.tight;
+                    Label { text: row.label; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 13px; font-weight: 700; tint: Tokens.platinum; width: 110px; wrap: true; }
+                    Label { text: row.value; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 14px; horizontal-stretch: 1; tint: Tokens.tone(row.tone); wrap: true; }
+                }
+                if row.clock != "": VerticalLayout {
+                    padding: 8px; spacing: 2px;
+                    HorizontalLayout {
+                        Label { text: row.label; font-weight: 700; horizontal-stretch: 1; wrap: true; v-align: center; }
+                        Label { text: row.clock; font-size: Tokens.size-mark; font-weight: 700; tint: root.compact-controls ? Tokens.platinum : Tokens.gold; v-align: center; }
+                    }
+                    if row.detail != "": HorizontalLayout {
+                        spacing: 5px;
+                        if row.phase-icon != "": CyclePhaseIcon { phase: row.phase-icon; }
+                        if row.arbitration-tier != "": TierBadge { tier: row.arbitration-tier; }
+                        Label { text: row.detail; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; v-align: center; }
+                    }
+                }
+            }
+            if root.section.rows.length > (root.section.title == "CYCLES" ? 6 : 4): Stamp {
+                text: root.show-all ? "SHOW LESS" : "SHOW ALL";
+                text-face: root.compact-controls ? Tokens.face-register : ReadingType.sans; text-size: root.compact-controls ? Tokens.size-register : 13px; text-tracking: root.compact-controls ? 1.3px : 0px;
+                accessible-label: (root.show-all ? "Show less " : "Show all ") + root.section.title;
+                clicked => { root.more(); }
+            }
+        }
+    }
+}
+
+component DashboardItem inherits VerticalLayout {
+    in property <SectionData> section;
+    in property <bool> wide;
+    in property <bool> collapsed;
+    in property <bool> show-all;
+    in property <bool> compact-controls;
+    in property <int> reveal-serial;
+    in property <int> reveal-row;
+    callback reveal(length);
+    in-out property <int> fissure-tab;
+    callback toggle();
+    callback more();
+    property <bool> activity: root.compact-controls && (root.section.title == "VOID FISSURES" || root.section.title == "INVASIONS");
+    if root.activity: ActivitySection {
+        section: root.section; collapsed: root.collapsed; show-all: root.show-all; wide: root.wide;
+        reveal-serial: root.reveal-serial; reveal-row: root.reveal-row;
+        reveal(y) => { root.reveal(y); }
+        fissure-tab <=> root.fissure-tab;
+        toggle => { root.toggle(); }
+        more => { root.more(); }
+    }
+    if !root.activity: DashboardSection {
+        section: root.section; collapsed: root.collapsed; show-all: root.show-all; compact-controls: root.compact-controls;
+        reveal-serial: root.reveal-serial; reveal-row: root.reveal-row;
+        reveal(y) => { root.reveal(y); }
+        toggle => { root.toggle(); }
+        more => { root.more(); }
+    }
+}
+
+// Pages render the runtime-projected `PageData` and its health readings.
+export component PageView inherits Rectangle {
+    in property <PageData> data;
+    in property <string> status;
+    in property <string> secondary-action-label: root.data.secondary_action;
+    in property <bool> keyboard-scroll: false;
+    in property <int> dashboard-hidden: 0;
+    in property <int> dashboard-all: 0;
+    in property <int> density-preference: 0;
+    property <length> two-column-width: root.density-preference == 1 ? 960px : 800px;
+    property <length> three-column-width: root.density-preference == 1 ? 1400px : 1180px;
+    property <length> four-column-width: root.density-preference == 1 ? 1920px : root.density-preference == 2 ? 1550px : 1760px;
+    property <int> timer-columns: root.width >= root.four-column-width ? 4 : root.width >= root.three-column-width ? 3 : root.width >= root.two-column-width ? 2 : 1;
+    property <int> diagnostics-columns: root.width >= (root.density-preference == 1 ? 1100px : 800px) ? 2 : 1;
+    property <int> diagnostics-dataset-index: root.data.sections.length > 0 && root.data.sections[0].title == "ISSUES" ? 1 : 0;
+    property <int> diagnostics-section-start: root.data.sections.length > root.diagnostics-dataset-index && root.data.sections[root.diagnostics-dataset-index].title == "DATASETS" ? root.diagnostics-dataset-index + 1 : 0;
+    property <int> fissure-tab: 0;
+    property <int> jump-section;
+    property <int> jump-tab;
+    property <int> jump-serial: 0;
+    property <int> reveal-serial: 0;
+    property <int> jump-row;
+    property <string> jump-identity;
+    property <string> jump-feedback;
+    callback timer-target-current(string) -> bool;
+    property <string> current-target: root.data.timer-next.identity;
+    changed current-target => {
+        if reveal-timer.running && root.current-target != root.jump-identity {
+            reveal-timer.running = false;
+            flick.content-y = 0px;
+            root.jump-feedback = "Event changed. Check the next event.";
+        }
+    }
+    property <bool> reveal-attempted: false;
+    reveal-timer := Timer {
+        interval: 30ms; running: false;
+        triggered => {
+            if root.current-target != root.jump-identity || !root.timer-target-current(root.jump-identity) {
+                self.running = false;
+                flick.content-y = 0px;
+                root.jump-feedback = "Event changed. Check the next event.";
+                return;
+            }
+            if root.reveal-attempted {
+                let before = flick.content-y;
+                flick.content-y = max(min(0px, flick.height - flick.content-height), before - flick.height / 2);
+                if before == flick.content-y { self.running = false; }
+            }
+            root.reveal-attempted = true;
+            root.reveal-serial += 1;
+        }
+    }
+    function jump() {
+        if !root.timer-target-current(root.data.timer-next.identity) {
+            reveal-timer.running = false;
+            root.jump-feedback = "Event changed. Check the next event.";
+            return;
+        }
+        root.jump-feedback = "";
+        root.jump-identity = root.data.timer-next.identity;
+        root.jump-section = root.data.timer-next.section-index;
+        root.jump-tab = root.data.timer-next.tab;
+        root.jump-row = root.data.timer-next.row;
+        root.reveal-attempted = false;
+        reveal-timer.running = false;
+        reveal-timer.running = true;
+        root.jump-serial += 1;
+    }
+    callback dashboard-toggle(int);
+    callback dashboard-more(int);
+    pure function section-index(title: string) -> int {
+        title == "CYCLES" ? 0 : title == "RESETS" ? 1 : title == "WORLDSTATE" ? 2
+        : title == "ROTATIONS" ? 3 : title == "TRADERS" ? 4 : title == "NIGHTWAVE" ? 5
+        : title == "DAILY DEALS" ? 6 : title == "ALERTS" ? 7 : title == "VOID FISSURES" ? 8
+        : title == "INVASIONS" ? 9 : title == "DATASETS" ? 10 : title == "BACKENDS" ? 11
+        : title == "SHAREABLE REPORT" ? 12 : title == "LAST INVENTORY READ" ? 13
+        : title == "ARBITRATION" ? 15 : 14
+    }
+    pure function hidden(title: string) -> bool {
+        mod(floor(root.dashboard-hidden / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768][root.section-index(title)]), 2) == 1
+    }
+    pure function show-all(title: string) -> bool {
+        mod(floor(root.dashboard-all / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768][root.section-index(title)]), 2) == 1
+    }
+    // Data is republished for countdowns, but only a different destination resets its scroll.
+    property <string> page-identity: root.data.route;
+    changed page-identity => { flick.content-y = 0px; }
+    callback action();
+    callback secondary-action();
+    callback tertiary-action();
+
+    property <int> pointer-dismiss-serial;
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        if root.keyboard-scroll: ScrollBackground {
+            width: flick.width; height: max(flick.height, content.preferred-height);
+            background-pressed => { root.pointer-dismiss-serial += 1; }
+        }
+        content := VerticalLayout {
+            width: flick.width;
+            padding-left: root.keyboard-scroll ? Tokens.step : Tokens.course;
+            padding-right: root.keyboard-scroll ? Tokens.step : Tokens.course;
+            padding-top: root.keyboard-scroll ? Tokens.step : Tokens.course;
+            padding-bottom: Tokens.course;
+            spacing: root.keyboard-scroll ? Tokens.step : Tokens.course;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Tokens.course;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Tokens.tight;
+                    if root.data.route == "timers": page-title := Label {
+                        text: root.data.note;
+                        accessible-role: text;
+                        accessible-label: "Timers. " + root.data.note;
+                        font-family: ReadingType.sans;
+                        font-weight: 400;
+                        font-size: ReadingType.body-size;
+                        tint: Tokens.platinum-dim;
+                        wrap: true;
+                        elide: false;
+                    }
+                    if !root.keyboard-scroll: Label {
+                        text: root.data.register;
+                        font-family: Tokens.face-register;
+                        font-size: Tokens.size-register;
+                        letter-spacing: 1.6px;
+                        tint: Tokens.platinum-deep;
+                        wrap: true;
+                    }
+                    if root.data.route != "timers": Label {
+                        text: root.status == "" ? root.data.note : root.data.note + "\n" + root.status;
+                        font-family: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-text;
+                        font-size: root.data.route == "diagnostics" ? 14px : Tokens.size-body;
+                        tint: Tokens.platinum-dim;
+                        wrap: true;
+                    }
+                }
+                if root.data.action != "" || root.secondary-action-label != "" || root.data.tertiary_action != "": VerticalLayout {
+                    alignment: start;
+                    padding-top: Tokens.tight;
+                    spacing: Tokens.tight;
+                    if root.data.action != "": Stamp {
+                        text: root.data.action;
+                        text-face: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-register; text-size: root.data.route == "diagnostics" ? 13px : Tokens.size-register; text-tracking: root.data.route == "diagnostics" ? 0px : 1.3px;
+                        clicked => {
+                            root.action();
+                        }
+                    }
+                    if root.secondary-action-label != "": Stamp {
+                        text: root.secondary-action-label;
+                        text-face: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-register; text-size: root.data.route == "diagnostics" ? 13px : Tokens.size-register; text-tracking: root.data.route == "diagnostics" ? 0px : 1.3px;
+                        clicked => { root.secondary-action(); }
+                    }
+                    if root.data.tertiary_action != "": Stamp {
+                        text: root.data.tertiary_action;
+                        text-face: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-register; text-size: root.data.route == "diagnostics" ? 13px : Tokens.size-register; text-tracking: root.data.route == "diagnostics" ? 0px : 1.3px;
+                        clicked => { root.tertiary-action(); }
+                    }
+                }
+            }
+
+            if root.data.route == "diagnostics" && root.diagnostics-dataset-index == 1: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    StateMark { tone: 2; cross-axis-self-alignment: center; }
+                    Label { text: "NEEDS ATTENTION"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; tint: Tokens.platinum; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                for row in root.data.sections[0].rows: Rectangle {
+                    background: Tokens.plate;
+                    accessible-role: text;
+                    accessible-label: row.label + ": " + row.value;
+                    HorizontalLayout {
+                        padding: 8px; spacing: 12px;
+                        Label { text: row.label; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; tint: Tokens.platinum; width: 160px; wrap: true; }
+                        Label { text: row.value; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.tone(row.tone); horizontal-stretch: 1; wrap: true; }
+                    }
+                }
+            }
+
+            if root.data.route == "timers" && root.data.timer-next.text != "": Rectangle {
+                min-height: cue-label.preferred-height + 12px;
+                background: cue-focus.has-focus || cue-area.has-hover ? Tokens.raised : Tokens.plate;
+                border-width: cue-focus.has-focus ? 2px : 1px;
+                border-color: cue-focus.has-focus ? Tokens.gold : Tokens.rule-control;
+                accessible-role: button;
+                accessible-label: root.data.timer-next.text + ". Open event";
+                accessible-action-default => { root.jump(); }
+                forward-focus: cue-focus;
+                cue-focus := FocusScope {
+                    key-pressed(event) => {
+                        if event.text == Key.Return || event.text == " " {
+                            root.jump();
+                            return accept;
+                        }
+                        return reject;
+                    }
+                    cue-area := TouchArea {
+                        clicked => { cue-focus.focus(); root.jump(); }
+                    }
+                }
+                cue-label := Label {
+                    x: 8px; y: 6px; width: parent.width - 16px;
+                    text: root.data.timer-next.text + "  ↗"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700;
+                    tint: Tokens.platinum; wrap: true;
+                }
+            }
+            if root.data.route == "timers" && root.jump-feedback != "": Label {
+                text: root.jump-feedback; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true;
+                accessible-role: text; accessible-label: root.jump-feedback;
+            }
+            if root.data.figures.length > 0 && root.data.route != "diagnostics" && root.data.route != "timers": VerticalLayout {
+                spacing: Tokens.step;
+                Rule { }
+                HorizontalLayout {
+                    spacing: Tokens.step;
+                    for figure in root.data.figures: Figure { stat: figure; }
+                }
+                Rule { }
+            }
+            if root.data.figures.length > 0 && root.data.route == "diagnostics": VerticalLayout {
+                spacing: Tokens.step;
+                Rule { }
+                HorizontalLayout {
+                    spacing: Tokens.step;
+                    for figure in root.data.figures: VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; spacing: 6px;
+                        Label { text: figure.value; font-family: ReadingType.sans; font-size: 26px; font-weight: 700; tint: Tokens.tone(figure.tone == 0 ? 4 : figure.tone); elide: true; }
+                        Label { text: figure.label; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }
+                    }
+                }
+                Rule { }
+            }
+
+            if root.data.route == "diagnostics" && root.diagnostics-section-start > 0: VerticalLayout {
+                spacing: Tokens.tight;
+                HorizontalLayout {
+                    Label { text: "DATASETS"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; tint: Tokens.platinum; horizontal-stretch: 1; v-align: center; }
+                    Stamp {
+                        text: root.hidden("DATASETS") ? "EXPAND" : "MINIMIZE";
+                        text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                        accessible-label: root.hidden("DATASETS") ? "Expand datasets" : "Minimize datasets";
+                        clicked => { root.dashboard-toggle(root.section-index("DATASETS")); }
+                    }
+                }
+                if !root.hidden("DATASETS"): HorizontalLayout {
+                    spacing: Tokens.tight;
+                    for column in root.diagnostics-columns: VerticalLayout {
+                        alignment: start; spacing: Tokens.tight; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                        for row-index in ceil((root.data.sections[root.diagnostics-dataset-index].rows.length - column) / root.diagnostics-columns): Rectangle {
+                            background: Tokens.plate;
+                            accessible-role: text;
+                            accessible-label: root.data.sections[root.diagnostics-dataset-index].rows[row-index * root.diagnostics-columns + column].label + ": " + root.data.sections[root.diagnostics-dataset-index].rows[row-index * root.diagnostics-columns + column].value;
+                            VerticalLayout {
+                                padding: Tokens.tight; spacing: 4px;
+                                Label { text: root.data.sections[root.diagnostics-dataset-index].rows[row-index * root.diagnostics-columns + column].label; font-family: ReadingType.sans; font-size: 13px; font-weight: 700; tint: Tokens.platinum; wrap: true; }
+                                for field in ["Status", "Source", "Coverage", "Checked"]: HorizontalLayout {
+                                    spacing: 8px;
+                                    Label { text: field; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; width: 70px; }
+                                    Label {
+                                        text: field == "Status" ? root.data.sections[root.diagnostics-dataset-index].datasets[row-index * root.diagnostics-columns + column].status
+                                            : field == "Source" ? root.data.sections[root.diagnostics-dataset-index].datasets[row-index * root.diagnostics-columns + column].source
+                                            : field == "Coverage" ? root.data.sections[root.diagnostics-dataset-index].datasets[row-index * root.diagnostics-columns + column].coverage
+                                            : root.data.sections[root.diagnostics-dataset-index].datasets[row-index * root.diagnostics-columns + column].checked;
+                                        font-family: ReadingType.sans; font-size: 14px; horizontal-stretch: 1; wrap: true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.data.route == "timers": HorizontalLayout {
+                spacing: Tokens.tight;
+                for column in root.timer-columns: VerticalLayout {
+                    alignment: start; spacing: Tokens.tight; horizontal-stretch: 1;
+                    min-width: 0px; preferred-width: 0px;
+                    for row in ceil((root.data.sections.length - column) / root.timer-columns): DashboardItem {
+                        section: root.data.sections[row * root.timer-columns + column];
+                        compact-controls: true;
+                        reveal-serial: root.jump-section == row * root.timer-columns + column && reveal-timer.running ? root.reveal-serial : 0;
+                        reveal-row: root.jump-row;
+                        reveal(y) => { if root.current-target != root.jump-identity || !root.timer-target-current(root.jump-identity) { reveal-timer.running = false; flick.content-y = 0px; root.jump-feedback = "Event changed. Check the next event."; return; } reveal-timer.running = false; flick.content-y = min(0px, max(min(0px, flick.height - flick.content-height), flick.content-y + flick.absolute-position.y - y + 8px)); }
+                        wide: root.width / root.timer-columns >= 700px;
+                        fissure-tab <=> root.fissure-tab;
+                        collapsed: root.hidden(self.section.title);
+                        show-all: root.show-all(self.section.title);
+                        toggle => { root.dashboard-toggle(root.section-index(self.section.title)); }
+                        more => { root.dashboard-more(root.section-index(self.section.title)); }
+                        property <int> jump: root.jump-serial;
+                        changed jump => {
+                            if root.jump-section == row * root.timer-columns + column && root.jump-serial > 0 && reveal-timer.running {
+                                if root.hidden(self.section.title) { root.dashboard-toggle(root.section-index(self.section.title)); }
+                                if !root.show-all(self.section.title) { root.dashboard-more(root.section-index(self.section.title)); }
+                                if root.jump-tab >= 0 { root.fissure-tab = root.jump-tab; }
+                                flick.content-y = min(0px, max(min(0px, flick.height - flick.content-height), flick.content-y + flick.absolute-position.y - self.absolute-position.y));
+                            }
+                        }
+                    }
+                }
+            }
+            if root.data.route == "diagnostics": HorizontalLayout {
+                spacing: Tokens.tight;
+                for column in root.diagnostics-columns: VerticalLayout {
+                    alignment: start; spacing: Tokens.tight; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                    for row-index in ceil((root.data.sections.length - root.diagnostics-section-start - column) / root.diagnostics-columns): DashboardItem {
+                        wide: root.width / root.diagnostics-columns >= 700px;
+                        section: root.data.sections[root.diagnostics-section-start + row-index * root.diagnostics-columns + column];
+                        collapsed: root.hidden(self.section.title); show-all: root.show-all(self.section.title);
+                        toggle => { root.dashboard-toggle(root.section-index(self.section.title)); }
+                        more => { root.dashboard-more(root.section-index(self.section.title)); }
+                    }
+                }
+            }
+            if root.data.route != "timers" && root.data.route != "diagnostics": VerticalLayout {
+                spacing: Tokens.course;
+                for section in root.data.sections: Section {
+                    title: section.title;
+                    for row in section.rows: ReadoutRow { stat: row; }
+                }
+            }
+        }
+    }
+
+    // An independent tab stop keeps the page actions reachable. It only exists on pages that
+    // opt in, and does not intercept pointer interaction with the Flickable or its controls.
+    if root.keyboard-scroll: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+        accessible-role: list;
+        accessible-label: (root.data.route == "timers" ? "Timers" : "Diagnostics") + ". Use arrow keys, Page Up, Page Down, Home and End to scroll";
+        forward-focus: scroll-focus;
+        scroll-focus := FocusScope {
+            focus-on-click: false;
+            property <int> dismiss-serial: root.pointer-dismiss-serial;
+            changed dismiss-serial => { self.clear-focus(); }
+            width: parent.width;
+            height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.UpArrow {
+                    flick.content-y = min(0px, flick.content-y + 100px);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    flick.content-y = max(min(0px, flick.height - flick.content-height), flick.content-y - 100px);
+                    return accept;
+                }
+                if event.text == Key.PageUp {
+                    flick.content-y = min(0px, flick.content-y + flick.height);
+                    return accept;
+                }
+                if event.text == Key.PageDown {
+                    flick.content-y = max(min(0px, flick.height - flick.content-height), flick.content-y - flick.height);
+                    return accept;
+                }
+                if event.text == Key.Home { flick.content-y = 0px; return accept; }
+                if event.text == Key.End { flick.content-y = min(0px, flick.height - flick.content-height); return accept; }
+                return reject;
+            }
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: transparent;
+                border-width: scroll-focus.has-focus ? 2px : 0px;
+                border-color: Tokens.gold;
+            }
+        }
+    }
+
+    if flick.content-height > flick.height: VerticalScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+}

@@ -1,0 +1,354 @@
+export enum RewardsAction { none, browse-relics, open-settings, open-diagnostics, scan }
+export enum MarketRowAction { match-price, visibility, edit, add, sold, remove, repair, confirm-sold }
+export enum MarketAction { sign-in, link-token, sign-out, refresh-orders, update-order, lower-order, remove-order, confirm-remove, cancel-remove, create-order, refresh-status, search-listings }
+export enum MarketPresence { offline, online, in-game, invisible, follow-game }
+export enum OwnershipFilter { all, owned, missing }
+export enum MasterySelection { all, mastered, unmastered }
+export enum MasteryAction { hidden, setup, refresh-data, diagnostics }
+export enum EquippedFilter { any, equipped, unequipped }
+
+// Page data supplied by the Rust projections. Tones are `Tokens.tone` values.
+
+export enum FreshnessTone { fresh, saved, stale, unavailable, failed, refreshing, retained-failure }
+export struct FreshnessIndicator {
+    label: string,
+    status: string,
+    source: string,
+    coverage: string,
+    age: string,
+    tone: FreshnessTone,
+}
+
+export struct DiagnosticsDataset {
+    status: string,
+    source: string,
+    coverage: string,
+    checked: string,
+}
+
+export struct Stat {
+    label: string,
+    value: string,
+    tone: int,
+    clock: string,
+    detail: string,
+    phase-icon: string,
+    arbitration-tier: string,
+}
+
+export struct FissureCard {
+    tier: string,
+    storm-steel-path: bool,
+    tier-number: int,
+    mission: string,
+    node: string,
+    faction: string,
+    remaining: string,
+}
+
+export struct InvasionCard {
+    node: string,
+    attacker: string,
+    attacker-reward: string,
+    defender: string,
+    defender-reward: string,
+    progress: float,
+    progress-label: string,
+    progress-known: bool,
+}
+
+export struct SectionData {
+    title: string,
+    rows: [Stat],
+    datasets: [DiagnosticsDataset],
+    preview: [Stat],
+    fissures-normal: [FissureCard],
+    fissures-steel: [FissureCard],
+    fissures-storm: [FissureCard],
+    invasions: [InvasionCard],
+}
+
+export enum TimerSection { cycles, arbitration, resets, rotations, traders, nightwave, daily-deals, alerts, fissures }
+
+export struct TimerNext {
+    text: string,
+    identity: string,
+    section: TimerSection,
+    section-index: int,
+    tab: int,
+    row: int,
+}
+
+export struct PageData {
+    route: string,
+    timer-next: TimerNext,
+    rewards-action: RewardsAction,
+    title: string,
+    register: string,
+    note: string,
+    badge: string,
+    figures: [Stat],
+    sections: [SectionData],
+    action: string,
+    secondary_action: string,
+    tertiary_action: string,
+}
+
+export struct ArbitrationRow {
+    time: string,
+    node: string,
+    tier: string,
+}
+
+// 0 untested, 1 passed, 2 failed, 3 unverified.
+export struct CheckItem {
+    id: string,
+    title: string,
+    hint: string,
+    status: int,
+}
+
+export struct CollectionCard {
+    name: string,
+    category: int,
+    detail: string,
+    equipped: string,
+    accessible_detail: string,
+    image: image,
+    has_image: bool,
+    unowned: bool,
+    mastered: bool,
+}
+
+export struct CollectionProgressRow {
+    category: string,
+    ownership: string,
+    ownership_detail: string,
+    mastery: string,
+    mastery_detail: string,
+}
+
+export struct CraftIngredient {
+    heading: bool,
+    name: string,
+    status: string,
+    blueprint-status: string,
+    availability: int,
+    image-url: string,
+    image: image,
+    has-image: bool,
+    fallback: string,
+}
+
+export struct MasteryHelperArtwork {
+    image: image,
+    has-image: bool,
+}
+
+export struct MasteryHelperRoute {
+    path: string,
+    name: string,
+    quantity: string,
+    image-url: string,
+    artwork: [MasteryHelperArtwork],
+    navigable: bool,
+}
+
+export struct MasteryHelperPrice {
+    visible: bool,
+    label: string,
+    detail: string,
+    accessible: string,
+}
+
+export struct MasteryHelperPart {
+    path: string,
+    ingredient: CraftIngredient,
+    artwork: [MasteryHelperArtwork],
+    route-badge: string,
+    route-accessible: string,
+    routes: [MasteryHelperRoute],
+    routes-open: bool,
+    quotable: bool,
+    quote: [MasteryHelperPrice],
+}
+
+export struct MasteryHelperCard {
+    path: string,
+    name: string,
+    status: string,
+    details: string,
+    state: string,
+    show-state: bool,
+    foundry-in-details: bool,
+    action: string,
+    estimate: string,
+    rank-label: string,
+    remaining-label: string,
+    cap-label: string,
+    rank-known: bool,
+    rank-fraction: float,
+    cap-fraction: float,
+    cap-known: bool,
+    image-url: string,
+    artwork: [MasteryHelperArtwork],
+    parts: [MasteryHelperPart],
+    parts-open: bool,
+    details-open: bool,
+    has-recipe: bool,
+    set-quote: [MasteryHelperPrice],
+}
+
+export struct SellingCard {
+    listing-source: string,
+    id: string,
+    portrait-url: string,
+    portrait: image,
+    variant: string,
+    ducats: string,
+    vault: string,
+    parent: string,
+    favorite: bool,
+    favorite-key: string,
+    listed: string,
+    stock: string,
+    stock-tone: int,
+    breakdown: string,
+    best-sell: string,
+    best-buy: string,
+    trade: string,
+    name: string,
+    rank: string,
+    count: string,
+    count-label: string,
+    ownership: string,
+    equipment-applicable: bool,
+    price: string,
+    set-label: string,
+    set-explanation: string,
+    accessible-detail: string,
+}
+
+export struct PublicListingCard {
+    unit: string,
+    trade: string,
+    stock: string,
+    presence: string,
+}
+
+export struct MarketOrderCard {
+    id: string,
+    name: string,
+    detail: string,
+    variant: string,
+    item-id: string,
+    key-rank: int,
+    key-subtype: string,
+    key-lot: int,
+    buy: bool,
+    visible: bool,
+    quantity: int,
+    lot: int,
+    owned: string,
+    platinum: int,
+    unit-price: string,
+    lot-price: string,
+    image-url: string,
+    image: image,
+    has-image: bool,
+    market-price: string,
+    market-lot: string,
+    match-label: string,
+    target-price: int,
+    benchmark-id: string,
+    can-match: bool,
+    can-compare: bool,
+    can-edit: bool,
+    can-add: bool,
+    add-hint: string,
+    can-sold: bool,
+    shortage: bool,
+    pending: bool,
+    feedback: string,
+}
+
+export struct MarketListing {
+    id: string,
+    label: string,
+}
+
+export struct RelicCard {
+    name: string,
+    status: string,
+    intact: string,
+    exceptional: string,
+    flawless: string,
+    radiant: string,
+    intact-gain: string,
+    exceptional-gain: string,
+    flawless-gain: string,
+    radiant-gain: string,
+    intact-owned: string,
+    exceptional-owned: string,
+    flawless-owned: string,
+    radiant-owned: string,
+    detail: string,
+}
+
+export struct RivenStat {
+    text: string,
+    grade: string,
+    curse: bool,
+    quality: float,
+    accessible-detail: string,
+}
+
+export struct RivenCard {
+    weapon: string,
+    title-affix: string,
+    polarity-mark: string,
+    grade-summary: string,
+    summary: string,
+    details: string,
+    lines: int,
+    stats: [RivenStat],
+}
+
+export struct CraftCard {
+    path: string,
+    name: string,
+    summary: string,
+    accessible-detail: string,
+    ingredients: [CraftIngredient],
+    compact-ingredients: [CraftIngredient],
+    full-height: float,
+    compact-height: float,
+    full-y: [float],
+    full-end: [float],
+    compact-y: [float],
+    compact-end: [float],
+    more: string,
+    has-recipe: bool,
+}
+
+export struct CraftTreeLine {
+    wiki-url: string,
+    wiki-previous: int,
+    wiki-next: int,
+    previous-disclosure: int,
+    next-disclosure: int,
+    last-disclosure: int,
+    id: string,
+    name: string,
+    status: string,
+    blueprint-status: string,
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    heading: bool,
+    availability: int,
+    image-url: string,
+    image: image,
+    has-image: bool,
+    fallback: string,
+}

@@ -1,0 +1,280 @@
+import { CheckBox } from "std-widgets.slint";
+import { LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { ArbitrationRow } from "data.slint";
+import { ReadingType } from "reading-type.slint";
+
+// The accessible name keeps an unrated node distinct from unavailable tier data.
+export component TierBadge inherits Rectangle {
+    in property <string> tier;
+    width: 22px;
+    height: 22px;
+    border-radius: 2px;
+    background: root.tier == "S" ? #e5b943
+        : root.tier == "A" ? #44bf78
+        : root.tier == "B" ? #4398eb
+        : root.tier == "C" ? #a8b0bb
+        : root.tier == "D" ? #9e6ed1
+        : root.tier == "Unrated" ? #59616b
+        : #414850;
+    accessible-role: text;
+    accessible-label: root.tier == "Tier unknown" ? "Arbitration tier unknown" : "Arbitration tier " + root.tier;
+    Label {
+        text: root.tier == "Unrated" ? "×" : root.tier == "Tier unknown" ? "?" : root.tier;
+        tint: root.tier == "Unrated" || root.tier == "Tier unknown" ? #ffffff : #111419;
+        font-size: 12px;
+        font-weight: 700;
+        width: parent.width;
+        height: parent.height;
+        h-align: center;
+        v-align: center;
+    }
+}
+
+component ScheduleColumn inherits Rectangle {
+    in property <string> heading;
+    in property <[ArbitrationRow]> rows;
+    in property <string> page;
+    in property <bool> previous;
+    in property <bool> next;
+    in property <string> empty-message;
+    callback change(int);
+    min-width: 0px;
+    preferred-width: 0px;
+    background: Tokens.plate;
+    VerticalLayout {
+        padding: Tokens.tight;
+        spacing: 4px;
+        HorizontalLayout {
+            Label {
+                text: root.heading;
+                font-family: ReadingType.sans;
+                font-size: ReadingType.label-size;
+                font-weight: 700;
+                tint: Tokens.platinum;
+                horizontal-stretch: 1;
+                v-align: center;
+                accessible-role: text;
+                accessible-label: root.heading == "UPCOMING" ? "Upcoming rotations" : "Past scheduled rotations";
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Stamp { text: "PREVIOUS"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; min-width: 88px; preferred-width: 88px; accessible-label: "Previous " + root.heading.to-lowercase() + " rotations"; enabled: root.previous; clicked => { root.change(-1); } }
+            Label {
+                text: root.page;
+                font-family: ReadingType.sans;
+                font-size: ReadingType.detail-size;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                v-align: center;
+                h-align: center;
+                wrap: true;
+                accessible-role: text;
+                accessible-label: (root.heading == "UPCOMING" ? "Upcoming " : "Past scheduled ") + root.page;
+            }
+            Stamp { text: "NEXT"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; min-width: 64px; preferred-width: 64px; accessible-label: "Next " + root.heading.to-lowercase() + " rotations"; enabled: root.next; clicked => { root.change(1); } }
+        }
+        if root.rows.length == 0: Label {
+            text: root.empty-message;
+            font-family: ReadingType.sans;
+            font-size: ReadingType.label-size;
+            tint: Tokens.platinum-dim;
+            wrap: true;
+            accessible-role: text;
+            accessible-label: root.empty-message;
+        }
+        for row in root.rows: Rectangle {
+            background: Tokens.raised;
+            height: 56px;
+            accessible-role: list-item;
+            accessible-label: row.time + ", " + row.node + ", " + row.tier;
+            HorizontalLayout {
+                padding: 7px; spacing: Tokens.tight;
+                TierBadge { tier: row.tier; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Label { text: row.node; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
+                    Label { text: row.time; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+export component ArbitrationsPage inherits Rectangle {
+    in property <string> status;
+    in property <bool> schedule-available;
+    in property <string> search-hint;
+    in property <string> current;
+    in property <string> current-tier;
+    in property <string> next-rotation;
+    in property <string> next-tier;
+    in property <string> countdown;
+    in property <int> tier;
+    in property <bool> tier-known;
+    in property <[ArbitrationRow]> upcoming;
+    in property <[ArbitrationRow]> past;
+    in property <string> upcoming-page;
+    in property <string> past-page;
+    in property <bool> upcoming-previous;
+    in property <bool> upcoming-next;
+    in property <bool> past-previous;
+    in property <bool> past-next;
+    in-out property <string> search-text;
+    property <bool> filters-open: false;
+    pure function selected(bit: int) -> bool {
+        mod(floor(root.tier / bit), 2) == 1
+    }
+    pure function selected-label() -> string {
+        root.tier == 0 ? "All tiers" :
+            (root.selected(1) ? "S " : "") + (root.selected(2) ? "A " : "")
+            + (root.selected(4) ? "B " : "") + (root.selected(8) ? "C " : "")
+            + (root.selected(16) ? "D " : "") + (root.selected(32) ? "Unrated" : "")
+    }
+    property <bool> sources-open: false;
+    property <bool> history-open: false;
+    property <int> scroll-revision;
+    callback set-tier(int);
+    callback search(string);
+    callback change-upcoming(int);
+    callback change-past(int);
+
+    VerticalLayout {
+        padding: Tokens.tight; spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: "ARBITRATIONS"; font-family: ReadingType.sans; font-size: ReadingType.label-size; font-weight: 700; horizontal-stretch: 1; v-align: center; }
+            Stamp { text: root.filters-open ? "FILTERS ▲" : "FILTERS ▼"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.filters-open = !root.filters-open; } }
+        }
+        Rectangle {
+            background: Tokens.raised;
+            HorizontalLayout {
+                padding: Tokens.tight; spacing: Tokens.step;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: Tokens.tight;
+                        Label { text: "CURRENT ROTATION"; font-family: ReadingType.sans; tint: Tokens.timer-accent; font-size: ReadingType.detail-size; font-weight: 700; horizontal-stretch: 1; accessible-role: text; accessible-label: "Current rotation"; }
+                        Label { text: root.countdown; font-family: ReadingType.sans; font-size: ReadingType.label-size; font-weight: 700; tint: Tokens.platinum; v-align: center; accessible-role: text; accessible-label: self.text; }
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.tight;
+                        if root.current-tier != "": TierBadge { tier: root.current-tier; }
+                        if root.current-tier != "": Label {
+                            text: root.current-tier == "Tier unknown" ? "Tier data unavailable" : root.current-tier == "Unrated" ? "Unrated" : "Tier " + root.current-tier;
+                            font-family: ReadingType.sans; font-size: ReadingType.detail-size;
+                            tint: Tokens.platinum-dim; v-align: center;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        Label { text: root.current; font-family: ReadingType.sans; font-size: ReadingType.body-size; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: root.current; }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Label { text: "NEXT ROTATION"; font-family: ReadingType.sans; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size; font-weight: 700; accessible-role: text; accessible-label: "Next rotation"; }
+                    HorizontalLayout {
+                        spacing: Tokens.tight;
+                        if root.next-tier != "": TierBadge { tier: root.next-tier; }
+                        Label { text: root.next-rotation; font-family: ReadingType.sans; font-size: ReadingType.body-size; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: self.text; }
+                    }
+                }
+            }
+        }
+        if root.filters-open: Rectangle {
+            background: Tokens.plate;
+            VerticalLayout {
+                padding: Tokens.tight; spacing: 4px;
+                HorizontalLayout {
+                    spacing: Tokens.tight;
+                    for label[i] in ["S", "A", "B", "C", "D", "Unrated"]: CheckBox {
+                        text: label;
+                        checked: root.selected([1, 2, 4, 8, 16, 32][i]);
+                        toggled => { root.set-tier(i + 1); }
+                    }
+                    Stamp { text: "CLEAR"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; accessible-label: "Clear Arbitration tier filters"; clicked => { root.set-tier(0); } }
+                }
+                Label { text: root.tier == 0 ? "All tiers" : "Selected tiers apply to upcoming and past rotations"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; }
+            }
+        }
+        if root.tier != 0 && !root.tier-known: Label {
+            text: "Tier evidence unavailable; selected filters cannot match rotations.";
+            font-family: ReadingType.sans; font-size: ReadingType.label-size;
+            tint: Tokens.oxblood; wrap: true;
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            LineEdit {
+                horizontal-stretch: 1;
+                min-width: 100px;
+                text <=> root.search-text;
+                placeholder-text: "Node, mission or UTC date/time";
+                accessible-label: "Find Arbitration by node, mission or UTC date/time";
+                font-family: ReadingType.sans;
+                font-size: ReadingType.body-size;
+                edited(value) => {
+                    root.search(value);
+                    root.scroll-revision += 1;
+                    if value != "" && root.past.length > 0 { root.history-open = true; }
+                }
+            }
+            Stamp {
+                text: "CLEAR";
+                text-face: ReadingType.sans;
+                text-size: ReadingType.label-size;
+                text-tracking: 0px;
+                min-width: 72px;
+                preferred-width: 72px;
+                enabled: root.search-text != "";
+                accessible-label: "Clear Arbitration search";
+                clicked => { root.search(""); root.scroll-revision += 1; }
+            }
+        }
+        Label {
+            text: root.search-hint != "" ? root.search-hint : "Searches the full published schedule. Enter a node or mission, or a UTC date and hour such as 2026-12-15 18:00 UTC.";
+            font-family: ReadingType.sans; font-size: ReadingType.detail-size;
+            tint: Tokens.platinum-dim; wrap: true;
+            accessible-role: text; accessible-label: self.text;
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Stamp { text: root.sources-open ? "SOURCE & COVERAGE ▲" : "SOURCE & COVERAGE ▼"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.sources-open = !root.sources-open; } }
+            Label {
+                text: "S–D: community tiers · × Unrated · ? Tier data unavailable";
+                font-family: ReadingType.sans; font-size: ReadingType.detail-size;
+                tint: Tokens.platinum-dim; v-align: center; horizontal-stretch: 1;
+                accessible-role: text; accessible-label: self.text;
+            }
+            Stamp {
+                text: root.history-open ? "RECENT HISTORY ▲" : "RECENT HISTORY ▼";
+                text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px;
+                accessible-label: root.history-open ? "Hide recent Arbitration history" : "Show recent Arbitration history";
+                accessible-expanded: root.history-open;
+                clicked => { root.history-open = !root.history-open; }
+            }
+            Label { text: root.selected-label(); font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; h-align: right; }
+        }
+        if root.sources-open: Label { text: root.status; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
+        KeyboardScroll {
+            label: "Scheduled Arbitration rotations";
+            reset-revision: root.scroll-revision;
+            HorizontalLayout {
+                spacing: Tokens.tight;
+                ScheduleColumn {
+                    horizontal-stretch: 1; heading: "UPCOMING"; rows: root.upcoming; page: root.upcoming-page;
+                    empty-message: !root.schedule-available ? "Schedule unavailable. Expand Source & Coverage for source status." : root.search-hint != "" ? root.search-hint : root.tier != 0 && !root.tier-known ? "Tier evidence is unavailable, so this filter cannot return matching rotations." : root.search-text != "" ? "No upcoming rotations match this search within published coverage." : root.tier != 0 ? "No upcoming rotations match the selected tiers." : "No upcoming rotations remain within published schedule coverage.";
+                    previous: root.upcoming-previous; next: root.upcoming-next;
+                    change(delta) => { root.change-upcoming(delta); }
+                }
+                if root.history-open: ScheduleColumn {
+                    horizontal-stretch: 1; heading: "PAST SCHEDULED"; rows: root.past; page: root.past-page;
+                    empty-message: !root.schedule-available ? "Schedule unavailable. Expand Source & Coverage for source status." : root.search-hint != "" ? root.search-hint : root.tier != 0 && !root.tier-known ? "Tier evidence is unavailable, so this filter cannot return matching rotations." : root.search-text != "" ? "No past rotations match this search within published coverage." : root.tier != 0 ? "No past rotations match the selected tiers." : "No past rotations are present within published schedule coverage.";
+                    previous: root.past-previous; next: root.past-next;
+                    change(delta) => { root.change-past(delta); }
+                }
+            }
+        }
+    }
+}

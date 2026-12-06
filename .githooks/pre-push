@@ -1,0 +1,99 @@
+#!/bin/sh
+set -eu
+# Git exports these to hooks; from a linked worktree they would point tests that run git in a
+# temporary directory back at this repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+
+is_zero() {
+    case "$1" in
+        *[!0]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+check_main() {
+    remote_sha=$1
+    local_sha=$2
+    changes=$(git status --porcelain) || return 1
+    if [ -n "$changes" ]; then
+        echo "pre-push: working tree or index is not clean; push to main refused" >&2
+        return 1
+    fi
+    if [ "$(git rev-parse HEAD)" != "$local_sha" ]; then
+        echo "pre-push: HEAD is not the commit being pushed to main; check it out first" >&2
+        return 1
+    fi
+    main_base=$remote_sha
+    main_head=$local_sha
+}
+
+check_milestone() {
+    tag=$1
+    commit=$(git rev-parse "$2^{commit}") || return 1
+    changes=$(git status --porcelain) || return 1
+    if [ -n "$changes" ] || [ "$(git rev-parse HEAD)" != "$commit" ]; then
+        echo "pre-push: check out $tag with a clean tree before pushing it" >&2
+        return 1
+    fi
+    want_full=1
+}
+
+check_release_tag() {
+    tag=$1
+    object=$2
+    remote=$3
+    check_milestone "$tag" "$object" || return 1
+    if ! cargo xtask release check-tag --tag "$tag" --commit "$commit" --object "$object" --remote "$remote" >/dev/null; then
+        echo "pre-push: release tag validation failed; push refused" >&2
+        return 1
+    fi
+}
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+pushes=$(cat)
+# Gitleaks scans local refs by default. Include every pushed commit explicitly too, since Git
+# permits pushing an object ID which is no longer reachable from a local ref.
+scan_commits=
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${local_ref:-}" ] || continue
+    is_zero "$local_sha" && continue
+    commit=$(git rev-parse --verify "$local_sha^{commit}") || {
+        echo "pre-push: cannot scan $local_ref as a commit; push refused" >&2
+        exit 1
+    }
+    scan_commits="$scan_commits $commit"
+done <<EOF
+$pushes
+EOF
+if ! gitleaks git --redact --no-banner --exit-code 1 --log-opts "--diff-merges=first-parent --all$scan_commits" "$root"; then
+    echo "pre-push: gitleaks failed or reported a possible secret; push refused" >&2
+    exit 1
+fi
+
+main_head=
+want_full=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${local_ref:-}" ] || continue
+    is_zero "$local_sha" && continue
+    case "$remote_ref" in
+        refs/heads/main) check_main "$remote_sha" "$local_sha" || exit 1 ;;
+        refs/tags/milestone-*) check_milestone "${remote_ref#refs/tags/}" "$local_sha" || exit 1 ;;
+        refs/tags/v*) check_release_tag "${remote_ref#refs/tags/}" "$local_sha" "$2" || exit 1 ;;
+    esac
+done <<EOF
+$pushes
+EOF
+
+if [ "$want_full" -eq 1 ]; then
+    if ! cargo xtask ci; then
+        echo "pre-push: cargo xtask ci failed; push refused" >&2
+        exit 1
+    fi
+elif [ -n "$main_head" ]; then
+    if ! cargo xtask ci --fast --base "$main_base" "$main_head"; then
+        echo "pre-push: cargo xtask ci --fast failed; push to main refused" >&2
+        exit 1
+    fi
+fi

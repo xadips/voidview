@@ -1,0 +1,27 @@
+[package]
+name = "thumbnails"
+description = "Bounded off-thread WFCD artwork loading and thumbnail cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+net = { path = "../net" }
+atomicwrites = "0.4"
+flate2 = "1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+reqwest.workspace = true
+sha2 = "0.10"
+
+[dev-dependencies]
+mockito = { version = "1.7.2", default-features = false }
+tempfile.workspace = true
+slint = { version = "=1.19.0", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
+thumbnail-grid-harness = { path = "tests/grid-harness" }
+i-slint-backend-testing = { version = "=1.19.0", features = ["renderer-software"] }
+
+[lints]
+workspace = true

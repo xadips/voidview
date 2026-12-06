@@ -1,0 +1,55 @@
+[package]
+name = "runtime"
+description = "Runtime service: slices with epochs, intents, workers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+
+[features]
+test-support = []
+
+[dependencies]
+platform = { path = "../platform" }
+runtime-api = { path = "../runtime-api" }
+secret = { path = "../secret" }
+capture = { path = "../capture" }
+local-store = { path = "../local-store" }
+riven = { path = "../riven" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing = "0.1"
+warframe-acquisition = { path = "../warframe-acquisition" }
+warframe-domain = { path = "../warframe-domain" }
+warframe-market = { path = "../warframe-market" }
+warframe-status = { path = "../warframe-status" }
+warframe-worldstate = { path = "../warframe-worldstate" }
+
+[dev-dependencies]
+tempfile.workspace = true
+runtime = { path = ".", features = ["test-support"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "runtime_suite"
+path = "tests/runtime_suite.rs"
+
+# These tests install process-global tracing subscribers.
+[[test]]
+name = "market"
+path = "tests/market.rs"
+
+[[test]]
+name = "monitor"
+path = "tests/monitor.rs"
+
+[[test]]
+name = "rivens"
+path = "tests/rivens.rs"

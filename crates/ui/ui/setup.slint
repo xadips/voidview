@@ -1,0 +1,472 @@
+import { Tokens } from "tokens.slint";
+import { Label, Rule, VerticalScrollBar } from "components.slint";
+import { PageData } from "data.slint";
+import { ReadingType } from "reading-type.slint";
+
+component SetupLabel inherits Label {
+    font-family: ReadingType.sans;
+    font-size: ReadingType.body-size;
+}
+
+// All controls are reachable by Tab; mode choices also support arrow keys, Home and End.
+export component SetupButton inherits Rectangle {
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <bool> active: false;
+    in property <bool> checkable: false;
+    in property <bool> toggle: false;
+    in property <bool> enabled: true;
+    property <string> pressed-key;
+    out property <length> natural-text-width: label.preferred-width;
+    callback clicked();
+    callback move(int);
+    callback focused();
+    public function focus-control() { scope.focus(); }
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    height: 38px;
+    min-width: 110px;
+    preferred-width: label.preferred-width + (root.toggle ? 88px : 2 * Tokens.step);
+    horizontal-stretch: 1;
+    border-width: root.hair;
+    border-color: scope.has-focus ? Tokens.platinum : (root.active && !root.toggle ? Tokens.gold : Tokens.rule-control);
+    background: root.toggle ? Tokens.well : (root.active ? Tokens.raised : transparent);
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.active;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: scope;
+    scope := FocusScope {
+        enabled: root.enabled;
+        changed has-focus => { if self.has-focus { root.focused(); } else { root.pressed-key = ""; } }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat && root.pressed-key == "" { root.pressed-key = event.text; }
+                return accept;
+            }
+            if event.text == Key.LeftArrow || event.text == Key.UpArrow {
+                root.move(-1);
+                return accept;
+            }
+            if event.text == Key.RightArrow || event.text == Key.DownArrow {
+                root.move(1);
+                return accept;
+            }
+            if event.text == Key.Home { root.move(-10); return accept; }
+            if event.text == Key.End { root.move(10); return accept; }
+            return reject;
+        }
+        key-released(event) => {
+            if event.text == Key.Return || event.text == " " {
+                if root.pressed-key == event.text { root.pressed-key = ""; root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
+        area := TouchArea {
+            clicked => { scope.focus(); root.clicked(); }
+        }
+        label := Label {
+            text: root.text;
+            font-family: ReadingType.sans;
+            font-size: ReadingType.label-size;
+            font-weight: 700;
+            letter-spacing: 0px;
+            tint: root.active ? Tokens.gold : Tokens.platinum;
+            x: root.toggle ? 8px : 0px;
+            width: root.toggle ? parent.width - 84px : parent.width;
+            height: parent.height;
+            h-align: root.toggle ? left : center;
+            v-align: center;
+        }
+        if root.toggle: Label {
+            text: root.active ? "ON" : "OFF";
+            font-family: ReadingType.sans; font-size: ReadingType.detail-size;
+            font-weight: 700; tint: root.active ? Tokens.gold : Tokens.platinum-dim;
+            x: parent.width - 72px; width: 34px; height: parent.height;
+            h-align: center; v-align: center;
+        }
+        if root.toggle: Rectangle {
+            x: parent.width - 34px; y: (parent.height - self.height) / 2;
+            width: 26px; height: 14px; border-radius: 7px;
+            background: root.active ? Tokens.gold : Tokens.rule-control;
+            Rectangle {
+                x: root.active ? parent.width - self.width - 2px : 2px; y: 2px;
+                width: 10px; height: 10px; border-radius: 5px;
+                background: root.active ? Tokens.touchstone : Tokens.platinum;
+            }
+        }
+    }
+}
+
+export component SetupPage inherits Rectangle {
+    in property <PageData> data;
+    in property <int> selected;
+    in property <int> effective;
+    in property <bool> configured;
+    in property <bool> mastery;
+    in property <int> density-preference;
+    in property <bool> riven-overlay;
+    in property <bool> kiosk-overlay;
+    in property <bool> relic-overlay;
+    in property <bool> busy;
+    in property <bool> portal-available;
+    in property <string> portal-status;
+    in property <bool> can-confirm;
+    in property <string> review;
+    in property <string> result;
+    in property <int> result-target;
+    in property <string> density-result;
+    in property <bool> storage-clear-enabled;
+    property <int> clear-confirmation: 0;
+    property <int> dialog-choice: 0;
+    property <bool> restrictions-open: false;
+    callback select(int);
+    callback confirm();
+    callback set-mastery(bool);
+    callback set-density(int);
+    callback set-riven-overlay(bool);
+    callback set-kiosk-overlay(bool);
+    callback set-relic-overlay(bool);
+    callback recheck();
+    callback authorize-capture();
+    callback clear-storage(int);
+
+    function cancel-clear() {
+        let previous = root.clear-confirmation;
+        root.clear-confirmation = 0;
+        if previous == 1 { clear-data.focus-control(); }
+        if previous == 2 { clear-cache.focus-control(); }
+    }
+
+    function move-choice(delta: int) {
+        let next = delta == -10 ? 0 : delta == 10 ? 2 : mod(root.selected + delta + 3, 3);
+        root.select(next);
+        if next == 0 { companion.focus-control(); }
+        if next == 1 { overlay.focus-control(); }
+        if next == 2 { full.focus-control(); }
+    }
+
+    function move-density(current: int, delta: int) {
+        let next = delta == -10 ? 0 : delta == 10 ? 2 : mod(current + delta + 3, 3);
+        root.set-density(next);
+        if next == 0 { density-auto.focus-control(); }
+        if next == 1 { density-spacious.focus-control(); }
+        if next == 2 { density-compact.focus-control(); }
+    }
+
+    function reveal-control(y: length, height: length) {
+        let top = y - flick.absolute-position.y;
+        if top < 0px { flick.content-y = min(0px, flick.content-y - top); }
+        if top + height + 8px > flick.height {
+            flick.content-y = min(0px, max(flick.height - flick.content-height, flick.content-y - (top + height + 8px - flick.height)));
+        }
+    }
+
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        VerticalLayout {
+            width: min(flick.width, 960px);
+            padding-left: Tokens.course;
+            padding-right: Tokens.course;
+            padding-top: Tokens.course;
+            padding-bottom: Tokens.course;
+            spacing: Tokens.step;
+            alignment: start;
+            SetupLabel { text: "ACCESS MODE"; font-weight: 700; tint: Tokens.platinum; }
+            SetupLabel {
+                text: root.configured ? "Effective mode: " + ["Companion", "Overlay", "Full"][root.effective] : "Choose what Voidview may observe. Companion is in effect until you confirm.";
+                tint: Tokens.platinum-dim;
+                wrap: true;
+            }
+            SetupLabel { text: "Select a mode, then confirm to apply it."; tint: Tokens.platinum-dim; wrap: true; }
+            SetupLabel {
+                text: "WHAT MAY VOIDVIEW OBSERVE?";
+                font-size: ReadingType.label-size;
+                font-weight: 700;
+            }
+            HorizontalLayout {
+                spacing: Tokens.tight;
+                companion := SetupButton {
+                    text: "COMPANION";
+                    active: root.selected == 0;
+                    checkable: true;
+                    enabled: !root.busy;
+                    clicked => { root.select(0); }
+                    move(delta) => { root.move-choice(delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+                overlay := SetupButton {
+                    text: "OVERLAY";
+                    active: root.selected == 1;
+                    checkable: true;
+                    enabled: !root.busy;
+                    clicked => { root.select(1); }
+                    move(delta) => { root.move-choice(delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+                full := SetupButton {
+                    text: "FULL";
+                    active: root.selected == 2;
+                    checkable: true;
+                    enabled: !root.busy;
+                    clicked => { root.select(2); }
+                    move(delta) => { root.move-choice(delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+            }
+            SetupLabel {
+                text: root.review;
+                tint: Tokens.platinum-dim;
+                wrap: true;
+            }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: root.busy ? "APPLYING…" : "CONFIRM MODE";
+                    enabled: !root.busy && root.can-confirm;
+                    clicked => { root.confirm(); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            if root.result-target == 1 && root.result != "": SetupLabel {
+                text: root.result;
+                tint: Tokens.gold;
+                wrap: true;
+            }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: root.restrictions-open ? "HIDE TECHNICAL RESTRICTIONS" : "SHOW TECHNICAL RESTRICTIONS";
+                    accessible-expanded: root.restrictions-open;
+                    clicked => { root.restrictions-open = !root.restrictions-open; }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            if root.restrictions-open: SetupLabel {
+                text: "Always prohibited: memory writes or injection, game-file writes, automated input, traffic redirection, and Voidview telemetry.";
+                tint: Tokens.platinum-dim; wrap: true;
+                accessible-role: text; accessible-label: self.text;
+            }
+            if root.portal-available && root.effective != 0: SetupLabel {
+                text: "SCREEN CAPTURE: " + root.portal-status; tint: Tokens.platinum-dim; wrap: true;
+            }
+            if root.portal-available && root.effective != 0: HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: "SELECT WARFRAME WINDOW"; enabled: !root.busy;
+                    clicked => { root.authorize-capture(); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            if root.result-target == 7 && root.result != "": SetupLabel {
+                text: root.result; tint: Tokens.gold; wrap: true;
+            }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: "RECHECK MEMORY ACCESS";
+                    enabled: !root.busy;
+                    clicked => { root.recheck(); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            if root.result-target == 2 && root.result != "": SetupLabel {
+                text: root.result; tint: Tokens.gold; wrap: true;
+            }
+            Rule { }
+            SetupLabel { text: "OVERLAY FEATURES"; font-weight: 700; tint: Tokens.platinum; }
+            SetupLabel { text: "Changes save automatically and take effect after saving. Overlays appear with Overlay or Full access."; tint: Tokens.platinum-dim; wrap: true; }
+            HorizontalLayout {
+                spacing: Tokens.tight;
+                VerticalLayout {
+                    spacing: Tokens.tight; alignment: start;
+                    SetupButton {
+                        text: "RIVEN"; description: "Riven overlay"; toggle: true;
+                        active: root.riven-overlay; checkable: true; enabled: !root.busy && root.configured;
+                        clicked => { root.set-riven-overlay(!root.riven-overlay); }
+                        focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
+                    }
+                    if root.result-target == 3 && root.result != "": SetupLabel {
+                        text: root.result; tint: Tokens.gold; wrap: true;
+                    }
+                }
+                VerticalLayout {
+                    spacing: Tokens.tight; alignment: start;
+                    SetupButton {
+                        text: "DUCAT KIOSK"; description: "Ducat kiosk overlay"; toggle: true;
+                        active: root.kiosk-overlay; checkable: true; enabled: !root.busy && root.configured;
+                        clicked => { root.set-kiosk-overlay(!root.kiosk-overlay); }
+                        focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
+                    }
+                    if root.result-target == 4 && root.result != "": SetupLabel {
+                        text: root.result; tint: Tokens.gold; wrap: true;
+                    }
+                }
+                VerticalLayout {
+                    spacing: Tokens.tight; alignment: start;
+                    SetupButton {
+                        text: "RELIC REWARDS"; description: "Relic rewards overlay"; toggle: true;
+                        active: root.relic-overlay; checkable: true; enabled: !root.busy && root.configured;
+                        clicked => { root.set-relic-overlay(!root.relic-overlay); }
+                        focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
+                    }
+                    if root.result-target == 5 && root.result != "": SetupLabel {
+                        text: root.result; tint: Tokens.gold; wrap: true;
+                    }
+                }
+            }
+            Rule { }
+            SetupLabel { text: "DISPLAY"; font-weight: 700; tint: Tokens.platinum; }
+            SetupLabel { text: "Changes save automatically and take effect after saving."; tint: Tokens.platinum-dim; wrap: true; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.step;
+                SetupButton {
+                    text: "MASTERY MARKS"; description: "Mastery marks"; toggle: true;
+                    active: root.mastery; checkable: true;
+                    enabled: !root.busy && root.configured;
+                    clicked => { root.set-mastery(!root.mastery); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            if root.result-target == 6 && root.result != "": SetupLabel {
+                text: root.result; tint: Tokens.gold; wrap: true;
+            }
+            SetupLabel { text: "DENSITY"; font-weight: 700; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.tight;
+                density-auto := SetupButton {
+                    text: "AUTO"; description: "Automatic density";
+                    active: root.density-preference == 0; checkable: true;
+                    clicked => { root.set-density(0); }
+                    move(delta) => { root.move-density(0, delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+                density-spacious := SetupButton {
+                    text: "SPACIOUS"; description: "Spacious density";
+                    active: root.density-preference == 1; checkable: true;
+                    clicked => { root.set-density(1); }
+                    move(delta) => { root.move-density(1, delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+                density-compact := SetupButton {
+                    text: "COMPACT"; description: "Compact density";
+                    active: root.density-preference == 2; checkable: true;
+                    clicked => { root.set-density(2); }
+                    move(delta) => { root.move-density(2, delta); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+            }
+            SetupLabel {
+                text: "Compact previews up to two Foundry ingredients and shows relic rewards as names with rarity underlines.";
+                tint: Tokens.platinum-dim; wrap: true;
+                accessible-role: text; accessible-label: self.text;
+            }
+            if root.density-result != "": SetupLabel {
+                text: root.density-result; tint: Tokens.gold; wrap: true;
+            }
+            Rule { }
+            SetupLabel { text: "LOCAL STORAGE"; font-weight: 700; tint: Tokens.platinum; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.tight;
+                clear-data := SetupButton {
+                    text: "CLEAR DATA";
+                    enabled: root.storage-clear-enabled;
+                    clicked => { root.clear-confirmation = 1; }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+                clear-cache := SetupButton {
+                    text: "CLEAR CACHE";
+                    enabled: root.storage-clear-enabled;
+                    clicked => { root.clear-confirmation = 2; }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+            }
+            Rule { }
+            for section in root.data.sections: VerticalLayout {
+                spacing: 6px;
+                SetupLabel {
+                    text: section.title == "ACCESS" ? "ACCESS STATUS" : section.title;
+                    font-size: ReadingType.label-size; font-weight: 700; tint: Tokens.platinum-dim;
+                }
+                Rule { tint: Tokens.rule-bright; }
+                for row in section.rows: VerticalLayout {
+                    spacing: 0px;
+                    HorizontalLayout {
+                        padding-top: 7px; padding-bottom: 7px; spacing: Tokens.step;
+                        SetupLabel {
+                            text: row.label; font-size: ReadingType.label-size;
+                            tint: Tokens.platinum-deep; width: 230px; wrap: true;
+                        }
+                        SetupLabel {
+                            text: row.value; tint: Tokens.tone(row.tone);
+                            horizontal-stretch: 1; wrap: true;
+                        }
+                    }
+                    Rule { }
+                }
+            }
+        }
+    }
+    if flick.content-height > flick.height: VerticalScrollBar {
+        x: parent.width - self.width;
+        height: flick.height;
+        content-height: flick.content-height;
+        content-y <=> flick.content-y;
+    }
+    if root.clear-confirmation != 0: FocusScope {
+        width: parent.width; height: parent.height;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.cancel-clear(); return accept; }
+            if event.text == Key.Tab || event.text == Key.Backtab {
+                if root.dialog-choice == 0 { confirm-clear.focus-control(); }
+                else { cancel-clear-button.focus-control(); }
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            width: parent.width; height: parent.height;
+            background: #000000b8;
+            TouchArea { scroll-event(_) => { return accept; } }
+        }
+        Rectangle {
+            width: min(520px, parent.width - 32px);
+            height: min(200px, parent.height - 32px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Tokens.well;
+            border-width: 1px; border-color: Tokens.rule-control;
+            VerticalLayout {
+                padding: Tokens.step; spacing: Tokens.tight;
+                SetupLabel {
+                    text: root.clear-confirmation == 1
+                        ? "Clear saved inventory, Mastery, Foundry and Riven data and reset access mode, overlay and other Voidview settings? Close other Voidview sessions first. Voidview will close; reopen it to continue."
+                        : "Clear downloaded catalogues, prices, schedules and artwork? Close other Voidview sessions first. Voidview will close; reopen it to download them again.";
+                    tint: Tokens.gold; wrap: true; vertical-stretch: 1;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.tight;
+                    cancel-clear-button := SetupButton {
+                        text: "CANCEL";
+                        clicked => { root.cancel-clear(); }
+                        focused => { root.dialog-choice = 0; }
+                        init => { self.focus-control(); }
+                    }
+                    confirm-clear := SetupButton {
+                        text: "CLEAR AND CLOSE";
+                        clicked => { root.clear-storage(root.clear-confirmation); }
+                        focused => { root.dialog-choice = 1; }
+                    }
+                }
+            }
+        }
+    }
+
+}

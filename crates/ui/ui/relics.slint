@@ -1,0 +1,184 @@
+import { Pager } from "pager.slint";
+import { ComboBox } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { RelicCard } from "data.slint";
+import { RelicBrowser, RelicBrowseCard } from "relic-browser.slint";
+
+component RelicValue inherits Rectangle {
+    in property <string> value;
+    in property <string> gain;
+    in property <string> owned;
+    VerticalLayout {
+        alignment: center;
+        spacing: 0px;
+        Label { text: root.value; font-family: ReadingType.sans; font-size: ReadingType.body-size; h-align: right; }
+        Label { text: root.gain; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; h-align: right; }
+        Label { text: root.owned; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; h-align: right; }
+    }
+}
+
+export component RelicsPage inherits Rectangle {
+    // One grid for the header and rows. Reserve room for KeyboardScroll's overlay scrollbar.
+    property <length> refinement-min-width: 125px;
+    property <length> name-min-width: 180px;
+    property <length> content-inset: 8px;
+    property <length> scrollbar-gutter: 12px;
+    in property <int> density-preference;
+    in property <[RelicCard]> rows;
+    in property <bool> return-to-helper;
+    callback return-helper();
+    in property <int> view;
+    in property <[RelicBrowseCard]> browse-cards;
+    in property <string> browse-status;
+    in property <bool> browse-catalogue-available;
+    in property <bool> browse-catalogue-loading;
+    in property <bool> browse-ownership-available;
+    in property <string> browse-page-label;
+    in property <int> browse-scroll-revision;
+    in-out property <string> browse-search-text;
+    in-out property <bool> browse-search-pending;
+    in-out property <int> browse-owned;
+    in property <bool> browse-can-previous;
+    in property <bool> browse-can-next;
+    callback set-view(int);
+    callback browse-search(string);
+    callback browse-set-owned(int);
+    callback browse-previous();
+    callback browse-next();
+    in property <string> status;
+    in property <string> page-label;
+    in property <int> era;
+    in-out property <int> owned;
+    in property <int> vault;
+    in property <int> currency;
+    in property <int> players;
+    in property <int> sort;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    callback set-era(int);
+    callback set-owned(int);
+    callback set-vault(int);
+    callback set-currency(int);
+    callback set-players(int);
+    callback set-sort(int);
+    callback previous();
+    callback next();
+    callback refresh-data();
+    callback refresh-inventory();
+
+    VerticalLayout {
+        padding: Tokens.step; padding-top: 4px; spacing: 4px;
+        HorizontalLayout {
+            height: 32px;
+            tabs := FocusScope {
+                horizontal-stretch: 1;
+                accessible-role: tab-list;
+                accessible-label: "Relic views. Use left and right arrows";
+                key-pressed(event) => {
+                    if event.text == Key.LeftArrow || event.text == Key.Home { root.set-view(0); return accept; }
+                    if event.text == Key.RightArrow || event.text == Key.End { root.set-view(1); return accept; }
+                    return reject;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for name[i] in ["Browse", "Planner"]: Rectangle {
+                        width: 100px;
+                        border-width: tabs.has-focus && root.view == i ? 2px : 0px;
+                        border-color: Tokens.platinum;
+                        background: transparent;
+                        accessible-role: tab;
+                        accessible-label: name;
+                        accessible-checkable: true;
+                        accessible-checked: root.view == i;
+                        accessible-action-default => { tabs.focus(); root.set-view(i); }
+                        Label { text: name; tint: root.view == i ? Tokens.gold : Tokens.platinum-dim; width: parent.width; height: parent.height; h-align: center; v-align: center; }
+                        if root.view == i: Rectangle { y: parent.height - 2px; width: parent.width; height: 2px; background: Tokens.gold; }
+                        TouchArea { clicked => { tabs.focus(); root.set-view(i); } }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.return-to-helper: Stamp { text: "BACK TO HELPER"; clicked => { root.return-helper(); } }
+        }
+        if root.view == 0: RelicBrowser {
+            density-preference: root.density-preference;
+            cards: root.browse-cards;
+            catalogue-available: root.browse-catalogue-available;
+            catalogue-loading: root.browse-catalogue-loading;
+            ownership-available: root.browse-ownership-available;
+            status: root.browse-status; page-label: root.browse-page-label;
+            scroll-revision: root.browse-scroll-revision;
+            search-text <=> root.browse-search-text;
+            search-pending <=> root.browse-search-pending;
+            owned <=> root.browse-owned;
+            can-previous: root.browse-can-previous; can-next: root.browse-can-next;
+            search(value) => { root.browse-search(value); }
+            set-owned(value) => { root.browse-set-owned(value); }
+            previous => { root.browse-previous(); }
+            next => { root.browse-next(); }
+            refresh-data => { root.refresh-data(); }
+            refresh-inventory => { root.refresh-inventory(); }
+        }
+        if root.view == 1: VerticalLayout {
+        spacing: Tokens.tight;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            ComboBox { model: ["Solo", "2 players", "3 players", "4 players"]; current-index: root.players; accessible-label: "Squad size"; selected(_) => { root.set-players(self.current-index); } }
+            ComboBox { model: ["Platinum", "Ducats"]; current-index: root.currency; accessible-label: "Reward currency"; selected(_) => { root.set-currency(self.current-index); } }
+            ComboBox { model: ["Sort by name", "Sort by owned", "Sort by Intact", "Sort by Exceptional", "Sort by Flawless", "Sort by Radiant"]; current-index: root.sort; accessible-label: "Sort relics"; selected(_) => { root.set-sort(self.current-index); } }
+        }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            ComboBox { model: ["All eras", "Lith", "Meso", "Neo", "Axi", "Requiem", "Vanguard"]; current-index: root.era; accessible-label: "Relic era"; selected(_) => { root.set-era(self.current-index); } }
+            ComboBox { model: ["All relics", "Owned only"]; current-index <=> root.owned; accessible-label: "Relic ownership"; selected(_) => { root.set-owned(self.current-index); } }
+            ComboBox { model: ["All availability", "Unvaulted", "Vaulted"]; current-index: root.vault; accessible-label: "Relic availability"; selected(_) => { root.set-vault(self.current-index); } }
+            Stamp { text: "REFRESH DATA"; clicked => { root.refresh-data(); } }
+            Stamp { text: "REFRESH INVENTORY"; clicked => { root.refresh-inventory(); } }
+        }
+        Label {
+            text: "Each column: your refinement · Mean value of best squad drop (Solo: one drop) · Gain vs your Intact, same squad and currency" + (root.players > 0 ? " · Other players: same relic, Radiant" : "");
+            font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim;
+            wrap: true; accessible-role: text; accessible-label: self.text;
+        }
+        Label { text: root.status; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
+        HorizontalLayout {
+            // The matching row padding reserves the overlay scrollbar's 12 px gutter.
+            padding-left: root.content-inset; padding-right: root.content-inset + root.scrollbar-gutter; spacing: 0px;
+            Label { text: "RELIC"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; min-width: root.name-min-width; preferred-width: root.name-min-width; horizontal-stretch: 1; }
+            Label { text: "INTACT"; accessible-role: text; accessible-label: "Intact"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; h-align: right; }
+            Label { text: "EXCEPTIONAL"; accessible-role: text; accessible-label: "Exceptional"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; h-align: right; }
+            Label { text: "FLAWLESS"; accessible-role: text; accessible-label: "Flawless"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; h-align: right; }
+            Label { text: "RADIANT"; accessible-role: text; accessible-label: "Radiant"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; h-align: right; }
+        }
+        KeyboardScroll {
+            label: "Relics";
+            VerticalLayout {
+                spacing: 4px;
+                for row in root.rows: Rectangle {
+                    height: 64px; background: Tokens.raised;
+                    accessible-role: list-item; accessible-label: row.detail;
+                    HorizontalLayout {
+                        padding-left: root.content-inset; padding-right: root.content-inset + root.scrollbar-gutter; spacing: 0px;
+                        VerticalLayout {
+                            min-width: root.name-min-width; preferred-width: root.name-min-width; horizontal-stretch: 1;
+                            Label { text: row.name; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
+                            Label { text: row.status; font-family: ReadingType.sans; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size; elide: true; }
+                        }
+                        RelicValue { min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; value: row.intact; gain: row.intact-gain; owned: row.intact-owned; }
+                        RelicValue { min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; value: row.exceptional; gain: row.exceptional-gain; owned: row.exceptional-owned; }
+                        RelicValue { min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; value: row.flawless; gain: row.flawless-gain; owned: row.flawless-owned; }
+                        RelicValue { min-width: root.refinement-min-width; preferred-width: root.refinement-min-width; horizontal-stretch: 1; value: row.radiant; gain: row.radiant-gain; owned: row.radiant-owned; }
+                    }
+                }
+            }
+        }
+        Pager {
+            context: "Relic Planner"; range: root.page-label;
+            can-previous: root.can-previous; can-next: root.can-next;
+            previous => { root.previous(); } next => { root.next(); }
+        }
+        }
+    }
+}

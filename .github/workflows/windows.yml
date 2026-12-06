@@ -1,0 +1,103 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Optional full ancestor commit SHA for affected testing
+        type: string
+  workflow_call:
+    inputs:
+      base:
+        type: string
+      release_version:
+        type: string
+  push:
+    tags:
+      - "milestone-*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Plan Windows verification
+        id: scope
+        env:
+          BASE: ${{ inputs.base }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          if (!$env:BASE) {
+            $scope = '{"mode":"full","packages":[]}'
+          } else {
+            $release = @()
+            if ($env:RELEASE_VERSION) { $release = @('--release-version', $env:RELEASE_VERSION) }
+            $scope = cargo xtask scope $env:BASE $env:GITHUB_SHA @release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $scope = $scope | ConvertFrom-Json | ConvertTo-Json -Compress
+          }
+          "scope=$scope" >> $env:GITHUB_OUTPUT
+          Write-Output $scope
+      - name: Check native Windows targets
+        if: fromJSON(steps.scope.outputs.scope).mode != 'empty'
+        env:
+          TEST_SCOPE: ${{ steps.scope.outputs.scope }}
+        run: |
+          $scope = ConvertFrom-Json $env:TEST_SCOPE
+          $packages = @()
+          switch ($scope.mode) {
+            full { $packages = @('--workspace') }
+            packages {
+              if (!$scope.packages) { throw 'Expected affected Cargo packages' }
+              foreach ($package in $scope.packages) { $packages += @('-p', $package) }
+            }
+            default { throw "Unexpected test scope $($scope.mode)" }
+          }
+          if ($scope.mode -eq 'full' -or $scope.packages -contains 'ui') {
+            $packages += @('--features', 'ui/live-checks')
+          }
+          cargo check --locked --all-targets @packages
+      - name: Verify capture geometry and overlay placement
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'capture-windows') ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'placement')
+        env:
+          TEST_SCOPE: ${{ steps.scope.outputs.scope }}
+        run: |
+          $scope = ConvertFrom-Json $env:TEST_SCOPE
+          $packages = @()
+          foreach ($package in @('capture-windows', 'placement')) {
+            if ($scope.mode -eq 'full' -or $scope.packages -contains $package) {
+              $packages += @('-p', $package)
+            }
+          }
+          cargo test --locked @packages
+      - name: Verify private profile ACLs
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'platform')
+        run: cargo test --locked --lib -p platform windows_inherited_profile_acl_rejects_broad_grants_and_hardlinks
+      - name: Verify saved inventory round-trip
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'backends')
+        run: cargo test --locked --lib -p backends windows_inventory_facts_survive_reopening_the_profile_database
+      - name: Verify the read-only process adapter
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'warframe-acquisition')
+        run: cargo test --locked -p warframe-acquisition --features live --test windows_proc

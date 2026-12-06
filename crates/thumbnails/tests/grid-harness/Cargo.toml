@@ -1,0 +1,13 @@
+[package]
+name = "thumbnail-grid-harness"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+# A test-only helper: Slint's generated vtable has #[allow(unsafe_code)], as in the UI crate.
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+slint = { version = "=1.19.0", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }

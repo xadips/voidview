@@ -1,0 +1,1010 @@
+{
+  "set": "kiosk-calibration",
+  "license": "GPL-3.0-only",
+  "provenance": "Ducat Kiosk captures showing the grid, basket and quantity dialog. Labels were taken from annotated fixtures or read from the captures. See NOTICE for attribution.",
+  "frames": [
+    {
+      "id": "kiosk-open",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-open.png",
+      "kind": "kiosk",
+      "theme": "teal",
+      "notes": "Calibration capture: six columns, three rows, a seven-row basket, a mouse cursor on the first tile of row 2.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Titania Prime Systems Blueprint"
+        ],
+        [
+          1,
+          0,
+          "Trumna Prime Barrel"
+        ],
+        [
+          2,
+          0,
+          "Trumna Prime Receiver"
+        ],
+        [
+          3,
+          0,
+          "Vadarya Prime Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Venato Prime Blade"
+        ],
+        [
+          5,
+          0,
+          "Fragor Prime Handle"
+        ],
+        [
+          0,
+          1,
+          "Tiberon Prime Barrel"
+        ],
+        [
+          1,
+          1,
+          "Wisp Prime Chassis Blueprint"
+        ],
+        [
+          2,
+          1,
+          "Afuris Prime Link"
+        ],
+        [
+          3,
+          1,
+          "Akbronco Prime Link"
+        ],
+        [
+          4,
+          1,
+          "Aksomati Prime Barrel"
+        ],
+        [
+          5,
+          1,
+          "Alternox Prime Barrel"
+        ],
+        [
+          0,
+          2,
+          "Atlas Prime Chassis Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Braton Prime Receiver"
+        ],
+        [
+          2,
+          2,
+          "Bronco Prime Barrel"
+        ],
+        [
+          3,
+          2,
+          "Burston Prime Barrel"
+        ],
+        [
+          4,
+          2,
+          "Caliban Prime Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Cedo Prime Receiver"
+        ]
+      ],
+      "basket": [
+        [
+          "Afentis Prime Blade",
+          1
+        ],
+        [
+          "Alternox Prime Stock",
+          1
+        ],
+        [
+          "Athodai Prime Barrel",
+          1
+        ],
+        [
+          "Caliban Prime Systems Blueprint",
+          1
+        ],
+        [
+          "Epitaph Prime Receiver",
+          1
+        ],
+        [
+          "Fulmin Prime Receiver",
+          1
+        ],
+        [
+          "Hystrix Prime Receiver",
+          1
+        ]
+      ],
+      "blank_basket_rows": [
+        8,
+        11,
+        14
+      ]
+    },
+    {
+      "id": "kiosk-quantity",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-quantity-game.png",
+      "kind": "kiosk",
+      "theme": "teal",
+      "notes": "A live basket with a stacked row: 2 X Kompressa Prime Barrel. Owned-count badges on several tiles.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Afentis Prime Blade"
+        ],
+        [
+          1,
+          0,
+          "Alternox Prime Stock"
+        ],
+        [
+          2,
+          0,
+          "Athodai Prime Barrel"
+        ],
+        [
+          3,
+          0,
+          "Caliban Prime Systems Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Epitaph Prime Receiver"
+        ],
+        [
+          5,
+          0,
+          "Euphona Prime Receiver"
+        ],
+        [
+          0,
+          1,
+          "Fulmin Prime Receiver"
+        ],
+        [
+          1,
+          1,
+          "Hystrix Prime Receiver"
+        ],
+        [
+          2,
+          1,
+          "Khora Prime Neuroptics Blueprint"
+        ],
+        [
+          3,
+          1,
+          "Kompressa Prime Barrel"
+        ],
+        [
+          4,
+          1,
+          "Kronen Prime Blade"
+        ],
+        [
+          5,
+          1,
+          "Nagantaka Prime Blueprint"
+        ],
+        [
+          0,
+          2,
+          "Nekros Prime Systems Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Panthera Prime Barrel"
+        ],
+        [
+          2,
+          2,
+          "Styanax Prime Neuroptics Blueprint"
+        ],
+        [
+          3,
+          2,
+          "Titania Prime Systems Blueprint"
+        ],
+        [
+          4,
+          2,
+          "Trumna Prime Barrel"
+        ],
+        [
+          5,
+          2,
+          "Trumna Prime Receiver"
+        ]
+      ],
+      "basket": [
+        [
+          "Braton Prime Receiver",
+          1
+        ],
+        [
+          "Daikyu Prime Upper Limb",
+          1
+        ],
+        [
+          "Kompressa Prime Barrel",
+          2
+        ]
+      ],
+      "blank_basket_rows": [
+        5,
+        8,
+        12
+      ]
+    },
+    {
+      "id": "kiosk-basket16",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-basket-16-dev.png",
+      "kind": "kiosk",
+      "theme": "teal-chips",
+      "notes": "A full sixteen-row basket (row 15 stacked 3 X) with Voidview-style price chips baked over tiles and rows by the dev build; owned badges on some tiles.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Fulmin Prime Receiver"
+        ],
+        [
+          1,
+          0,
+          "Hystrix Prime Receiver"
+        ],
+        [
+          2,
+          0,
+          "Khora Prime Neuroptics Blueprint"
+        ],
+        [
+          3,
+          0,
+          "Kompressa Prime Barrel"
+        ],
+        [
+          4,
+          0,
+          "Kronen Prime Blade"
+        ],
+        [
+          5,
+          0,
+          "Nagantaka Prime Blueprint"
+        ],
+        [
+          0,
+          1,
+          "Nekros Prime Systems Blueprint"
+        ],
+        [
+          1,
+          1,
+          "Panthera Prime Barrel"
+        ],
+        [
+          2,
+          1,
+          "Styanax Prime Neuroptics Blueprint"
+        ],
+        [
+          3,
+          1,
+          "Titania Prime Systems Blueprint"
+        ],
+        [
+          4,
+          1,
+          "Trumna Prime Barrel"
+        ],
+        [
+          5,
+          1,
+          "Trumna Prime Receiver"
+        ],
+        [
+          0,
+          2,
+          "Vadarya Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Venato Prime Blade"
+        ],
+        [
+          2,
+          2,
+          "Fragor Prime Handle"
+        ],
+        [
+          3,
+          2,
+          "Tiberon Prime Barrel"
+        ],
+        [
+          4,
+          2,
+          "Wisp Prime Chassis Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Afuris Prime Link"
+        ]
+      ],
+      "basket": [
+        [
+          "Afuris Prime Link",
+          1
+        ],
+        [
+          "Atlas Prime Chassis Blueprint",
+          1
+        ],
+        [
+          "Tiberon Prime Barrel",
+          1
+        ],
+        [
+          "Vadarya Prime Blueprint",
+          1
+        ],
+        [
+          "Nekros Prime Systems Blueprint",
+          1
+        ],
+        [
+          "Panthera Prime Barrel",
+          1
+        ],
+        [
+          "Titania Prime Systems Blueprint",
+          1
+        ],
+        [
+          "Trumna Prime Barrel",
+          1
+        ],
+        [
+          "Trumna Prime Receiver",
+          1
+        ],
+        [
+          "Wisp Prime Chassis Blueprint",
+          1
+        ],
+        [
+          "Fragor Prime Handle",
+          1
+        ],
+        [
+          "Venato Prime Blade",
+          1
+        ],
+        [
+          "Aksomati Prime Barrel",
+          1
+        ],
+        [
+          "Alternox Prime Barrel",
+          1
+        ],
+        [
+          "Akbronco Prime Link",
+          1
+        ],
+        [
+          "Braton Prime Receiver",
+          3
+        ]
+      ],
+      "keep_frame": false
+    },
+    {
+      "id": "kiosk-dim-1440p",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-dim-evening.png",
+      "kind": "kiosk",
+      "theme": "dark-gold",
+      "notes": "2560x1440, the dark gold theme, an empty basket (its placeholder text sits mid-pane), owned and mastery badges, a frame-rate counter top-right.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Afentis Prime Blade"
+        ],
+        [
+          1,
+          0,
+          "Afuris Prime Receiver"
+        ],
+        [
+          2,
+          0,
+          "Alternox Prime Blueprint"
+        ],
+        [
+          3,
+          0,
+          "Banshee Prime Chassis Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Caliban Prime Neuroptics Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Dual Kamas Prime Blade"
+        ],
+        [
+          0,
+          1,
+          "Dual Zoren Prime Blade"
+        ],
+        [
+          1,
+          1,
+          "Hystrix Prime Receiver"
+        ],
+        [
+          2,
+          1,
+          "Kestrel Prime Grip"
+        ],
+        [
+          3,
+          1,
+          "Lavos Prime Systems Blueprint"
+        ],
+        [
+          4,
+          1,
+          "Ninkondi Prime Handle"
+        ],
+        [
+          5,
+          1,
+          "Oberon Prime Neuroptics Blueprint"
+        ],
+        [
+          0,
+          2,
+          "Okina Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Pangolin Prime Blueprint"
+        ],
+        [
+          2,
+          2,
+          "Perigale Prime Barrel"
+        ],
+        [
+          3,
+          2,
+          "Phantasma Prime Barrel"
+        ],
+        [
+          4,
+          2,
+          "Revenant Prime Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Scourge Prime Blueprint"
+        ]
+      ],
+      "blank_basket_rows": [
+        0,
+        1,
+        2,
+        12,
+        13
+      ]
+    },
+    {
+      "id": "kiosk-hover",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-baseline.png",
+      "kind": "kiosk",
+      "theme": "teal",
+      "keep_frame": false,
+      "notes": "A hover card covers two tiles of row 1; the hovered tile's label is drawn gold; tiles under the card are not labelled.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Afentis Prime Blade"
+        ],
+        [
+          1,
+          0,
+          "Alternox Prime Stock"
+        ],
+        [
+          2,
+          0,
+          "Athodai Prime Barrel"
+        ],
+        [
+          3,
+          0,
+          "Caliban Prime Systems Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Epitaph Prime Receiver"
+        ],
+        [
+          5,
+          0,
+          "Fulmin Prime Receiver"
+        ],
+        [
+          0,
+          1,
+          "Hystrix Prime Receiver"
+        ],
+        [
+          1,
+          1,
+          "Kompressa Prime Barrel"
+        ],
+        [
+          2,
+          1,
+          "Kronen Prime Blade"
+        ],
+        [
+          5,
+          1,
+          "Styanax Prime Neuroptics Blueprint"
+        ],
+        [
+          0,
+          2,
+          "Titania Prime Systems Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Trumna Prime Barrel"
+        ],
+        [
+          2,
+          2,
+          "Trumna Prime Receiver"
+        ],
+        [
+          3,
+          2,
+          "Vadarya Prime Blueprint"
+        ],
+        [
+          4,
+          2,
+          "Venato Prime Blade"
+        ],
+        [
+          5,
+          2,
+          "Fragor Prime Handle"
+        ]
+      ],
+      "basket": [
+        [
+          "Afentis Prime Blade",
+          1
+        ],
+        [
+          "Alternox Prime Stock",
+          1
+        ],
+        [
+          "Athodai Prime Barrel",
+          1
+        ],
+        [
+          "Caliban Prime Systems Blueprint",
+          1
+        ],
+        [
+          "Epitaph Prime Receiver",
+          1
+        ],
+        [
+          "Fulmin Prime Receiver",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "kiosk-chips-1440p",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-selected-chips-baked-1440p.png",
+      "kind": "kiosk",
+      "theme": "dark-gold-chips",
+      "keep_frame": false,
+      "notes": "2560x1440 with price chips baked over the first two rows' labels (they cut several names short) and over the basket rows; selected tiles carry a gold corner.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Afentis Prime Blade"
+        ],
+        [
+          1,
+          0,
+          "Afuris Prime Receiver"
+        ],
+        [
+          2,
+          0,
+          "Alternox Prime Blueprint"
+        ],
+        [
+          3,
+          0,
+          "Banshee Prime Chassis Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Caliban Prime Neuroptics Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Dual Kamas Prime Blade"
+        ],
+        [
+          0,
+          1,
+          "Dual Zoren Prime Blade"
+        ],
+        [
+          1,
+          1,
+          "Hystrix Prime Receiver"
+        ],
+        [
+          2,
+          1,
+          "Kestrel Prime Grip"
+        ],
+        [
+          3,
+          1,
+          "Lavos Prime Systems Blueprint"
+        ],
+        [
+          4,
+          1,
+          "Ninkondi Prime Handle"
+        ],
+        [
+          5,
+          1,
+          "Oberon Prime Neuroptics Blueprint"
+        ],
+        [
+          0,
+          2,
+          "Okina Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Pangolin Prime Blueprint"
+        ],
+        [
+          2,
+          2,
+          "Perigale Prime Barrel"
+        ],
+        [
+          3,
+          2,
+          "Phantasma Prime Barrel"
+        ],
+        [
+          4,
+          2,
+          "Revenant Prime Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Scourge Prime Blueprint"
+        ]
+      ],
+      "basket": [
+        [
+          "Afentis Prime Blade",
+          1
+        ],
+        [
+          "Afuris Prime Receiver",
+          1
+        ],
+        [
+          "Alternox Prime Blueprint",
+          1
+        ],
+        [
+          "Banshee Prime Chassis Blueprint",
+          1
+        ],
+        [
+          "Caliban Prime Neuroptics Blueprint",
+          1
+        ],
+        [
+          "Dual Kamas Prime Blade",
+          1
+        ],
+        [
+          "Dual Zoren Prime Blade",
+          1
+        ],
+        [
+          "Hystrix Prime Receiver",
+          1
+        ],
+        [
+          "Kestrel Prime Grip",
+          1
+        ],
+        [
+          "Lavos Prime Systems Blueprint",
+          1
+        ],
+        [
+          "Ninkondi Prime Handle",
+          1
+        ],
+        [
+          "Oberon Prime Neuroptics Blueprint",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "kiosk-twins-1440p",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-bright-art-link-twins-1440p.png",
+      "kind": "kiosk",
+      "theme": "dark-gold",
+      "keep_frame": false,
+      "notes": "2560x1440 sorted by name: near-twin names (Afuris Prime Barrel / Link / Receiver / Blueprint), bright art behind labels, price chips in the tiles' top-right corners.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Afentis Prime Barrel"
+        ],
+        [
+          1,
+          0,
+          "Afentis Prime Blade"
+        ],
+        [
+          2,
+          0,
+          "Afuris Prime Barrel"
+        ],
+        [
+          3,
+          0,
+          "Afuris Prime Link"
+        ],
+        [
+          4,
+          0,
+          "Afuris Prime Receiver"
+        ],
+        [
+          5,
+          0,
+          "Afuris Prime Blueprint"
+        ],
+        [
+          0,
+          1,
+          "Akarius Prime Barrel"
+        ],
+        [
+          1,
+          1,
+          "Akarius Prime Link"
+        ],
+        [
+          2,
+          1,
+          "Akbolto Prime Barrel"
+        ],
+        [
+          3,
+          1,
+          "Akbolto Prime Link"
+        ],
+        [
+          4,
+          1,
+          "Akmagnus Prime Blueprint"
+        ],
+        [
+          5,
+          1,
+          "Aksomati Prime Receiver"
+        ],
+        [
+          0,
+          2,
+          "Alternox Prime Barrel"
+        ],
+        [
+          1,
+          2,
+          "Alternox Prime Receiver"
+        ],
+        [
+          2,
+          2,
+          "Alternox Prime Blueprint"
+        ],
+        [
+          3,
+          2,
+          "Ash Prime Blueprint"
+        ],
+        [
+          4,
+          2,
+          "Astilla Prime Blueprint"
+        ],
+        [
+          5,
+          2,
+          "Banshee Prime Chassis Blueprint"
+        ]
+      ],
+      "basket": [
+        [
+          "Zylok Prime Receiver",
+          1
+        ],
+        [
+          "Zephyr Prime Chassis Blueprint",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "kiosk-hover-1413p",
+      "source": "app/src-tauri/tests/fixtures/kiosk/kiosk-hover-polluted.png",
+      "kind": "kiosk",
+      "theme": "dark-gold",
+      "keep_frame": false,
+      "notes": "2480x1413 (not 16:9): a tooltip covers the right of rows 1 and 2; basket names run into baked chips.",
+      "tiles": [
+        [
+          0,
+          0,
+          "Corinth Prime Receiver"
+        ],
+        [
+          1,
+          0,
+          "Dual Zoren Prime Blueprint"
+        ],
+        [
+          2,
+          0,
+          "Epitaph Prime Barrel"
+        ],
+        [
+          3,
+          0,
+          "Equinox Prime Neuroptics Blueprint"
+        ],
+        [
+          4,
+          0,
+          "Equinox Prime Blueprint"
+        ],
+        [
+          5,
+          0,
+          "Euphona Prime Barrel"
+        ],
+        [
+          0,
+          1,
+          "Frost Prime Systems Blueprint"
+        ],
+        [
+          1,
+          1,
+          "Fulmin Prime Blueprint"
+        ],
+        [
+          2,
+          1,
+          "Grendel Prime Chassis Blueprint"
+        ],
+        [
+          3,
+          1,
+          "Guandao Prime Blueprint"
+        ],
+        [
+          0,
+          2,
+          "Harrow Prime Blueprint"
+        ],
+        [
+          1,
+          2,
+          "Hydroid Prime Blueprint"
+        ],
+        [
+          2,
+          2,
+          "Karyst Prime Handle"
+        ],
+        [
+          3,
+          2,
+          "Kavasa Prime Kubrow Collar Blueprint"
+        ]
+      ],
+      "basket": [
+        [
+          "Caliban Prime Neuroptics Blueprint",
+          1
+        ],
+        [
+          "Ninkondi Prime Handle",
+          1
+        ],
+        [
+          "Revenant Prime Blueprint",
+          1
+        ],
+        [
+          "Guandao Prime Blueprint",
+          1
+        ],
+        [
+          "Kavasa Prime Kubrow Collar Blueprint",
+          1
+        ]
+      ]
+    }
+  ],
+  "crops": []
+}

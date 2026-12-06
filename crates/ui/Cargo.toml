@@ -1,0 +1,85 @@
+[package]
+name = "ui"
+description = "The Voidview main window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+
+[lib]
+name = "ui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "voidview"
+path = "src/main.rs"
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
+
+[features]
+live-checks = ["backends/live-checks", "dep:atomicwrites"]
+
+[dependencies]
+build-info = { path = "../build-info" }
+atomicwrites = { version = "0.4", optional = true }
+time = "0.3"
+clap.workspace = true
+hashlink = "0.12.2"
+backends = { path = "../backends" }
+platform = { path = "../platform" }
+runtime = { path = "../runtime" }
+serde.workspace = true
+serde_json.workspace = true
+# Renderers: FemtoVG on wgpu, and the software renderer when wgpu cannot start. No Skia.
+slint = { version = "=1.19.0", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg-wgpu",
+    "renderer-software",
+    "unstable-winit-030",
+    "unstable-wgpu-30",
+    "log",
+] }
+thumbnails = { path = "../thumbnails" }
+tracing = "0.1"
+warframe-acquisition = { path = "../warframe-acquisition" }
+warframe-status = { path = "../warframe-status" }
+
+[target.'cfg(windows)'.dependencies]
+net = { path = "../net" }
+reqwest.workspace = true
+semver = "1"
+tempfile.workspace = true
+self_update = { version = "=1.3.4", default-features = false, features = ["reqwest", "archive-zip", "checksums"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[build-dependencies]
+# Desktop builds embed resources directly; compiler-side texture pre-rendering is unnecessary.
+slint-build = { version = "=1.19.0", default-features = false, features = ["compat-1-18"] }
+
+[dev-dependencies]
+runtime = { path = "../runtime", features = ["test-support"] }
+i-slint-backend-testing = { version = "=1.19.0", features = ["renderer-software"] }
+png = "0.18"
+tempfile.workspace = true
+warframe-market = { path = "../warframe-market" }
+
+# Not `forbid`, unlike the rest of the workspace: Slint's generated code carries
+# `#[allow(unsafe_code)]` on its vtable statics. Hand-written unsafe still fails the build.
+[lints.rust]
+unsafe_code = "deny"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-test-support = { path = "../wayland-test-support" }

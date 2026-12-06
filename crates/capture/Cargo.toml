@@ -1,0 +1,22 @@
+[package]
+name = "capture"
+description = "Game-window capture backends and FrameGeometry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+hud-geometry = { path = "../hud-geometry" }
+thiserror.workspace = true
+
+[dev-dependencies]
+capture = { path = ".", features = ["test-support"] }

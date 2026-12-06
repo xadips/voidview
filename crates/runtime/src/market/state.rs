@@ -1,0 +1,581 @@
+//! Market state, credential generations and derived account views.
+use super::{
+    Account, Arc, AtomicBool, AtomicU64, BackendHealth, CancelToken, Capability, CollectionRow,
+    Ctx, Event, Finished, HashMap, HashSet, HealthState, Holdings, IntentId, LinkState,
+    ListableRow, MarketBackend, MarketError, MarketItems, MarketOrder, MarketSlice, OrderKind,
+    OrderRow, OrderStatus, Ordering, Outcome, PanicDetails, PanicScope, Presence, PresenceLink,
+    PresenceView, ReconciledOrder, RefCell, Shared, SnapshotInstant, Ticket, Work, core, degraded,
+    listable_rows, order_row, reconcile_orders,
+};
+
+#[derive(Default)]
+pub(super) struct PresenceState {
+    pub(super) link: Option<Arc<dyn PresenceLink>>,
+    pub(super) link_id: u64,
+    pub(super) committed: Option<Presence>,
+    pub(super) wanted: Option<Presence>,
+    pub(super) auto: bool,
+}
+
+pub(super) struct ConnectGate {
+    pub(super) epoch: u64,
+    pub(super) ready: CancelToken,
+    pub(super) allowed: Arc<AtomicBool>,
+}
+
+/// What the reconciliation was last computed from. Held `Arc`s keep their allocations alive, so a
+/// pointer match cannot be a different value at a reused address.
+pub(super) struct Inputs {
+    pub(super) link: LinkState,
+    pub(super) rows: Option<Arc<[CollectionRow]>>,
+    pub(super) observed: Option<SnapshotInstant>,
+    pub(super) orders: Option<Arc<[MarketOrder]>>,
+    pub(super) items: Option<Arc<MarketItems>>,
+    pub(super) sets: Arc<crate::selling::SetDetails>,
+}
+
+impl Inputs {
+    pub(super) fn same(&self, other: &Self) -> bool {
+        fn arcs<T: ?Sized>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
+            match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        self.link == other.link
+            && self.observed == other.observed
+            && arcs(&self.rows, &other.rows)
+            && arcs(&self.orders, &other.orders)
+            && arcs(&self.items, &other.items)
+            && (Arc::ptr_eq(&self.sets, &other.sets) || self.sets == other.sets)
+    }
+}
+
+pub struct MarketState {
+    pub(super) shared: Arc<Shared>,
+    /// The account whose credential the core has confirmed; reservations are not approvals.
+    pub(super) account_generation: Option<u64>,
+    pub(super) link: LinkState,
+    pub(super) signed_out: bool,
+    pub(super) clear_failed: bool,
+    /// Generation of a sign-out whose store clear is still in flight; cleared once `SignedOut`
+    /// arrives or a newer credential advances the generation.
+    pub(super) clearing: Option<u64>,
+    /// The orders as the last read found them.
+    pub(super) orders: Option<Arc<[MarketOrder]>>,
+    pub(super) fetched_at: Option<u64>,
+    pub(super) next_seq: u64,
+    /// Reads stamped below this are older than what is held.
+    pub(super) min_seq: u64,
+    /// Orders with a write in flight.
+    pub(super) writing: HashMap<String, IntentId>,
+    pub(super) presence: PresenceState,
+    pub(super) retiring: Vec<Arc<dyn PresenceLink>>,
+    pub(super) connecting: HashSet<u64>,
+    pub(super) connect_gates: Vec<ConnectGate>,
+    pub(super) retirement_count: usize,
+    pub(super) retirement_failed: bool,
+    pub(super) deferred_outcomes: Vec<(IntentId, Outcome)>,
+    pub(super) retirement_waiters: HashSet<IntentId>,
+    pub(super) retirement_revision: u64,
+    pub(super) game_running: bool,
+    pub(super) inputs: Option<Inputs>,
+    pub(super) reconciled: Arc<[ReconciledOrder]>,
+    pub(super) rows: Arc<[OrderRow]>,
+    pub(super) listable: Arc<[String]>,
+    pub(super) listable_details: Arc<[ListableRow]>,
+    pub(super) listable_sets: Arc<[super::ListableSet]>,
+    pub(super) set_commitments: Arc<[(String, Option<u64>)]>,
+    /// The slice last handed to the hub, so an unchanged one is not published again.
+    pub(super) published: RefCell<Option<MarketSlice>>,
+}
+
+impl Default for MarketState {
+    fn default() -> Self {
+        Self {
+            shared: Arc::default(),
+            account_generation: Some(0),
+            link: LinkState::Unlinked,
+            signed_out: false,
+            clear_failed: false,
+            clearing: None,
+            orders: None,
+            fetched_at: None,
+            next_seq: 0,
+            min_seq: 0,
+            writing: HashMap::new(),
+            presence: PresenceState::default(),
+            retiring: Vec::new(),
+            connecting: HashSet::new(),
+            connect_gates: Vec::new(),
+            retirement_count: 0,
+            retirement_failed: false,
+            deferred_outcomes: Vec::new(),
+            retirement_waiters: HashSet::new(),
+            retirement_revision: 0,
+            game_running: false,
+            inputs: None,
+            reconciled: Arc::default(),
+            rows: Arc::default(),
+            listable: Arc::default(),
+            listable_details: Arc::default(),
+            listable_sets: Arc::default(),
+            set_commitments: Arc::default(),
+            published: RefCell::new(None),
+        }
+    }
+}
+
+/// What the interface says about a failure. Every one is shown to a player, so none names a
+/// credential value or an address. The sign-in route being gone points at the path that still
+/// works: a player told their password failed will change a password that was never the problem.
+pub const fn failure_message(error: MarketError) -> &'static str {
+    match error {
+        MarketError::Unreachable => "warframe.market could not be reached",
+        MarketError::RateLimited => "warframe.market is limiting requests; try again shortly",
+        MarketError::Unauthorized => "The linked account needs signing in again",
+        MarketError::Rejected => "warframe.market did not accept those details",
+        MarketError::SigninUnavailable => {
+            "Signing in from the app is unavailable; link with a pasted token instead"
+        }
+        MarketError::Malformed => "warframe.market sent a response this version cannot read",
+        MarketError::CredentialUnavailable => "The credential could not be saved on this machine",
+    }
+}
+
+impl MarketState {
+    pub(crate) fn retirement_revision(&self) -> u64 {
+        self.retirement_revision
+    }
+
+    pub(crate) fn wait_for_retirement(
+        &mut self,
+        intent: Option<IntentId>,
+        previous: u64,
+        explicit: bool,
+        is_write: bool,
+    ) {
+        let pending =
+            self.retirement_pending() || self.retirement_failed || !self.retiring.is_empty();
+        if let Some(intent) = intent
+            && !is_write
+            && pending
+            && (explicit || previous != self.retirement_revision)
+        {
+            self.retirement_waiters.insert(intent);
+        }
+    }
+
+    pub(super) fn retirement_pending(&self) -> bool {
+        self.retirement_count > 0
+            || self
+                .connecting
+                .iter()
+                .any(|epoch| *epoch != self.shared.presence_epoch())
+    }
+
+    pub(super) fn release_connect_gates(&mut self) {
+        let epoch = self.shared.presence_epoch();
+        let blocked = self.retirement_pending();
+        let failed = self.retirement_failed;
+        self.connect_gates.retain(|gate| {
+            if gate.epoch == epoch && blocked {
+                return true;
+            }
+            gate.allowed
+                .store(gate.epoch == epoch && !failed, Ordering::SeqCst);
+            gate.ready.cancel();
+            false
+        });
+    }
+
+    pub(crate) fn shutdown_write_results(&self) -> Vec<(IntentId, Outcome)> {
+        self.shared.shutdown_write_results()
+    }
+
+    pub(crate) fn slice(&self, backend: &dyn MarketBackend) -> MarketSlice {
+        let slice = self.build(backend);
+        *self.published.borrow_mut() = Some(slice.clone());
+        slice
+    }
+
+    pub(super) fn build(&self, backend: &dyn MarketBackend) -> MarketSlice {
+        let mut listed_platinum = 0u32;
+        let mut flagged = 0;
+        for entry in self.reconciled.iter() {
+            let order = &entry.order;
+            if order.visible && order.kind == OrderKind::Sell {
+                // `platinum` prices one trade rather than one unit.
+                let value = order
+                    .platinum
+                    .saturating_mul(order.quantity / order.per_trade.max(1));
+                listed_platinum = listed_platinum.saturating_add(value);
+            }
+            if matches!(
+                entry.status,
+                OrderStatus::Missing | OrderStatus::Overshoot { .. }
+            ) {
+                flagged += 1;
+            }
+        }
+        MarketSlice {
+            link: self.link,
+            clear_failed: self.clear_failed,
+            backing: Some(backend.secrets().backing()),
+            backing_note: backend.secrets_note(),
+            orders: Arc::clone(&self.rows),
+            fetched_at: self.fetched_at,
+            listed_platinum,
+            flagged,
+            listable: Arc::clone(&self.listable),
+            listable_details: Arc::clone(&self.listable_details),
+            listable_sets: Arc::clone(&self.listable_sets),
+            set_commitments: Arc::clone(&self.set_commitments),
+            presence: PresenceView {
+                status: self.presence.committed,
+                wanted: self.presence.wanted,
+                auto: self.presence.auto,
+            },
+        }
+    }
+
+    pub(crate) fn work(&self, backend: &Arc<dyn MarketBackend>) -> Work {
+        self.work_at(backend, self.shared.generation())
+    }
+
+    pub(crate) fn cached_public_items(&self) -> Option<Arc<MarketItems>> {
+        self.shared.items()
+    }
+
+    pub(super) fn work_at(&self, backend: &Arc<dyn MarketBackend>, generation: u64) -> Work {
+        Work {
+            backend: Arc::clone(backend),
+            shared: Arc::clone(&self.shared),
+            generation,
+            cancel: CancelToken::new(),
+            secondary_cancel: None,
+            panic_generation: Arc::new(AtomicU64::new(generation)),
+            panic_linked: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub(super) fn ticket(&mut self, generation: u64) -> Ticket {
+        let ticket = Ticket {
+            generation,
+            seq: self.next_seq,
+        };
+        self.next_seq += 1;
+        ticket
+    }
+
+    pub(super) fn spawn(
+        &self,
+        backend: &Arc<dyn MarketBackend>,
+        ctx: &mut Ctx<'_>,
+        name: &'static str,
+        intent: IntentId,
+        panic: PanicDetails,
+        job: impl FnOnce(Work) -> Finished + Send + 'static,
+    ) -> Outcome {
+        let work = match panic.generation {
+            Some(generation) => self.work_at(backend, generation),
+            None => self.work(backend),
+        };
+        let scope = if name == "market-presence-connect" {
+            PanicScope::Presence {
+                epoch: self.shared.presence_epoch(),
+                link_id: None,
+                generation: Some(work.generation),
+            }
+        } else {
+            PanicScope::Credential(Arc::clone(&work.panic_generation))
+        };
+        let on_panic = core::Event::Market(Event(Finished::Panicked {
+            intent: Some(intent),
+            name,
+            scope,
+            initial_generation: work.generation,
+            linked: Arc::clone(&work.panic_linked),
+            order: panic.order,
+            read_seq: panic.read_seq,
+        }));
+        match ctx.spawn(
+            name,
+            Capability::Network,
+            Some(intent),
+            on_panic,
+            move |cancel| core::Event::Market(Event(job(work.with_cancel(cancel)))),
+        ) {
+            Ok(()) => Outcome::Accepted,
+            Err(error) => Outcome::Failed(error),
+        }
+    }
+
+    /// Forgets everything the old credential's account held.
+    pub(super) fn clear_account(&mut self) {
+        self.release_presence();
+        self.link = LinkState::Unlinked;
+        self.orders = None;
+        self.fetched_at = None;
+        self.writing.clear();
+    }
+
+    pub(super) fn invalidate_unconfirmed_credential(&mut self) {
+        self.account_generation = None;
+        self.signed_out = false;
+        self.clearing = None;
+        self.clear_account();
+        self.link = LinkState::NeedsRelink;
+    }
+
+    pub(super) fn release_write(&mut self, order: Option<String>, intent: IntentId) {
+        if let Some(order) = order
+            && self.writing.get(&order) == Some(&intent)
+        {
+            self.writing.remove(&order);
+        }
+    }
+
+    pub(super) fn is_clearing(&self) -> bool {
+        self.clearing == Some(self.shared.generation())
+    }
+
+    pub(super) fn set_account(&mut self, account: Account, ctx: &mut Ctx<'_>) {
+        match account {
+            Account::Unlinked => {
+                self.clear_account();
+                ctx.update_health(|health| {
+                    health.market = BackendHealth::new(HealthState::Idle, NO_ACCOUNT);
+                });
+            }
+            Account::NeedsRelink => {
+                self.clear_account();
+                self.link = LinkState::NeedsRelink;
+                ctx.update_health(|health| {
+                    health.market =
+                        degraded(failure_message(MarketError::Unauthorized), &health.market);
+                });
+            }
+            Account::Orders {
+                orders,
+                fetched_at,
+                kept,
+            } => {
+                self.link = LinkState::Linked;
+                self.orders = Some(orders.into());
+                self.fetched_at = Some(fetched_at);
+                ctx.update_health(|health| {
+                    health.market = if kept {
+                        BackendHealth::new(HealthState::Ready, "Orders synchronized")
+                            .with_last_success(Some(fetched_at))
+                    } else {
+                        // The read worked; the renewed token did not reach the store, and the
+                        // next sign-in problem would be a surprise.
+                        degraded(
+                            failure_message(MarketError::CredentialUnavailable),
+                            &health.market,
+                        )
+                        .with_last_success(Some(fetched_at))
+                    };
+                });
+            }
+        }
+    }
+
+    /// A failed read keeps the orders already held: the list is still the truth as of when it was
+    /// fetched, and its age is on the screen.
+    pub(super) fn record_failure(error: MarketError, ctx: &mut Ctx<'_>) {
+        ctx.update_health(|health| {
+            health.market = degraded(failure_message(error), &health.market);
+        });
+    }
+
+    pub(super) fn reconcile(
+        &mut self,
+        holdings: Holdings<'_>,
+        evidence: bool,
+        sets: &Arc<crate::selling::SetDetails>,
+    ) {
+        let items = self.shared.items();
+        let inputs = Inputs {
+            link: self.link,
+            rows: evidence.then(|| Arc::clone(holdings.rows)),
+            observed: holdings
+                .snapshot
+                .filter(|_| evidence)
+                .map(local_store::SnapshotMeta::observed_at),
+            orders: self.orders.clone(),
+            items,
+            sets: Arc::clone(sets),
+        };
+        if self
+            .inputs
+            .as_ref()
+            .is_some_and(|previous| previous.same(&inputs))
+        {
+            return;
+        }
+        let rows: &[CollectionRow] = if evidence { holdings.rows } else { &[] };
+        let snapshot = holdings.snapshot.filter(|_| evidence);
+        self.reconciled = match (&inputs.orders, &inputs.items) {
+            (Some(orders), Some(items)) => reconcile_orders(orders, items, rows, snapshot).into(),
+            _ => Arc::default(),
+        };
+        self.rows = inputs.items.as_ref().map_or_else(Arc::default, |items| {
+            let mut projected: Vec<OrderRow> = self
+                .reconciled
+                .iter()
+                .map(|entry| order_row(entry, items))
+                .collect();
+            for row in &mut projected {
+                let mut exact = rows.iter().filter(|held| {
+                    items
+                        .holding_listing(&held.id, held.max_rank)
+                        .is_some_and(|listing| {
+                            listing.item_id == row.item_id
+                                && listing.rank == row.rank
+                                && listing.subtype == row.subtype.as_deref()
+                        })
+                });
+                let held = exact.next();
+                if exact.next().is_none() {
+                    if let Some(held) = held {
+                        row.row_id = Some(held.id.clone());
+                        row.category = held.category;
+                        row.image_name = held.image_name.clone();
+                        if evidence
+                            && row.comparison_supported
+                            && snapshot
+                                .zip(row.updated_at)
+                                .is_some_and(|(snapshot, updated)| {
+                                    snapshot.observed_at().unix_seconds() > updated
+                                })
+                        {
+                            row.owned = Some(held.quantity);
+                        }
+                    } else if evidence && row.status == OrderStatus::Missing && row.row_id.is_some()
+                    {
+                        row.owned = Some(0);
+                    }
+                }
+            }
+            let available: Vec<bool> = projected
+                .iter()
+                .map(|row| {
+                    super::intents::can_add_lot(
+                        row,
+                        &projected,
+                        rows,
+                        items,
+                        sets,
+                        snapshot.map(|s| s.observed_at().unix_seconds()),
+                    )
+                })
+                .collect();
+            for (row, can_add) in projected.iter_mut().zip(available) {
+                row.can_add_lot = evidence && can_add;
+            }
+            projected.into()
+        });
+        self.listable = match (&inputs.items, self.link) {
+            (Some(items), LinkState::Linked) if evidence => listable_rows(items, rows).into(),
+            _ => Arc::default(),
+        };
+        let authorized: HashSet<&str> = self.listable.iter().map(String::as_str).collect();
+        self.listable_details = rows
+            .iter()
+            .filter(|row| authorized.contains(row.id.as_str()))
+            .map(|row| ListableRow {
+                row_id: row.id.clone(),
+                name: row.name.clone(),
+                rank: row.rank,
+                quantity: row.quantity,
+            })
+            .collect();
+        self.reconcile_sets(&inputs, rows, snapshot, sets, evidence);
+        self.inputs = Some(inputs);
+    }
+    fn reconcile_sets(
+        &mut self,
+        inputs: &Inputs,
+        rows: &[CollectionRow],
+        snapshot: Option<&local_store::SnapshotMeta>,
+        sets: &HashMap<String, Result<warframe_market::MarketSet, MarketError>>,
+        evidence: bool,
+    ) {
+        self.listable_sets = match (&inputs.items, self.link, evidence) {
+            (Some(items), LinkState::Linked, true) if self.orders.is_some() => sets
+                .iter()
+                .filter_map(|(id, set)| {
+                    let set = set.as_ref().ok()?;
+                    let path = items.catalog_path(id)?;
+                    if items.set_listing(path)?.item_id != id {
+                        return None;
+                    }
+                    let (quantity, components) = super::intents::set_stock(
+                        set,
+                        rows,
+                        &self.rows,
+                        items,
+                        sets,
+                        snapshot.map(|s| s.observed_at().unix_seconds()),
+                    )?;
+                    (quantity > 0).then(|| super::ListableSet {
+                        row_id: format!("{path}#set"),
+                        quantity,
+                        components,
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            _ => Arc::default(),
+        };
+        self.set_commitments = match (&inputs.items, self.link, evidence, &self.orders) {
+            (Some(items), LinkState::Linked, true, Some(_)) => rows
+                .iter()
+                .map(|row| {
+                    (
+                        row.id.clone(),
+                        super::intents::set_commitment(
+                            row,
+                            rows,
+                            &self.rows,
+                            items,
+                            sets,
+                            snapshot.map(|s| s.observed_at().unix_seconds()),
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            _ => Arc::default(),
+        };
+    }
+}
+
+pub(super) const NO_ACCOUNT: &str = "No warframe.market account linked";
+
+#[cfg(test)]
+mod input_generation_tests {
+    use super::*;
+
+    #[test]
+    fn set_changes_invalidate_shared_reconciliation_inputs() {
+        let mut sets = Arc::new(HashMap::new());
+        let inputs = |sets: &Arc<crate::selling::SetDetails>| Inputs {
+            link: LinkState::Unlinked,
+            rows: None,
+            observed: None,
+            orders: None,
+            items: None,
+            sets: Arc::clone(sets),
+        };
+        let before = inputs(&sets);
+        assert!(before.same(&inputs(&sets)));
+        Arc::make_mut(&mut sets).insert("set".into(), Err(MarketError::Unreachable));
+        assert!(!before.same(&inputs(&sets)));
+        let equal_generation = Arc::new((*sets).clone());
+        assert!(inputs(&sets).same(&inputs(&equal_generation)));
+    }
+}

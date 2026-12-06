@@ -1,0 +1,73 @@
+// Design tokens; UI typefaces are bundled for consistent rendering.
+
+import "../fonts/LiberationSans-Regular.ttf";
+import "../fonts/LiberationSans-Bold.ttf";
+import "../fonts/LiberationMono-Regular.ttf";
+import "../fonts/LiberationMono-Bold.ttf";
+import { ReadingType } from "reading-type.slint";
+
+export global Tokens {
+    out property <color> touchstone: #0b0c0e;
+    out property <color> plate: #131417;
+    out property <color> raised: #1a1c20;
+    out property <color> well: #0e0f12;
+
+    out property <color> rule: #2a2d33;
+    out property <color> rule-bright: #3c4048;
+    out property <color> rule-control: #6b7079;
+
+    out property <color> platinum: #e8ebef;
+    out property <color> platinum-dim: #9aa1ab;
+    out property <color> platinum-deep: #868d97;
+    out property <color> timer-accent: #8ca6bb;
+    out property <color> gold: #d8b04a;
+    out property <color> gold-dim: #a8863a;
+    out property <color> oxblood: #dd6f60;
+
+    // Sans for interface text; mono remains available for tabular figures.
+    out property <string> face-mark: ReadingType.sans;
+    out property <string> face-text: ReadingType.sans;
+    out property <string> face-register: "Liberation Mono";
+
+    out property <length> hair: 4px;
+    out property <length> tight: 8px;
+    out property <length> step: 16px;
+    out property <length> course: 32px;
+    out property <length> field: 64px;
+    out property <length> bed: 112px;
+
+    out property <length> size-register: 12px;
+    out property <length> size-small: 12px;
+    out property <length> size-body: 14px;
+    out property <length> size-mark: 19px;
+    out property <length> size-figure: 30px;
+    out property <length> size-page: 44px;
+    out property <length> line-body: 15px;
+
+    out property <length> titlebar-height: 40px;
+    out property <length> footer-height: 26px;
+
+    out property <length> rail-width: 84px;
+    out property <length> rail-entry-width: 76px;
+    out property <length> rail-entry-height: 56px;
+    out property <length> rail-gap: 4px;
+    out property <length> rail-pad: 8px;
+    out property <length> rail-pill-radius: 8px;
+    out property <length> rail-icon: 20px;
+    out property <length> rail-label-gap: 2px;
+    out property <length> rail-label-size: 12px;
+    out property <string> rail-face: ReadingType.sans;
+    out property <color> rail-hover: #ffffff0f;
+    out property <color> accent: #e8ebef;
+    out property <color> on-accent: #0b0c0e;
+
+    // Tone values shared with the Rust view models (`view::Tone`).
+    // 0 plain, 1 dim, 2 gold, 3 oxblood, 4 bright.
+    public pure function tone(tone: int) -> color {
+        tone == 1 ? Tokens.platinum-deep
+        : tone == 2 ? Tokens.gold
+        : tone == 3 ? Tokens.oxblood
+        : tone == 4 ? Tokens.platinum
+        : Tokens.platinum-dim
+    }
+}

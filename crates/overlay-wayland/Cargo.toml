@@ -1,0 +1,31 @@
+[package]
+name = "overlay-wayland"
+description = "wlr-layer-shell overlay surface: wl_shm buffers, fractional scale, frame-callback pacing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+
+# Everything below is Linux only; on other targets the crate is an empty library.
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture" }
+capture-wayland = { path = "../capture-wayland", default-features = false }
+overlay = { path = "../overlay", default-features = false }
+rustix = { version = "1.1.6", features = ["event", "fs", "std"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-test-support = { path = "../wayland-test-support" }
+serde_json.workspace = true
+wayland-protocols = { version = "0.32.13", features = ["client", "server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client", "server"] }
+wayland-server = "0.31.14"

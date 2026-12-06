@@ -1,0 +1,55 @@
+[package]
+name = "cli"
+description = "voidview-cli: a headless harness for the Voidview runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "voidview-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+default = ["live-checks"]
+live-checks = ["dep:capture", "backends/live-checks", "placement/live-checks"]
+
+[dependencies]
+build-info = { path = "../build-info" }
+clap.workspace = true
+backends = { path = "../backends" }
+corpus = { path = "../corpus", default-features = false }
+platform = { path = "../platform" }
+runtime = { path = "../runtime" }
+serde.workspace = true
+serde_json.workspace = true
+tracing = "0.1"
+tempfile.workspace = true
+warframe-acquisition = { path = "../warframe-acquisition", features = ["live"] }
+zeroize.workspace = true
+
+# The Wayland capture backend, the layer-shell overlay and their live checks exist on Linux only.
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture", optional = true }
+capture-wayland = { path = "../capture-wayland", default-features = false }
+overlay = { path = "../overlay", default-features = false }
+placement = { path = "../placement", default-features = false }
+
+# Reading a password with echo off: termios, safe API only.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "stdio", "termios"] }
+
+[dev-dependencies]
+overlay = { path = "../overlay", default-features = false, features = ["test-support"] }
+runtime = { path = "../runtime", features = ["test-support"] }
+capture = { path = "../capture", features = ["test-support"] }
+local-store = { path = "../local-store" }
+tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-test-support = { path = "../wayland-test-support" }

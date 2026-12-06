@@ -1,0 +1,31 @@
+[package]
+name = "warframe-worldstate"
+version.workspace = true
+description = "DE's public worldstate: client, parser and the formula-driven world cycles"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+# Internal workspace crate: the shipped artifact is the Voidview binary, not a crates.io release.
+publish = false
+
+[features]
+live = ["dep:net", "dep:reqwest"]
+
+[dependencies]
+net = { path = "../net", optional = true }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flate2 = "1"
+mockito = { version = "1.7.2", default-features = false }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "client"
+required-features = ["live"]

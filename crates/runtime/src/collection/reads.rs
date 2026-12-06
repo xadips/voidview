@@ -1,0 +1,636 @@
+//! Inventory reads and collection intent handling.
+use super::{
+    AccessPolicy, AcquisitionStageHealth, Arc, BackendError, BackendHealth, Capability,
+    CatalogLoadSource, CatalogRead, CollectionIntent, CollectionState, Ctx, Event, HashSet,
+    HealthSlice, HealthState, IntentError, IntentId, InventoryBackend, InventoryRead, MasteryFacts,
+    Outcome, RefreshState, SnapshotMeta, core, fake_session, item_data, pricing,
+};
+
+pub(crate) fn handle(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    id: IntentId,
+    intent: CollectionIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match intent {
+        CollectionIntent::RefreshInventory => {
+            match start_inventory_read(state, backend, Some(id), ctx) {
+                Ok(()) => Outcome::Accepted,
+                Err(error) => Outcome::Failed(error),
+            }
+        }
+        CollectionIntent::SetQuery(query) => {
+            state.set_query(query);
+            state.publish_refreshed(ctx);
+            Outcome::Done
+        }
+        CollectionIntent::RefreshPrices { row_ids } => {
+            let row_ids: HashSet<&str> = row_ids.iter().map(String::as_str).collect();
+            pricing::start(state, backend, id, &row_ids, ctx)
+        }
+        CollectionIntent::CancelPrices => {
+            pricing::cancel(state);
+            Outcome::Done
+        }
+        CollectionIntent::RefreshItemData => {
+            let outcome = item_data::request(state, backend, id, ctx);
+            state.publish(ctx);
+            outcome
+        }
+        CollectionIntent::LoadFakeSession => fake_session::load(state, ctx),
+    }
+}
+
+fn start_inventory_read(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    intent: Option<IntentId>,
+    ctx: &mut Ctx<'_>,
+) -> Result<(), IntentError> {
+    if !ctx.policy().acquire_inventory {
+        return Err(IntentError::Denied("inventory reads need Full access"));
+    }
+    if state.inventory == RefreshState::Running {
+        return Err(IntentError::Denied("an inventory read is already running"));
+    }
+    let backend = Arc::clone(backend);
+    let generation = state.inventory_generation;
+    let commands = ctx.command_sender();
+    ctx.spawn(
+        "inventory",
+        Capability::ProcessMemory,
+        intent,
+        core::Event::Collection(Event::InventoryPanicked { intent, generation }),
+        move |c| {
+            let event = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                backend.acquire_inventory_tracked(c, &|observation| {
+                    let _ = commands.send(core::Command::CatalogObservation(observation));
+                })
+            })) {
+                Ok(result) => Event::InventoryRefreshed {
+                    intent,
+                    generation,
+                    result: Box::new(result),
+                },
+                Err(_) => Event::InventoryPanicked { intent, generation },
+            };
+            core::Event::Collection(event)
+        },
+    )?;
+    state.inventory = RefreshState::Running;
+    state.reading_generation = Some(generation);
+    state.publish(ctx);
+    Ok(())
+}
+
+/// The game logged a complete inventory sync. In Full mode this reads the inventory again, unless
+/// a read is already running; outside Full mode it does nothing.
+pub(crate) fn on_inventory_synced(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    if !ctx.policy().acquire_inventory {
+        return;
+    }
+    if state.inventory == RefreshState::Running {
+        if state.reading_generation == Some(state.inventory_generation) {
+            state.invalidate_inventory_reads();
+        }
+        state.sync_after_stale_read = true;
+        return;
+    }
+    if let Err(error) = start_inventory_read(state, backend, None, ctx) {
+        tracing::warn!(%error, "inventory read after a logged sync did not start");
+    }
+}
+
+/// Called once, after the access policy is known. Announces the policy to the collection and
+/// starts reading the item-data caches off the core thread.
+pub(crate) fn on_start(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    state.policy = Some(ctx.policy());
+    load_saved_rivens(state, backend, ctx);
+    load_saved_facts(state, backend, ctx);
+    item_data::load_caches(state, backend, ctx);
+    state.publish(ctx);
+}
+
+/// Called after the access policy changed. Prohibited workers are already joined, and their
+/// events will never arrive.
+pub(crate) fn on_policy(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    policy: AccessPolicy,
+    ctx: &mut Ctx<'_>,
+) {
+    state.policy = Some(policy);
+    if !policy.acquire_inventory {
+        state.invalidate_inventory_reads();
+        // Facts describe the account as the last read left it; without inventory access nothing
+        // backs them.
+        state.live_read = false;
+        state.snapshot_live = false;
+        state.facts = None;
+        state.clear_checklist_evidence();
+        state.rivens = None;
+        state.saved_rivens = None;
+        state.saved_facts = None;
+        state.saved_facts_requested = false;
+        state.saved_rivens_requested = false;
+        state.saved_rivens_generation = state.saved_rivens_generation.wrapping_add(1);
+        if state.inventory == RefreshState::Running {
+            state.inventory = RefreshState::Idle;
+            state.reading_generation = None;
+        }
+    } else {
+        load_saved_rivens(state, backend, ctx);
+        load_saved_facts(state, backend, ctx);
+    }
+    state.publish(ctx);
+}
+
+fn load_saved_facts(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    if !ctx.policy().acquire_inventory || state.saved_facts_requested || state.fake_session {
+        return;
+    }
+    if state.snapshot.is_some() && state.saved_facts.is_none() {
+        state.saved_facts = Some(Arc::new(MasteryFacts::default()));
+    }
+    let worker = Arc::clone(backend);
+    let generation = state.saved_rivens_generation;
+    if ctx
+        .spawn(
+            "saved-facts-load",
+            Capability::ProcessMemory,
+            None,
+            core::Event::Collection(Event::SavedFactsLoaded {
+                generation,
+                result: Box::new(Ok(None)),
+            }),
+            move |_| {
+                let result = (|| {
+                    let saved = worker.load_saved()?;
+                    let Some((id, facts)) = worker.load_saved_facts()? else {
+                        return Ok(None);
+                    };
+                    Ok((saved.saved_audit_id == Some(id)).then_some((facts, saved)))
+                })();
+                core::Event::Collection(Event::SavedFactsLoaded {
+                    generation,
+                    result: Box::new(result),
+                })
+            },
+        )
+        .is_ok()
+    {
+        state.saved_facts_requested = true;
+    }
+}
+
+fn load_saved_rivens(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    if !ctx.policy().acquire_inventory || state.saved_rivens_requested || state.fake_session {
+        return;
+    }
+    let worker = Arc::clone(backend);
+    let generation = state.saved_rivens_generation;
+    if ctx
+        .spawn(
+            "saved-rivens-load",
+            Capability::ProcessMemory,
+            None,
+            core::Event::Collection(Event::SavedRivensLoaded {
+                generation,
+                result: Err(BackendError::Store("saved Rivens could not be read".into())),
+            }),
+            move |_| {
+                core::Event::Collection(Event::SavedRivensLoaded {
+                    generation,
+                    result: worker.load_saved_rivens(),
+                })
+            },
+        )
+        .is_ok()
+    {
+        state.saved_rivens_requested = true;
+    }
+}
+
+pub(crate) fn on_event(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    event: Event,
+    ctx: &mut Ctx<'_>,
+) {
+    match event {
+        Event::SavedFactsLoaded { generation, result } => {
+            if ctx.policy().acquire_inventory
+                && generation == state.saved_rivens_generation
+                && !state.live_read
+                && let Ok(Some((facts, saved))) = *result
+                && saved.saved_audit_id.is_some()
+                && (state.saved_audit_id == saved.saved_audit_id
+                    || (state.raw.as_ref() == saved.rows.as_slice()
+                        && state.snapshot == saved.meta))
+            {
+                state.saved_audit_id = saved.saved_audit_id;
+                state.saved_facts = Some(Arc::new(facts));
+                state.publish(ctx);
+            }
+        }
+        Event::SavedRivensLoaded { generation, result } => {
+            if ctx.policy().acquire_inventory
+                && generation == state.saved_rivens_generation
+                && let Ok(Some(saved)) = result
+                && saved.is_valid()
+                && state.saved_rivens.as_ref().is_none_or(|current| {
+                    (saved.complete && !current.complete)
+                        || (saved.complete == current.complete && current.revision < saved.revision)
+                })
+            {
+                state.saved_rivens_revision = state.saved_rivens_revision.max(saved.revision);
+                state.saved_rivens = Some(Arc::new(saved));
+            }
+        }
+        Event::SavedRivensWritten(success) => {
+            if !success {
+                ctx.update_health(|health| {
+                    health.game_reader = BackendHealth::new(
+                        HealthState::Degraded,
+                        "The saved Riven inventory could not be updated",
+                    )
+                    .with_last_success(health.game_reader.last_success);
+                });
+            }
+        }
+        Event::SavedInventoryWritten(success) => {
+            if !success {
+                ctx.update_health(|health| {
+                    health.game_reader = BackendHealth::new(
+                        HealthState::Degraded,
+                        "Private account evidence could not be saved",
+                    )
+                    .with_last_success(health.game_reader.last_success);
+                });
+            }
+        }
+        Event::InventoryPanicked { intent, generation } => {
+            let current = state.inventory_generation_is_current(generation);
+            state.reading_generation = None;
+            state.inventory = if current {
+                RefreshState::Failed
+            } else {
+                RefreshState::Idle
+            };
+            state.publish(ctx);
+            if current {
+                ctx.update_health(|health| {
+                    health.game_reader = BackendHealth::new(
+                        HealthState::Failed,
+                        "The inventory reader failed unexpectedly",
+                    )
+                });
+            }
+            if let Some(intent) = intent {
+                ctx.complete(
+                    intent,
+                    Outcome::Failed(if current {
+                        IntentError::WorkerPanicked
+                    } else {
+                        IntentError::Cancelled
+                    }),
+                );
+            }
+            if !current {
+                start_queued_inventory_read(state, backend, ctx);
+            }
+        }
+        Event::InventoryRefreshed {
+            intent,
+            generation,
+            result,
+        } => {
+            on_inventory_refreshed(state, backend, intent, generation, *result, ctx);
+        }
+        Event::ItemDataCached(cached) => {
+            item_data::on_cached(state, backend, cached, ctx);
+            state.publish(ctx);
+        }
+        Event::ItemDataFetched(fetched) => {
+            item_data::on_fetched(state, backend, fetched, ctx);
+            state.publish(ctx);
+        }
+        Event::ItemDataPanicked(kind, sequence) => {
+            item_data::on_panicked(state, backend, kind, sequence, ctx);
+            state.publish(ctx);
+        }
+        Event::PricePanicked { pass } => {
+            pricing::on_panicked(state, backend, pass, ctx);
+            state.publish(ctx);
+        }
+        Event::PriceChecked { pass, name, lookup } => {
+            pricing::on_checked(state, backend, pass, &name, lookup, ctx);
+            state.publish(ctx);
+        }
+    }
+}
+
+fn on_inventory_refreshed(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    intent: Option<IntentId>,
+    generation: u64,
+    result: Result<InventoryRead, BackendError>,
+    ctx: &mut Ctx<'_>,
+) {
+    state.reading_generation = None;
+    if !state.inventory_generation_is_current(generation) {
+        state.inventory = RefreshState::Idle;
+        state.publish(ctx);
+        if let Some(intent) = intent {
+            ctx.complete(intent, Outcome::Failed(IntentError::Cancelled));
+        }
+        start_queued_inventory_read(state, backend, ctx);
+        return;
+    }
+    let outcome = match result {
+        Ok(mut read) => {
+            state.fake_session = false;
+            state.saved_audit_id = None;
+            state.saved_facts = Some(Arc::new(read.facts.clone().unwrap_or_default()));
+            save_accepted_inventory(state, backend, &mut read, ctx);
+            if state.checklist_live_facts.as_deref() != read.facts.as_ref() {
+                state.checklist_live_facts = read.facts.clone().map(Arc::new);
+            }
+            if let (Some(held), Some(meta)) = (&read.rivens, &read.meta) {
+                let observed_at =
+                    u64::try_from(meta.observed_at().unix_seconds()).unwrap_or_default();
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
+                    .unwrap_or_default();
+                let revision = now.max(state.saved_rivens_revision.saturating_add(1));
+                if let Some(saved) =
+                    crate::rivens::SavedRivens::from_holdings(held, observed_at, revision)
+                    && state
+                        .saved_rivens
+                        .as_ref()
+                        .is_none_or(|current| saved.complete || !current.complete)
+                {
+                    state.saved_rivens_revision = revision;
+                    state.saved_rivens = Some(Arc::new(saved.clone()));
+                    let worker = Arc::clone(backend);
+                    let _ = ctx.spawn(
+                        "saved-rivens-write",
+                        Capability::ProcessMemory,
+                        None,
+                        core::Event::Collection(Event::SavedRivensWritten(false)),
+                        move |cancel| {
+                            let success = worker.save_rivens(saved, cancel).is_ok();
+                            core::Event::Collection(Event::SavedRivensWritten(success))
+                        },
+                    );
+                }
+            }
+            apply_read(state, read, ctx);
+            state.live_read = true;
+            item_data::refresh_stale(state, backend, ctx);
+            Outcome::Done
+        }
+        Err(error) => {
+            // A failed read changes neither the rows nor the facts.
+            state.inventory = RefreshState::Failed;
+            record_failure(&error, ctx);
+            Outcome::Failed(error.into())
+        }
+    };
+    state.publish(ctx);
+    if let Some(intent) = intent {
+        ctx.complete(intent, outcome);
+    }
+}
+
+fn save_accepted_inventory(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    read: &mut InventoryRead,
+    ctx: &mut Ctx<'_>,
+) {
+    if let (Some(snapshot), Some(meta)) = (read.pending_snapshot.take(), read.meta.clone()) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
+            .unwrap_or_default();
+        let revision = now.max(state.saved_collection_revision.saturating_add(1));
+        state.saved_collection_revision = revision;
+        let facts = read.facts.clone();
+        let worker = Arc::clone(backend);
+        if ctx
+            .spawn(
+                "saved-inventory-write",
+                Capability::ProcessMemory,
+                None,
+                core::Event::Collection(Event::SavedInventoryWritten(false)),
+                move |_| {
+                    core::Event::Collection(Event::SavedInventoryWritten(
+                        worker
+                            .save_accepted_inventory(snapshot, meta, facts, revision)
+                            .unwrap_or(false),
+                    ))
+                },
+            )
+            .is_err()
+        {
+            read.account_save_failed = true;
+        }
+    }
+}
+
+fn start_queued_inventory_read(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    if std::mem::take(&mut state.sync_after_stale_read)
+        && ctx.policy().acquire_inventory
+        && let Err(error) = start_inventory_read(state, backend, None, ctx)
+    {
+        tracing::warn!(%error, "queued inventory read did not start");
+    }
+}
+
+/// Replaces the snapshot as a whole. Inputs that did not change keep their `Arc`, which is what
+/// lets [`crate::slices::SliceCache`] skip the rebuild.
+pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: &mut Ctx<'_>) {
+    let account_save_failed = read.account_save_failed;
+    let catalog = read.catalog;
+    let catalog_is_current = catalog.as_ref().is_none_or(|read| {
+        state
+            .items
+            .catalog_stamp()
+            .is_none_or(|held| read.fetched_unix >= held)
+    });
+    if let Some(CatalogRead {
+        index: Some(index),
+        source,
+        fetched_unix,
+    }) = catalog.as_ref()
+        && state
+            .items
+            .catalog_stamp()
+            .is_none_or(|held| *fetched_unix > held)
+    {
+        state.install_catalog(
+            Arc::clone(index),
+            Some(*fetched_unix),
+            item_data::Via::from(*source),
+        );
+    }
+    state.set_raw(read.rows);
+    state.display_saved = false;
+    state.snapshot_live = read.meta.is_some();
+    state.snapshot = read.meta.or_else(|| state.snapshot.take());
+    state.read = true;
+    state.inventory = RefreshState::Idle;
+    if let Some(facts) = read.facts
+        && state.facts.as_deref() != Some(&facts)
+    {
+        state.facts = Some(Arc::new(facts));
+    }
+    // Identical holdings keep their `Arc`, so a reread that changed nothing regrades nothing.
+    if let Some(rivens) = read.rivens
+        && state.rivens.as_deref() != Some(&rivens)
+    {
+        state.rivens = Some(Arc::new(rivens));
+    }
+    let meta = state.snapshot.clone();
+    let stages: Vec<AcquisitionStageHealth> = read.stages.into_iter().map(Into::into).collect();
+    ctx.update_health(|health| {
+        fake_session::reset_health(health);
+        health.game_reader = inventory_sync(meta.as_ref());
+        if account_save_failed {
+            health.game_reader = BackendHealth::new(
+                HealthState::Degraded,
+                "Private account evidence could not be saved",
+            )
+            .with_last_success(health.game_reader.last_success);
+        }
+        health.acquisition_stages = stages;
+        if catalog_is_current {
+            health.catalog = catalog_health(catalog.as_ref(), &health.catalog, read.catalog_reused);
+        }
+    });
+}
+
+fn inventory_sync(meta: Option<&SnapshotMeta>) -> BackendHealth {
+    let Some(meta) = meta else {
+        return BackendHealth::new(HealthState::Ready, "Inventory synchronized");
+    };
+    let message = if meta.is_fake() {
+        "Deterministic fake inventory loaded".to_owned()
+    } else {
+        format!("Inventory synchronized from {}", meta.source())
+    };
+    BackendHealth::new(HealthState::Ready, message)
+        .with_last_success(u64::try_from(meta.observed_at().unix_seconds()).ok())
+}
+
+fn catalog_health(
+    read: Option<&CatalogRead>,
+    previous: &BackendHealth,
+    reused: bool,
+) -> BackendHealth {
+    if reused {
+        return previous.clone();
+    }
+    match read {
+        Some(CatalogRead {
+            source: CatalogLoadSource::Network,
+            fetched_unix,
+            ..
+        }) => BackendHealth::new(HealthState::Ready, "Current WFCD catalog loaded")
+            .with_last_success(Some(*fetched_unix)),
+        Some(CatalogRead {
+            source: CatalogLoadSource::StaleCache,
+            fetched_unix,
+            ..
+        }) => BackendHealth::new(HealthState::Degraded, "Using cached WFCD catalog")
+            .with_last_success(Some(*fetched_unix)),
+        None => BackendHealth::new(HealthState::Degraded, "Catalog status unavailable")
+            .with_last_success(previous.last_success),
+    }
+}
+
+/// Stage health for a failed read. Nothing here touches the collection.
+fn record_failure(error: &BackendError, ctx: &mut Ctx<'_>) {
+    match error {
+        BackendError::Acquisition(report) => ctx.update_health(|health| {
+            health.acquisition_stages.clone_from(&report.stages);
+            health.game_reader = BackendHealth::new(report.state, report.message.clone())
+                .with_last_success(health.game_reader.last_success);
+        }),
+        BackendError::Catalog(message) => {
+            ctx.update_health(|health| {
+                health.catalog = BackendHealth::new(HealthState::Failed, message.to_string());
+            });
+        }
+        _ => {}
+    }
+}
+
+/// Records whether the game process is up. Seeing it start reports the reader connected, and
+/// drops a transient "game not found" stage left by a read made before it was up.
+pub(crate) fn on_game_process(health: &mut HealthSlice, running: bool) {
+    health.game_presence_observed = true;
+    let was_running = std::mem::replace(&mut health.game_running, running);
+    if running && !was_running {
+        game_process_ready(health);
+    }
+}
+
+/// A transient "game not found" stage from before the process was seen again must not linger,
+/// but an unrelated failure (authorization, say) is still true.
+fn game_process_ready(health: &mut HealthSlice) {
+    // Without memory access (off by policy or kernel-refused) the reader row stays as it is: a
+    // process being up does not mean its memory can be read.
+    if health.game_reader.state != HealthState::Off
+        && health.memory_access.state != HealthState::Failed
+    {
+        health.game_reader = BackendHealth::new(HealthState::Ready, "Warframe process connected")
+            .with_last_success(health.game_reader.last_success.take());
+    }
+    if health.acquisition_stages.iter().all(|stage| {
+        stage.stage == AcquisitionStageHealth::GAME_DISCOVERY && stage.state != HealthState::Ready
+    }) {
+        health.acquisition_stages.clear();
+    }
+}
+
+#[cfg(test)]
+mod catalog_reuse_tests {
+    use super::*;
+
+    #[test]
+    fn reuse_preserves_failed_health_while_missing_still_degrades() {
+        let previous =
+            BackendHealth::new(HealthState::Failed, "refresh failed").with_last_success(Some(42));
+        assert_eq!(catalog_health(None, &previous, true), previous);
+        let missing = catalog_health(None, &previous, false);
+        assert_eq!(missing.state, HealthState::Degraded);
+        assert_eq!(missing.last_success, Some(42));
+    }
+}

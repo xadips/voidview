@@ -1,0 +1,10 @@
+English worldstate lookup tables. See THIRD_PARTY_NOTICES for attribution and
+the bundled license for its terms.
+
+The JSON is minified and keeps only the fields this crate reads:
+  solNodes.json         node id -> {value, enemy, type}
+  missionTypes.json     key -> value (the name string)
+  factionsData.json     key -> value (the name string)
+  fissureModifiers.json unchanged ({value, num})
+  sortieData.json       only `modifierTypes` and `bosses` (descriptions, modifiers, endStates dropped)
+  syndicatesData.json   key -> name (the name string)

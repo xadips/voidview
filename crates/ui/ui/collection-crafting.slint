@@ -1,0 +1,169 @@
+import { Label, VerticalScrollBar } from "components.slint";
+import { ReadingType } from "reading-type.slint";
+import { Tokens } from "tokens.slint";
+import { CollectionCard, CraftCard, CraftIngredient } from "data.slint";
+
+component FoundryLabel inherits Label { font-family: ReadingType.sans; }
+
+export component IngredientRow inherits Rectangle {
+    in property <CraftIngredient> ingredient;
+    in property <image> image: root.ingredient.image;
+    in property <bool> has-image: root.ingredient.has-image;
+    in property <bool> foundry: false;
+    in property <bool> compact: false;
+    height: root.ingredient.heading ? 40px : root.foundry ? (root.compact ? 48px : 68px) : 56px;
+    background: root.ingredient.heading ? transparent : root.ingredient.availability == 1 ? #173328
+        : root.ingredient.availability == 2 ? #3a2223 : Tokens.plate;
+    border-width: root.ingredient.heading ? 0px : 1px;
+    border-color: root.ingredient.availability == 1 ? #35694e
+        : root.ingredient.availability == 2 ? #73403f : Tokens.rule;
+    accessible-role: list-item;
+    accessible-label: root.ingredient.name + ", " + root.ingredient.status + (root.ingredient.blueprint-status != "" ? ", " + root.ingredient.blueprint-status : "");
+    if root.ingredient.heading: FoundryLabel {
+        text: root.ingredient.name; font-size: 12px; font-weight: 700; tint: Tokens.gold;
+        width: parent.width; height: parent.height; wrap: true; max-lines: 2; v-align: center;
+    }
+    if !root.ingredient.heading: HorizontalLayout {
+        padding: 3px;
+        spacing: 6px;
+        Rectangle {
+            width: root.compact ? 30px : 36px; height: root.compact ? 30px : 36px;
+            background: Tokens.well;
+            Image { width: parent.width; height: parent.height; source: root.image; image-fit: contain; }
+            if !root.has-image: Label {
+                width: parent.width; height: parent.height;
+                text: root.ingredient.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; h-align: center; v-align: center;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: root.foundry ? 0px : 1px;
+            Label { text: root.ingredient.name; font-family: root.foundry ? ReadingType.sans : Tokens.face-text; font-size: root.compact ? 12px : root.foundry ? 14px : Tokens.size-body; font-weight: 700; elide: root.foundry; wrap: root.foundry ? !root.compact : root.ingredient.blueprint-status == ""; max-lines: root.foundry ? (root.compact ? 1 : 2) : 0; }
+            Label { text: root.ingredient.status; font-family: root.foundry ? ReadingType.sans : Tokens.face-text; font-size: root.compact ? 11px : root.foundry ? 13px : Tokens.size-small; tint: Tokens.platinum-dim; elide: true; }
+            if root.ingredient.blueprint-status != "": FoundryLabel {
+                text: root.ingredient.blueprint-status; tint: Tokens.gold;
+                font-size: root.compact ? 10px : 12px; font-weight: 700; elide: true;
+            }
+        }
+        Label {
+            text: root.ingredient.availability == 1 ? "✓" : root.ingredient.availability == 2 ? "×" : root.ingredient.availability == 3 ? "•" : "?";
+            tint: root.ingredient.availability == 1 ? #83d99d : root.ingredient.availability == 2 ? Tokens.oxblood : root.ingredient.availability == 3 ? Tokens.gold : Tokens.platinum-dim;
+            font-size: 18px; font-weight: 700; width: 20px; h-align: center; v-align: center;
+        }
+    }
+}
+
+export component CollectionCrafting inherits Rectangle {
+    in property <int> density-preference;
+    property <length> column-width: root.density-preference == 1 ? 380px : root.density-preference == 2 ? 340px : 360px;
+    in property <int> scroll-revision;
+    in property <[CraftCard]> cards;
+    in property <[CollectionCard]> artwork;
+    in property <bool> tree-open;
+    in property <length> card-height;
+    property <string> selected-path;
+    callback open-tree(string);
+    callback geometry(float, float, float);
+    changed cards => { grid.clamp-offset(); grid.report-geometry(); }
+
+    vertical-stretch: 1;
+    accessible-role: list;
+    accessible-label: "Crafting cards";
+    focus := FocusScope {
+        width: parent.width; height: parent.height;
+        enabled: !root.tree-open;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { grid.content-y = min(0px, grid.content-y + 120px); return accept; }
+            if event.text == Key.DownArrow { grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - 120px); return accept; }
+            if event.text == Key.PageUp { grid.content-y = min(0px, grid.content-y + grid.height); return accept; }
+            if event.text == Key.PageDown { grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - grid.height); return accept; }
+            if event.text == Key.Home { grid.content-y = 0px; return accept; }
+            if event.text == Key.End { grid.content-y = min(0px, grid.height - grid.content-height); return accept; }
+            return reject;
+        }
+        grid := Flickable {
+            property <int> revision: root.scroll-revision;
+            changed revision => { self.content-y = 0px; }
+            width: parent.width; height: parent.height;
+            content-width: self.width;
+            property <int> columns: min(16, max(1, floor(max(0px, self.width - 12px) / root.column-width)));
+            content-height: root.cards.length == 0 ? 0px : root.density-preference == 2
+                ? (root.cards[root.cards.length - 1].compact-end.length == 0 ? ceil(root.cards.length / self.columns) * root.card-height : root.cards[root.cards.length - 1].compact-end[self.columns - 1] * 1px)
+                : (root.cards[root.cards.length - 1].full-end.length == 0 ? ceil(root.cards.length / self.columns) * root.card-height : root.cards[root.cards.length - 1].full-end[self.columns - 1] * 1px);
+            function report-geometry() {
+                root.geometry(self.columns, self.height / 1px, -self.content-y / 1px);
+            }
+            function clamp-offset() {
+                self.content-y = min(0px, max(min(0px, self.height - self.content-height), self.content-y));
+            }
+            changed content-y => { self.report-geometry(); }
+            changed content-height => { self.clamp-offset(); self.report-geometry(); }
+            changed columns => { self.report-geometry(); }
+            changed width => { self.report-geometry(); }
+            changed height => { self.report-geometry(); }
+            property <int> layout-density: root.density-preference;
+            changed layout-density => { self.clamp-offset(); self.report-geometry(); }
+            for card[i] in root.cards: Rectangle {
+                x: mod(i, grid.columns) * root.column-width;
+                y: root.density-preference == 2 ? (card.compact-y.length == 0 ? floor(i / grid.columns) * root.card-height : card.compact-y[grid.columns - 1] * 1px)
+                    : (card.full-y.length == 0 ? floor(i / grid.columns) * root.card-height : card.full-y[grid.columns - 1] * 1px);
+                width: root.column-width - 8px;
+                height: root.density-preference == 2 ? (card.compact-height > 0 ? card.compact-height * 1px : root.card-height) - 8px : (card.full-height > 0 ? card.full-height * 1px : root.card-height) - 8px;
+                background: Tokens.raised;
+                border-width: card-focus.has-focus ? 2px : 1px;
+                border-color: card-focus.has-focus ? Tokens.gold : Tokens.rule;
+                accessible-role: button;
+                accessible-enabled: card.has-recipe && !root.tree-open;
+                accessible-label: card.name + ", " + card.accessible-detail;
+                accessible-action-default => { if card.has-recipe && !root.tree-open { root.selected-path = card.path; root.open-tree(card.path); } }
+                forward-focus: card-focus;
+                property <bool> modal-open: root.tree-open;
+                changed modal-open => { if !self.modal-open && card.path == root.selected-path { card-focus.focus(); } }
+                card-focus := FocusScope {
+                    enabled: card.has-recipe && !root.tree-open;
+                    key-pressed(event) => {
+                        if event.text == Key.Return || event.text == " " {
+                            if !event.repeat { root.selected-path = card.path; root.open-tree(card.path); }
+                            return accept;
+                        }
+                        return reject;
+                    }
+                    TouchArea {
+                        enabled: card.has-recipe && !root.tree-open;
+                        clicked => { card-focus.focus(); root.selected-path = card.path; root.open-tree(card.path); }
+                    }
+                }
+                VerticalLayout {
+                    padding: 8px; spacing: 2px;
+                    HorizontalLayout {
+                        height: 48px; spacing: 8px;
+                        Rectangle {
+                            width: 48px; height: 48px;
+                            Image { source: root.artwork[i].image; image-fit: contain; width: parent.width; height: parent.height; }
+                            if !root.artwork[i].has-image: Label { text: "◇"; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
+                        }
+                        FoundryLabel { text: card.name; font-size: 14px; font-weight: 700; wrap: true; v-align: center; horizontal-stretch: 1; }
+                    }
+                    FoundryLabel { text: card.summary; font-size: 13px; tint: Tokens.platinum; wrap: true; }
+                    if root.density-preference == 2 && card.more != "": FoundryLabel { text: card.more; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }
+                    if root.density-preference != 2: VerticalLayout {
+                        spacing: 2px;
+                        for ingredient in card.ingredients: IngredientRow { ingredient: ingredient; foundry: true; }
+                    }
+                    if root.density-preference == 2: VerticalLayout {
+                        spacing: 2px;
+                        for ingredient in card.compact-ingredients: IngredientRow { ingredient: ingredient; foundry: true; compact: true; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    if card.has-recipe: FoundryLabel { text: "View recipe →"; font-size: 13px; font-weight: 700; tint: Tokens.gold; height: 22px; v-align: center; accessible-role: text; accessible-label: "View recipe"; }
+                }
+            }
+        }
+        if grid.content-height > grid.height: VerticalScrollBar {
+            x: parent.width - self.width;
+            height: parent.height;
+            content-height: grid.content-height;
+            content-y <=> grid.content-y;
+        }
+    }
+}

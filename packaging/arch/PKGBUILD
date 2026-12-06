@@ -1,0 +1,42 @@
+# Build the committed HEAD of the checkout containing this PKGBUILD.
+_repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
+_commit=$(git -C "$_repo" rev-parse HEAD)
+pkgname=voidview-git
+_version=$(git -C "$_repo" show "$_commit:Cargo.toml" | sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\([^"]*\)"/\1/p}' | head -n 1)
+pkgver="${_version}.r$(git -C "$_repo" rev-list --count "$_commit").g$(git -C "$_repo" rev-parse --short=12 "$_commit")"
+pkgrel=1
+pkgdesc='Warframe collection, trading and overlay companion'
+arch=('x86_64')
+url='https://github.com/xadips/voidview'
+license=('GPL-3.0-only')
+depends=('gcc-libs' 'glibc' 'pipewire' 'libxkbcommon' 'wayland' 'libx11' 'libxcb' 'fontconfig' 'freetype2')
+makedepends=('git' 'rustup' 'clang' 'pkgconf')
+provides=('voidview')
+conflicts=('voidview')
+options=('!lto')
+source=("voidview::git+file://$_repo#commit=$_commit")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/voidview"
+  export CARGO_TARGET_DIR="$srcdir/voidview/target"
+  export VOIDVIEW_MODELS_DIR="$srcdir/models"
+  cargo xtask fetch-models
+  cargo build --release --locked -p ui --bin voidview
+}
+
+package() {
+  cd "$srcdir/voidview"
+  install -Dm755 target/release/voidview "$pkgdir/usr/bin/voidview"
+  install -Dm644 packaging/linux/io.github.xadips.voidview.desktop "$pkgdir/usr/share/applications/io.github.xadips.voidview.desktop"
+  install -Dm644 crates/ui/assets/voidview-dock-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg"
+  install -Dm644 "$srcdir/models/ppocr-v6-tiny/inference.onnx" "$pkgdir/usr/share/voidview/models/ppocr-v6-tiny/inference.onnx"
+  install -Dm644 "$srcdir/models/ppocr-v6-tiny/inference.yml" "$pkgdir/usr/share/voidview/models/ppocr-v6-tiny/inference.yml"
+  install -Dm644 packaging/licenses/PP-OCRv6-tiny-Apache-2.0.txt "$pkgdir/usr/share/voidview/models/ppocr-v6-tiny/LICENSE"
+  install -Dm644 crates/ui/fonts/LICENSE "$pkgdir/usr/share/licenses/$pkgname/Liberation-Fonts-LICENSE"
+  install -Dm644 crates/ui/fonts/plex/license.txt "$pkgdir/usr/share/licenses/$pkgname/IBM-Plex-LICENSE"
+  local notice
+  for notice in LICENSE NOTICE THIRD_PARTY_NOTICES; do
+    install -Dm644 "$notice" "$pkgdir/usr/share/licenses/$pkgname/$notice"
+  done
+}

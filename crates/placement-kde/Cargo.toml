@@ -1,0 +1,21 @@
+[package]
+name = "placement-kde"
+description = "Read-only KWin game window evidence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture" }
+serde.workspace = true
+serde_json.workspace = true
+
+tempfile.workspace = true
+tokio = { version = "1.54", features = ["rt", "time", "sync"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }

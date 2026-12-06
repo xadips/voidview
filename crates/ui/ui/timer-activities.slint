@@ -1,0 +1,159 @@
+import { SectionData, FissureCard, InvasionCard } from "data.slint";
+import { Tokens } from "tokens.slint";
+import { Label, Stamp, WindowControl } from "components.slint";
+
+component ActivityTab inherits Rectangle {
+    in property <string> text;
+    in property <int> index;
+    in property <int> selected;
+    callback choose(int);
+    height: 29px;
+    horizontal-stretch: 1;
+    background: root.selected == root.index ? Tokens.gold.with-alpha(0.16) : Tokens.well;
+    border-width: focus.has-focus ? 2px : 1px;
+    border-color: root.selected == root.index || focus.has-focus ? Tokens.gold : Tokens.rule;
+    accessible-role: tab;
+    accessible-label: root.text + " fissures";
+    accessible-checkable: true;
+    accessible-checked: root.selected == root.index;
+    accessible-action-default => { root.choose(root.index); }
+    forward-focus: focus;
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.choose(root.index); return accept; }
+            if event.text == Key.LeftArrow { root.choose(max(0, root.selected - 1)); return accept; }
+            if event.text == Key.RightArrow { root.choose(min(2, root.selected + 1)); return accept; }
+            if event.text == Key.Home { root.choose(0); return accept; }
+            if event.text == Key.End { root.choose(2); return accept; }
+            return reject;
+        }
+        TouchArea { clicked => { focus.focus(); root.choose(root.index); } }
+    }
+    Label { text: root.text; tint: root.selected == root.index ? Tokens.gold : Tokens.platinum-dim; h-align: center; v-align: center; }
+}
+
+component FissureTile inherits Rectangle {
+    in property <FissureCard> card;
+    in property <int> reveal-serial;
+    in property <int> reveal-row;
+    in property <int> row-index;
+    callback reveal(length);
+    changed reveal-serial => { if root.reveal-serial > 0 && root.row-index == root.reveal-row { root.reveal(root.absolute-position.y); } }
+    property <color> tier-color: root.card.tier-number == 1 ? #e59a51 : root.card.tier-number == 2 ? #a9bbc9
+        : root.card.tier-number == 3 ? #e1c463 : root.card.tier-number == 4 ? #e6ad40
+        : root.card.tier-number == 5 ? #b59af2 : root.card.tier-number == 6 ? #78d3c4 : Tokens.platinum-dim;
+    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-bright;
+    accessible-role: text;
+    accessible-label: root.card.tier + " " + root.card.mission + (root.card.storm-steel-path ? ", Steel Path" : "") + ", node faction " + root.card.faction + ", " + root.card.node + ", " + root.card.remaining + " remaining";
+    VerticalLayout {
+        padding: 7px; spacing: 3px;
+        HorizontalLayout {
+            spacing: 4px;
+            Label { text: root.card.tier; tint: root.tier-color; font-weight: 700; horizontal-stretch: 1; wrap: true; }
+            if root.card.storm-steel-path: Rectangle {
+                background: Tokens.rule; horizontal-stretch: 0;
+                preferred-width: steel-label.preferred-width + 8px;
+                height: steel-label.preferred-height + 4px;
+                steel-label := Label { x: 4px; y: 2px; text: "Steel Path"; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
+            }
+            Label { text: root.card.remaining; tint: Tokens.platinum; font-weight: 700; }
+        }
+        Label { text: root.card.mission; tint: Tokens.platinum; font-weight: 700; wrap: true; }
+        HorizontalLayout {
+            spacing: 5px;
+            Rectangle {
+                background: Tokens.rule; horizontal-stretch: 0;
+                preferred-width: faction-label.preferred-width + 8px;
+                height: faction-label.preferred-height + 4px;
+                faction-label := Label { x: 4px; y: 2px; text: root.card.faction; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
+            }
+            Label { text: root.card.node; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; }
+        }
+    }
+}
+
+component InvasionTile inherits Rectangle {
+    in property <InvasionCard> card;
+    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-bright;
+    accessible-role: text;
+    accessible-label: root.card.node + ". " + root.card.progress-label + ". Attacker " + root.card.attacker + ": " + root.card.attacker-reward + ". Defender " + root.card.defender + ": " + root.card.defender-reward;
+    VerticalLayout {
+        padding: 7px; spacing: 4px;
+        Label { text: root.card.node; font-weight: 700; tint: Tokens.platinum; wrap: true; }
+        Label { text: root.card.progress-label; tint: Tokens.platinum-dim; font-size: Tokens.size-small; wrap: true; }
+        if root.card.progress-known: progress-track := Rectangle {
+            height: 4px; background: Tokens.rule-bright;
+            progress-fill := Rectangle { x: 0px; y: 0px; width: parent.width * root.card.progress; height: parent.height; background: Tokens.timer-accent; }
+        }
+        Label { text: "Attacker · " + root.card.attacker + " — " + root.card.attacker-reward; tint: Tokens.platinum-dim; wrap: true; }
+        Label { text: "Defender · " + root.card.defender + " — " + root.card.defender-reward; tint: Tokens.platinum-dim; wrap: true; }
+    }
+}
+
+export component ActivitySection inherits Rectangle {
+    in property <SectionData> section;
+    in property <bool> wide;
+    in property <bool> collapsed;
+    in property <bool> show-all;
+    in property <int> reveal-serial;
+    in property <int> reveal-row;
+    callback reveal(length);
+    in-out property <int> fissure-tab;
+    callback toggle();
+    callback more();
+    property <bool> is-fissure: root.section.title == "VOID FISSURES";
+    property <[FissureCard]> fissures: root.fissure-tab == 0 ? root.section.fissures-normal : root.fissure-tab == 1 ? root.section.fissures-steel : root.section.fissures-storm;
+    property <int> card-count: root.is-fissure ? root.fissures.length : root.section.invasions.length;
+    background: Tokens.plate; border-width: 1px; border-color: Tokens.rule;
+    VerticalLayout {
+        padding: Tokens.tight; spacing: 5px;
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Label { text: root.is-fissure ? "✦" : "⚔"; tint: Tokens.timer-accent; font-size: Tokens.size-mark; v-align: center; }
+            Label { text: root.section.title; font-weight: 700; tint: Tokens.platinum; horizontal-stretch: 1; v-align: center; }
+            WindowControl {
+                label: (root.collapsed ? "Expand " : "Minimize ") + root.section.title;
+                accessible-expanded: !root.collapsed;
+                clicked => { root.toggle(); }
+                Path { width: 12px; height: 8px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    viewbox-width: 12; viewbox-height: 8;
+                    commands: root.collapsed ? "M 1 2 L 6 7 L 11 2" : "M 1 6 L 6 1 L 11 6";
+                    stroke: Tokens.platinum; stroke-width: 1.5px; }
+            }
+        }
+        if !root.collapsed: VerticalLayout {
+            spacing: 5px;
+            if root.is-fissure: HorizontalLayout {
+                spacing: 3px;
+                for label[i] in ["Normal", "Steel Path", "Storms"]: ActivityTab {
+                    text: label; index: i; selected: root.fissure-tab;
+                    choose(index) => { root.fissure-tab = index; }
+                }
+            }
+            if root.card-count == 0: Label { text: root.is-fissure ? "No active fissures in this group." : "No active invasions."; tint: Tokens.platinum-dim; wrap: true; }
+            if !root.wide: VerticalLayout {
+                spacing: 4px;
+                if root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.fissures: VerticalLayout { if root.show-all || i < 4: FissureTile { card: card; reveal-serial: root.reveal-serial; reveal-row: root.reveal-row; row-index: i; reveal(y) => { root.reveal(y); } } } }
+                if !root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.section.invasions: VerticalLayout { if root.show-all || i < 4: InvasionTile { card: card; } } }
+            }
+            if root.wide: HorizontalLayout {
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: start; spacing: 4px; horizontal-stretch: 1;
+                    if root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.fissures: VerticalLayout { if mod(i, 2) == 0 && (root.show-all || i < 4): FissureTile { card: card; reveal-serial: root.reveal-serial; reveal-row: root.reveal-row; row-index: i; reveal(y) => { root.reveal(y); } } } }
+                    if !root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.section.invasions: VerticalLayout { if mod(i, 2) == 0 && (root.show-all || i < 4): InvasionTile { card: card; } } }
+                }
+                VerticalLayout {
+                    alignment: start; spacing: 4px; horizontal-stretch: 1;
+                    if root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.fissures: VerticalLayout { if mod(i, 2) == 1 && (root.show-all || i < 4): FissureTile { card: card; reveal-serial: root.reveal-serial; reveal-row: root.reveal-row; row-index: i; reveal(y) => { root.reveal(y); } } } }
+                    if !root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.section.invasions: VerticalLayout { if mod(i, 2) == 1 && (root.show-all || i < 4): InvasionTile { card: card; } } }
+                }
+            }
+            if root.card-count > 4: Stamp {
+                text: root.show-all ? "SHOW LESS" : "SHOW ALL";
+                accessible-label: (root.show-all ? "Show less " : "Show all ") + root.section.title;
+                clicked => { root.more(); }
+            }
+        }
+    }
+}

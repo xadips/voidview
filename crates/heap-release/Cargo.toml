@@ -1,0 +1,21 @@
+[package]
+name = "heap-release"
+description = "Coalesced release of unused glibc heap pages after bulk work"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
+# The GNU/Linux implementation contains one audited FFI call.
+[lints.rust]
+unsafe_code = "deny"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

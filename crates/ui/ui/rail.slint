@@ -1,0 +1,305 @@
+// The navigation rail: a column of flat entries, an icon above a short label, the active page a
+// filled rounded pill in the accent colour. The icons are
+// vector paths on a 24-unit grid, no image assets.
+//
+// Sharpness: every edge of the rail (each pill, each icon box, the rule beside the page) falls on a
+// whole physical pixel, and the labels go through `Label`. At a fractional scale such as 1.6 a
+// logical size is not a whole number of physical pixels, so the geometry is computed here and
+// snapped through the scale factor instead of being left to the layout. Rust mirror of the snap
+// function: `ui::snap`; the headless test `tests/rail.rs` checks the results at 1.0, 1.5 and 1.6.
+
+import { Tokens } from "tokens.slint";
+import { PageData } from "data.slint";
+import { Label } from "components.slint";
+
+// Shared with the planned Mastery Helper relic route button. The silhouette and inner
+// segments are simplified from the supplied Void Relic outline for a small stroked glyph.
+export global RelicGlyph {
+    out property <string> commands:
+        "M 11.7 3.7 L 13 2 L 14 3.3 L 13.7 5 C 17.3 5.2 20 8.1 20.5 11.7 "
+        + "L 21.5 13.3 L 20.3 15 L 20.5 17 L 18.7 18.2 L 18.2 19.7 L 15.8 20 "
+        + "L 13 22 L 10.8 20.6 L 8.2 20.4 L 6.7 19 L 5 18.3 L 5.2 16.5 L 3.6 15 "
+        + "L 4 12.8 L 3.4 11.4 L 4.4 9.5 L 4.7 8 L 6.5 7.2 L 7.3 5.7 L 9.8 5.4 Z "
+        + "M 9.9 5.8 C 6.5 6.6 5 9.1 5.3 12.1 C 5.6 16 8 18.6 11.7 19.2 "
+        + "C 15.8 19.5 19 16.3 18.8 12.5 C 18.6 9 16.4 6.2 13 5.7 "
+        + "C 11.9 5.5 10.8 5.5 9.9 5.8 Z M 9.9 6 C 9.2 8.9 10.7 10.1 10.7 13.2 "
+        + "L 10.7 19 M 10.8 14 C 11.2 11.3 12.2 10.6 13.6 10.3 "
+        + "M 11 18.4 C 12.1 15.7 13.2 16.3 14.3 15.1 M 16 7.8 L 16.7 10.4 "
+        + "M 16.4 12.5 L 16.5 14.3 M 14.65 7.4 A .75 .75 0 1 1 13.15 7.4 "
+        + "A .75 .75 0 1 1 14.65 7.4 M 16.5 11.5 A 1 1 0 1 1 14.5 11.5 "
+        + "A 1 1 0 1 1 16.5 11.5 M 16.6 15 A 1 1 0 1 1 14.6 15 A 1 1 0 1 1 16.6 15";
+}
+
+// One glyph, stroked, in a square box whose origin and side are whole physical pixels.
+export component NavIcon inherits Rectangle {
+    in property <string> commands;
+    in property <string> fill-commands: "";
+    in property <color> tint;
+    in property <length> glyph-size: Tokens.rail-icon;
+    in property <length> stroke-size: 1.75px;
+
+    pure function snap(v: length) -> length {
+        round(v / 1phx) * 1phx
+    }
+    // The side and the stroke are whole physical pixels, the stroke at least one.
+    property <length> side: root.snap(root.glyph-size);
+    property <length> stroke: max(1phx, root.snap(root.stroke-size));
+
+    width: root.side;
+    height: root.side;
+
+    glyph := Path {
+        x: root.snap(root.absolute-position.x) - root.absolute-position.x;
+        y: root.snap(root.absolute-position.y) - root.absolute-position.y;
+        width: root.side;
+        height: root.side;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.commands;
+        stroke: root.tint;
+        stroke-width: root.stroke;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    if root.fill-commands != "": Path {
+        x: glyph.x;
+        y: glyph.y;
+        width: root.side;
+        height: root.side;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.fill-commands;
+        fill: root.tint;
+    }
+}
+
+// One destination: a flat button, a pill when it is the current page.
+component NavEntry inherits Rectangle {
+    // A hairline is whole physical pixels thick and never thinner than one.
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <string> text;
+    in property <string> glyph-route;
+    in property <bool> current;
+    // The rail has the keyboard focus: the current entry carries the ring.
+    in property <bool> ring;
+    callback clicked;
+
+    pure function snap(v: length) -> length {
+        round(v / 1phx) * 1phx
+    }
+
+    // The glyph of a destination, by its route. A page the rail does not know gets a plain square.
+    pure function glyph-for(route: string) -> string {
+        route == "collection" ? "M 4 4 H 10 V 10 H 4 Z M 14 4 H 20 V 10 H 14 Z M 4 14 H 10 V 20 H 4 Z M 14 14 H 20 V 20 H 14 Z"
+        : route == "foundry" ? "M 4 20 H 20 M 6 20 L 8 11 H 16 L 18 20 M 9 11 V 7 L 12 4 L 15 7 V 11 M 10 15 H 14"
+        : route == "rewards" ? "M 12 3 L 14.6 9.2 L 21 9.8 L 16.2 14.1 L 17.6 20.5 L 12 17.2 L 6.4 20.5 L 7.8 14.1 L 3 9.8 L 9.4 9.2 Z"
+        : route == "market" ? "M 5 8 H 19 L 18 20 H 6 Z M 9 8 V 6 A 3 3 0 0 1 15 6 V 8"
+        : route == "rivens" ? "M 3 5 H 21 L 12 20 Z M 5.5 16 L 12 5 L 18.5 16 Z"
+        : route == "relics" ? RelicGlyph.commands
+        : route == "timers" ? "M 12 3 A 9 9 0 1 1 12 21 A 9 9 0 1 1 12 3 Z M 12 7 V 12 L 15.5 14"
+        : route == "setup" ? "M 4 7 H 20 M 4 12 H 20 M 4 17 H 20 M 9 4.5 V 9.5 M 15 9.5 V 14.5 M 8 14.5 V 19.5"
+        : route == "diagnostics" ? "M 3 12 H 7 L 9.5 5 L 14 19 L 16.5 12 H 21"
+        : route == "live-check" ? "M 4 12 L 9 17 L 20 6"
+        : "M 5 5 H 19 V 19 H 5 Z"
+    }
+
+    property <color> ink: root.current ? Tokens.on-accent
+        : area.has-hover ? Tokens.platinum
+        : Tokens.platinum-dim;
+
+    // Keep the compact icon/title block centred with a one-pixel edge margin.
+    property <length> block: Tokens.rail-icon + Tokens.rail-label-gap + label.preferred-height;
+    property <length> icon-top: max(1px, (root.height - root.block) / 2);
+
+    border-radius: root.snap(Tokens.rail-pill-radius);
+    background: root.current ? Tokens.accent : (area.has-hover ? Tokens.rail-hover : transparent);
+    border-width: root.current && root.ring ? root.hair * 2 : 0px;
+    border-color: Tokens.gold;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    area := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    icon := NavIcon {
+        x: (root.width - self.width) / 2;
+        y: root.icon-top;
+        commands: root.glyph-for(root.glyph-route);
+        fill-commands: root.glyph-route == "rivens" ? "M 10 10 H 14 L 12 13.5 Z" : "";
+        stroke-size: root.glyph-route == "rivens" || root.glyph-route == "relics" ? 1.25px : 1.75px;
+        tint: root.ink;
+    }
+    label := Label {
+        text: root.text;
+        font-family: Tokens.rail-face;
+        font-size: Tokens.rail-label-size;
+        font-weight: 700;
+        tint: root.ink;
+        x: 2px;
+        y: root.icon-top + Tokens.rail-icon + Tokens.rail-label-gap;
+        width: root.width - 4px;
+        h-align: center;
+        elide: true;
+    }
+}
+
+// The rail. `current` is the index of the page on show; the entries after `pages` are the live
+// check's. Up and Down move the selection and switch the page at once, Home and End jump to the
+// ends; Tab leaves the rail for the page.
+export component NavRail inherits Rectangle {
+    // A hairline is whole physical pixels thick and never thinner than one.
+    property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    in property <[PageData]> pages;
+    // One more entry after the pages: the live check's page.
+    in property <bool> extra;
+    in-out property <int> current;
+    callback selected(int);
+    out property <bool> focused: scope.has-focus;
+    // The focus ring shows for the keyboard, not after a click: a click sets this until a key is
+    // pressed or the focus leaves.
+    property <bool> pointer-focus;
+    property <bool> ring: scope.has-focus && !root.pointer-focus;
+    property <int> count: root.pages.length + (root.extra ? 1 : 0);
+
+    pure function snap(v: length) -> length {
+        round(v / 1phx) * 1phx
+    }
+    // The offset, relative to `origin` (a window-absolute position), at which `origin + offset`
+    // falls on a whole physical pixel.
+    pure function rel(origin: length, offset: length) -> length {
+        root.snap(origin + offset) - origin
+    }
+
+    // Keep the full destination name while making the rail easier to scan.
+    pure function readable-title(title: string) -> string {
+        title == "COLLECTION" ? "Collection"
+        : title == "FOUNDRY" ? "Foundry"
+        : title == "REWARDS" ? "Rewards"
+        : title == "SELLING" ? "Selling"
+        : title == "MARKET" ? "Market"
+        : title == "RIVENS" ? "Rivens"
+        : title == "RELICS" ? "Relics"
+        : title == "TIMERS" ? "Timers"
+        : title == "SETTINGS" ? "Settings"
+        : title == "DIAGNOSTICS" ? "Diagnostics"
+        : title == "LIVE CHECK" ? "Live check"
+        : title
+    }
+
+    // The distance between the tops of two entries: the usual one, less when the window is too
+    // short for all of them.
+    property <length> pitch: min(
+        Tokens.rail-entry-height + Tokens.rail-gap,
+        (root.height - 2 * Tokens.rail-pad + Tokens.rail-gap) / max(1, root.count)
+    );
+
+    // Geometry of entry `i` in the rail's own coordinates, edges on whole physical pixels.
+    public pure function entry-top(i: int) -> length {
+        root.rel(root.absolute-position.y, Tokens.rail-pad + i * root.pitch)
+    }
+    public pure function entry-bottom(i: int) -> length {
+        root.rel(root.absolute-position.y, Tokens.rail-pad + i * root.pitch + root.pitch - Tokens.rail-gap)
+    }
+    public pure function entry-left() -> length {
+        root.rel(root.absolute-position.x, (root.width - Tokens.rail-entry-width) / 2)
+    }
+    public pure function entry-right() -> length {
+        root.rel(root.absolute-position.x, (root.width + Tokens.rail-entry-width) / 2)
+    }
+    // The middle of entry `i`, in window coordinates: where a click lands.
+    public pure function centre-x() -> length {
+        root.absolute-position.x + (root.entry-left() + root.entry-right()) / 2
+    }
+    public pure function centre-y(i: int) -> length {
+        root.absolute-position.y + (root.entry-top(i) + root.entry-bottom(i)) / 2
+    }
+
+    width: root.snap(Tokens.rail-width);
+    background: Tokens.plate;
+    forward-focus: scope;
+
+    changed focused => {
+        if !root.focused {
+            root.pointer-focus = false;
+        }
+    }
+
+    function select(index: int) {
+        root.current = max(0, min(root.count - 1, index));
+        root.selected(root.current);
+    }
+
+    function step(by: int) {
+        root.select(root.current + by);
+    }
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End {
+                root.pointer-focus = false;
+            }
+            if event.text == Key.UpArrow {
+                root.step(-1);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.step(1);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.select(0);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.select(root.count - 1);
+                return accept;
+            }
+            return reject;
+        }
+
+        for destination[i] in root.pages: NavEntry {
+            x: root.entry-left();
+            y: root.entry-top(i);
+            width: root.entry-right() - root.entry-left();
+            height: root.entry-bottom(i) - root.entry-top(i);
+            text: root.readable-title(destination.title);
+            glyph-route: destination.route;
+            current: i == root.current;
+            ring: root.ring;
+            clicked => {
+                root.select(i);
+                root.pointer-focus = true;
+                scope.focus();
+            }
+        }
+        if root.extra: NavEntry {
+            x: root.entry-left();
+            y: root.entry-top(root.pages.length);
+            width: root.entry-right() - root.entry-left();
+            height: root.entry-bottom(root.pages.length) - root.entry-top(root.pages.length);
+            text: root.readable-title("LIVE CHECK");
+            glyph-route: "live-check";
+            current: root.current == root.pages.length;
+            ring: root.ring;
+            clicked => {
+                root.select(root.pages.length);
+                root.pointer-focus = true;
+                scope.focus();
+            }
+        }
+    }
+
+    // The edge beside the page.
+    Rectangle {
+        x: parent.width - root.hair;
+        width: root.hair;
+        background: Tokens.rule;
+    }
+}

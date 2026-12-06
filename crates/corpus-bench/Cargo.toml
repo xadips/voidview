@@ -1,0 +1,52 @@
+[package]
+name = "corpus-bench"
+description = "OCR corpus scoring and benchmark tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "corpus-score"
+required-features = ["engines"]
+
+[[bin]]
+name = "corpus-kiosk"
+required-features = ["engines"]
+
+[[bin]]
+name = "corpus-reward"
+required-features = ["engines"]
+
+[[test]]
+name = "corpus"
+required-features = ["engines"]
+
+[[test]]
+name = "kiosk_pipeline"
+required-features = ["engines"]
+
+[[test]]
+name = "reward_pipeline"
+required-features = ["engines"]
+
+[features]
+default = ["engines"]
+engines = ["recognize/rten", "dep:clap"]
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { workspace = true, optional = true }
+corpus = { path = "../corpus", default-features = false }
+recognize = { path = "../recognize", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+recognize = { path = "../recognize", default-features = false, features = ["test-support"] }
+tempfile.workspace = true

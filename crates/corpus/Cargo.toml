@@ -1,0 +1,36 @@
+[package]
+name = "corpus"
+description = "Labelled OCR corpus data and image ingestion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "corpus-ingest"
+path = "src/bin/corpus-ingest.rs"
+required-features = ["ingest-cli"]
+
+[features]
+default = ["ingest-cli"]
+ingest-cli = ["dep:clap"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tempfile.workspace = true
+clap = { workspace = true, optional = true }
+hud-geometry = { path = "../hud-geometry" }
+corpus-test-data = { path = "../corpus-test-data" }
+png = "0.18"
+recognize = { path = "../recognize", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+recognize = { path = "../recognize", default-features = false, features = ["test-support"] }
+tempfile.workspace = true

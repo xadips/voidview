@@ -1,0 +1,847 @@
+{
+  "set": "reward-title-bands",
+  "license": "GPL-3.0-only",
+  "provenance": "Reward screen captures with everything outside the title band blanked to exclude squad names, plus derived layouts and a prepared title crop. See NOTICE for attribution.",
+  "frames": [
+    {
+      "id": "reward-4card-1080p",
+      "file": "frames/reward-4card-1080p.png",
+      "sha256": "fc332d8fd5981e202c03bc27cf42013c806d1df91fbf87a8c156b7b4b3b68b9e",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/reward-screen-1920x1080.png",
+      "notes": "Blanked outside the title band.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Braton Prime Blueprint",
+          "rect": [
+            478,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            720,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Burston Prime Stock",
+          "rect": [
+            962,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Trumna Prime Blueprint",
+          "rect": [
+            1204,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-4card-800p",
+      "file": "frames/reward-4card-800p.png",
+      "sha256": "a8ec1c9a00931f806ae877bb97508036338707adcd526c3d2e134cb44ef34c61",
+      "width": 1280,
+      "height": 800,
+      "kind": "reward",
+      "origin": "derived",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/reward-screen-1280x800.png",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Braton Prime Blueprint",
+          "rect": [
+            282,
+            302,
+            177,
+            42
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            462,
+            302,
+            177,
+            42
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Burston Prime Stock",
+          "rect": [
+            641,
+            302,
+            177,
+            42
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Trumna Prime Blueprint",
+          "rect": [
+            820,
+            302,
+            177,
+            42
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-3card-1080p",
+      "file": "frames/reward-3card-1080p.png",
+      "sha256": "f32fbbebae2b8f2388be4aa0f9d2f1674caf30cf0b1d4dfb439fc3717701f7d2",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/reward-screen-three-cards.png",
+      "notes": "The four-card capture's own title strips re-laid at the three-card positions.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Braton Prime Blueprint",
+          "rect": [
+            599,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            841,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Burston Prime Stock",
+          "rect": [
+            1083,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-4card-wrapped",
+      "file": "frames/reward-4card-wrapped.png",
+      "sha256": "aa5ee4c1ff9ccc680ce6a721f49cfabd8a375b2452ecc53ce50ae414bff3b202",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "real",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "app/src-tauri/tests/fixtures/reward-screen-wrapped-title.png",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Caliban Prime Chassis Blueprint",
+          "rect": [
+            478,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Bronco Prime Receiver",
+          "rect": [
+            720,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 2,
+          "name": "Forma Blueprint",
+          "rect": [
+            962,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 3,
+          "name": "Caliban Prime Blueprint",
+          "rect": [
+            1204,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-1card-relay",
+      "file": "frames/reward-1card-relay.png",
+      "sha256": "d513dc8d989b92935305caa3523b3b3ca211c1dca5911a4b70460760f5155911",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "synthetic: slot 1 of reward-4card-1080p re-laid as the only card on a flat background",
+      "notes": "A solo run opens one relic; no real one-card capture exists yet.",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "2 X Forma Blueprint",
+          "rect": [
+            841,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "reward-2card-relay",
+      "file": "frames/reward-2card-relay.png",
+      "sha256": "1a09cbef7ab53569f161b5b4eb121a3356c69323006eccff66639023051c71c6",
+      "width": 1920,
+      "height": 1080,
+      "kind": "reward",
+      "origin": "synthetic",
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "source": "synthetic: slots 0 and 2 of reward-4card-1080p re-laid as two cards on a flat background",
+      "cards": [
+        {
+          "slot": 0,
+          "name": "Braton Prime Blueprint",
+          "rect": [
+            720,
+            408,
+            240,
+            58
+          ]
+        },
+        {
+          "slot": 1,
+          "name": "Burston Prime Stock",
+          "rect": [
+            962,
+            408,
+            240,
+            58
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    }
+  ],
+  "samples": [
+    {
+      "id": "reward-4card-1080p-card0",
+      "file": "crops/reward-4card-1080p-card0.png",
+      "sha256": "d29254cbac2e6f3273d02aa320fc668cfa4a853f3cb00fc390aaa90931cb400f",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "frame": "reward-4card-1080p",
+      "rect": [
+        478,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band."
+    },
+    {
+      "id": "reward-4card-1080p-card1",
+      "file": "crops/reward-4card-1080p-card1.png",
+      "sha256": "0e25b5e91d3c161553c5e5cd91b125684d780181399e762989db3a1a8264a12f",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-4card-1080p",
+      "rect": [
+        720,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band."
+    },
+    {
+      "id": "reward-4card-1080p-card2",
+      "file": "crops/reward-4card-1080p-card2.png",
+      "sha256": "a96e87e6f75ce1e1082029c7b1297c8508e534a4326ce5bc34093718be4ebde3",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "frame": "reward-4card-1080p",
+      "rect": [
+        962,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band."
+    },
+    {
+      "id": "reward-4card-1080p-card3",
+      "file": "crops/reward-4card-1080p-card3.png",
+      "sha256": "750c485ad36c79ea9f7431693c7b6c406e86e2001e9b382cdbb69bb5d453d896",
+      "kind": "reward-title",
+      "expected": "Trumna Prime Blueprint",
+      "frame": "reward-4card-1080p",
+      "rect": [
+        1204,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band."
+    },
+    {
+      "id": "reward-4card-1080p-card0@1440p",
+      "file": "crops/reward-4card-1080p-card0@1440p.png",
+      "sha256": "31672b0bf4eb9957856c3fc08eb3c5b6198d836ac3193f9ec1a517b1910d8245",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 2560x1440, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card1@1440p",
+      "file": "crops/reward-4card-1080p-card1@1440p.png",
+      "sha256": "ef1843e1e034ab82741580a46f1fd25439e556c212e5fff1c09080737e4d9597",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 2560x1440, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card2@1440p",
+      "file": "crops/reward-4card-1080p-card2@1440p.png",
+      "sha256": "48ea5fba4ccdf9d535411b3362649b24f6f6996abd7a59c2db850f537b04415f",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 2560x1440, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card3@1440p",
+      "file": "crops/reward-4card-1080p-card3@1440p.png",
+      "sha256": "0aea2815b944a30cf065bc6a8e839c5c847ea268fc7b006d1f14ed82912a82f9",
+      "kind": "reward-title",
+      "expected": "Trumna Prime Blueprint",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 2560x1440, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card0@2160p",
+      "file": "crops/reward-4card-1080p-card0@2160p.png",
+      "sha256": "1860de0ee4748d3d95059b9c1fbfd3d60ece745ef5aad45494a52122cca3c69f",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 3840x2160, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card1@2160p",
+      "file": "crops/reward-4card-1080p-card1@2160p.png",
+      "sha256": "53c8e51b8f37260f0bc4111188bebd638c660d66ea8851aee78b34e66b1cfd7b",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 3840x2160, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card2@2160p",
+      "file": "crops/reward-4card-1080p-card2@2160p.png",
+      "sha256": "735335a60d9567fc0c13fd34fe87439a564e99baf745501d68248241381acf53",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 3840x2160, not a native render."
+    },
+    {
+      "id": "reward-4card-1080p-card3@2160p",
+      "file": "crops/reward-4card-1080p-card3@2160p.png",
+      "sha256": "6afc990ab6d2964b21f6929aa21c2b082d4e0dcc3d00489dda1f6ff07273fb79",
+      "kind": "reward-title",
+      "expected": "Trumna Prime Blueprint",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "Blanked outside the title band. Catmull-Rom resample of the 1920x1080 frame to 3840x2160, not a native render."
+    },
+    {
+      "id": "reward-4card-800p-card0",
+      "file": "crops/reward-4card-800p-card0.png",
+      "sha256": "a4f7cd2f65727ff8d86a51f1fb969755c96bffe9e91508b96ec3b423c6f77106",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "frame": "reward-4card-800p",
+      "rect": [
+        282,
+        302,
+        177,
+        42
+      ],
+      "resolution": [
+        1280,
+        800
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render."
+    },
+    {
+      "id": "reward-4card-800p-card1",
+      "file": "crops/reward-4card-800p-card1.png",
+      "sha256": "492de95ff609d5abda981195f7f436b096f57e48645a1aa13726ed59f9258df6",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-4card-800p",
+      "rect": [
+        462,
+        302,
+        177,
+        42
+      ],
+      "resolution": [
+        1280,
+        800
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render."
+    },
+    {
+      "id": "reward-4card-800p-card2",
+      "file": "crops/reward-4card-800p-card2.png",
+      "sha256": "8ab558d8d1de3f915354a4b4e070a2ce2afb285af03ed0bd8e256fd4d5f10c0d",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "frame": "reward-4card-800p",
+      "rect": [
+        641,
+        302,
+        177,
+        42
+      ],
+      "resolution": [
+        1280,
+        800
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render."
+    },
+    {
+      "id": "reward-4card-800p-card3",
+      "file": "crops/reward-4card-800p-card3.png",
+      "sha256": "a55ca0cc00581fd56ba275eb09a666b3b1ce6dc425986360e4602fa62653b384",
+      "kind": "reward-title",
+      "expected": "Trumna Prime Blueprint",
+      "frame": "reward-4card-800p",
+      "rect": [
+        820,
+        302,
+        177,
+        42
+      ],
+      "resolution": [
+        1280,
+        800
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "derived",
+      "notes": "The 1920x1080 capture scaled by height and letterboxed to 16:10 (a Steam Deck's 1280x800); not a native render."
+    },
+    {
+      "id": "reward-3card-1080p-card0",
+      "file": "crops/reward-3card-1080p-card0.png",
+      "sha256": "d29254cbac2e6f3273d02aa320fc668cfa4a853f3cb00fc390aaa90931cb400f",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "frame": "reward-3card-1080p",
+      "rect": [
+        599,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic",
+      "notes": "The four-card capture's own title strips re-laid at the three-card positions."
+    },
+    {
+      "id": "reward-3card-1080p-card1",
+      "file": "crops/reward-3card-1080p-card1.png",
+      "sha256": "0e25b5e91d3c161553c5e5cd91b125684d780181399e762989db3a1a8264a12f",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-3card-1080p",
+      "rect": [
+        841,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic",
+      "notes": "The four-card capture's own title strips re-laid at the three-card positions."
+    },
+    {
+      "id": "reward-3card-1080p-card2",
+      "file": "crops/reward-3card-1080p-card2.png",
+      "sha256": "a96e87e6f75ce1e1082029c7b1297c8508e534a4326ce5bc34093718be4ebde3",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "frame": "reward-3card-1080p",
+      "rect": [
+        1083,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic",
+      "notes": "The four-card capture's own title strips re-laid at the three-card positions."
+    },
+    {
+      "id": "reward-4card-wrapped-card0",
+      "file": "crops/reward-4card-wrapped-card0.png",
+      "sha256": "73f06aa306d717cffb9b439b9cc4da44cedfd94b75a26e2361cf33975a1f1134",
+      "kind": "reward-title",
+      "expected": "Caliban Prime Chassis Blueprint",
+      "frame": "reward-4card-wrapped",
+      "rect": [
+        478,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3."
+    },
+    {
+      "id": "reward-4card-wrapped-card1",
+      "file": "crops/reward-4card-wrapped-card1.png",
+      "sha256": "69f1e64d517aff901782545ec5b18a185c32ea144493170913fb1bb5c6718162",
+      "kind": "reward-title",
+      "expected": "Bronco Prime Receiver",
+      "frame": "reward-4card-wrapped",
+      "rect": [
+        720,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3."
+    },
+    {
+      "id": "reward-4card-wrapped-card2",
+      "file": "crops/reward-4card-wrapped-card2.png",
+      "sha256": "1354a7a189e396a1415d5c5082818ee6a6d77e58e591bea0745e45b3abf6c9df",
+      "kind": "reward-title",
+      "expected": "Forma Blueprint",
+      "frame": "reward-4card-wrapped",
+      "rect": [
+        962,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3."
+    },
+    {
+      "id": "reward-4card-wrapped-card3",
+      "file": "crops/reward-4card-wrapped-card3.png",
+      "sha256": "f754fe4a3126181346c32311ef0f6c7a1dc2f56b5046cff956a5375e9e68af8a",
+      "kind": "reward-title",
+      "expected": "Caliban Prime Blueprint",
+      "frame": "reward-4card-wrapped",
+      "rect": [
+        1204,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "Blanked outside the title band. Slot 0 wraps onto two lines; a speck sits above slot 3."
+    },
+    {
+      "id": "reward-1card-relay-card0",
+      "file": "crops/reward-1card-relay-card0.png",
+      "sha256": "0e25b5e91d3c161553c5e5cd91b125684d780181399e762989db3a1a8264a12f",
+      "kind": "reward-title",
+      "expected": "2 X Forma Blueprint",
+      "frame": "reward-1card-relay",
+      "rect": [
+        841,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic",
+      "notes": "A solo run opens one relic; no real one-card capture exists yet."
+    },
+    {
+      "id": "reward-2card-relay-card0",
+      "file": "crops/reward-2card-relay-card0.png",
+      "sha256": "d29254cbac2e6f3273d02aa320fc668cfa4a853f3cb00fc390aaa90931cb400f",
+      "kind": "reward-title",
+      "expected": "Braton Prime Blueprint",
+      "frame": "reward-2card-relay",
+      "rect": [
+        720,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic"
+    },
+    {
+      "id": "reward-2card-relay-card1",
+      "file": "crops/reward-2card-relay-card1.png",
+      "sha256": "a96e87e6f75ce1e1082029c7b1297c8508e534a4326ce5bc34093718be4ebde3",
+      "kind": "reward-title",
+      "expected": "Burston Prime Stock",
+      "frame": "reward-2card-relay",
+      "rect": [
+        962,
+        408,
+        240,
+        58
+      ],
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "synthetic"
+    },
+    {
+      "id": "reward-ornament-prepared",
+      "file": "crops/reward-ornament-prepared.png",
+      "sha256": "d4d667b848820b2e6a03da4272ea141093cb3459082fa3f9a5d92b3c16696199",
+      "kind": "reward-title",
+      "expected": "Dual Zoren Prime Handle",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "theme": "teal",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "prepared": true,
+      "notes": "Prepared crop from the 2026-07-28 capture (binarised, 3x). A speck above the title prevented a single-block read."
+    }
+  ]
+}

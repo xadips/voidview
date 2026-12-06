@@ -1,0 +1,24 @@
+[package]
+name = "capture-portal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+capture = { path = "../capture" }
+ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "screencast"] }
+pipewire = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+futures-util = "0.3"
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile.workspace = true
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
+serde_json.workspace = true

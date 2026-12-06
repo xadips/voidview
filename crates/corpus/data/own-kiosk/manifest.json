@@ -1,0 +1,6457 @@
+{
+  "set": "own-kiosk",
+  "license": "GPL-3.0-only",
+  "provenance": "Own captures of the Ducat Kiosk, taken by the Voidview maintainers (GPL-3.0-only); frames are kept whole and were checked for personal data by whoever added them. Labels read by eye.",
+  "frames": [
+    {
+      "id": "ducats-1440-full-1",
+      "file": "frames/ducats-1440-full-1.png",
+      "sha256": "79e7e75c8af6458000a894766de2bf9dcaf7c7a6a4e1a20aedac2d13ec4b52f9",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "source": "own-kiosk/frames/ducats-1440-full-1.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          257
+        ],
+        [
+          0,
+          257,
+          93,
+          39
+        ],
+        [
+          1746,
+          257,
+          814,
+          39
+        ],
+        [
+          0,
+          296,
+          93,
+          802
+        ],
+        [
+          2331,
+          296,
+          42,
+          802
+        ],
+        [
+          2401,
+          296,
+          159,
+          802
+        ],
+        [
+          2373,
+          331,
+          28,
+          16
+        ],
+        [
+          2373,
+          382,
+          28,
+          16
+        ],
+        [
+          2373,
+          433,
+          28,
+          16
+        ],
+        [
+          2373,
+          484,
+          28,
+          16
+        ],
+        [
+          2373,
+          535,
+          28,
+          17
+        ],
+        [
+          2373,
+          587,
+          28,
+          16
+        ],
+        [
+          2373,
+          638,
+          28,
+          16
+        ],
+        [
+          2373,
+          689,
+          28,
+          16
+        ],
+        [
+          2373,
+          740,
+          28,
+          16
+        ],
+        [
+          2373,
+          791,
+          28,
+          16
+        ],
+        [
+          2373,
+          842,
+          28,
+          256
+        ],
+        [
+          0,
+          1098,
+          93,
+          212
+        ],
+        [
+          1746,
+          1098,
+          814,
+          212
+        ],
+        [
+          0,
+          1310,
+          2560,
+          130
+        ]
+      ],
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Ballistica Prime Blueprint",
+          "rect": [
+            101,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Guandao Prime Handle",
+          "rect": [
+            378,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Kogake Prime Gauntlet",
+          "rect": [
+            655,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Nagantaka Prime Blueprint",
+          "rect": [
+            931,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Nyx Prime Neuroptics Blueprint",
+          "rect": [
+            1208,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Scindo Prime Blade",
+          "rect": [
+            1485,
+            428,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Akarius Prime Receiver",
+          "rect": [
+            101,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            378,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Akbolto Prime Barrel",
+          "rect": [
+            655,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Akbronco Prime Link",
+          "rect": [
+            931,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Ballistica Prime Receiver",
+          "rect": [
+            1208,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Baza Prime Barrel",
+          "rect": [
+            1485,
+            724,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Corinth Prime Receiver",
+          "rect": [
+            101,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Dual Keres Prime Handle",
+          "rect": [
+            378,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Euphona Prime Barrel",
+          "rect": [
+            655,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Gara Prime Chassis Blueprint",
+          "rect": [
+            931,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Kogake Prime Blueprint",
+          "rect": [
+            1208,
+            1020,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Kronen Prime Handle",
+          "rect": [
+            1485,
+            1020,
+            253,
+            91
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Guandao Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            296,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            296,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Kogake Prime Gauntlet",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            347,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            347,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Nagantaka Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            398,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            398,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Nyx Prime Neuroptics Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            449,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            449,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Scindo Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            500,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            500,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Baza Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            552,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            552,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Ballistica Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            603,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            603,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Akbronco Prime Link",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            654,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            654,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Akbolto Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            705,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            705,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Fragor Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            756,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            756,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Akarius Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            807,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            807,
+            891,
+            35
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "ducats-1440-full-2",
+      "file": "frames/ducats-1440-full-2.png",
+      "sha256": "c28e9cbeecd36f1978dfa1f99ca4e5466d9679e3b62e3340a1085b21ce81662f",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "source": "own-kiosk/frames/ducats-1440-full-2.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          257
+        ],
+        [
+          0,
+          257,
+          93,
+          39
+        ],
+        [
+          1746,
+          257,
+          814,
+          39
+        ],
+        [
+          0,
+          296,
+          93,
+          802
+        ],
+        [
+          2331,
+          296,
+          42,
+          802
+        ],
+        [
+          2401,
+          296,
+          159,
+          802
+        ],
+        [
+          2373,
+          331,
+          28,
+          16
+        ],
+        [
+          2373,
+          382,
+          28,
+          16
+        ],
+        [
+          2373,
+          433,
+          28,
+          16
+        ],
+        [
+          2373,
+          484,
+          28,
+          16
+        ],
+        [
+          2373,
+          535,
+          28,
+          17
+        ],
+        [
+          2373,
+          587,
+          28,
+          16
+        ],
+        [
+          2373,
+          638,
+          28,
+          16
+        ],
+        [
+          2373,
+          689,
+          28,
+          16
+        ],
+        [
+          2373,
+          740,
+          28,
+          16
+        ],
+        [
+          2373,
+          791,
+          28,
+          16
+        ],
+        [
+          2373,
+          842,
+          28,
+          16
+        ],
+        [
+          2373,
+          893,
+          28,
+          16
+        ],
+        [
+          2373,
+          944,
+          28,
+          16
+        ],
+        [
+          2373,
+          995,
+          28,
+          17
+        ],
+        [
+          2373,
+          1047,
+          28,
+          16
+        ],
+        [
+          0,
+          1098,
+          93,
+          212
+        ],
+        [
+          1746,
+          1098,
+          814,
+          212
+        ],
+        [
+          0,
+          1310,
+          2560,
+          130
+        ]
+      ],
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Cedo Prime Stock",
+          "rect": [
+            101,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Corinth Prime Blueprint",
+          "rect": [
+            378,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Corvas Prime Receiver",
+          "rect": [
+            655,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Dual Kamas Prime Blueprint",
+          "rect": [
+            931,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Fang Prime Blade",
+          "rect": [
+            1208,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Galatine Prime Blade",
+          "rect": [
+            1485,
+            328,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Hystrix Prime Barrel",
+          "rect": [
+            101,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Karyst Prime Blueprint",
+          "rect": [
+            378,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Kogake Prime Boot",
+          "rect": [
+            655,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Kronen Prime Blueprint",
+          "rect": [
+            931,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Lex Prime Barrel",
+          "rect": [
+            1208,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Lex Prime Receiver",
+          "rect": [
+            1485,
+            624,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Magnus Prime Blueprint",
+          "rect": [
+            101,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Masseter Prime Handle",
+          "rect": [
+            378,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Nagantaka Prime Barrel",
+          "rect": [
+            655,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Nami Skyla Prime Blueprint",
+          "rect": [
+            931,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Okina Prime Blade",
+          "rect": [
+            1208,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Panthera Prime Blueprint",
+          "rect": [
+            1485,
+            920,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 0,
+          "row": 3,
+          "name": "Paris Prime Lower Limb",
+          "rect": [
+            101,
+            1216,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 1,
+          "row": 3,
+          "name": "Paris Prime String",
+          "rect": [
+            378,
+            1216,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 2,
+          "row": 3,
+          "name": "Quassus Prime Handle",
+          "rect": [
+            655,
+            1216,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 3,
+          "row": 3,
+          "name": "Scourge Prime Blade",
+          "rect": [
+            931,
+            1216,
+            253,
+            91
+          ]
+        },
+        {
+          "col": 4,
+          "row": 3,
+          "name": "Strun Prime Receiver",
+          "rect": [
+            1208,
+            1216,
+            253,
+            91
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Ballistica Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            296,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            296,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Akbronco Prime Link",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            347,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            347,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Akbolto Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            398,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            398,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Fragor Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            449,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            449,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Akarius Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            500,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            500,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Dual Kamas Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            552,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            552,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Corvas Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            603,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            603,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Afuris Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            654,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            654,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Aksomati Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            705,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            705,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Braton Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            756,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            756,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Galatine Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            807,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            807,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 11,
+          "name": "Masseter Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            858,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            858,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 12,
+          "name": "Nagantaka Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            909,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            909,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 13,
+          "name": "Nami Skyla Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            960,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            960,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 14,
+          "name": "Quassus Prime Handle",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            1012,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            1012,
+            891,
+            35
+          ]
+        },
+        {
+          "index": 15,
+          "name": "Strun Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            1675,
+            1063,
+            656,
+            35
+          ],
+          "quantity_rect": [
+            1440,
+            1063,
+            891,
+            35
+          ]
+        }
+      ],
+      "scroll_dy": -100
+    },
+    {
+      "id": "ducats-1440-legacy-1",
+      "file": "frames/ducats-1440-legacy-1.png",
+      "sha256": "8a96d549bd33b67387a1de87bad7e67cc09c9fd52e028101c4510fffa8718b77",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "source": "own-kiosk/frames/ducats-1440-legacy-1.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          430
+        ],
+        [
+          0,
+          430,
+          57,
+          26
+        ],
+        [
+          2047,
+          430,
+          513,
+          26
+        ],
+        [
+          0,
+          456,
+          57,
+          506
+        ],
+        [
+          2047,
+          456,
+          43,
+          506
+        ],
+        [
+          2400,
+          456,
+          160,
+          506
+        ],
+        [
+          0,
+          962,
+          57,
+          126
+        ],
+        [
+          2047,
+          962,
+          513,
+          126
+        ],
+        [
+          0,
+          1088,
+          2560,
+          352
+        ]
+      ],
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Ballistica Prime Blueprint",
+          "rect": [
+            63,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Guandao Prime Handle",
+          "rect": [
+            245,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Kogake Prime Gauntlet",
+          "rect": [
+            427,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Nagantaka Prime Blueprint",
+          "rect": [
+            609,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Nyx Prime Neuroptics Blueprint",
+          "rect": [
+            791,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Scindo Prime Blade",
+          "rect": [
+            973,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 0,
+          "name": "Akarius Prime Receiver",
+          "rect": [
+            1155,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 0,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            1337,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 0,
+          "name": "Akbolto Prime Barrel",
+          "rect": [
+            1519,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 0,
+          "name": "Akbronco Prime Link",
+          "rect": [
+            1701,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 0,
+          "name": "Ballistica Prime Receiver",
+          "rect": [
+            1883,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Baza Prime Barrel",
+          "rect": [
+            63,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Corinth Prime Receiver",
+          "rect": [
+            245,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Dual Keres Prime Handle",
+          "rect": [
+            427,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Euphona Prime Barrel",
+          "rect": [
+            609,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Gara Prime Chassis Blueprint",
+          "rect": [
+            791,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Kogake Prime Blueprint",
+          "rect": [
+            973,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 1,
+          "name": "Kronen Prime Handle",
+          "rect": [
+            1155,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 1,
+          "name": "Larkspur Prime Receiver",
+          "rect": [
+            1337,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 1,
+          "name": "Larkspur Prime Stock",
+          "rect": [
+            1519,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 1,
+          "name": "Lavos Prime Blueprint",
+          "rect": [
+            1701,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 1,
+          "name": "Magnus Prime Receiver",
+          "rect": [
+            1883,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Masseter Prime Blueprint",
+          "rect": [
+            63,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Ninkondi Prime Chain",
+          "rect": [
+            245,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Okina Prime Handle",
+          "rect": [
+            427,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Pangolin Prime Blade",
+          "rect": [
+            609,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Pyrana Prime Receiver",
+          "rect": [
+            791,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Scindo Prime Blueprint",
+          "rect": [
+            973,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 2,
+          "name": "Shade Prime Systems",
+          "rect": [
+            1155,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 2,
+          "name": "Steflos Prime Stock",
+          "rect": [
+            1337,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 2,
+          "name": "Sybaris Prime Receiver",
+          "rect": [
+            1519,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 2,
+          "name": "Tekko Prime Blueprint",
+          "rect": [
+            1701,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 2,
+          "name": "Trumna Prime Stock",
+          "rect": [
+            1883,
+            904,
+            158,
+            60
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Ballistica Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            456,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            456,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Kogake Prime Gauntlet",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            488,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            488,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Nagantaka Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            520,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            520,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Kogake Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            552,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            552,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Scindo Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            584,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            584,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Pangolin Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            616,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            616,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Larkspur Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            648,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            648,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Sybaris Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            680,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            680,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Ballistica Prime Lower Limb",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            712,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            712,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Akbolto Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            744,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            744,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Larkspur Prime Stock",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            776,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            776,
+            310,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    },
+    {
+      "id": "ducats-1440-legacy-2",
+      "file": "frames/ducats-1440-legacy-2.png",
+      "sha256": "98b678702404139294a089323eee604521f19506c941287b080b7752ca59e298",
+      "width": 2560,
+      "height": 1440,
+      "kind": "kiosk",
+      "origin": "real",
+      "theme": "purple-dark",
+      "scale": 63,
+      "interface": "legacy",
+      "hdr": false,
+      "source": "own-kiosk/frames/ducats-1440-legacy-2.png",
+      "masks": [
+        [
+          0,
+          0,
+          2560,
+          430
+        ],
+        [
+          0,
+          430,
+          57,
+          26
+        ],
+        [
+          2047,
+          430,
+          513,
+          26
+        ],
+        [
+          0,
+          456,
+          57,
+          506
+        ],
+        [
+          2047,
+          456,
+          43,
+          506
+        ],
+        [
+          2400,
+          456,
+          160,
+          506
+        ],
+        [
+          0,
+          962,
+          57,
+          126
+        ],
+        [
+          2047,
+          962,
+          513,
+          126
+        ],
+        [
+          0,
+          1088,
+          2560,
+          352
+        ]
+      ],
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes",
+      "tiles": [
+        {
+          "col": 0,
+          "row": 0,
+          "name": "Ballistica Prime Blueprint",
+          "rect": [
+            63,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 0,
+          "name": "Guandao Prime Handle",
+          "rect": [
+            245,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 0,
+          "name": "Kogake Prime Gauntlet",
+          "rect": [
+            427,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 0,
+          "name": "Nagantaka Prime Blueprint",
+          "rect": [
+            609,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 0,
+          "name": "Nyx Prime Neuroptics Blueprint",
+          "rect": [
+            791,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 0,
+          "name": "Scindo Prime Blade",
+          "rect": [
+            973,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 0,
+          "name": "Akarius Prime Receiver",
+          "rect": [
+            1155,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 0,
+          "name": "Fragor Prime Handle",
+          "rect": [
+            1337,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 0,
+          "name": "Akbolto Prime Barrel",
+          "rect": [
+            1519,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 0,
+          "name": "Akbronco Prime Link",
+          "rect": [
+            1701,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 0,
+          "name": "Ballistica Prime Receiver",
+          "rect": [
+            1883,
+            534,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 0,
+          "row": 1,
+          "name": "Baza Prime Barrel",
+          "rect": [
+            63,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 1,
+          "name": "Corinth Prime Receiver",
+          "rect": [
+            245,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 1,
+          "name": "Dual Keres Prime Handle",
+          "rect": [
+            427,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 1,
+          "name": "Euphona Prime Barrel",
+          "rect": [
+            609,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 1,
+          "name": "Gara Prime Chassis Blueprint",
+          "rect": [
+            791,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 1,
+          "name": "Kogake Prime Blueprint",
+          "rect": [
+            973,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 1,
+          "name": "Kronen Prime Handle",
+          "rect": [
+            1155,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 1,
+          "name": "Larkspur Prime Receiver",
+          "rect": [
+            1337,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 1,
+          "name": "Larkspur Prime Stock",
+          "rect": [
+            1519,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 1,
+          "name": "Lavos Prime Blueprint",
+          "rect": [
+            1701,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 1,
+          "name": "Magnus Prime Receiver",
+          "rect": [
+            1883,
+            719,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 0,
+          "row": 2,
+          "name": "Masseter Prime Blueprint",
+          "rect": [
+            63,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 1,
+          "row": 2,
+          "name": "Ninkondi Prime Chain",
+          "rect": [
+            245,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 2,
+          "row": 2,
+          "name": "Okina Prime Handle",
+          "rect": [
+            427,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 3,
+          "row": 2,
+          "name": "Pangolin Prime Blade",
+          "rect": [
+            609,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 4,
+          "row": 2,
+          "name": "Pyrana Prime Receiver",
+          "rect": [
+            791,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 5,
+          "row": 2,
+          "name": "Scindo Prime Blueprint",
+          "rect": [
+            973,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 6,
+          "row": 2,
+          "name": "Shade Prime Systems",
+          "rect": [
+            1155,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 7,
+          "row": 2,
+          "name": "Steflos Prime Stock",
+          "rect": [
+            1337,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 8,
+          "row": 2,
+          "name": "Sybaris Prime Receiver",
+          "rect": [
+            1519,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 9,
+          "row": 2,
+          "name": "Tekko Prime Blueprint",
+          "rect": [
+            1701,
+            904,
+            158,
+            60
+          ]
+        },
+        {
+          "col": 10,
+          "row": 2,
+          "name": "Trumna Prime Stock",
+          "rect": [
+            1883,
+            904,
+            158,
+            60
+          ]
+        }
+      ],
+      "basket": [
+        {
+          "index": 0,
+          "name": "Pangolin Prime Blade",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            456,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            456,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Larkspur Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            488,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            488,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Sybaris Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            520,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            520,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Ballistica Prime Lower Limb",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            552,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            552,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Akbolto Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            584,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            584,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Larkspur Prime Stock",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            616,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            616,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Tekko Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            648,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            648,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Magnus Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            680,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            680,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 8,
+          "name": "Lavos Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            712,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            712,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 9,
+          "name": "Akbronco Prime Link",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            744,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            744,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 10,
+          "name": "Ballistica Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            776,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            776,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 11,
+          "name": "Corinth Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            808,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            808,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 12,
+          "name": "Cedo Prime Stock",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            840,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            840,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 13,
+          "name": "Bronco Prime Receiver",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            872,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            872,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 14,
+          "name": "Braton Prime Barrel",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            904,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            904,
+            310,
+            26
+          ]
+        },
+        {
+          "index": 15,
+          "name": "Tiberon Prime Blueprint",
+          "quantity": 1,
+          "name_rect": [
+            2090,
+            936,
+            310,
+            26
+          ],
+          "quantity_rect": [
+            2090,
+            936,
+            310,
+            26
+          ]
+        }
+      ],
+      "scroll_dy": 0
+    }
+  ],
+  "samples": [
+    {
+      "id": "ducats-1440-full-1-c0r0",
+      "file": "crops/ducats-1440-full-1-c0r0.png",
+      "sha256": "b4872ebe1244c4589002eda6213fd69bb80e97d0827ef73df37d60e34aa7d9cb",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        101,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c1r0",
+      "file": "crops/ducats-1440-full-1-c1r0.png",
+      "sha256": "c77907458d96351ab34d74b404677af082964649742079fc1b00024e14383cbe",
+      "kind": "kiosk-label",
+      "expected": "Guandao Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        378,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c2r0",
+      "file": "crops/ducats-1440-full-1-c2r0.png",
+      "sha256": "edfb90832084683757c006085bdea35dfe22104bdc5b153ea03f0bfaad80a6f3",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Gauntlet",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        655,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c3r0",
+      "file": "crops/ducats-1440-full-1-c3r0.png",
+      "sha256": "28d5fd2a5ce55c8e65385bdee39d71e1302d7feed75a0ec5fdf60c6ca08600c9",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        931,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c4r0",
+      "file": "crops/ducats-1440-full-1-c4r0.png",
+      "sha256": "ed40001151237dec67b967c2764e7babb004b648d7ded6f71cb3432956612b0e",
+      "kind": "kiosk-label",
+      "expected": "Nyx Prime Neuroptics Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1208,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c5r0",
+      "file": "crops/ducats-1440-full-1-c5r0.png",
+      "sha256": "9c07e486e1e08e205197a7bfbd13408880fcfd219ffe9c13829be21f1a563bf5",
+      "kind": "kiosk-label",
+      "expected": "Scindo Prime Blade",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1485,
+        428,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c0r1",
+      "file": "crops/ducats-1440-full-1-c0r1.png",
+      "sha256": "1d8efdb3278788312966f65a07e8dd0d71df9bcdfa730c30839b48636083c52d",
+      "kind": "kiosk-label",
+      "expected": "Akarius Prime Receiver",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        101,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c1r1",
+      "file": "crops/ducats-1440-full-1-c1r1.png",
+      "sha256": "4d02a1e933e77318d3cabb1b9ceafcfb27c4e9390f76d482fda644a012cc13f3",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        378,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c2r1",
+      "file": "crops/ducats-1440-full-1-c2r1.png",
+      "sha256": "a6d425e993b6ef2ec240e5e9b5ea26e4e1434e2b84dfb980cbfa7f0e33aa720b",
+      "kind": "kiosk-label",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        655,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c3r1",
+      "file": "crops/ducats-1440-full-1-c3r1.png",
+      "sha256": "4d8c33087fdc6a8d43fef9ce1e2709dcf677afb400be6e5b06597e1b3c146285",
+      "kind": "kiosk-label",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        931,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c4r1",
+      "file": "crops/ducats-1440-full-1-c4r1.png",
+      "sha256": "6c81ecead432571a713f16d465585c5240b58eafbc5d9ad89b3a7ec7b45a4f23",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1208,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c5r1",
+      "file": "crops/ducats-1440-full-1-c5r1.png",
+      "sha256": "c3a43e62d9dbcbc2ad98e2a6537bc3e396c628356302d4c96ff57d15ab55ae10",
+      "kind": "kiosk-label",
+      "expected": "Baza Prime Barrel",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1485,
+        724,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c0r2",
+      "file": "crops/ducats-1440-full-1-c0r2.png",
+      "sha256": "42aa20db4cdc7fad561a26ea25dc868de20b54557db8aff3352de6ef8eb9a237",
+      "kind": "kiosk-label",
+      "expected": "Corinth Prime Receiver",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        101,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c1r2",
+      "file": "crops/ducats-1440-full-1-c1r2.png",
+      "sha256": "8970b2e660b8ba1cf27f5f1ec49bcf4da6fa6c2f40b970d546e41221556e905e",
+      "kind": "kiosk-label",
+      "expected": "Dual Keres Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        378,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c2r2",
+      "file": "crops/ducats-1440-full-1-c2r2.png",
+      "sha256": "064a0cb49808cc0c310f2625c989e6ef09a02c0cee2d0d50c569512b514d8c96",
+      "kind": "kiosk-label",
+      "expected": "Euphona Prime Barrel",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        655,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c3r2",
+      "file": "crops/ducats-1440-full-1-c3r2.png",
+      "sha256": "de66ea064fa878930e20c61c5190bd6d672b6c9384127cc5f5d47fcaa216e034",
+      "kind": "kiosk-label",
+      "expected": "Gara Prime Chassis Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        931,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c4r2",
+      "file": "crops/ducats-1440-full-1-c4r2.png",
+      "sha256": "74630e6d5f6b823b9b03ce74c093a03e810bf7d658116d9b1990e6161f76a724",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1208,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-c5r2",
+      "file": "crops/ducats-1440-full-1-c5r2.png",
+      "sha256": "f29bf1491bf8aed601701fb55c6e9471afe1aa4819daaa36a0da62b2815f770e",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1485,
+        1020,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket0-name",
+      "file": "crops/ducats-1440-full-1-basket0-name.png",
+      "sha256": "b61acb6e3115b0aa1612a9536bc95cedde977395afc7d49f900e1f70b76c5ef2",
+      "kind": "basket-name",
+      "expected": "Guandao Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        296,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket0-qty",
+      "file": "crops/ducats-1440-full-1-basket0-qty.png",
+      "sha256": "4985eb1e1f5e9e7e524f8dae8819e68790cd1c417d7b5d2cccbc8e729dc1108c",
+      "kind": "quantity",
+      "expected": "Guandao Prime Handle",
+      "quantity": 1,
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1440,
+        296,
+        891,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket1-name",
+      "file": "crops/ducats-1440-full-1-basket1-name.png",
+      "sha256": "eed49f80cb9c07273a5ddb8f47b32a3b7bca42ad5638d805d4af699806b3f89e",
+      "kind": "basket-name",
+      "expected": "Kogake Prime Gauntlet",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        347,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket1-qty",
+      "file": "crops/ducats-1440-full-1-basket1-qty.png",
+      "sha256": "1e62979957ade24181ce07a632695ca16879f46dec7b284516a11d67d594e487",
+      "kind": "quantity",
+      "expected": "Kogake Prime Gauntlet",
+      "quantity": 1,
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1440,
+        347,
+        891,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket2-name",
+      "file": "crops/ducats-1440-full-1-basket2-name.png",
+      "sha256": "7c198b1a411708271e4e59b9703908da654864f9a8ef8cf4378cc8f78d9a5ee5",
+      "kind": "basket-name",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        398,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket3-name",
+      "file": "crops/ducats-1440-full-1-basket3-name.png",
+      "sha256": "325847805ddfa039318756b404ea5855625661d436affa9cdb2f8d25efca4d29",
+      "kind": "basket-name",
+      "expected": "Nyx Prime Neuroptics Blueprint",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        449,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket4-name",
+      "file": "crops/ducats-1440-full-1-basket4-name.png",
+      "sha256": "3c05191bb060604034d425cb1fc68346e54e32a28a6cf80130514504c9d865da",
+      "kind": "basket-name",
+      "expected": "Scindo Prime Blade",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        500,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket5-name",
+      "file": "crops/ducats-1440-full-1-basket5-name.png",
+      "sha256": "4f77e4490527d528b2d580d6d0d1d1ecc4979490ff395cec22a669c16812313c",
+      "kind": "basket-name",
+      "expected": "Baza Prime Barrel",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        552,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket6-name",
+      "file": "crops/ducats-1440-full-1-basket6-name.png",
+      "sha256": "bbf160c1055ea0bfb0620fb63415d03dfe8bd95e64123a3b706a06838a31107f",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        603,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket7-name",
+      "file": "crops/ducats-1440-full-1-basket7-name.png",
+      "sha256": "fe57c4409c00ee5de07a8680b7faae909b55ce80c8d0cdc1f9834fb07b4f0414",
+      "kind": "basket-name",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        654,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket8-name",
+      "file": "crops/ducats-1440-full-1-basket8-name.png",
+      "sha256": "315a912adf5e927634ecf7e93f949e0396baf12962e8c858457e8bcf5125ade3",
+      "kind": "basket-name",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        705,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket9-name",
+      "file": "crops/ducats-1440-full-1-basket9-name.png",
+      "sha256": "d70be454856488261afb8bb8fdcef246d0ab2f1de45c7ab53d6877dcf14668c9",
+      "kind": "basket-name",
+      "expected": "Fragor Prime Handle",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        756,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-1-basket10-name",
+      "file": "crops/ducats-1440-full-1-basket10-name.png",
+      "sha256": "745e16f032720a1b4c5d3f29e8a01f514b74590d4a4c50537626ff3bcb88af25",
+      "kind": "basket-name",
+      "expected": "Akarius Prime Receiver",
+      "frame": "ducats-1440-full-1",
+      "rect": [
+        1675,
+        807,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c0r0",
+      "file": "crops/ducats-1440-full-2-c0r0.png",
+      "sha256": "db5bdf0c168cac420fb3a96713a214ea10e627be9a099c9df8a0ccc12335b5b6",
+      "kind": "kiosk-label",
+      "expected": "Cedo Prime Stock",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        101,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c1r0",
+      "file": "crops/ducats-1440-full-2-c1r0.png",
+      "sha256": "5ed735c7373bd94759e2d47830a25b765db4e920b0adc7262a5a37e9a4b82f88",
+      "kind": "kiosk-label",
+      "expected": "Corinth Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        378,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c2r0",
+      "file": "crops/ducats-1440-full-2-c2r0.png",
+      "sha256": "e28a1c9034f1f4fa52c0b53bbd1378de6372966a6817a3bc6d97d8f0f1096f0f",
+      "kind": "kiosk-label",
+      "expected": "Corvas Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        655,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c3r0",
+      "file": "crops/ducats-1440-full-2-c3r0.png",
+      "sha256": "6088dbc2fdd3f2d6ed8fdc6eeafde22d2c59a99a8b141029d26b8f12347e0a4b",
+      "kind": "kiosk-label",
+      "expected": "Dual Kamas Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        931,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c4r0",
+      "file": "crops/ducats-1440-full-2-c4r0.png",
+      "sha256": "91cd78140e56c9bf3984e74f3541972739e2dd56de016e67f19f755c8f540481",
+      "kind": "kiosk-label",
+      "expected": "Fang Prime Blade",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1208,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c5r0",
+      "file": "crops/ducats-1440-full-2-c5r0.png",
+      "sha256": "53cf25761affd142224cd4c9fc991bb49f9f54c6084a672d46e17cc07a8f44b5",
+      "kind": "kiosk-label",
+      "expected": "Galatine Prime Blade",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1485,
+        328,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c0r1",
+      "file": "crops/ducats-1440-full-2-c0r1.png",
+      "sha256": "01d23d63a93bb9ef718d132a19a7edb0d271a92bdc2ecb28deacc4b54fa1ea45",
+      "kind": "kiosk-label",
+      "expected": "Hystrix Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        101,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c1r1",
+      "file": "crops/ducats-1440-full-2-c1r1.png",
+      "sha256": "e2bb7c2d0fc2a733665e1ebc628697d0a703c763a332056b85d9011757b9b4c6",
+      "kind": "kiosk-label",
+      "expected": "Karyst Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        378,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c2r1",
+      "file": "crops/ducats-1440-full-2-c2r1.png",
+      "sha256": "34e2be2032aeb8bac42ea0e1a233b97e10b4444ceabbcf5aa7508994f5f83ccd",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Boot",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        655,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c3r1",
+      "file": "crops/ducats-1440-full-2-c3r1.png",
+      "sha256": "474ff45d1e69df3f243530d3eaab94c271b078bd1c78644e85bce9dcfcbeca27",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        931,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c4r1",
+      "file": "crops/ducats-1440-full-2-c4r1.png",
+      "sha256": "4099bf7c8aa64706f957ec44d4aa8650d08288e06e5af939a110755fd23eddb2",
+      "kind": "kiosk-label",
+      "expected": "Lex Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1208,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c5r1",
+      "file": "crops/ducats-1440-full-2-c5r1.png",
+      "sha256": "4c6d15350cf141fcd22e411c73f4c2f2c586e2bca9840c2885b140b16a279fa4",
+      "kind": "kiosk-label",
+      "expected": "Lex Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1485,
+        624,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c0r2",
+      "file": "crops/ducats-1440-full-2-c0r2.png",
+      "sha256": "babfd3655a67092bf87296980168987b2a9ad312a1c2466e02231591784d5621",
+      "kind": "kiosk-label",
+      "expected": "Magnus Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        101,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c1r2",
+      "file": "crops/ducats-1440-full-2-c1r2.png",
+      "sha256": "4a2c35a79dcb290e3a6b2117844754997e5e28b9d9bcb31807ec7fc5d5727f02",
+      "kind": "kiosk-label",
+      "expected": "Masseter Prime Handle",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        378,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c2r2",
+      "file": "crops/ducats-1440-full-2-c2r2.png",
+      "sha256": "e7da1c682b194a4fbd3b25dbf099e639c6aa006e45c9d1e05a9310f7798412fe",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        655,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c3r2",
+      "file": "crops/ducats-1440-full-2-c3r2.png",
+      "sha256": "0cd6ab6c75a7b0e2a0b9016fc8dd93f9aea307160a52efc6b9085a0437f55d1b",
+      "kind": "kiosk-label",
+      "expected": "Nami Skyla Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        931,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c4r2",
+      "file": "crops/ducats-1440-full-2-c4r2.png",
+      "sha256": "eb59135837e2909bea8425146384bf7c36de3b18ea23777f7b2aea21c0d84c3d",
+      "kind": "kiosk-label",
+      "expected": "Okina Prime Blade",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1208,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c5r2",
+      "file": "crops/ducats-1440-full-2-c5r2.png",
+      "sha256": "fce0c6653101ce45228d06cd16b53f07b9a8010ac48b0f3dc102b1111c2fc89a",
+      "kind": "kiosk-label",
+      "expected": "Panthera Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1485,
+        920,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c0r3",
+      "file": "crops/ducats-1440-full-2-c0r3.png",
+      "sha256": "becce8d232600ab548a139a2035f01ffc30911b58754472e8fc79b4c3a969140",
+      "kind": "kiosk-label",
+      "expected": "Paris Prime Lower Limb",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        101,
+        1216,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c1r3",
+      "file": "crops/ducats-1440-full-2-c1r3.png",
+      "sha256": "c4e3ea26704b5a2fc430552475bc778e5f102016d6eecb7b76b2548434a3f6a1",
+      "kind": "kiosk-label",
+      "expected": "Paris Prime String",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        378,
+        1216,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c2r3",
+      "file": "crops/ducats-1440-full-2-c2r3.png",
+      "sha256": "723b1a1972e06a21437df22afe4a4c9a99d9b272a6dfab2dd6ffdf45fd015145",
+      "kind": "kiosk-label",
+      "expected": "Quassus Prime Handle",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        655,
+        1216,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c3r3",
+      "file": "crops/ducats-1440-full-2-c3r3.png",
+      "sha256": "8b04b4c827077147db8dfafc9f68ed64600dfb6920354bd75bcd1700176c0d9b",
+      "kind": "kiosk-label",
+      "expected": "Scourge Prime Blade",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        931,
+        1216,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-c4r3",
+      "file": "crops/ducats-1440-full-2-c4r3.png",
+      "sha256": "248f2edd6be46395bdce55295636ca9a0c195ddcdf5e62d320f9eef053f02bfa",
+      "kind": "kiosk-label",
+      "expected": "Strun Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1208,
+        1216,
+        253,
+        91
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket0-name",
+      "file": "crops/ducats-1440-full-2-basket0-name.png",
+      "sha256": "0476b4e25fe8da1eb04de4d170c48694a674193a2c4520a25d26fe35634355ea",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        296,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket0-qty",
+      "file": "crops/ducats-1440-full-2-basket0-qty.png",
+      "sha256": "0a580e4d8c59bc7776569b6ceb5a86fc09a865e03fca8eb7c6e613df6a79b507",
+      "kind": "quantity",
+      "expected": "Ballistica Prime Receiver",
+      "quantity": 1,
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1440,
+        296,
+        891,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket1-name",
+      "file": "crops/ducats-1440-full-2-basket1-name.png",
+      "sha256": "fbed4b6ada475d8312bd09a11f3d357395c6e2671f8233c9b72000869bb45aa4",
+      "kind": "basket-name",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        347,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket1-qty",
+      "file": "crops/ducats-1440-full-2-basket1-qty.png",
+      "sha256": "5cb254c811501dcd46d629af6da0b6eb24d48718736206222d79db447cf3d246",
+      "kind": "quantity",
+      "expected": "Akbronco Prime Link",
+      "quantity": 1,
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1440,
+        347,
+        891,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket2-name",
+      "file": "crops/ducats-1440-full-2-basket2-name.png",
+      "sha256": "d34def339526f15d6e083959d835eaafb52509f80cfaece13e3b30004ed1d173",
+      "kind": "basket-name",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        398,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket3-name",
+      "file": "crops/ducats-1440-full-2-basket3-name.png",
+      "sha256": "7861c876164cc17ab98bb433e45a962b21ee72968320da46fbf7265a35a0e6da",
+      "kind": "basket-name",
+      "expected": "Fragor Prime Handle",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        449,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket4-name",
+      "file": "crops/ducats-1440-full-2-basket4-name.png",
+      "sha256": "424e26add3507be90cc9f5c5e729c8b4cb62212bd8d368734703d5d8dba11ff4",
+      "kind": "basket-name",
+      "expected": "Akarius Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        500,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket5-name",
+      "file": "crops/ducats-1440-full-2-basket5-name.png",
+      "sha256": "190ef741aa850de8a7864483012e232bb17c3d20c0f7d7d90af7e9a3330a540c",
+      "kind": "basket-name",
+      "expected": "Dual Kamas Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        552,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket6-name",
+      "file": "crops/ducats-1440-full-2-basket6-name.png",
+      "sha256": "a82bd7fceae03629f96a2f84f287af60c582b504b222b3955d29bf6c9d56bc22",
+      "kind": "basket-name",
+      "expected": "Corvas Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        603,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket7-name",
+      "file": "crops/ducats-1440-full-2-basket7-name.png",
+      "sha256": "b0fde48d75e833e0b5697242db978a75eebe19f804c0a811293730d6bc318143",
+      "kind": "basket-name",
+      "expected": "Afuris Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        654,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket8-name",
+      "file": "crops/ducats-1440-full-2-basket8-name.png",
+      "sha256": "fcd946a5d1762cec842392ef6abeb43ad5f9ed6e246268dada600bc79ac784d3",
+      "kind": "basket-name",
+      "expected": "Aksomati Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        705,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket9-name",
+      "file": "crops/ducats-1440-full-2-basket9-name.png",
+      "sha256": "d751f817c25db654daabf59157253db92d3b4d723ef9f97d425ef4effbe5687a",
+      "kind": "basket-name",
+      "expected": "Braton Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        756,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket10-name",
+      "file": "crops/ducats-1440-full-2-basket10-name.png",
+      "sha256": "242df75eee60cb37cbd90f7c4f6bf0af55e2dd5bf2028f32376079cb4f20f51c",
+      "kind": "basket-name",
+      "expected": "Galatine Prime Blade",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        807,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket11-name",
+      "file": "crops/ducats-1440-full-2-basket11-name.png",
+      "sha256": "b07f07a821830bb6c073af98c573d8c23df11a6c0598d29a09218ca1fe89922a",
+      "kind": "basket-name",
+      "expected": "Masseter Prime Handle",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        858,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket12-name",
+      "file": "crops/ducats-1440-full-2-basket12-name.png",
+      "sha256": "3a624780c12b6141631540666c4f3268da1146c1a42e90af136bb42f9b748307",
+      "kind": "basket-name",
+      "expected": "Nagantaka Prime Barrel",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        909,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket13-name",
+      "file": "crops/ducats-1440-full-2-basket13-name.png",
+      "sha256": "ca203fcea960a0b4de10da97c928865ad2527ec53622749d5d31bd29168b47f9",
+      "kind": "basket-name",
+      "expected": "Nami Skyla Prime Blueprint",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        960,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket14-name",
+      "file": "crops/ducats-1440-full-2-basket14-name.png",
+      "sha256": "25185a99cf46663e01ed730ef24c591428f30465bab1792bf96fe2ba09ff52cf",
+      "kind": "basket-name",
+      "expected": "Quassus Prime Handle",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        1012,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-full-2-basket15-name",
+      "file": "crops/ducats-1440-full-2-basket15-name.png",
+      "sha256": "7c7ba64b286852d42e174f8a257c587694eb15c9cfde4be877b74088a7a651e9",
+      "kind": "basket-name",
+      "expected": "Strun Prime Receiver",
+      "frame": "ducats-1440-full-2",
+      "rect": [
+        1675,
+        1063,
+        656,
+        35
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 100,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Full interface, grid and basket scrolled; scroll-dy measured from label positions; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c0r0",
+      "file": "crops/ducats-1440-legacy-1-c0r0.png",
+      "sha256": "08163c46d0bd2533142627d0392a5f4ef0872a9255bca91e457d72461062afa3",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        63,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c1r0",
+      "file": "crops/ducats-1440-legacy-1-c1r0.png",
+      "sha256": "871763f5d0861dc7a77f54a26f39e2f307e11ba91aa85aaf5097d9df36fab414",
+      "kind": "kiosk-label",
+      "expected": "Guandao Prime Handle",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        245,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c2r0",
+      "file": "crops/ducats-1440-legacy-1-c2r0.png",
+      "sha256": "26e2ac9138d14242d5f46865f2cc11c7ef64f4aa66fe72c5ccf112f7b4730555",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Gauntlet",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        427,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c3r0",
+      "file": "crops/ducats-1440-legacy-1-c3r0.png",
+      "sha256": "e97bb4c29f4605d54599e47d246234e440f3e47f644802f53f9de00dbe11cd26",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        609,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c4r0",
+      "file": "crops/ducats-1440-legacy-1-c4r0.png",
+      "sha256": "387aa49f08304d3b1d66d7966064bec1edc54f10691bfd684cf404a78e07beb8",
+      "kind": "kiosk-label",
+      "expected": "Nyx Prime Neuroptics Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        791,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c5r0",
+      "file": "crops/ducats-1440-legacy-1-c5r0.png",
+      "sha256": "73e48f0dc4318b179fc2f483295fab377118f77abe71135f346eb7b699197140",
+      "kind": "kiosk-label",
+      "expected": "Scindo Prime Blade",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        973,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c6r0",
+      "file": "crops/ducats-1440-legacy-1-c6r0.png",
+      "sha256": "ad4be63bf57f4c8f095927ea534b28b266c5ef53a7d40f03deb78fb2f8fe0f05",
+      "kind": "kiosk-label",
+      "expected": "Akarius Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1155,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c7r0",
+      "file": "crops/ducats-1440-legacy-1-c7r0.png",
+      "sha256": "bb62ee23ad0b938d4f8366c668ad1a83b95ef7e9edddafb092a2ccc5f0986bf1",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1337,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c8r0",
+      "file": "crops/ducats-1440-legacy-1-c8r0.png",
+      "sha256": "eaca5e165d1e715a14ddf509542fca39a09172e79814a86cc6442e04550f55f1",
+      "kind": "kiosk-label",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1519,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c9r0",
+      "file": "crops/ducats-1440-legacy-1-c9r0.png",
+      "sha256": "e83651b2c735785ea639670d2d78940211ea8fcb87634f7833e0b23ef62e5395",
+      "kind": "kiosk-label",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1701,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c10r0",
+      "file": "crops/ducats-1440-legacy-1-c10r0.png",
+      "sha256": "a07f5fc386086e36cfa45250616e23ed5c705d182d128d24cb4270023fd76d80",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1883,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c0r1",
+      "file": "crops/ducats-1440-legacy-1-c0r1.png",
+      "sha256": "d1badbca9c7a64d191435fa13e4bdd986d928ae694b5332514cba68b3abefca6",
+      "kind": "kiosk-label",
+      "expected": "Baza Prime Barrel",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        63,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c1r1",
+      "file": "crops/ducats-1440-legacy-1-c1r1.png",
+      "sha256": "ed46b378228220ca1a0b0c68368526983cb3b49de8173df28b7f6562a0553770",
+      "kind": "kiosk-label",
+      "expected": "Corinth Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        245,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c2r1",
+      "file": "crops/ducats-1440-legacy-1-c2r1.png",
+      "sha256": "5e38fb1547ac692dab55859e7aed9d2b12a4c740419aeedd4b0e96d13b6f3c1e",
+      "kind": "kiosk-label",
+      "expected": "Dual Keres Prime Handle",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        427,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c3r1",
+      "file": "crops/ducats-1440-legacy-1-c3r1.png",
+      "sha256": "ad22b2a6c6e8b1c0bf1597d79b4384c638e60fc518ba1504208fbf410ad07665",
+      "kind": "kiosk-label",
+      "expected": "Euphona Prime Barrel",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        609,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c4r1",
+      "file": "crops/ducats-1440-legacy-1-c4r1.png",
+      "sha256": "b441bfcd6c3c3ca1c9628ab21a1ab237cad06fa9963a218dcd367a60db3b444e",
+      "kind": "kiosk-label",
+      "expected": "Gara Prime Chassis Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        791,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c5r1",
+      "file": "crops/ducats-1440-legacy-1-c5r1.png",
+      "sha256": "4936921c1f0f6a52dbb2ef2bd455651d16064275ac15644b0173ba202399033c",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        973,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c6r1",
+      "file": "crops/ducats-1440-legacy-1-c6r1.png",
+      "sha256": "9bcb75101dcf1ad8c281959850ed1c065d414df1ee16ef50380d795b96f5b7b9",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Handle",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1155,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c7r1",
+      "file": "crops/ducats-1440-legacy-1-c7r1.png",
+      "sha256": "5adf3e30e9cc01420b1f0464b129a1e62c523f48de86e9e17606a0654b83b1b3",
+      "kind": "kiosk-label",
+      "expected": "Larkspur Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1337,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c8r1",
+      "file": "crops/ducats-1440-legacy-1-c8r1.png",
+      "sha256": "4be405bdf2508ab6b3c9dfaaaf6ff4ab2336167bd43fb8ea1e9d336805fadc35",
+      "kind": "kiosk-label",
+      "expected": "Larkspur Prime Stock",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1519,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c9r1",
+      "file": "crops/ducats-1440-legacy-1-c9r1.png",
+      "sha256": "000803eba7069534fdbbf3396de013e7e7ad86317a5dc26670f71bb1029389ae",
+      "kind": "kiosk-label",
+      "expected": "Lavos Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1701,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c10r1",
+      "file": "crops/ducats-1440-legacy-1-c10r1.png",
+      "sha256": "05f642ad39b01a70108d5fbd13e5271a6685634c9f9ccad77d1b320366c3bba0",
+      "kind": "kiosk-label",
+      "expected": "Magnus Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1883,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c0r2",
+      "file": "crops/ducats-1440-legacy-1-c0r2.png",
+      "sha256": "3c5b0a770d4a2f7b76189848b25e39cbef3b429228b5cc9b24056752e7728ea6",
+      "kind": "kiosk-label",
+      "expected": "Masseter Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        63,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c1r2",
+      "file": "crops/ducats-1440-legacy-1-c1r2.png",
+      "sha256": "cc734f060f8ecac11918c526b44ac3bf5d5b5417072a70e817778c5415fda064",
+      "kind": "kiosk-label",
+      "expected": "Ninkondi Prime Chain",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        245,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c2r2",
+      "file": "crops/ducats-1440-legacy-1-c2r2.png",
+      "sha256": "43f850156430a311dbf6611ff10c986a953e6b52d1ed3840557379c5f853e66e",
+      "kind": "kiosk-label",
+      "expected": "Okina Prime Handle",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        427,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c3r2",
+      "file": "crops/ducats-1440-legacy-1-c3r2.png",
+      "sha256": "2943df689703b9069b8b46c9c0a56e304b19a794fc93fafb96c1b68f103cb50e",
+      "kind": "kiosk-label",
+      "expected": "Pangolin Prime Blade",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        609,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c4r2",
+      "file": "crops/ducats-1440-legacy-1-c4r2.png",
+      "sha256": "15ae1b1fed7ebe762a3af85393add0f40fc3cb84a44421a0ba7d0ceaf824df25",
+      "kind": "kiosk-label",
+      "expected": "Pyrana Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        791,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c5r2",
+      "file": "crops/ducats-1440-legacy-1-c5r2.png",
+      "sha256": "5fbf8c72df365e40dd1a7e4311eb42807d9c37f3ae05c2a4d955a89103e50169",
+      "kind": "kiosk-label",
+      "expected": "Scindo Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        973,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c6r2",
+      "file": "crops/ducats-1440-legacy-1-c6r2.png",
+      "sha256": "0ba9068810166e4b82cd8e6ef3e2c313ab894f74c6c920adcec400a4aabaa184",
+      "kind": "kiosk-label",
+      "expected": "Shade Prime Systems",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1155,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c7r2",
+      "file": "crops/ducats-1440-legacy-1-c7r2.png",
+      "sha256": "eb6b0e6746ba92e5ab61b9c9832004cad0c862450928170ec052abbff104c3fe",
+      "kind": "kiosk-label",
+      "expected": "Steflos Prime Stock",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1337,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c8r2",
+      "file": "crops/ducats-1440-legacy-1-c8r2.png",
+      "sha256": "72a883bc280fe798d554ed16ad35a978fdaf2e85a1e8f2e80e299f1ad93dc5be",
+      "kind": "kiosk-label",
+      "expected": "Sybaris Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1519,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c9r2",
+      "file": "crops/ducats-1440-legacy-1-c9r2.png",
+      "sha256": "5159e867ea69fe010b0df18be37b129d925144a389ce6e76ecc12a28a7d6ad44",
+      "kind": "kiosk-label",
+      "expected": "Tekko Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1701,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-c10r2",
+      "file": "crops/ducats-1440-legacy-1-c10r2.png",
+      "sha256": "12b68a2887a3a65360eb3eb72b7edb6b6f5367e3bdebbac641e1af259905e441",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Stock",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        1883,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket0-name",
+      "file": "crops/ducats-1440-legacy-1-basket0-name.png",
+      "sha256": "dee54298475cb7b059fd1f00f46bdbada0ff1ba519d47b64f50b3a1348079823",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        456,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket0-qty",
+      "file": "crops/ducats-1440-legacy-1-basket0-qty.png",
+      "sha256": "dee54298475cb7b059fd1f00f46bdbada0ff1ba519d47b64f50b3a1348079823",
+      "kind": "quantity",
+      "expected": "Ballistica Prime Blueprint",
+      "quantity": 1,
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        456,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket1-name",
+      "file": "crops/ducats-1440-legacy-1-basket1-name.png",
+      "sha256": "ecb313396b55317c530df422ea3f20632bb41be3240118cc386d7243c6f18a1a",
+      "kind": "basket-name",
+      "expected": "Kogake Prime Gauntlet",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        488,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket1-qty",
+      "file": "crops/ducats-1440-legacy-1-basket1-qty.png",
+      "sha256": "ecb313396b55317c530df422ea3f20632bb41be3240118cc386d7243c6f18a1a",
+      "kind": "quantity",
+      "expected": "Kogake Prime Gauntlet",
+      "quantity": 1,
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        488,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket2-name",
+      "file": "crops/ducats-1440-legacy-1-basket2-name.png",
+      "sha256": "42a623e0966919532c24716a0640b1643d271baebadbc1c1666071d2257a5bde",
+      "kind": "basket-name",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        520,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket3-name",
+      "file": "crops/ducats-1440-legacy-1-basket3-name.png",
+      "sha256": "55b11dcdc50878a762e7fac24cbb15f411acd1abd51d7f6f39ae87ff19ec6ef5",
+      "kind": "basket-name",
+      "expected": "Kogake Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        552,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket4-name",
+      "file": "crops/ducats-1440-legacy-1-basket4-name.png",
+      "sha256": "8ed2badb313de11366580680f10d5dcef9d906f049a304b4f710b751e48e3d37",
+      "kind": "basket-name",
+      "expected": "Scindo Prime Blueprint",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        584,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket5-name",
+      "file": "crops/ducats-1440-legacy-1-basket5-name.png",
+      "sha256": "afe41d2c4b4216775caae734ba1e2bbc3c412f295b5fe945415fcc933ed07798",
+      "kind": "basket-name",
+      "expected": "Pangolin Prime Blade",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        616,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket6-name",
+      "file": "crops/ducats-1440-legacy-1-basket6-name.png",
+      "sha256": "818d00ecaa8423183ddacc7062607bee08beffd840a586d1be8b8940bbd214a6",
+      "kind": "basket-name",
+      "expected": "Larkspur Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        648,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket7-name",
+      "file": "crops/ducats-1440-legacy-1-basket7-name.png",
+      "sha256": "06bf18ddc80eb1aa70efe9834cff9ee5262fc7d6a5bb9eac9e7660c9c84e9522",
+      "kind": "basket-name",
+      "expected": "Sybaris Prime Receiver",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        680,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket8-name",
+      "file": "crops/ducats-1440-legacy-1-basket8-name.png",
+      "sha256": "a4ca8d5bdfb472ae65a56cdd4871ecaf4eda080852eaf7b708c312a9cbcc366d",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Lower Limb",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        712,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket9-name",
+      "file": "crops/ducats-1440-legacy-1-basket9-name.png",
+      "sha256": "1596628409878052676854284b50127b15d113e02f9c12c6f5e14a1fc05f2e00",
+      "kind": "basket-name",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        744,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-1-basket10-name",
+      "file": "crops/ducats-1440-legacy-1-basket10-name.png",
+      "sha256": "8a9d19dc64361f13de1b6f2869264031fd36e82c57413483abd6c865c921177e",
+      "kind": "basket-name",
+      "expected": "Larkspur Prime Stock",
+      "frame": "ducats-1440-legacy-1",
+      "rect": [
+        2090,
+        776,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest; balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c0r0",
+      "file": "crops/ducats-1440-legacy-2-c0r0.png",
+      "sha256": "ce6327557b2cded1f6185d394b89bb63b569abf41c03c929bd9ae1121ff2e3bd",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        63,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c1r0",
+      "file": "crops/ducats-1440-legacy-2-c1r0.png",
+      "sha256": "e59558a91ee78fc482e84828d1f99bf048c68e685a3b3ea24a02ae54124ead22",
+      "kind": "kiosk-label",
+      "expected": "Guandao Prime Handle",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        245,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c2r0",
+      "file": "crops/ducats-1440-legacy-2-c2r0.png",
+      "sha256": "be90be47329cc74e7a758e38724ba6957cf454fa0f9ab2a184c5c6cd3fe3dfee",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Gauntlet",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        427,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c3r0",
+      "file": "crops/ducats-1440-legacy-2-c3r0.png",
+      "sha256": "a01c4867d48e53db79cffc6c38c52941c837786cb46bcff5c3e12a8f2ddd822d",
+      "kind": "kiosk-label",
+      "expected": "Nagantaka Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        609,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c4r0",
+      "file": "crops/ducats-1440-legacy-2-c4r0.png",
+      "sha256": "11ada1a4abdf4201e72cb7c3e3f9d773ea2af8569a8d377f390617b197a7301a",
+      "kind": "kiosk-label",
+      "expected": "Nyx Prime Neuroptics Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        791,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c5r0",
+      "file": "crops/ducats-1440-legacy-2-c5r0.png",
+      "sha256": "6f9008b1f5029306880a7c373a64812d97d43b5f9c8d8b3a3cedbb2a693cc99a",
+      "kind": "kiosk-label",
+      "expected": "Scindo Prime Blade",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        973,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c6r0",
+      "file": "crops/ducats-1440-legacy-2-c6r0.png",
+      "sha256": "80b8603a0ac2ebe9348e0586289dd06c1728ab92727d65cec159f95fd41ed697",
+      "kind": "kiosk-label",
+      "expected": "Akarius Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1155,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c7r0",
+      "file": "crops/ducats-1440-legacy-2-c7r0.png",
+      "sha256": "aed7c539bb4b9d7657704109c391e18483496e408a9a8d16f618aa24bc7a6cc1",
+      "kind": "kiosk-label",
+      "expected": "Fragor Prime Handle",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1337,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c8r0",
+      "file": "crops/ducats-1440-legacy-2-c8r0.png",
+      "sha256": "ab7bad4b807954308a6dbad1bd84e857aa1b35a47afb11333ce8fed3688cd7e2",
+      "kind": "kiosk-label",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1519,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c9r0",
+      "file": "crops/ducats-1440-legacy-2-c9r0.png",
+      "sha256": "68cd56d29134983ff63bb8e4ad0165c8633cd5505eff9d1953942daaa8b3c985",
+      "kind": "kiosk-label",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1701,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c10r0",
+      "file": "crops/ducats-1440-legacy-2-c10r0.png",
+      "sha256": "e98bce5a362df43f9aa1133fea03574c879725aa04e66102fee4288e44b97098",
+      "kind": "kiosk-label",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1883,
+        534,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c0r1",
+      "file": "crops/ducats-1440-legacy-2-c0r1.png",
+      "sha256": "689f8e714b44665182db8526532d18f01eb6b7d6f68f2367cad3cfb3ad9ce0b2",
+      "kind": "kiosk-label",
+      "expected": "Baza Prime Barrel",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        63,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c1r1",
+      "file": "crops/ducats-1440-legacy-2-c1r1.png",
+      "sha256": "504307b6abba5f634f4756b2919a2b874de83a00e51d2060ef5418dfd67730f8",
+      "kind": "kiosk-label",
+      "expected": "Corinth Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        245,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c2r1",
+      "file": "crops/ducats-1440-legacy-2-c2r1.png",
+      "sha256": "6f4683991f6fc45420e0de1db033a4b1a9138d3526a3f624a9690369efadefd5",
+      "kind": "kiosk-label",
+      "expected": "Dual Keres Prime Handle",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        427,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c3r1",
+      "file": "crops/ducats-1440-legacy-2-c3r1.png",
+      "sha256": "1b2e4897d0040de74be06f35aab588cfa16bc06c3e94fbdbdcca68542bde2c0a",
+      "kind": "kiosk-label",
+      "expected": "Euphona Prime Barrel",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        609,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c4r1",
+      "file": "crops/ducats-1440-legacy-2-c4r1.png",
+      "sha256": "ec2368e3d1052f84bcf58b50e44e16aa7bc410b01c0e29aa57596265e22c71db",
+      "kind": "kiosk-label",
+      "expected": "Gara Prime Chassis Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        791,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c5r1",
+      "file": "crops/ducats-1440-legacy-2-c5r1.png",
+      "sha256": "0fa96d4da4849aa216551d5e8510589bc1db1a05a11fda0d9d1a98cf5cfb2ab5",
+      "kind": "kiosk-label",
+      "expected": "Kogake Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        973,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c6r1",
+      "file": "crops/ducats-1440-legacy-2-c6r1.png",
+      "sha256": "0e291caa81ea8c5df7d934effb38a6cee96823b7b9bd85f5ebed0f8aa9b24a8f",
+      "kind": "kiosk-label",
+      "expected": "Kronen Prime Handle",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1155,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c7r1",
+      "file": "crops/ducats-1440-legacy-2-c7r1.png",
+      "sha256": "b42d4f0a62e53d518147e74d5228da1b6f73a2117d47739c5b5a79f930fb1822",
+      "kind": "kiosk-label",
+      "expected": "Larkspur Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1337,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c8r1",
+      "file": "crops/ducats-1440-legacy-2-c8r1.png",
+      "sha256": "0120b9ecbe7cda9bd70c84e921d0ba22847927d24550bcac6bc969f6e87df69c",
+      "kind": "kiosk-label",
+      "expected": "Larkspur Prime Stock",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1519,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c9r1",
+      "file": "crops/ducats-1440-legacy-2-c9r1.png",
+      "sha256": "a015fb1ef4a0d7156a56e1bd4fb41c7cf3a8229dea673b3ecb41a82919005998",
+      "kind": "kiosk-label",
+      "expected": "Lavos Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1701,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c10r1",
+      "file": "crops/ducats-1440-legacy-2-c10r1.png",
+      "sha256": "2432cb90b6f1ca86bc2e527916d45f648070f0628f06f4de211d098a0bbf802c",
+      "kind": "kiosk-label",
+      "expected": "Magnus Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1883,
+        719,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c0r2",
+      "file": "crops/ducats-1440-legacy-2-c0r2.png",
+      "sha256": "c4487f899b8691a12ab618004c2480b6b9183b300cea5bb30166a41b2fceca98",
+      "kind": "kiosk-label",
+      "expected": "Masseter Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        63,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c1r2",
+      "file": "crops/ducats-1440-legacy-2-c1r2.png",
+      "sha256": "bdfc01e749070648f9ef0a1b849f453ed1d5a9c057741f0e15365ebf0e3a0de2",
+      "kind": "kiosk-label",
+      "expected": "Ninkondi Prime Chain",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        245,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c2r2",
+      "file": "crops/ducats-1440-legacy-2-c2r2.png",
+      "sha256": "da7837106c2dda6434e233d0fd2afa7a734df5526da2df1403fc718d224e287e",
+      "kind": "kiosk-label",
+      "expected": "Okina Prime Handle",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        427,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c3r2",
+      "file": "crops/ducats-1440-legacy-2-c3r2.png",
+      "sha256": "033f8a68cd13415408bd505fa1ee857e667f9d976c07c77252d58d803077aea7",
+      "kind": "kiosk-label",
+      "expected": "Pangolin Prime Blade",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        609,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c4r2",
+      "file": "crops/ducats-1440-legacy-2-c4r2.png",
+      "sha256": "74e30cb348c1a26313deaa6426123dae23a2232cdf8f21e80595f674d8b7a7b6",
+      "kind": "kiosk-label",
+      "expected": "Pyrana Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        791,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c5r2",
+      "file": "crops/ducats-1440-legacy-2-c5r2.png",
+      "sha256": "336d897dfbe493d7e44b475fd629e65e5a2e26d5fc43736d8a3505e137887889",
+      "kind": "kiosk-label",
+      "expected": "Scindo Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        973,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c6r2",
+      "file": "crops/ducats-1440-legacy-2-c6r2.png",
+      "sha256": "e5cca1e2772c5c64c2fc8d1c74c250b8bbcc564f50442205bb6219d9ec3f556e",
+      "kind": "kiosk-label",
+      "expected": "Shade Prime Systems",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1155,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c7r2",
+      "file": "crops/ducats-1440-legacy-2-c7r2.png",
+      "sha256": "0f7bf8e0ce6011a266c9526a6db886513ae774250d1e0d52c885454d692fcd3d",
+      "kind": "kiosk-label",
+      "expected": "Steflos Prime Stock",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1337,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c8r2",
+      "file": "crops/ducats-1440-legacy-2-c8r2.png",
+      "sha256": "2299fb5cd14785b8111a2c7a291ba51f071e502cc64e07e5850d99291e831788",
+      "kind": "kiosk-label",
+      "expected": "Sybaris Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1519,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c9r2",
+      "file": "crops/ducats-1440-legacy-2-c9r2.png",
+      "sha256": "83bcc50e7e1b2d96c13ec2302565f186c564a71b04e3ed0ca92fa8ddda197e1c",
+      "kind": "kiosk-label",
+      "expected": "Tekko Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1701,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-c10r2",
+      "file": "crops/ducats-1440-legacy-2-c10r2.png",
+      "sha256": "d7e5a48d292fa04e72e7e0161fbfeb742744e32c2cbe11045fa6d5bc4d8a9cf9",
+      "kind": "kiosk-label",
+      "expected": "Trumna Prime Stock",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        1883,
+        904,
+        158,
+        60
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket0-name",
+      "file": "crops/ducats-1440-legacy-2-basket0-name.png",
+      "sha256": "ee61653949811358dfc4ca0c30ba7f3d506161684a7c04bcb5cf9160565b1f40",
+      "kind": "basket-name",
+      "expected": "Pangolin Prime Blade",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        456,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket0-qty",
+      "file": "crops/ducats-1440-legacy-2-basket0-qty.png",
+      "sha256": "ee61653949811358dfc4ca0c30ba7f3d506161684a7c04bcb5cf9160565b1f40",
+      "kind": "quantity",
+      "expected": "Pangolin Prime Blade",
+      "quantity": 1,
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        456,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket1-name",
+      "file": "crops/ducats-1440-legacy-2-basket1-name.png",
+      "sha256": "99e9c93885dc7983d1319d7f144b013fc000262d0afa5ffd7c47ee05b893bf2c",
+      "kind": "basket-name",
+      "expected": "Larkspur Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        488,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket1-qty",
+      "file": "crops/ducats-1440-legacy-2-basket1-qty.png",
+      "sha256": "99e9c93885dc7983d1319d7f144b013fc000262d0afa5ffd7c47ee05b893bf2c",
+      "kind": "quantity",
+      "expected": "Larkspur Prime Receiver",
+      "quantity": 1,
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        488,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket2-name",
+      "file": "crops/ducats-1440-legacy-2-basket2-name.png",
+      "sha256": "5089d498a381778f4c487f2b828285345885bc3c86b6d9236513974b96b5a835",
+      "kind": "basket-name",
+      "expected": "Sybaris Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        520,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket3-name",
+      "file": "crops/ducats-1440-legacy-2-basket3-name.png",
+      "sha256": "755c2adce1672535a28ab257ee879d4f8d781e4f9b759fa20fc174f4be5206a6",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Lower Limb",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        552,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket4-name",
+      "file": "crops/ducats-1440-legacy-2-basket4-name.png",
+      "sha256": "6a2795dcb9b6e5ec16cd0659ae192717f7d4353e42d9f35c6eec77164a423d10",
+      "kind": "basket-name",
+      "expected": "Akbolto Prime Barrel",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        584,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket5-name",
+      "file": "crops/ducats-1440-legacy-2-basket5-name.png",
+      "sha256": "189c75cfc9042b568c58cddedbab1c889b363aeffe1afb371bea4097d512719f",
+      "kind": "basket-name",
+      "expected": "Larkspur Prime Stock",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        616,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket6-name",
+      "file": "crops/ducats-1440-legacy-2-basket6-name.png",
+      "sha256": "154834df337a7b307e985aade9f141d08c03dd5004031cc3bea06bb359abcece",
+      "kind": "basket-name",
+      "expected": "Tekko Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        648,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket7-name",
+      "file": "crops/ducats-1440-legacy-2-basket7-name.png",
+      "sha256": "dfa741738f7382adacfd00103266d64177fa1dda9e3bd7bf4671782750a0e2f8",
+      "kind": "basket-name",
+      "expected": "Magnus Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        680,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket8-name",
+      "file": "crops/ducats-1440-legacy-2-basket8-name.png",
+      "sha256": "19a561e20dd944792de7522ad6907850e87ca3e21c83400b6c98aedc3e3d0d0e",
+      "kind": "basket-name",
+      "expected": "Lavos Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        712,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket9-name",
+      "file": "crops/ducats-1440-legacy-2-basket9-name.png",
+      "sha256": "744287acf9c4e300b2c315928e4439ac6e43c1812945839915f8e1afd5938a63",
+      "kind": "basket-name",
+      "expected": "Akbronco Prime Link",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        744,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket10-name",
+      "file": "crops/ducats-1440-legacy-2-basket10-name.png",
+      "sha256": "e7ca5822b66ecb0d3f3092791a06dc383c2f57fa00b2cdcf1f5d7f39ad21c782",
+      "kind": "basket-name",
+      "expected": "Ballistica Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        776,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket11-name",
+      "file": "crops/ducats-1440-legacy-2-basket11-name.png",
+      "sha256": "10d17c97d358e16c84facb45f8628d210d3f4e96c69fcbfc4f344b625b4b9bf6",
+      "kind": "basket-name",
+      "expected": "Corinth Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        808,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket12-name",
+      "file": "crops/ducats-1440-legacy-2-basket12-name.png",
+      "sha256": "a8798b9394d904d3f038d4543a82d803f807afec8d4daa0ad8b31e38e5090e17",
+      "kind": "basket-name",
+      "expected": "Cedo Prime Stock",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        840,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket13-name",
+      "file": "crops/ducats-1440-legacy-2-basket13-name.png",
+      "sha256": "be7b52ee8eaeeb115ec9ae02c568b8638c67b13f0d051bccf6dfd6c871767d51",
+      "kind": "basket-name",
+      "expected": "Bronco Prime Receiver",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        872,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket14-name",
+      "file": "crops/ducats-1440-legacy-2-basket14-name.png",
+      "sha256": "4b293e81db0acb1f415c9dc2810d9f6aa54c5094f08a126d1e2c7461068766bd",
+      "kind": "basket-name",
+      "expected": "Braton Prime Barrel",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        904,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    },
+    {
+      "id": "ducats-1440-legacy-2-basket15-name",
+      "file": "crops/ducats-1440-legacy-2-basket15-name.png",
+      "sha256": "1dd183c822d1cdb056417fa56c324582130c38ef5c8029884ac3af2a1251491a",
+      "kind": "basket-name",
+      "expected": "Tiberon Prime Blueprint",
+      "frame": "ducats-1440-legacy-2",
+      "rect": [
+        2090,
+        936,
+        310,
+        26
+      ],
+      "resolution": [
+        2560,
+        1440
+      ],
+      "theme": "purple-dark",
+      "scale": 63,
+      "hdr": false,
+      "origin": "real",
+      "notes": "native 1440p, Legacy interface; 11-column grid at rest, basket scrolled (16 rows shown); balances, profile icon and Warframe's FPS line blacked out before import; frame blanked outside the grid strip and basket lanes"
+    }
+  ]
+}

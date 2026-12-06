@@ -1,0 +1,206 @@
+//! Bounded persistence of normalized mastery and Foundry evidence.
+use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use super::model::{
+    ChecklistCoverage, FoundryEvidence, FoundrySection, MasteryFacts, MasteryProgress, RankCap,
+    validate_item_type,
+};
+
+const SNAPSHOT_VERSION: u32 = 1;
+const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
+// An inventory response is capped at 8 MiB, so this exceeds the number of valid paths it can hold.
+const MAX_ENTRIES_PER_MAP: usize = 500_000;
+
+#[derive(Serialize)]
+struct SnapshotRef<'a> {
+    version: u32,
+    xp: &'a BTreeMap<String, u64>,
+    rank_caps: &'a BTreeMap<String, RankCap>,
+    pending: &'a BTreeMap<String, u32>,
+    coverage: &'a ChecklistCoverage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    foundry: Option<&'a FoundryEvidence>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    version: u32,
+    xp: BTreeMap<String, u64>,
+    rank_caps: BTreeMap<String, RankCap>,
+    pending: BTreeMap<String, u32>,
+    coverage: ChecklistCoverage,
+    #[serde(default)]
+    foundry: Option<FoundryEvidence>,
+}
+
+fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
+    values.len() <= MAX_ENTRIES_PER_MAP && values.keys().all(|key| validate_item_type(key))
+}
+
+fn valid_rank_caps(caps: &BTreeMap<String, RankCap>) -> bool {
+    valid_paths(caps)
+        && caps
+            .values()
+            .all(|cap| (30..=40).contains(&cap.rank) && cap.rank % 2 == 0)
+}
+
+fn valid_foundry(evidence: &FoundryEvidence) -> bool {
+    let valid = |section: &FoundrySection| {
+        valid_paths(&section.counts)
+            && section.uncertain.len() <= MAX_ENTRIES_PER_MAP
+            && section
+                .uncertain
+                .iter()
+                .all(|path| validate_item_type(path))
+    };
+    [
+        &evidence.misc,
+        &evidence.recipes,
+        &evidence.pending,
+        &evidence.long_guns,
+        &evidence.pistols,
+        &evidence.melee,
+        &evidence.space_guns,
+        &evidence.space_melee,
+        &evidence.sentinel_weapons,
+    ]
+    .into_iter()
+    .all(valid)
+}
+
+struct BoundedWriter(Vec<u8>);
+
+impl Write for BoundedWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_SNAPSHOT_BYTES.saturating_sub(self.0.len()) {
+            return Err(io::Error::other("mastery snapshot exceeds size limit"));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl MasteryFacts {
+    /// Encode normalized account evidence for a local snapshot, subject to size and path limits.
+    pub fn encode_snapshot(&self) -> Option<Vec<u8>> {
+        if !valid_paths(&self.progress.xp)
+            || !valid_rank_caps(&self.progress.rank_caps)
+            || !valid_paths(&self.pending)
+            || self
+                .foundry
+                .as_ref()
+                .is_some_and(|evidence| !valid_foundry(evidence))
+        {
+            return None;
+        }
+        let snapshot = SnapshotRef {
+            version: SNAPSHOT_VERSION,
+            xp: &self.progress.xp,
+            rank_caps: &self.progress.rank_caps,
+            pending: &self.pending,
+            coverage: &self.coverage,
+            foundry: self.foundry.as_deref(),
+        };
+        let mut writer = BoundedWriter(Vec::new());
+        serde_json::to_writer(&mut writer, &snapshot).ok()?;
+        Some(writer.0)
+    }
+
+    /// Decode a supported local snapshot, retaining the original section coverage.
+    pub fn decode_snapshot(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() > MAX_SNAPSHOT_BYTES {
+            return None;
+        }
+        let snapshot: Snapshot = serde_json::from_slice(bytes).ok()?;
+        if snapshot.version != SNAPSHOT_VERSION
+            || !valid_paths(&snapshot.xp)
+            || !valid_rank_caps(&snapshot.rank_caps)
+            || !valid_paths(&snapshot.pending)
+            || snapshot
+                .foundry
+                .as_ref()
+                .is_some_and(|evidence| !valid_foundry(evidence))
+        {
+            return None;
+        }
+        Some(Self {
+            progress: Arc::new(MasteryProgress {
+                xp: snapshot.xp,
+                rank_caps: snapshot.rank_caps,
+            }),
+            pending: snapshot.pending,
+            coverage: snapshot.coverage,
+            foundry: snapshot.foundry.map(Arc::new),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WEAPON: &str = "/Lotus/Weapons/Tenno/Rifle/Braton";
+    const RECIPE: &str = "/Lotus/Types/Recipes/BratonRecipe";
+
+    #[test]
+    fn snapshot_preserves_progress_pending_caps_and_partial_coverage() {
+        let facts = MasteryFacts {
+            progress: Arc::new(MasteryProgress {
+                xp: [(WEAPON.to_owned(), 100_000)].into(),
+                rank_caps: [(
+                    WEAPON.to_owned(),
+                    RankCap {
+                        rank: 36,
+                        complete: false,
+                    },
+                )]
+                .into(),
+            }),
+            pending: [(RECIPE.to_owned(), 2)].into(),
+            coverage: ChecklistCoverage {
+                xp: true,
+                pending: false,
+                long_guns: true,
+                weapon_parts: false,
+                ..ChecklistCoverage::default()
+            },
+            foundry: None,
+        };
+        let encoded = facts.encode_snapshot().expect("encoded");
+        let restored = MasteryFacts::decode_snapshot(&encoded).expect("decoded");
+        assert_eq!(restored, facts);
+        assert_eq!(restored.rank_cap(WEAPON), Some((36, false)));
+        assert_eq!(restored.pending(RECIPE), 2);
+        assert!(restored.xp_complete());
+        assert!(!restored.pending_complete());
+    }
+
+    #[test]
+    fn snapshot_rejects_unsupported_corrupt_oversized_and_invalid_paths() {
+        let facts = MasteryFacts::from_parts([(WEAPON.to_owned(), 1)].into(), BTreeMap::new());
+        let encoded = facts.encode_snapshot().unwrap();
+        let mut value: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+        value["version"] = 2.into();
+        assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
+        assert!(MasteryFacts::decode_snapshot(b"{").is_none());
+        assert!(MasteryFacts::decode_snapshot(&vec![b' '; MAX_SNAPSHOT_BYTES + 1]).is_none());
+        let invalid =
+            MasteryFacts::from_parts([("not-a-path".to_owned(), 1)].into(), BTreeMap::new());
+        assert!(invalid.encode_snapshot().is_none());
+        value["version"] = SNAPSHOT_VERSION.into();
+        value["rank_caps"] = serde_json::json!({WEAPON: {"rank": 41, "complete": true}});
+        assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
+        value["rank_caps"] = serde_json::json!({});
+        value["xp"] = serde_json::json!({"/Lotus/": 5});
+        assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
+    }
+}
