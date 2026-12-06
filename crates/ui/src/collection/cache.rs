@@ -117,6 +117,12 @@ impl CollectionView {
         matches!(self.art.get(url), Some(Art::Pending { .. }))
     }
 
+    /// True while a wanted URL still has no ticket (loader starting or queue full); a failed
+    /// URL waiting out its retry delay does not count.
+    pub(crate) fn art_unqueued(&self, url: &str) -> bool {
+        matches!(self.art.get(url), None | Some(Art::Busy(_)))
+    }
+
     pub(crate) fn request_relic_art(&mut self, url: &str, now: Instant) {
         self.request_art(url, now, Some(Duration::from_millis(500)));
     }

@@ -524,6 +524,20 @@ impl CollectionView {
         self.set_warm_urls(rows.iter().filter_map(CollectionRow::image_url));
     }
 
+    /// Market prefetch: warm only these URLs (nearest first, bounded by `WARM_ART_LIMIT`) at the
+    /// loader's background priority, dropping Collection's speculative sets and stale visible set.
+    pub(crate) fn warm_only(&mut self, urls: Vec<String>) {
+        if !self.wanted.is_empty() {
+            self.wanted.clear();
+            self.dirty = true;
+        }
+        self.scroll_warm.clear();
+        self.extra_warm.clear();
+        self.set_warm_urls(urls);
+        self.prune_art();
+        self.tick_warm();
+    }
+
     pub(crate) fn pause_warm(&mut self) {
         self.cancel_warm();
     }

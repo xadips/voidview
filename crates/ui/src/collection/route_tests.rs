@@ -1,6 +1,7 @@
 mod shell_tests;
 
 mod foundry_tests;
+mod market_art_tests;
 mod navigation_tests;
 
 mod startup_tests;

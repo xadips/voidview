@@ -120,6 +120,7 @@ pub(crate) fn update(
     inputs: inventory::Inputs<'_>,
     filters: Filters,
     page: &mut usize,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
 ) -> PageData {
     let available = inputs.slice.inventory_verified || inputs.slice.inventory_saved_at.is_some();
     let stock_evidence_missing = filters.stock != 0
@@ -159,7 +160,7 @@ pub(crate) fn update(
         .collect();
     let mut cards: Vec<_> = visible
         .iter()
-        .map(|entry| inventory_card(entry, &portraits))
+        .map(|entry| inventory_card(entry, &portraits, catalog))
         .collect();
     let keep_rows = current.row_count() == cards.len()
         && current
@@ -351,9 +352,31 @@ pub(crate) fn stock_text(stock: Stock) -> (String, i32, String) {
     (summary, tone, detail)
 }
 
+fn portrait(
+    item: &runtime::collection::CollectionRow,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
+) -> (slint::SharedString, slint::SharedString) {
+    // Prime parts and set components have no top-level entry; only the catalogue's component art.
+    let url = item
+        .image_url()
+        .or_else(|| {
+            catalog
+                .and_then(|catalog| catalog.artwork_name(item.catalog_path()))
+                .map(|name| format!("{}{name}", runtime::collection::ARTWORK_BASE_URL))
+        })
+        .unwrap_or_default();
+    let fallback = if item.category == Some(runtime::collection::Category::Blueprint) {
+        "BP"
+    } else {
+        "◇"
+    };
+    (url.into(), fallback.into())
+}
+
 fn inventory_card(
     entry: &Entry<'_>,
     portraits: &HashMap<slint::SharedString, Image>,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
 ) -> SellingCard {
     let row = &entry.row;
     let mut card = selling_card(row);
@@ -376,7 +399,7 @@ fn inventory_card(
     .collect::<Vec<_>>()
     .join(" · ")
     .into();
-    card.portrait_url = row.item.image_url().unwrap_or_default().into();
+    (card.portrait_url, card.portrait_fallback) = portrait(&row.item, catalog);
     card.portrait = portraits
         .get(&card.portrait_url)
         .cloned()
@@ -570,6 +593,14 @@ mod tests {
     use std::sync::Arc;
 
     fn update_fixture(ui: &MainWindow, slice: &SellingSlice) {
+        update_fixture_with(ui, slice, None);
+    }
+
+    fn update_fixture_with(
+        ui: &MainWindow,
+        slice: &SellingSlice,
+        catalog: Option<&warframe_acquisition::CatalogIndex>,
+    ) {
         let market = runtime::market::MarketSlice::default();
         let favorites = HashSet::new();
         let evidence = evidence::Evidence::default();
@@ -592,7 +623,100 @@ mod tests {
                 ..Default::default()
             },
             &mut 1,
+            catalog,
         );
+    }
+
+    #[test]
+    fn cards_without_artwork_get_a_placeholder_and_catalogue_component_art() {
+        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            mock_time: true,
+            threading: false,
+            renderer_name: Some("software".into()),
+        })))
+        .unwrap();
+        let ui = MainWindow::new().unwrap();
+        init(&ui);
+        let catalog = warframe_acquisition::CatalogIndex::from_wfcd_json(
+            serde_json::json!([{
+                "uniqueName": "/Lotus/Powersuits/Test/Frame",
+                "name": "Frame", "type": "Warframe", "category": "Warframes",
+                "masterable": true, "imageName": "frame.png",
+                "components": [{
+                    "uniqueName": "/Lotus/Types/Recipes/FrameBlueprint",
+                    "name": "Blueprint", "imageName": "frame-blueprint.png"
+                }]
+            }])
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let row = |id: &str, name: &str, category, image_name: Option<&str>| SellingRow {
+            item: CollectionRow {
+                id: id.into(),
+                name: name.into(),
+                quantity: 1,
+                category: Some(category),
+                image_name: image_name.map(Into::into),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        use runtime::collection::Category;
+        let slice = SellingSlice {
+            inventory_verified: true,
+            listings: Listings::Available,
+            has_listings: true,
+            rows: Arc::from(vec![
+                row(
+                    "/Lotus/Unknown/Blueprint",
+                    "Mystery Blueprint",
+                    Category::Blueprint,
+                    None,
+                ),
+                row("/Lotus/Unknown/Thing", "Mystery Thing", Category::Mod, None),
+                row(
+                    "/Lotus/Types/Recipes/FrameBlueprint",
+                    "Frame Blueprint",
+                    Category::Blueprint,
+                    None,
+                ),
+                row(
+                    "/Lotus/Unknown/Own",
+                    "Own Art",
+                    Category::Mod,
+                    Some("own.png"),
+                ),
+            ]),
+            ..SellingSlice::default()
+        };
+        update_fixture_with(&ui, &slice, Some(&catalog));
+        let cards: Vec<_> = ui.get_selling_rows().iter().collect();
+        let by_name = |name: &str| cards.iter().find(|card| card.name == name).unwrap();
+        let blueprint = by_name("Mystery Blueprint");
+        assert_eq!(
+            (
+                blueprint.portrait_url.as_str(),
+                blueprint.portrait_fallback.as_str()
+            ),
+            ("", "BP")
+        );
+        assert_eq!(blueprint.portrait.size().width, 0);
+        let thing = by_name("Mystery Thing");
+        assert_eq!(
+            (
+                thing.portrait_url.as_str(),
+                thing.portrait_fallback.as_str()
+            ),
+            ("", "◇")
+        );
+        assert!(
+            by_name("Frame Blueprint")
+                .portrait_url
+                .ends_with("/frame-blueprint.png")
+        );
+        assert!(by_name("Own Art").portrait_url.ends_with("/own.png"));
+        assert!(!by_name("Own Art").accessible_detail.is_empty());
     }
 
     #[test]
@@ -844,6 +968,40 @@ mod tests {
             totals(&cards, true),
             "2 sets · Est. complete-set value 50p · Shared parts counted once"
         );
+    }
+
+    #[test]
+    fn viewport_window_is_published_and_covers_more_than_the_first_rows() {
+        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            mock_time: true,
+            threading: false,
+            renderer_name: Some("software".into()),
+        })))
+        .unwrap();
+        let ui = MainWindow::new().unwrap();
+        init(&ui);
+        ui.set_pages(ModelRc::new(VecModel::from(vec![crate::PageData {
+            route: "market".into(),
+            title: "MARKET".into(),
+            ..Default::default()
+        }])));
+        ui.set_page(0);
+        ui.set_selling_catalogue_ready(true);
+        ui.window().set_size(slint::LogicalSize::new(1100.0, 950.0));
+        ui.set_selling_rows(ModelRc::new(VecModel::from(
+            (0..48)
+                .map(|n| SellingCard {
+                    name: format!("n{n}").into(),
+                    id: n.to_string().into(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
+        ui.show().unwrap();
+        slint::platform::update_timers_and_animations();
+        // The art tick falls back to eight rows when the page publishes no window.
+        assert!(ui.get_selling_viewport_size() > 8);
+        assert_eq!(ui.get_selling_viewport_start(), 0);
     }
 
     #[test]

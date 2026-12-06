@@ -386,6 +386,7 @@ impl State {
             inventory_inputs(slices, &inventory, now),
             filters,
             &mut page,
+            slices.collection.overlay_data.catalog.as_deref(),
         );
         self.selling_page.set(page);
         if active {
@@ -555,42 +556,17 @@ impl State {
         self.publish_inventory_books(ui);
         if ui.get_market_account_open() {
             collection.set_relic_wanted(Default::default());
+            collection.pause_warm();
             return false;
         }
-        let model = ui.get_selling_rows();
-        let start = usize::try_from(ui.get_selling_viewport_start()).unwrap_or_default();
-        let limit = usize::try_from(ui.get_selling_viewport_size())
-            .unwrap_or_default()
-            .max(8);
-        let visible: Vec<_> = model
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take(limit)
-            .filter(|(_, row)| !row.portrait_url.is_empty())
-            .collect();
-        collection.set_relic_wanted(
-            visible
-                .iter()
-                .map(|(_, row)| row.portrait_url.to_string())
-                .collect(),
-        );
-        let now = std::time::Instant::now();
-        let mut pending = false;
-        for (index, mut row) in visible {
-            if row.portrait.size().width > 0 {
-                continue;
-            }
-            let url = row.portrait_url.as_str();
-            if let Some(image) = collection.poll_relic_art(url) {
-                row.portrait = image;
-                model.set_row_data(index, row);
-            } else {
-                collection.request_relic_art(url, now);
-                pending |= collection.art_pending(url);
-            }
-        }
-        pending
+        drive_inventory_art(
+            &ui.get_selling_rows(),
+            usize::try_from(ui.get_selling_viewport_start()).unwrap_or_default(),
+            usize::try_from(ui.get_selling_viewport_size())
+                .unwrap_or_default()
+                .max(8),
+            collection,
+        )
     }
 
     fn edit_selling_query(&self, edit: impl FnOnce(&mut SellingQuery)) {
@@ -710,9 +686,217 @@ fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_i
     limit
 }
 
+/// Request the rows in view in the foreground and the viewports on either side in the background.
+fn drive_inventory_art(
+    model: &slint::ModelRc<crate::SellingCard>,
+    start: usize,
+    limit: usize,
+    collection: &mut crate::collection::CollectionView,
+) -> bool {
+    let visible: Vec<_> = model
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(limit)
+        .filter(|(_, row)| !row.portrait_url.is_empty())
+        .collect();
+    collection.set_relic_wanted(
+        visible
+            .iter()
+            .map(|(_, row)| row.portrait_url.to_string())
+            .collect(),
+    );
+    let now = std::time::Instant::now();
+    let mut pending = false;
+    let mut blocked = false;
+    for (index, mut row) in visible {
+        if row.portrait.size().width > 0 {
+            continue;
+        }
+        let url = row.portrait_url.as_str();
+        if let Some(image) = collection.poll_relic_art(url) {
+            row.portrait = image;
+            model.set_row_data(index, row);
+        } else {
+            collection.request_relic_art(url, now);
+            // Foreground work that could not be queued holds back speculative prefetch.
+            blocked |= collection.art_unqueued(url);
+            pending |= collection.art_pending(url);
+        }
+    }
+    // One viewport on each side, nearest first, at background priority. Rows that finish
+    // early are filled in so they are already on screen when scrolled to.
+    let mut prefetch = Vec::new();
+    let after = (start + limit)..(start + 2 * limit).min(model.row_count());
+    let before = start.saturating_sub(limit)..start.min(model.row_count());
+    for index in after.chain(before.rev()) {
+        let Some(mut row) = model.row_data(index) else {
+            continue;
+        };
+        if row.portrait_url.is_empty() || row.portrait.size().width > 0 {
+            continue;
+        }
+        if let Some(image) = collection.cached_art(row.portrait_url.as_str()) {
+            row.portrait = image;
+            model.set_row_data(index, row);
+        } else {
+            prefetch.push(row.portrait_url.to_string());
+        }
+    }
+    if blocked {
+        collection.pause_warm();
+    } else {
+        collection.warm_only(prefetch);
+    }
+    pending
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SellingCard;
+    use crate::collection::{ArtLoader, ArtTicket, CollectionView};
+    use slint::{Model, ModelRc, VecModel};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct Ticket(Option<thumbnails::Outcome>);
+
+    impl ArtTicket for Ticket {
+        fn result(&self) -> Option<thumbnails::Outcome> {
+            self.0.clone()
+        }
+    }
+
+    /// Records `(url, prefetch)`; every image resolves immediately to a 1x1 pixel.
+    #[derive(Default)]
+    struct Recorder(Rc<RefCell<Vec<(String, bool)>>>);
+
+    impl Recorder {
+        fn ticket(
+            &self,
+            url: &str,
+            prefetch: bool,
+        ) -> Result<Box<dyn ArtTicket>, thumbnails::Error> {
+            self.0.borrow_mut().push((url.to_owned(), prefetch));
+            Ok(Box::new(Ticket(Some(Ok(std::sync::Arc::new(
+                thumbnails::Thumbnail {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![1, 2, 3, 255],
+                },
+            ))))))
+        }
+    }
+
+    struct Loader(Rc<RefCell<Vec<(String, bool)>>>);
+
+    impl ArtLoader for Loader {
+        fn request(&self, url: &str) -> Result<Box<dyn ArtTicket>, thumbnails::Error> {
+            Recorder(self.0.clone()).ticket(url, false)
+        }
+        fn prefetch(&self, url: &str) -> Result<Box<dyn ArtTicket>, thumbnails::Error> {
+            Recorder(self.0.clone()).ticket(url, true)
+        }
+    }
+
+    fn rows(count: usize) -> ModelRc<SellingCard> {
+        ModelRc::new(VecModel::from(
+            (0..count)
+                .map(|n| SellingCard {
+                    portrait_url: if n == 3 {
+                        "".into()
+                    } else {
+                        format!("https://art.test/{n}.png").into()
+                    },
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        ))
+    }
+
+    fn loaded(model: &ModelRc<SellingCard>, index: usize) -> bool {
+        model.row_data(index).unwrap().portrait.size().width > 0
+    }
+
+    #[test]
+    fn rows_just_outside_the_viewport_are_prefetched_at_background_priority() {
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut collection = CollectionView::new(None);
+        collection.set_test_loader(Box::new(Loader(requests.clone())));
+        let model = rows(40);
+        for _ in 0..6 {
+            drive_inventory_art(&model, 10, 4, &mut collection);
+        }
+        let seen = requests.borrow();
+        let foreground: Vec<_> = seen.iter().filter(|(_, bg)| !bg).collect();
+        assert_eq!(foreground.len(), 4);
+        assert!(
+            foreground
+                .iter()
+                .all(|(url, _)| { (10..14).any(|n| *url == format!("https://art.test/{n}.png")) })
+        );
+        for n in [14, 15, 17, 6, 9] {
+            assert!(
+                seen.contains(&(format!("https://art.test/{n}.png"), true)),
+                "row {n} was not prefetched"
+            );
+        }
+        assert!(!seen.iter().any(|(url, _)| url.ends_with("/30.png")));
+        // Prefetched neighbours are already on the rows when they scroll into view.
+        assert!(
+            (0..40)
+                .filter(|n| *n != 3)
+                .all(|n| !(6..18).contains(&n) || loaded(&model, n))
+        );
+        assert!(!loaded(&model, 25));
+        // Scrolling reuses the cached art without asking the loader again.
+        let before = seen.len();
+        drop(seen);
+        drive_inventory_art(&model, 14, 4, &mut collection);
+        assert!(loaded(&model, 15) && loaded(&model, 17));
+        assert!(
+            !requests.borrow()[before..]
+                .iter()
+                .any(|(url, _)| url.ends_with("/15.png"))
+        );
+    }
+
+    #[test]
+    fn rows_without_a_url_are_never_requested_and_stay_unloaded() {
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut collection = CollectionView::new(None);
+        collection.set_test_loader(Box::new(Loader(requests.clone())));
+        let model = rows(8);
+        for _ in 0..3 {
+            drive_inventory_art(&model, 0, 8, &mut collection);
+        }
+        assert!(!loaded(&model, 3));
+        assert!(loaded(&model, 2));
+        assert!(requests.borrow().iter().all(|(url, _)| !url.is_empty()));
+    }
+
+    #[test]
+    fn loaded_art_survives_other_pages_changing_the_wanted_set() {
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut collection = CollectionView::new(None);
+        collection.set_test_loader(Box::new(Loader(requests.clone())));
+        let model = rows(8);
+        for _ in 0..3 {
+            drive_inventory_art(&model, 0, 8, &mut collection);
+        }
+        let url = "https://art.test/2.png";
+        assert!(collection.cached_art(url).is_some());
+        // Relics, Collection and the tab switch all replace or clear the wanted set.
+        collection.set_relic_wanted(["https://art.test/other.png".to_owned()].into());
+        collection.set_relic_wanted(Default::default());
+        assert!(collection.cached_art(url).is_some());
+        let count = requests.borrow().len();
+        let fresh = rows(8);
+        drive_inventory_art(&fresh, 0, 8, &mut collection);
+        assert!(loaded(&fresh, 2));
+        assert_eq!(requests.borrow().len(), count);
+    }
 
     #[test]
     fn market_favorites_round_trip_through_ui_settings() {

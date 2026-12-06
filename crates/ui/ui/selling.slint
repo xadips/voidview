@@ -152,16 +152,19 @@ component InventoryCard inherits Rectangle {
             spacing: 8px;
             Rectangle {
                 width: 52px; height: 58px;
-                background: Tokens.touchstone;
+                background: root.card.portrait.width > 0 ? Tokens.touchstone : Tokens.raised.brighter(0.25);
                 border-width: 1px; border-color: Tokens.rule-control;
                 Image {
                     width: parent.width; height: parent.height;
                     source: root.card.portrait; image-fit: contain;
                     visible: root.card.portrait.width > 0;
                 }
+                // Shown while art loads, after it fails, and for items with no artwork.
                 if root.card.portrait.width == 0: Label {
-                    width: parent.width; height: parent.height;
-                    text: "◇"; h-align: center; v-align: center; tint: Tokens.platinum-dim;
+                    width: parent.width; height: parent.height - 17px;
+                    text: root.card.portrait-fallback != "" ? root.card.portrait-fallback : "◇";
+                    font-size: 20px; font-weight: 700;
+                    h-align: center; v-align: center; tint: Tokens.platinum;
                 }
                 Rectangle {
                     y: parent.height - self.height;
@@ -352,8 +355,14 @@ export component SellingPage inherits Rectangle {
     in-out property <string> trade-quantity;
     in-out property <bool> trade-visible;
     in-out property <length> scroll-offset;
-    in-out property <int> viewport-start: max(0, floor(-scroller.content-offset / 160px - 2) * root.columns);
-    in-out property <int> viewport-size: max(root.columns, (ceil(scroller.viewport-height / 160px) + 6) * root.columns);
+    in-out property <int> viewport-start;
+    in-out property <int> viewport-size;
+    // A two-way bound property takes the other side's default, so publish the window explicitly.
+    private property <int> window-start: max(0, floor(-scroller.content-offset / 160px - 2) * root.columns);
+    private property <int> window-size: max(root.columns, (ceil(scroller.viewport-height / 160px) + 6) * root.columns);
+    changed window-start => { root.viewport-start = self.window-start; }
+    changed window-size => { root.viewport-size = self.window-size; }
+    init => { root.viewport-start = self.window-start; root.viewport-size = self.window-size; }
     in property <int> extra-count;
     private property <int> columns: root.width >= 1060px ? 3 : root.width >= 670px ? 2 : 1;
     private property <int> filter-columns: root.width >= 1060px ? 3 : root.width >= 670px ? 2 : 1;
