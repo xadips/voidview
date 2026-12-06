@@ -1,16 +1,12 @@
 //! Small card component projection shared with the helper view.
+use crate::present::{artwork_url, empty_artwork, fallback_glyph, item_artwork_url};
 use crate::{
-    CraftIngredient, MasteryHelperArtwork, MasteryHelperCard, MasteryHelperPart,
-    MasteryHelperPrice, MasteryHelperRoute,
+    CraftIngredient, MasteryHelperCard, MasteryHelperPart, MasteryHelperPrice, MasteryHelperRoute,
 };
 use runtime::mastery_helper;
 use runtime::mastery_helper::relics::{Availability, Routes};
 use slint::{Model, ModelRc, VecModel};
 use std::collections::BTreeMap;
-
-fn empty_artwork() -> ModelRc<MasteryHelperArtwork> {
-    ModelRc::new(VecModel::from(vec![MasteryHelperArtwork::default()]))
-}
 
 /// Keep existing delegates, focused controls and decoded images when unrelated slices change.
 pub(super) fn same_cards(current: ModelRc<MasteryHelperCard>, next: &[MasteryHelperCard]) -> bool {
@@ -54,16 +50,6 @@ pub(super) fn same_cards(current: ModelRc<MasteryHelperCard>, next: &[MasteryHel
                         })
                 })
         })
-}
-
-pub(super) fn artwork_url(
-    catalog: Option<&warframe_acquisition::CatalogIndex>,
-    path: &str,
-) -> String {
-    catalog
-        .and_then(|catalog| catalog.artwork_name(path))
-        .map(|name| format!("{}{name}", runtime::collection::ARTWORK_BASE_URL))
-        .unwrap_or_default()
 }
 
 pub(super) fn part_card(
@@ -125,9 +111,7 @@ pub(super) fn part_card(
             image_url: route
                 .image_name
                 .as_ref()
-                .map_or_else(String::new, |name| {
-                    format!("{}{name}", runtime::collection::ARTWORK_BASE_URL)
-                })
+                .map_or_else(String::new, |name| artwork_url(name))
                 .into(),
             artwork: empty_artwork(),
             navigable: route.navigable,
@@ -177,13 +161,8 @@ pub(super) fn part_card(
             name: part.name.clone().into(),
             status: status.into(),
             availability,
-            image_url: artwork_url(catalog, &part.path).into(),
-            fallback: if part.path.ends_with("Blueprint") {
-                "BP"
-            } else {
-                "◇"
-            }
-            .into(),
+            image_url: item_artwork_url(catalog, &part.path).into(),
+            fallback: fallback_glyph(&part.path).into(),
             ..Default::default()
         },
         ..Default::default()

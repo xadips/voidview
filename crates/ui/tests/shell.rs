@@ -3,13 +3,14 @@
 //! on its fake backends; no display server, network, keyring or game is touched. One test per
 //! process because the platform can only be set once.
 
+use crate::harness;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use i_slint_backend_testing::ElementHandle;
 use platform::paths::Paths;
 use runtime::access::AccessMode;
 use runtime::collection::CollectionIntent;
@@ -94,16 +95,7 @@ fn save_png(buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, name: &str) {
     if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_none() {
         return;
     }
-    std::fs::create_dir_all(out_dir()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(out_dir().join(name)).unwrap());
-    let mut encoder = png::Encoder::new(file, buffer.width(), buffer.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(buffer.as_bytes())
-        .unwrap();
+    harness::write_png(buffer, &out_dir().join(name));
 }
 
 fn screenshot(shell: &Shell, name: &str) {
@@ -196,12 +188,7 @@ fn navigation_slice_delivery_and_intent_outcomes() {
     if !super::in_subprocess("shell::navigation_slice_delivery_and_intent_outcomes") {
         return;
     }
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: true,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(true);
 
     let temp = tempfile::tempdir().unwrap();
     let paths = Paths::under(temp.path());

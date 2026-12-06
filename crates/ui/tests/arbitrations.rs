@@ -1,7 +1,8 @@
+use crate::harness;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use i_slint_backend_testing::ElementHandle;
 use runtime::Runtime;
 use runtime::arbitrations::{
     ArbitrationBackend, ArbitrationSlice, HOUR, Rotation, Schedule, Tiers,
@@ -86,45 +87,16 @@ fn save(ui: &ui::MainWindow, name: &str) {
         },
         std::path::PathBuf::from,
     );
-    std::fs::create_dir_all(&directory).unwrap();
-    let file = std::fs::File::create(directory.join(format!("{name}.png"))).unwrap();
-    let mut encoder = png::Encoder::new(file, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &directory.join(format!("{name}.png")));
 }
 
 fn click(ui: &ui::MainWindow, label: &str) {
-    let item = ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap_or_else(|| panic!("missing control {label}"));
-    let p = item.absolute_position();
-    let size = item.size();
-    let position = slint::LogicalPosition::new(p.x + size.width / 2.0, p.y + size.height / 2.0);
-    let window = ui.window();
-    window.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
-    window.dispatch_event(slint::platform::WindowEvent::PointerPressed {
-        position,
-        button: slint::platform::PointerEventButton::Left,
-    });
-    window.dispatch_event(slint::platform::WindowEvent::PointerReleased {
-        position,
-        button: slint::platform::PointerEventButton::Left,
-    });
+    harness::click_at(ui, harness::center(&harness::element(ui, label)), true);
 }
 
 #[test]
 fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let now = platform::unix_now().unwrap() as i64;
     let (release, receiver) = mpsc::channel();
     let fixture = Arc::new(Fixture {

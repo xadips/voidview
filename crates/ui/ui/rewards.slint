@@ -4,8 +4,6 @@ import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
 
 component RewardText inherits Label {
-    font-family: ReadingType.sans;
-    font-size: ReadingType.body-size;
     wrap: true;
     accessible-role: text;
     accessible-label: self.text;
@@ -45,9 +43,6 @@ component RewardPanel inherits Rectangle {
 }
 
 component RewardButton inherits Stamp {
-    text-face: ReadingType.sans;
-    text-size: ReadingType.label-size;
-    text-tracking: 0px;
     height: 36px;
 }
 

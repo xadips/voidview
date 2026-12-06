@@ -1,8 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 
+use crate::present::artwork_url;
 use runtime::Slices;
-use runtime::collection::{ARTWORK_BASE_URL, Category};
+use runtime::collection::Category;
 use runtime::market::{MAX_ORDER_PLATINUM, OrderRow, OrderSide, OrderStatus};
 use runtime::mastery_prices::{BookKey, MAX_VISIBLE, QuoteStatus};
 use slint::{Model, ModelRc, VecModel};
@@ -149,9 +150,7 @@ impl Row<'_> {
         .join(" · ");
         let lot = valid_lot(row);
         let (target, match_label, market_price, market_lot, id) = self.benchmark_display(buy, lot);
-        let artwork_url = self
-            .artwork
-            .map_or_else(String::new, |name| format!("{ARTWORK_BASE_URL}{name}"));
+        let artwork_url = self.artwork.map_or_else(String::new, artwork_url);
         let image = art(&artwork_url);
         let shortage = !buy
             && matches!(

@@ -9,6 +9,8 @@ mod diagnostics_layout;
 mod epochs;
 mod foundry;
 mod freshness_popover;
+#[path = "support/harness.rs"]
+mod harness;
 mod livecheck;
 mod market;
 mod market_composer;

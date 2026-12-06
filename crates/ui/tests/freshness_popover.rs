@@ -1,7 +1,6 @@
 //! Hover, keyboard, and minimum-size layout of the shared freshness panel.
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Observation, Runtime,
     access::{AccessMode, PersistedSetup, Preferences},
@@ -21,15 +20,7 @@ use ui::{
 fn capture(shell: &Shell, name: &str) {
     let image = shell.window().window().take_snapshot().unwrap();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-tests");
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = std::fs::File::create(dir.join(name)).unwrap();
-    let mut png = png::Encoder::new(file, image.width(), image.height());
-    png.set_color(png::ColorType::Rgba);
-    png.set_depth(png::BitDepth::Eight);
-    png.write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &dir.join(name));
 }
 
 fn move_pointer(shell: &Shell, position: LogicalPosition) {
@@ -115,12 +106,7 @@ fn check_game_transitions(shell: &Shell, runtime: &Runtime, fake: &FakeBackend) 
 
 #[test]
 fn freshness_control_opens_on_hover_and_supports_pinning() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fake = Arc::new(FakeBackend::new().with_setup(PersistedSetup {
         mode: AccessMode::Full,
         preferences: Preferences::default(),

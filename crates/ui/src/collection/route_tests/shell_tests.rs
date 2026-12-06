@@ -5,12 +5,7 @@ fn shell_warms_foundry_before_opening_it() {
     use runtime::collection::CraftCatalogRead;
     use warframe_acquisition::{CatalogIndex, CraftCatalog};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let mut items = (0..50)
         .map(|id| {
             serde_json::json!({
@@ -123,12 +118,7 @@ fn shell_publishes_foundry_portrait_and_ingredient_from_loader() {
     use runtime::collection::CraftCatalogRead;
     use warframe_acquisition::{CatalogIndex, CraftCatalog};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[
             {"uniqueName":"/Lotus/Powersuits/Ninja/Ninja","name":"Ash","type":"Warframe","category":"Warframes","masterable":true,"imageName":"Ash.png"},
             {"uniqueName":"/Lotus/Types/Items/MiscItems/OrokinCell","name":"Orokin Cell","category":"Resources","imageName":"ComponentCell.png"}
@@ -202,12 +192,7 @@ fn shell_publishes_foundry_portrait_and_ingredient_from_loader() {
 fn shell_warms_next_page_while_a_visible_image_is_held() {
     use warframe_acquisition::CatalogIndex;
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let items = (0..96)
         .map(|id| {
             serde_json::json!({
@@ -300,12 +285,7 @@ fn shell_warms_next_page_while_a_visible_image_is_held() {
 
 #[test]
 fn shell_route_survives_held_art_query_navigation_and_geometry() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let rows: Vec<_> = (0..130)
         .map(|n| CollectionRow {
             id: if n < 2 {
@@ -551,11 +531,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
         "offscreen tickets released"
     );
     for (_, result) in &old {
-        *result.borrow_mut() = Some(Ok(Arc::new(thumbnails::Thumbnail {
-            width: 1,
-            height: 1,
-            rgba: vec![255, 0, 0, 255],
-        })));
+        *result.borrow_mut() = Some(crate::test_support::pixel([255, 0, 0, 255]));
     }
     ui.invoke_collection_search("Item 0".into());
     until(&shell, || {

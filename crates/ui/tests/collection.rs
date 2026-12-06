@@ -1,5 +1,6 @@
 //! Real shell and thumbnail loader with a preseeded cache: no public network or game access.
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapsed_time};
+use crate::harness;
+use i_slint_backend_testing::mock_elapsed_time;
 use platform::paths::Paths;
 use runtime::{Runtime, collection::CollectionRow, fake::FakeBackend};
 use slint::{ComponentHandle, Model};
@@ -67,12 +68,7 @@ fn cached_art_reopens_through_the_real_loader() {
         );
         return;
     }
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::under(dir.path());
     seed_cached_art(&paths);
@@ -138,12 +134,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     };
     use warframe_acquisition::{CatalogIndex, CatalogLoadSource};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let rows = vec![
         CollectionRow {
             id: "/Lotus/Weapons/Tenno/Rifle/Fixture".into(),

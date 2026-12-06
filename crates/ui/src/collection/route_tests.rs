@@ -11,9 +11,7 @@ use crate::{
     shell::{Shell, ShellOptions},
     view::Page,
 };
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Runtime,
     access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
@@ -89,11 +87,7 @@ fn finish_request(work: &FakeWork, url: &str, outcome: thumbnails::Outcome) {
 }
 
 fn pixel() -> thumbnails::Outcome {
-    Ok(Arc::new(thumbnails::Thumbnail {
-        width: 1,
-        height: 1,
-        rgba: vec![12, 34, 56, 255],
-    }))
+    crate::test_support::pixel(crate::test_support::PIXEL)
 }
 
 #[test]
@@ -148,12 +142,7 @@ fn warmed_art_is_reused_across_foundry_navigation_and_catalogue_rows() {
 
 #[test]
 fn warmed_next_page_has_all_twelve_images_at_first_projection() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     let work = Rc::new(FakeWork::default());
     let mut view = CollectionView::new(None);
@@ -194,12 +183,7 @@ fn warmed_next_page_has_all_twelve_images_at_first_projection() {
 
 #[test]
 fn artwork_completion_updates_rows_without_replacing_card_model() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     let work = Rc::new(FakeWork::default());
     let mut view = CollectionView::new(None);
@@ -249,12 +233,7 @@ fn artwork_is_shared_across_startup_and_routes_and_outlives_recent_cache() {
     use crate::relic_browser::RelicBrowserView;
     use runtime::relics::{BrowseDrop, BrowseRow, Rarity};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     let work = Rc::new(FakeWork::default());
     let mut collection = CollectionView::new(None);

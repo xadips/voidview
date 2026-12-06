@@ -61,7 +61,7 @@ component ScheduleColumn inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 4px;
-            Stamp { text: "PREVIOUS"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; min-width: 88px; preferred-width: 88px; accessible-label: "Previous " + root.heading.to-lowercase() + " rotations"; enabled: root.previous; clicked => { root.change(-1); } }
+            Stamp { text: "PREVIOUS"; min-width: 88px; preferred-width: 88px; accessible-label: "Previous " + root.heading.to-lowercase() + " rotations"; enabled: root.previous; clicked => { root.change(-1); } }
             Label {
                 text: root.page;
                 font-family: ReadingType.sans;
@@ -74,7 +74,7 @@ component ScheduleColumn inherits Rectangle {
                 accessible-role: text;
                 accessible-label: (root.heading == "UPCOMING" ? "Upcoming " : "Past scheduled ") + root.page;
             }
-            Stamp { text: "NEXT"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; min-width: 64px; preferred-width: 64px; accessible-label: "Next " + root.heading.to-lowercase() + " rotations"; enabled: root.next; clicked => { root.change(1); } }
+            Stamp { text: "NEXT"; min-width: 64px; preferred-width: 64px; accessible-label: "Next " + root.heading.to-lowercase() + " rotations"; enabled: root.next; clicked => { root.change(1); } }
         }
         if root.rows.length == 0: Label {
             text: root.empty-message;
@@ -147,7 +147,7 @@ export component ArbitrationsPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.tight;
             Label { text: "ARBITRATIONS"; font-family: ReadingType.sans; font-size: ReadingType.label-size; font-weight: 700; horizontal-stretch: 1; v-align: center; }
-            Stamp { text: root.filters-open ? "FILTERS ▲" : "FILTERS ▼"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.filters-open = !root.filters-open; } }
+            Stamp { text: root.filters-open ? "FILTERS ▲" : "FILTERS ▼"; clicked => { root.filters-open = !root.filters-open; } }
         }
         Rectangle {
             background: Tokens.raised;
@@ -194,7 +194,7 @@ export component ArbitrationsPage inherits Rectangle {
                         checked: root.selected([1, 2, 4, 8, 16, 32][i]);
                         toggled => { root.set-tier(i + 1); }
                     }
-                    Stamp { text: "CLEAR"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; accessible-label: "Clear Arbitration tier filters"; clicked => { root.set-tier(0); } }
+                    Stamp { text: "CLEAR"; accessible-label: "Clear Arbitration tier filters"; clicked => { root.set-tier(0); } }
                 }
                 Label { text: root.tier == 0 ? "All tiers" : "Selected tiers apply to upcoming and past rotations"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; }
             }
@@ -222,9 +222,6 @@ export component ArbitrationsPage inherits Rectangle {
             }
             Stamp {
                 text: "CLEAR";
-                text-face: ReadingType.sans;
-                text-size: ReadingType.label-size;
-                text-tracking: 0px;
                 min-width: 72px;
                 preferred-width: 72px;
                 enabled: root.search-text != "";
@@ -240,7 +237,7 @@ export component ArbitrationsPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.tight;
-            Stamp { text: root.sources-open ? "SOURCE & COVERAGE ▲" : "SOURCE & COVERAGE ▼"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.sources-open = !root.sources-open; } }
+            Stamp { text: root.sources-open ? "SOURCE & COVERAGE ▲" : "SOURCE & COVERAGE ▼"; clicked => { root.sources-open = !root.sources-open; } }
             Label {
                 text: "S–D: community tiers · × Unrated · ? Tier data unavailable";
                 font-family: ReadingType.sans; font-size: ReadingType.detail-size;
@@ -249,7 +246,6 @@ export component ArbitrationsPage inherits Rectangle {
             }
             Stamp {
                 text: root.history-open ? "RECENT HISTORY ▲" : "RECENT HISTORY ▼";
-                text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px;
                 accessible-label: root.history-open ? "Hide recent Arbitration history" : "Show recent Arbitration history";
                 accessible-expanded: root.history-open;
                 clicked => { root.history-open = !root.history-open; }

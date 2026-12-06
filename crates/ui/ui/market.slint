@@ -46,9 +46,6 @@ component CredentialField inherits Rectangle {
 }
 
 component MarketButton inherits Stamp {
-    text-face: ReadingType.sans;
-    text-size: ReadingType.label-size;
-    text-tracking: 0px;
     callback focused(length, length);
     changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
 }
@@ -104,16 +101,13 @@ export component MarketAccount inherits Rectangle {
                         Label { text: "Password"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
                         CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.password; label: "Account password"; enabled: !root.busy; }
                         HorizontalLayout {
-                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Sign in"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; enabled: !root.busy; clicked => { root.token-result = false; root.action(MarketAction.sign-in); } }
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Sign in"; enabled: !root.busy; clicked => { root.token-result = false; root.action(MarketAction.sign-in); } }
                             Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
                         }
                         if root.result != "" && (!root.token-result || !root.show-token): Label { text: root.result; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; wrap: true; accessible-role: text; accessible-label: self.text; }
                         HorizontalLayout {
                             MarketButton { focused(y, height) => { scroll.reveal(y, height); }
                                 text: root.show-token ? "Hide token link" : "Link with token";
-                                text-face: ReadingType.sans;
-                                text-size: ReadingType.label-size;
-                                text-tracking: 0px;
                                 quiet: true;
                                 accessible-expanded: root.show-token;
                                 clicked => {
@@ -128,13 +122,13 @@ export component MarketAccount inherits Rectangle {
                             Label { text: "Market token"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
                             CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.token; label: "Market token"; enabled: !root.busy; }
                             HorizontalLayout {
-                                MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Link token"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; enabled: !root.busy; clicked => { root.token-result = true; root.action(MarketAction.link-token); } }
+                                MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Link token"; enabled: !root.busy; clicked => { root.token-result = true; root.action(MarketAction.link-token); } }
                                 Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
                             }
                             if root.result != "" && root.token-result: Label { text: root.result; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; wrap: true; accessible-role: text; accessible-label: self.text; }
                         }
                         if root.can-sign-out: HorizontalLayout {
-                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Clear account"; text-face: ReadingType.sans; text-size: ReadingType.label-size; text-tracking: 0px; clicked => { root.action(MarketAction.sign-out); } }
+                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Clear account"; clicked => { root.action(MarketAction.sign-out); } }
                             Rectangle { horizontal-stretch: 1; vertical-stretch: 0; }
                         }
                     }

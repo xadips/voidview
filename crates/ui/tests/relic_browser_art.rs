@@ -1,6 +1,6 @@
 //! Headless capture of relic reward artwork.
 
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+use crate::harness;
 use runtime::{Runtime, fake::FakeBackend};
 use slint::{ComponentHandle, LogicalSize, Model, PhysicalSize, platform::WindowEvent};
 use std::{
@@ -15,12 +15,7 @@ use warframe_acquisition::RelicRewardIndex;
 
 #[test]
 fn fixture_relic_reward_art_is_visible() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let json = serde_json::json!([{
         "uniqueName":"/Lotus/Types/Game/Projections/T2VoidProjectionABronze",
         "name":"Meso D1 Intact", "imageName":"RelicMesoD.png",
@@ -98,18 +93,10 @@ fn fixture_relic_reward_art_is_visible() {
             size: LogicalSize::new(width as f32, height as f32),
         });
         let snapshot = ui.window().take_snapshot().unwrap();
-        let file = std::fs::File::create(
-            directory.join(format!("relic-browser-meso-d1-{width}-{scale}.png")),
-        )
-        .unwrap();
-        let mut encoder = png::Encoder::new(file, snapshot.width(), snapshot.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(snapshot.as_bytes())
-            .unwrap();
+        harness::write_png(
+            &snapshot,
+            &directory.join(format!("relic-browser-meso-d1-{width}-{scale}.png")),
+        );
     }
     ui.hide().unwrap();
     runtime.shutdown();

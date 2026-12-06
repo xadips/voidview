@@ -1,4 +1,5 @@
 //! Offline Worldstate activity projection and interaction checks.
+use crate::harness;
 use runtime::{
     Slices,
     worldstate::{
@@ -174,18 +175,13 @@ fn fixture_keeps_activity_evidence_and_boundaries() {
 
 #[test]
 fn tabs_and_cards_survive_publication_and_collapse() {
-    use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+    use i_slint_backend_testing::ElementHandle;
     use slint::{
         ComponentHandle, LogicalPosition, LogicalSize, ModelRc, PhysicalSize, VecModel,
         platform::{Key, PointerEventButton, WindowEvent},
     };
     use ui::view::pages;
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let slices = Slices {
         worldstate: Arc::new(WorldstateSlice {
             state: Some(Arc::new(world())),
@@ -255,16 +251,10 @@ fn tabs_and_cards_survive_publication_and_collapse() {
         });
         let snapshot = ui.window().take_snapshot().unwrap();
         if let Ok(directory) = std::env::var("VOIDVIEW_ACTIVITY_SNAPSHOTS") {
-            let file =
-                std::fs::File::create(format!("{directory}/timer-{width}-{scale}.png")).unwrap();
-            let mut encoder = png::Encoder::new(file, snapshot.width(), snapshot.height());
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            encoder
-                .write_header()
-                .unwrap()
-                .write_image_data(snapshot.as_bytes())
-                .unwrap();
+            harness::write_png(
+                &snapshot,
+                std::path::Path::new(&format!("{directory}/timer-{width}-{scale}.png")),
+            );
         }
         let track = ElementHandle::find_by_element_id(&ui, "InvasionTile::progress-track")
             .next()

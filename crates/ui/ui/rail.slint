@@ -5,8 +5,8 @@
 // Sharpness: every edge of the rail (each pill, each icon box, the rule beside the page) falls on a
 // whole physical pixel, and the labels go through `Label`. At a fractional scale such as 1.6 a
 // logical size is not a whole number of physical pixels, so the geometry is computed here and
-// snapped through the scale factor instead of being left to the layout. Rust mirror of the snap
-// function: `ui::snap`; the headless test `tests/rail.rs` checks the results at 1.0, 1.5 and 1.6.
+// snapped through the scale factor instead of being left to the layout. The headless test
+// `tests/rail.rs` checks the results at 1.0, 1.5 and 1.6.
 
 import { Tokens } from "tokens.slint";
 import { PageData } from "data.slint";

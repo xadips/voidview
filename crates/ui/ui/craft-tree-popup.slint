@@ -1,9 +1,6 @@
 import { Label, VerticalScrollBar } from "components.slint";
-import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
 import { CraftTreeLine } from "data.slint";
-
-component TreeLabel inherits Label { font-family: ReadingType.sans; }
 
 export component CraftTreePopup inherits Rectangle {
     in property <bool> open;
@@ -99,7 +96,7 @@ export component CraftTreePopup inherits Rectangle {
                 padding: 16px; spacing: 8px;
                 HorizontalLayout {
                     spacing: 8px;
-                    TreeLabel { text: root.title; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; elide: true; }
+                    Label { text: root.title; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; elide: true; }
                     Rectangle {
                         width: root.return-to-helper ? 190px : 90px; height: 40px;
                         background: Tokens.raised;
@@ -107,11 +104,11 @@ export component CraftTreePopup inherits Rectangle {
                         border-color: root.keyboard-selection == 0 ? Tokens.gold : Tokens.rule-control;
                         accessible-role: button; accessible-label: root.return-to-helper ? "Back to Mastery Helper" : "Close recipe";
                         accessible-action-default => { root.close(); }
-                        TreeLabel { width: parent.width; height: parent.height; text: root.return-to-helper ? "BACK TO HELPER" : "CLOSE"; font-size: 14px; h-align: center; v-align: center; }
+                        Label { width: parent.width; height: parent.height; text: root.return-to-helper ? "BACK TO HELPER" : "CLOSE"; font-size: 14px; h-align: center; v-align: center; }
                         TouchArea { clicked => { root.close(); } }
                     }
                 }
-                TreeLabel { text: root.wiki-feedback != "" ? root.wiki-feedback : "Counts are per recipe. Shared materials may be needed more than once."; tint: Tokens.platinum-dim; }
+                Label { text: root.wiki-feedback != "" ? root.wiki-feedback : "Counts are per recipe. Shared materials may be needed more than once."; tint: Tokens.platinum-dim; }
                 Rectangle {
                     vertical-stretch: 1;
                     content := Flickable {
@@ -141,18 +138,18 @@ export component CraftTreePopup inherits Rectangle {
                                 if line.expandable: Rectangle {
                                     width: 32px; height: 32px;
                                     background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-control;
-                                    TreeLabel { width: parent.width; height: parent.height; text: line.expanded ? "−" : "+"; font-size: 16px; h-align: center; v-align: center; }
+                                    Label { width: parent.width; height: parent.height; text: line.expanded ? "−" : "+"; font-size: 16px; h-align: center; v-align: center; }
                                 }
                                 if !line.heading: Rectangle {
                                     width: 40px; height: 40px; background: Tokens.well;
                                     Image { width: parent.width; height: parent.height; source: line.image; image-fit: contain; }
-                                    if !line.has-image: TreeLabel { text: line.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
+                                    if !line.has-image: Label { text: line.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
                                 }
                                 VerticalLayout {
                                     horizontal-stretch: 1;
-                                    TreeLabel { text: line.name; font-size: 14px; font-weight: 700; wrap: line.blueprint-status == ""; elide: true; }
-                                    TreeLabel { text: line.status; tint: Tokens.platinum-dim; font-size: 13px; elide: true; }
-                                    if line.blueprint-status != "": TreeLabel {
+                                    Label { text: line.name; font-size: 14px; font-weight: 700; wrap: line.blueprint-status == ""; elide: true; }
+                                    Label { text: line.status; tint: Tokens.platinum-dim; font-size: 13px; elide: true; }
+                                    if line.blueprint-status != "": Label {
                                         text: line.blueprint-status; tint: Tokens.gold;
                                         font-size: 12px; font-weight: 700; elide: true;
                                     }

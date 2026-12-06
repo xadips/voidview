@@ -1,5 +1,6 @@
 //! The artwork slot stays fixed when a thumbnail arrives.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use i_slint_backend_testing::ElementHandle;
 use slint::{
     ComponentHandle, Model, ModelRc, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
@@ -9,30 +10,16 @@ use ui::view::{Page, ViewContext, pages};
 fn snapshot(ui: &ui::MainWindow, name: &str) {
     let image = ui.window().take_snapshot().unwrap();
     if let Some(dir) = std::env::var_os("VOIDVIEW_COLLECTION_SNAPSHOT_DIR") {
-        let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
-        let mut encoder = png::Encoder::new(
-            std::fs::File::create(path).unwrap(),
-            image.width(),
-            image.height(),
+        harness::write_png(
+            &image,
+            &std::path::PathBuf::from(dir).join(format!("{name}.png")),
         );
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(image.as_bytes())
-            .unwrap();
     }
 }
 
 #[test]
 fn thumbnail_arrival_preserves_art_slot_and_card_details() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let ui = ui::MainWindow::new().unwrap();
     ui.set_pages(ModelRc::new(VecModel::from(pages(
         &runtime::Slices::default(),

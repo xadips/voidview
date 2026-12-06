@@ -1,9 +1,10 @@
 //! Artwork delivery on the headless event loop with the polling timer frozen.
+use crate::harness;
 use std::cell::RefCell;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapsed_time};
+use i_slint_backend_testing::mock_elapsed_time;
 use platform::paths::Paths;
 use runtime::{Runtime, fake::FakeBackend};
 use slint::{ComponentHandle, Model};
@@ -28,12 +29,7 @@ fn cached_art_arrives_without_advancing_poll_timer() {
     if !super::in_subprocess("artwork_wake::cached_art_arrives_without_advancing_poll_timer") {
         return;
     }
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: true,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(true);
     let temp = tempfile::tempdir().unwrap();
     let paths = Paths::under(temp.path());
     std::fs::create_dir_all(paths.thumbnails_dir()).unwrap();

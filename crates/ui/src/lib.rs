@@ -11,14 +11,16 @@ pub mod help;
 pub mod livecheck;
 mod market;
 mod market_orders;
+mod present;
 mod relic_browser;
 pub mod renderer;
 pub mod report;
 mod selling;
 pub mod shell;
-pub mod snap;
 mod startup;
 mod storage;
+#[cfg(test)]
+mod test_support;
 pub mod view;
 mod wheel;
 #[cfg(windows)]

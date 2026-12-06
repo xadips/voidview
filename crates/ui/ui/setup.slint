@@ -3,11 +3,6 @@ import { Label, Rule, VerticalScrollBar } from "components.slint";
 import { PageData } from "data.slint";
 import { ReadingType } from "reading-type.slint";
 
-component SetupLabel inherits Label {
-    font-family: ReadingType.sans;
-    font-size: ReadingType.body-size;
-}
-
 // All controls are reachable by Tab; mode choices also support arrow keys, Home and End.
 export component SetupButton inherits Rectangle {
     in property <string> text;
@@ -176,14 +171,14 @@ export component SetupPage inherits Rectangle {
             padding-bottom: Tokens.course;
             spacing: Tokens.step;
             alignment: start;
-            SetupLabel { text: "ACCESS MODE"; font-weight: 700; tint: Tokens.platinum; }
-            SetupLabel {
+            Label { text: "ACCESS MODE"; font-weight: 700; tint: Tokens.platinum; }
+            Label {
                 text: root.configured ? "Effective mode: " + ["Companion", "Overlay", "Full"][root.effective] : "Choose what Voidview may observe. Companion is in effect until you confirm.";
                 tint: Tokens.platinum-dim;
                 wrap: true;
             }
-            SetupLabel { text: "Select a mode, then confirm to apply it."; tint: Tokens.platinum-dim; wrap: true; }
-            SetupLabel {
+            Label { text: "Select a mode, then confirm to apply it."; tint: Tokens.platinum-dim; wrap: true; }
+            Label {
                 text: "WHAT MAY VOIDVIEW OBSERVE?";
                 font-size: ReadingType.label-size;
                 font-weight: 700;
@@ -218,7 +213,7 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height); }
                 }
             }
-            SetupLabel {
+            Label {
                 text: root.review;
                 tint: Tokens.platinum-dim;
                 wrap: true;
@@ -232,7 +227,7 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            if root.result-target == 1 && root.result != "": SetupLabel {
+            if root.result-target == 1 && root.result != "": Label {
                 text: root.result;
                 tint: Tokens.gold;
                 wrap: true;
@@ -246,12 +241,12 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            if root.restrictions-open: SetupLabel {
+            if root.restrictions-open: Label {
                 text: "Always prohibited: memory writes or injection, game-file writes, automated input, traffic redirection, and Voidview telemetry.";
                 tint: Tokens.platinum-dim; wrap: true;
                 accessible-role: text; accessible-label: self.text;
             }
-            if root.portal-available && root.effective != 0: SetupLabel {
+            if root.portal-available && root.effective != 0: Label {
                 text: "SCREEN CAPTURE: " + root.portal-status; tint: Tokens.platinum-dim; wrap: true;
             }
             if root.portal-available && root.effective != 0: HorizontalLayout {
@@ -262,7 +257,7 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            if root.result-target == 7 && root.result != "": SetupLabel {
+            if root.result-target == 7 && root.result != "": Label {
                 text: root.result; tint: Tokens.gold; wrap: true;
             }
             HorizontalLayout {
@@ -274,12 +269,12 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            if root.result-target == 2 && root.result != "": SetupLabel {
+            if root.result-target == 2 && root.result != "": Label {
                 text: root.result; tint: Tokens.gold; wrap: true;
             }
             Rule { }
-            SetupLabel { text: "OVERLAY FEATURES"; font-weight: 700; tint: Tokens.platinum; }
-            SetupLabel { text: "Changes save automatically and take effect after saving. Overlays appear with Overlay or Full access."; tint: Tokens.platinum-dim; wrap: true; }
+            Label { text: "OVERLAY FEATURES"; font-weight: 700; tint: Tokens.platinum; }
+            Label { text: "Changes save automatically and take effect after saving. Overlays appear with Overlay or Full access."; tint: Tokens.platinum-dim; wrap: true; }
             HorizontalLayout {
                 spacing: Tokens.tight;
                 VerticalLayout {
@@ -290,7 +285,7 @@ export component SetupPage inherits Rectangle {
                         clicked => { root.set-riven-overlay(!root.riven-overlay); }
                         focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
                     }
-                    if root.result-target == 3 && root.result != "": SetupLabel {
+                    if root.result-target == 3 && root.result != "": Label {
                         text: root.result; tint: Tokens.gold; wrap: true;
                     }
                 }
@@ -302,7 +297,7 @@ export component SetupPage inherits Rectangle {
                         clicked => { root.set-kiosk-overlay(!root.kiosk-overlay); }
                         focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
                     }
-                    if root.result-target == 4 && root.result != "": SetupLabel {
+                    if root.result-target == 4 && root.result != "": Label {
                         text: root.result; tint: Tokens.gold; wrap: true;
                     }
                 }
@@ -314,14 +309,14 @@ export component SetupPage inherits Rectangle {
                         clicked => { root.set-relic-overlay(!root.relic-overlay); }
                         focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
                     }
-                    if root.result-target == 5 && root.result != "": SetupLabel {
+                    if root.result-target == 5 && root.result != "": Label {
                         text: root.result; tint: Tokens.gold; wrap: true;
                     }
                 }
             }
             Rule { }
-            SetupLabel { text: "DISPLAY"; font-weight: 700; tint: Tokens.platinum; }
-            SetupLabel { text: "Changes save automatically and take effect after saving."; tint: Tokens.platinum-dim; wrap: true; }
+            Label { text: "DISPLAY"; font-weight: 700; tint: Tokens.platinum; }
+            Label { text: "Changes save automatically and take effect after saving."; tint: Tokens.platinum-dim; wrap: true; }
             HorizontalLayout {
                 alignment: start;
                 spacing: Tokens.step;
@@ -333,10 +328,10 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            if root.result-target == 6 && root.result != "": SetupLabel {
+            if root.result-target == 6 && root.result != "": Label {
                 text: root.result; tint: Tokens.gold; wrap: true;
             }
-            SetupLabel { text: "DENSITY"; font-weight: 700; }
+            Label { text: "DENSITY"; font-weight: 700; }
             HorizontalLayout {
                 alignment: start;
                 spacing: Tokens.tight;
@@ -362,16 +357,16 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
                 }
             }
-            SetupLabel {
+            Label {
                 text: "Compact previews up to two Foundry ingredients and shows relic rewards as names with rarity underlines.";
                 tint: Tokens.platinum-dim; wrap: true;
                 accessible-role: text; accessible-label: self.text;
             }
-            if root.density-result != "": SetupLabel {
+            if root.density-result != "": Label {
                 text: root.density-result; tint: Tokens.gold; wrap: true;
             }
             Rule { }
-            SetupLabel { text: "LOCAL STORAGE"; font-weight: 700; tint: Tokens.platinum; }
+            Label { text: "LOCAL STORAGE"; font-weight: 700; tint: Tokens.platinum; }
             HorizontalLayout {
                 alignment: start;
                 spacing: Tokens.tight;
@@ -391,7 +386,7 @@ export component SetupPage inherits Rectangle {
             Rule { }
             for section in root.data.sections: VerticalLayout {
                 spacing: 6px;
-                SetupLabel {
+                Label {
                     text: section.title == "ACCESS" ? "ACCESS STATUS" : section.title;
                     font-size: ReadingType.label-size; font-weight: 700; tint: Tokens.platinum-dim;
                 }
@@ -400,11 +395,11 @@ export component SetupPage inherits Rectangle {
                     spacing: 0px;
                     HorizontalLayout {
                         padding-top: 7px; padding-bottom: 7px; spacing: Tokens.step;
-                        SetupLabel {
+                        Label {
                             text: row.label; font-size: ReadingType.label-size;
                             tint: Tokens.platinum-deep; width: 230px; wrap: true;
                         }
-                        SetupLabel {
+                        Label {
                             text: row.value; tint: Tokens.tone(row.tone);
                             horizontal-stretch: 1; wrap: true;
                         }
@@ -445,7 +440,7 @@ export component SetupPage inherits Rectangle {
             border-width: 1px; border-color: Tokens.rule-control;
             VerticalLayout {
                 padding: Tokens.step; spacing: Tokens.tight;
-                SetupLabel {
+                Label {
                     text: root.clear-confirmation == 1
                         ? "Clear saved inventory, Mastery, Foundry and Riven data and reset access mode, overlay and other Voidview settings? Close other Voidview sessions first. Voidview will close; reopen it to continue."
                         : "Clear downloaded catalogues, prices, schedules and artwork? Close other Voidview sessions first. Voidview will close; reopen it to download them again.";

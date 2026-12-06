@@ -58,7 +58,6 @@ component DashboardSection inherits Rectangle {
             }
             if !root.compact-controls: Stamp {
                 text: root.collapsed ? "EXPAND" : "MINIMIZE";
-                text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
                 accessible-label: (root.collapsed ? "Expand " : "Minimize ") + root.section.title;
                 clicked => { root.toggle(); }
             }
@@ -372,7 +371,6 @@ export component PageView inherits Rectangle {
                     Label { text: "DATASETS"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700; tint: Tokens.platinum; horizontal-stretch: 1; v-align: center; }
                     Stamp {
                         text: root.hidden("DATASETS") ? "EXPAND" : "MINIMIZE";
-                        text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
                         accessible-label: root.hidden("DATASETS") ? "Expand datasets" : "Minimize datasets";
                         clicked => { root.dashboard-toggle(root.section-index("DATASETS")); }
                     }

@@ -2,12 +2,7 @@ use super::*;
 
 #[test]
 fn pending_query_keeps_completed_page_until_latest_result_and_withdraws_evidence() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     ui.set_page(Page::Collection.index() as i32);
     let mut view = CollectionView::new(None);
@@ -100,12 +95,7 @@ fn pending_query_keeps_completed_page_until_latest_result_and_withdraws_evidence
 
 #[test]
 fn pending_collection_entry_does_not_reuse_foundry_rows() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     let mut view = CollectionView::new(None);
     let mut slice = CollectionSlice {
@@ -131,12 +121,7 @@ fn pending_collection_entry_does_not_reuse_foundry_rows() {
 
 #[test]
 fn pending_catalogue_never_publishes_raw_inventory_rows() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     ui.set_page(Page::Collection.index() as i32);
     let mut view = CollectionView::new(None);
@@ -178,12 +163,7 @@ fn pending_catalogue_never_publishes_raw_inventory_rows() {
 
 #[test]
 fn missing_or_inconsistent_category_total_is_not_shown_as_a_denominator() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let ui = MainWindow::new().unwrap();
     ui.set_page(Page::Collection.index() as i32);
     let mut view = CollectionView::new(None);

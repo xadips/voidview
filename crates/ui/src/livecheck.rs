@@ -20,6 +20,14 @@ pub struct Check {
     pub hint: &'static str,
 }
 
+/// The fixed description of one check kind.
+struct Spec {
+    name: &'static str,
+    title: &'static str,
+    intro: &'static str,
+    checks: &'static [Check],
+}
+
 /// Which live check runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,27 +80,116 @@ impl CheckKind {
         Self::WaylandCompositors,
     ];
 
+    fn spec(self) -> Spec {
+        match self {
+            Self::Shell => Spec {
+                name: "shell",
+                title: "LIVE CHECK: SHELL",
+                intro: "",
+                checks: &CHECKS,
+            },
+            Self::NavRail => Spec {
+                name: "nav-rail",
+                title: "LIVE CHECK: NAVIGATION RAIL",
+                intro: "The rail on the left is what is being checked. Work through the list below, at scale 1.0 and again at 1.6 (steps in --help). The LIVE CHECK entry at the bottom of the rail brings you back here.",
+                checks: &NAV_RAIL_CHECKS,
+            },
+            Self::Collection => Spec {
+                name: "collection",
+                title: "LIVE CHECK: COLLECTION",
+                intro: "Use COLLECTION for both passes, then return here to record the offline result. See --help for the exact steps. Avoid personal information in notes.",
+                checks: &COLLECTION_CHECKS,
+            },
+            Self::Selling => Spec {
+                name: "selling",
+                title: "LIVE CHECK: SELLING",
+                intro: "Use Market → Inventory signed out after a live Full inventory read. Mark unavailable evidence UNVERIFIED; avoid personal information in notes.",
+                checks: &SELLING_CHECKS,
+            },
+            Self::Rivens => Spec {
+                name: "rivens",
+                title: "LIVE CHECK: RIVENS",
+                intro: "Compare owned Rivens with the game. Mark unavailable evidence UNVERIFIED and leave notes blank.",
+                checks: &RIVENS_CHECKS,
+            },
+            Self::RivenOverlay => Spec {
+                name: "riven-overlay",
+                title: "LIVE CHECK: RIVEN OVERLAY",
+                intro: "Follow the Riven overlay steps in --help. Mark unavailable evidence UNVERIFIED and leave notes blank.",
+                checks: &RIVEN_OVERLAY_CHECKS,
+            },
+            Self::Market => Spec {
+                name: "market",
+                title: "LIVE CHECK: MARKET",
+                intro: "Use Market → My orders with your account and a live inventory. See --help for steps. Never include credentials, account names or order details in notes.",
+                checks: &MARKET_CHECKS,
+            },
+            Self::Desktop => Spec {
+                name: "desktop",
+                title: "LIVE CHECK: DESKTOP",
+                intro: "Follow the desktop steps in --help. Leave personal information out of notes.",
+                checks: &DESKTOP_CHECKS,
+            },
+            Self::DatasetFreshness => Spec {
+                name: "dataset-freshness",
+                title: "LIVE CHECK: DATASET FRESHNESS",
+                intro: "Follow the dataset freshness steps in the CLI help. Mark unavailable evidence UNVERIFIED.",
+                checks: &DATASET_CHECKS,
+            },
+            Self::CollectionProgress => Spec {
+                name: "collection-progress",
+                title: "LIVE CHECK: COLLECTION PROGRESS",
+                intro: "Follow the Collection progress steps in the CLI help. Mark unavailable evidence UNVERIFIED.",
+                checks: &COLLECTION_PROGRESS_CHECKS,
+            },
+            Self::Foundry => Spec {
+                name: "foundry",
+                title: "LIVE CHECK: FOUNDRY",
+                intro: "Compare the Foundry recipes and holdings with the game. Mark unavailable evidence UNVERIFIED.",
+                checks: &FOUNDRY_CHECKS,
+            },
+            Self::RelicBrowser => Spec {
+                name: "relic-browser",
+                title: "LIVE CHECK: RELIC BROWSER",
+                intro: "Follow the Relics Browse steps in the CLI help. Mark unavailable evidence UNVERIFIED and leave notes blank.",
+                checks: &RELIC_BROWSER_CHECKS,
+            },
+            Self::Arbitrations => Spec {
+                name: "arbitrations",
+                title: "LIVE CHECK: ARBITRATIONS",
+                intro: "Compare the schedule with Orbiter Navigation. Mark unavailable evidence UNVERIFIED and leave notes blank.",
+                checks: &ARBITRATIONS_CHECKS,
+            },
+            Self::DesktopPolish => Spec {
+                name: "desktop-polish",
+                title: "LIVE CHECK: DESKTOP POLISH",
+                intro: "Follow the desktop polish steps in CLI help. Mark unavailable evidence UNVERIFIED.",
+                checks: &DESKTOP_POLISH_CHECKS,
+            },
+            Self::OverlayScan => Spec {
+                name: "overlay-scan",
+                title: "LIVE CHECK: SCREEN SCAN",
+                intro: "Scan each available screen and compare the overlay with the game. Mark unavailable screens UNVERIFIED.",
+                checks: &wayland::OVERLAY_SCAN,
+            },
+            Self::KdeCapture => Spec {
+                name: "kde-capture",
+                title: "LIVE CHECK: KDE WINDOW CAPTURE",
+                intro: "Follow the KDE capture steps in CLI help. Mark unavailable evidence UNVERIFIED.",
+                checks: &kde_capture::CHECKS,
+            },
+            Self::WaylandCompositors => Spec {
+                name: "wayland-compositors",
+                title: "LIVE CHECK: WAYLAND GAME CAPTURE",
+                intro: "Follow the steps for your compositor in CLI help. Mark unavailable evidence UNVERIFIED.",
+                checks: &wayland::COMPOSITORS,
+            },
+        }
+    }
+
     /// The argument and result-file name.
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Shell => "shell",
-            Self::NavRail => "nav-rail",
-            Self::Collection => "collection",
-            Self::Selling => "selling",
-            Self::Rivens => "rivens",
-            Self::RivenOverlay => "riven-overlay",
-            Self::Market => "market",
-            Self::Desktop => "desktop",
-            Self::DatasetFreshness => "dataset-freshness",
-            Self::CollectionProgress => "collection-progress",
-            Self::Foundry => "foundry",
-            Self::RelicBrowser => "relic-browser",
-            Self::Arbitrations => "arbitrations",
-            Self::DesktopPolish => "desktop-polish",
-            Self::OverlayScan => "overlay-scan",
-            Self::KdeCapture => "kde-capture",
-            Self::WaylandCompositors => "wayland-compositors",
-        }
+        self.spec().name
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -100,79 +197,11 @@ impl CheckKind {
     }
 
     pub fn title(self) -> &'static str {
-        match self {
-            Self::Shell => "LIVE CHECK: SHELL",
-            Self::NavRail => "LIVE CHECK: NAVIGATION RAIL",
-            Self::Collection => "LIVE CHECK: COLLECTION",
-            Self::Selling => "LIVE CHECK: SELLING",
-            Self::Rivens => "LIVE CHECK: RIVENS",
-            Self::RivenOverlay => "LIVE CHECK: RIVEN OVERLAY",
-            Self::Market => "LIVE CHECK: MARKET",
-            Self::Desktop => "LIVE CHECK: DESKTOP",
-            Self::DatasetFreshness => "LIVE CHECK: DATASET FRESHNESS",
-            Self::CollectionProgress => "LIVE CHECK: COLLECTION PROGRESS",
-            Self::Foundry => "LIVE CHECK: FOUNDRY",
-            Self::RelicBrowser => "LIVE CHECK: RELIC BROWSER",
-            Self::Arbitrations => "LIVE CHECK: ARBITRATIONS",
-            Self::DesktopPolish => "LIVE CHECK: DESKTOP POLISH",
-            Self::OverlayScan => "LIVE CHECK: SCREEN SCAN",
-            Self::KdeCapture => "LIVE CHECK: KDE WINDOW CAPTURE",
-            Self::WaylandCompositors => "LIVE CHECK: WAYLAND GAME CAPTURE",
-        }
+        self.spec().title
     }
 
     pub fn intro(self) -> &'static str {
-        match self {
-            Self::Shell => "",
-            Self::DesktopPolish => {
-                "Follow the desktop polish steps in CLI help. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::OverlayScan => {
-                "Scan each available screen and compare the overlay with the game. Mark unavailable screens UNVERIFIED."
-            }
-            Self::KdeCapture => {
-                "Follow the KDE capture steps in CLI help. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::WaylandCompositors => {
-                "Follow the steps for your compositor in CLI help. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::Arbitrations => {
-                "Compare the schedule with Orbiter Navigation. Mark unavailable evidence UNVERIFIED and leave notes blank."
-            }
-            Self::Foundry => {
-                "Compare the Foundry recipes and holdings with the game. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::CollectionProgress => {
-                "Follow the Collection progress steps in the CLI help. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::RelicBrowser => {
-                "Follow the Relics Browse steps in the CLI help. Mark unavailable evidence UNVERIFIED and leave notes blank."
-            }
-            Self::DatasetFreshness => {
-                "Follow the dataset freshness steps in the CLI help. Mark unavailable evidence UNVERIFIED."
-            }
-            Self::Desktop => {
-                "Follow the desktop steps in --help. Leave personal information out of notes."
-            }
-            Self::RivenOverlay => {
-                "Follow the Riven overlay steps in --help. Mark unavailable evidence UNVERIFIED and leave notes blank."
-            }
-            Self::Rivens => {
-                "Compare owned Rivens with the game. Mark unavailable evidence UNVERIFIED and leave notes blank."
-            }
-            Self::Selling => {
-                "Use Market → Inventory signed out after a live Full inventory read. Mark unavailable evidence UNVERIFIED; avoid personal information in notes."
-            }
-            Self::Market => {
-                "Use Market → My orders with your account and a live inventory. See --help for steps. Never include credentials, account names or order details in notes."
-            }
-            Self::Collection => {
-                "Use COLLECTION for both passes, then return here to record the offline result. See --help for the exact steps. Avoid personal information in notes."
-            }
-            Self::NavRail => {
-                "The rail on the left is what is being checked. Work through the list below, at scale 1.0 and again at 1.6 (steps in --help). The LIVE CHECK entry at the bottom of the rail brings you back here."
-            }
-        }
+        self.spec().intro
     }
 
     pub fn has_probes(self) -> bool {
@@ -180,25 +209,7 @@ impl CheckKind {
     }
 
     pub fn checks(self) -> &'static [Check] {
-        match self {
-            Self::Shell => &CHECKS,
-            Self::NavRail => &NAV_RAIL_CHECKS,
-            Self::Collection => &COLLECTION_CHECKS,
-            Self::Selling => &SELLING_CHECKS,
-            Self::Rivens => &RIVENS_CHECKS,
-            Self::RivenOverlay => &RIVEN_OVERLAY_CHECKS,
-            Self::Market => &MARKET_CHECKS,
-            Self::Desktop => &DESKTOP_CHECKS,
-            Self::DatasetFreshness => &DATASET_CHECKS,
-            Self::CollectionProgress => &COLLECTION_PROGRESS_CHECKS,
-            Self::Foundry => &FOUNDRY_CHECKS,
-            Self::RelicBrowser => &RELIC_BROWSER_CHECKS,
-            Self::Arbitrations => &ARBITRATIONS_CHECKS,
-            Self::DesktopPolish => &DESKTOP_POLISH_CHECKS,
-            Self::OverlayScan => &wayland::OVERLAY_SCAN,
-            Self::KdeCapture => &kde_capture::CHECKS,
-            Self::WaylandCompositors => &wayland::COMPOSITORS,
-        }
+        self.spec().checks
     }
 }
 
@@ -881,106 +892,4 @@ pub fn utc_rfc3339(unix: u64) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::renderer::Renderer;
-
-    fn report() -> RendererReport {
-        RendererReport::new(
-            &Selection {
-                requested: None,
-                selected: Renderer::Software,
-                fallback: Some("femtovg-wgpu: no adapter".into()),
-            },
-            NotifierState::Unsupported,
-            None,
-        )
-    }
-
-    #[test]
-    fn desktop_token_sanitising() {
-        assert_eq!(sanitize_token("Hyprland").as_deref(), Some("Hyprland"));
-        assert_eq!(sanitize_token("/home/x"), None);
-        assert_eq!(sanitize_token(""), None);
-        assert_eq!(sanitize_token(&"a".repeat(33)), None);
-    }
-
-    #[test]
-    fn collection_progress_result_discards_notes() {
-        let mut recorder = Recorder::for_kind(CheckKind::CollectionProgress);
-        recorder.set_status(0, CheckStatus::Pass);
-        recorder.set_notes(0, "personal fixture text");
-        let result = recorder.finish(UNIX_EPOCH, true, report(), DisplayInfo::default());
-        assert_eq!(result.check, "collection-progress");
-        assert_eq!(result.checklist[0].status, CheckStatus::Pass);
-        assert!(result.checklist.iter().all(|entry| entry.notes.is_empty()));
-    }
-
-    #[test]
-    fn result_file_has_answers_and_no_personal_data() {
-        let mut recorder = Recorder::new();
-        recorder.set_status(0, CheckStatus::Pass);
-        recorder.set_status(2, CheckStatus::Fail);
-        recorder.set_notes(2, "title bar smeared");
-        recorder.set_status(99, CheckStatus::Pass);
-        recorder.note_scale(1.6);
-        recorder.toggles = 3;
-        let result = recorder.finish(
-            UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
-            true,
-            report(),
-            DisplayInfo {
-                scale_factor: Some(1.6),
-                scale_factors_seen: vec![],
-                physical_size: Some([1600, 900]),
-            },
-        );
-        assert_eq!(
-            write_result(Path::new("/"), &result).unwrap_err().kind(),
-            std::io::ErrorKind::InvalidInput
-        );
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("out").join("shell.json");
-        write_result(&path, &result).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(json["check"], "shell");
-        assert_eq!(json["schema"], 2);
-        assert_eq!(json["finished_utc"], "2023-11-14T22:13:20Z");
-        assert_eq!(json["slint_version"], "1.19.0");
-        assert_eq!(json["fake_session"], true);
-        assert_eq!(json["renderer"]["selected"], "software");
-        assert_eq!(json["renderer"]["fallback"], "femtovg-wgpu: no adapter");
-        assert_eq!(json["renderer"]["rendering_notifier"], "unsupported");
-        assert!((json["display"]["scale_factors_seen"][0].as_f64().unwrap() - 1.6).abs() < 1e-6);
-        assert_eq!(json["display"]["physical_size"][1], 900);
-        assert_eq!(json["reflow_toggles"], 3);
-        assert_eq!(json["checklist"][0]["id"], "renderer_wgpu");
-        assert_eq!(json["checklist"][0]["status"], "pass");
-        assert_eq!(json["checklist"][2]["status"], "fail");
-        assert_eq!(json["checklist"][2]["notes"], "title bar smeared");
-        assert_eq!(json["checklist"][1]["status"], "untested");
-        assert_eq!(json["checklist"].as_array().unwrap().len(), CHECKS.len());
-        if let Some(home) = std::env::var_os("HOME").and_then(|h| h.into_string().ok()) {
-            assert!(!text.contains(&home), "no home path in the result file");
-        }
-        assert!(!path.with_extension("json.tmp").exists());
-    }
-
-    #[test]
-    fn only_the_newest_readings_are_kept() {
-        let mut recorder = Recorder::new();
-        for i in 0..250 {
-            recorder.note_reading(ReflowReading {
-                long_text: i % 2 == 0,
-                height: i as f32,
-                gap: 4.0,
-                scale: 1.0,
-            });
-        }
-        let result = recorder.finish(UNIX_EPOCH, false, report(), DisplayInfo::default());
-        assert_eq!(result.reflow_readings.len(), MAX_REFLOW_READINGS);
-        assert!(result.reflow_readings_truncated);
-        assert_eq!(result.reflow_readings.last().unwrap().height, 249.0);
-    }
-}
+mod tests;

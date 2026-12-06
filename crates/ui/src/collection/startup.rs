@@ -100,23 +100,16 @@ impl CollectionView {
 mod tests {
     use super::*;
     use crate::collection::{ArtLoader, ArtTicket};
+    use crate::test_support::{Slot, SlotTicket, pixel};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
-    use std::sync::Arc;
 
-    type ResultSlot = Rc<RefCell<Option<thumbnails::Outcome>>>;
     #[derive(Default)]
     struct Fake {
         busy: Cell<bool>,
-        requests: RefCell<Vec<(String, ResultSlot)>>,
+        requests: RefCell<Vec<(String, Slot)>>,
     }
     struct Loader(Rc<Fake>);
-    struct Ticket(ResultSlot);
-    impl ArtTicket for Ticket {
-        fn result(&self) -> Option<thumbnails::Outcome> {
-            self.0.borrow_mut().take()
-        }
-    }
     impl ArtLoader for Loader {
         fn request(&self, url: &str) -> Result<Box<dyn ArtTicket>, Error> {
             if self.0.busy.replace(false) {
@@ -127,7 +120,7 @@ mod tests {
                 .requests
                 .borrow_mut()
                 .push((url.to_owned(), result.clone()));
-            Ok(Box::new(Ticket(result)))
+            Ok(Box::new(SlotTicket(result)))
         }
     }
     #[test]
@@ -144,11 +137,7 @@ mod tests {
         view.tick_startup_artwork(&mut work);
         let requests = fake.requests.borrow();
         assert_eq!(requests.len(), 2);
-        *requests[0].1.borrow_mut() = Some(Ok(Arc::new(thumbnails::Thumbnail {
-            width: 1,
-            height: 1,
-            rgba: vec![1, 2, 3, 255],
-        })));
+        *requests[0].1.borrow_mut() = Some(pixel([1, 2, 3, 255]));
         *requests[1].1.borrow_mut() = Some(Err(Error::Network));
         drop(requests);
         view.wanted.insert(a.clone());

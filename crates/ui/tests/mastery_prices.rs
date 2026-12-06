@@ -1,7 +1,6 @@
 //! Runtime-backed public price and viewport checks, entirely with offline fixtures.
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Runtime,
     access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
@@ -55,12 +54,7 @@ impl MarketTransport for Transport {
 
 #[test]
 fn visible_and_expanded_prices_preserve_models_and_withdraw() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let items: Vec<_> = (0..12).map(|i| serde_json::json!({
         "uniqueName":format!("/Lotus/Weapons/Item{i:02}Prime"), "name":format!("Item {i:02} Prime"), "type":"Rifle", "category":"Primary", "masterable":true,
         "components":[{"uniqueName":format!("/Lotus/Types/Recipes/Item{i:02}Blueprint"),"name":"Blueprint","tradable":true,"ducats":45}]

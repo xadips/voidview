@@ -583,17 +583,10 @@ mod tests {
     use super::*;
     use crate::SellingCard;
     use crate::collection::{ArtLoader, ArtTicket, CollectionView};
+    use crate::test_support::{ReadyTicket, pixel};
     use slint::{Model, ModelRc, VecModel};
     use std::cell::RefCell;
     use std::rc::Rc;
-
-    struct Ticket(Option<thumbnails::Outcome>);
-
-    impl ArtTicket for Ticket {
-        fn result(&self) -> Option<thumbnails::Outcome> {
-            self.0.clone()
-        }
-    }
 
     /// Records `(url, prefetch)`; every image resolves immediately to a 1x1 pixel.
     #[derive(Default)]
@@ -606,13 +599,7 @@ mod tests {
             prefetch: bool,
         ) -> Result<Box<dyn ArtTicket>, thumbnails::Error> {
             self.0.borrow_mut().push((url.to_owned(), prefetch));
-            Ok(Box::new(Ticket(Some(Ok(std::sync::Arc::new(
-                thumbnails::Thumbnail {
-                    width: 1,
-                    height: 1,
-                    rgba: vec![1, 2, 3, 255],
-                },
-            ))))))
+            Ok(Box::new(ReadyTicket(pixel([1, 2, 3, 255]))))
         }
     }
 

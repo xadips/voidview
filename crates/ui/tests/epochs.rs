@@ -3,10 +3,11 @@
 //! test decides when the window reads (`Shell::pump`). No display server is touched. One test
 //! per process because the platform can only be set once.
 
+use crate::harness;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapsed_time};
+use i_slint_backend_testing::mock_elapsed_time;
 use runtime::collection::CollectionIntent;
 use runtime::fake::FakeBackend;
 use runtime::{Runtime, SliceId};
@@ -31,12 +32,7 @@ fn shown_epoch(shell: &Shell, id: SliceId) -> u64 {
 
 #[test]
 fn displayed_epochs_never_exceed_what_the_window_applied() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
 
     let runtime = Runtime::start(Arc::new(FakeBackend::new()).backends()).unwrap();
     let shell = Shell::new(runtime.clone(), ShellOptions::default()).unwrap();

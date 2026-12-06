@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use runtime::collection::ARTWORK_BASE_URL;
+use crate::present::{artwork_url, empty_artwork};
 use runtime::relics::{BrowseRow, OwnedCount, Rarity};
 use slint::{Model, ModelRc, VecModel};
 
@@ -19,10 +19,6 @@ pub(crate) struct RelicBrowserView {
     target: Option<(String, String)>,
     search: String,
     scroll_revision: i32,
-}
-
-fn empty_artwork() -> ArtworkModel {
-    ModelRc::new(VecModel::from(vec![RelicBrowseArtwork::default()]))
 }
 
 fn artwork_for_name(name: Option<&str>, models: &HashMap<String, ArtworkModel>) -> ArtworkModel {
@@ -165,7 +161,7 @@ impl RelicBrowserView {
 
     pub(crate) fn startup_artwork_urls(&self, compact: bool) -> impl Iterator<Item = String> + '_ {
         self.wanted_artwork_names(compact)
-            .map(|name| format!("{ARTWORK_BASE_URL}{name}"))
+            .map(|name| artwork_url(name))
     }
 
     pub(crate) fn tick(
@@ -196,7 +192,7 @@ impl RelicBrowserView {
                 if model.row_data(0).is_some_and(|row| row.has_image) {
                     return None;
                 }
-                Some((model.clone(), format!("{ARTWORK_BASE_URL}{name}")))
+                Some((model.clone(), artwork_url(name)))
             })
             .collect::<Vec<_>>();
         collection.set_relic_wanted(wanted.iter().map(|(_, url)| url.clone()).collect());
@@ -252,24 +248,15 @@ impl RelicBrowserView {
 mod tests {
     use super::*;
     use crate::collection::{ArtLoader, ArtTicket};
-    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+    use crate::test_support::{Slot, SlotTicket, thumbnail};
     use runtime::relics::BrowseDrop;
     use slint::{ComponentHandle, Model, PhysicalSize};
     use std::cell::RefCell;
-    use std::sync::Arc;
+
     use thumbnails::Error;
 
-    type Held = Rc<RefCell<Option<thumbnails::Outcome>>>;
-
     struct MockLoader {
-        requests: Rc<RefCell<Vec<(String, Held)>>>,
-    }
-    struct MockTicket(Held);
-
-    impl ArtTicket for MockTicket {
-        fn result(&self) -> Option<thumbnails::Outcome> {
-            self.0.borrow_mut().take()
-        }
+        requests: Rc<RefCell<Vec<(String, Slot)>>>,
     }
     impl ArtLoader for MockLoader {
         fn request(&self, url: &str) -> Result<Box<dyn ArtTicket>, Error> {
@@ -277,7 +264,7 @@ mod tests {
             self.requests
                 .borrow_mut()
                 .push((url.into(), result.clone()));
-            Ok(Box::new(MockTicket(result)))
+            Ok(Box::new(SlotTicket(result)))
         }
     }
 
@@ -356,12 +343,7 @@ mod tests {
 
     #[test]
     fn artwork_is_deduplicated_and_abandoned_results_do_not_replace_new_cards() {
-        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-            mock_time: true,
-            threading: false,
-            renderer_name: Some("software".into()),
-        })))
-        .unwrap();
+        crate::test_support::set_headless_platform(false);
         let ui = MainWindow::new().unwrap();
         ui.set_pages(ModelRc::new(VecModel::from(vec![crate::PageData {
             route: "relics".into(),
@@ -380,10 +362,7 @@ mod tests {
         view.set_rows(vec![row("Lith A", "Lith.png"), row("Lith B", "Lith.png")]);
         view.tick(&ui, &mut collection, true);
         assert_eq!(requests.borrow().len(), 1);
-        assert_eq!(
-            requests.borrow()[0].0,
-            format!("{ARTWORK_BASE_URL}Lith.png")
-        );
+        assert_eq!(requests.borrow()[0].0, artwork_url("Lith.png"));
         assert!(
             ui.get_relic_browse_cards().iter().all(|card| !card
                 .artwork
@@ -402,11 +381,7 @@ mod tests {
                 });
             }
         }
-        *requests.borrow()[0].1.borrow_mut() = Some(Ok(Arc::new(thumbnails::Thumbnail {
-            width: 48,
-            height: 48,
-            rgba,
-        })));
+        *requests.borrow()[0].1.borrow_mut() = Some(thumbnail(48, 48, rgba));
         view.tick(&ui, &mut collection, true);
         assert!(
             ui.get_relic_browse_cards().iter().all(|card| card
@@ -493,11 +468,7 @@ mod tests {
         view.tick(&ui, &mut collection, true);
         for (url, ticket) in requests.borrow().iter().skip(10) {
             let width = if url.ends_with("Target.png") { 2 } else { 1 };
-            *ticket.borrow_mut() = Some(Ok(Arc::new(thumbnails::Thumbnail {
-                width,
-                height: 1,
-                rgba: vec![255; width as usize * 4],
-            })));
+            *ticket.borrow_mut() = Some(thumbnail(width, 1, vec![255; width as usize * 4]));
         }
         view.tick(&ui, &mut collection, true);
         let rewards = ui.get_relic_browse_cards().row_data(0).unwrap().rewards;

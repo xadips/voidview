@@ -191,16 +191,16 @@ component HelperCard inherits Rectangle {
         if root.card.details != "" || root.card.has-recipe || (root.view == 0 && root.card.parts.length > 0): HorizontalLayout {
             spacing: 8px;
             if root.view == 0 && root.card.parts.length > 0: Stamp {
-                text: root.parts-expanded ? "HIDE PARTS" : "SHOW PARTS"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                text: root.parts-expanded ? "HIDE PARTS" : "SHOW PARTS";
                 accessible-label: self.text + " for " + root.card.name;
                 clicked => { root.parts-expanded = !root.parts-expanded; root.parts-open(root.card.path, root.parts-expanded); }
             }
             if root.card.details != "": Stamp {
-                text: root.show-details ? "HIDE DETAILS" : "DETAILS"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
+                text: root.show-details ? "HIDE DETAILS" : "DETAILS";
                 accessible-label: self.text + " for " + root.card.name;
                 clicked => { root.show-details = !root.show-details; root.details-open(root.card.path, root.show-details); }
             }
-            if root.card.has-recipe && (root.show-details || !root.card.foundry-in-details): Stamp { text: "OPEN IN FOUNDRY"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; accessible-label: "Open " + root.card.name + " in Foundry"; clicked => { root.open-foundry(root.card.path); } }
+            if root.card.has-recipe && (root.show-details || !root.card.foundry-in-details): Stamp { text: "OPEN IN FOUNDRY"; accessible-label: "Open " + root.card.name + " in Foundry"; clicked => { root.open-foundry(root.card.path); } }
             Rectangle { horizontal-stretch: 1; }
         }
         if root.view != 0 || root.parts-expanded: VerticalLayout {
@@ -264,7 +264,7 @@ export component MasteryHelperPage inherits Rectangle {
         Label { text: "MASTERY HELPER"; font-size: Tokens.size-mark; font-weight: 700; }
         HorizontalLayout {
             spacing: Tokens.tight;
-            Stamp { text: "COLLECTION"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; clicked => { root.back(); } }
+            Stamp { text: "COLLECTION"; clicked => { root.back(); } }
             ComboBox {
                 model: ["Suggestions", "Relics", "Platinum"];
                 current-index: root.view; accessible-label: "Mastery helper view";

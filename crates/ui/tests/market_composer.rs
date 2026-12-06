@@ -1,18 +1,18 @@
 //! The order composer beside the public listings, against a mock market server only: no live
 //! session, no live account, no clipboard but the testing backend's own.
+use crate::harness;
+use crate::harness::{click, press, wait};
 use serde_json::{Value, json};
-use std::fs::File;
-use std::io::BufWriter;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use i_slint_backend_testing::ElementHandle;
 use runtime::Runtime;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
 use runtime::fake::FakeBackend;
 use runtime::market::MarketBackend;
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, PhysicalSize};
 use ui::MainWindow;
 use ui::shell::{Shell, ShellOptions};
@@ -114,19 +114,6 @@ impl MarketTransport for Transport {
 }
 
 #[track_caller]
-fn wait(shell: &Shell, done: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        shell.pump();
-        if done() {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-#[track_caller]
 fn element(ui: &MainWindow, label: &str) -> ElementHandle {
     ui.window().take_snapshot().unwrap();
     ElementHandle::find_by_accessible_label(ui, label)
@@ -139,32 +126,6 @@ fn exists(ui: &MainWindow, label: &str) -> bool {
     ElementHandle::find_by_accessible_label(ui, label)
         .next()
         .is_some()
-}
-
-fn click(ui: &MainWindow, label: &str) {
-    let item = element(ui, label);
-    let mut position = item.absolute_position();
-    let size = item.size();
-    position.x += size.width / 2.0;
-    position.y += size.height / 2.0;
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    ui.window().dispatch_event(WindowEvent::PointerPressed {
-        position,
-        button: PointerEventButton::Left,
-    });
-    ui.window().dispatch_event(WindowEvent::PointerReleased {
-        position,
-        button: PointerEventButton::Left,
-    });
-}
-
-fn press(ui: &MainWindow, key: impl Into<slint::SharedString>) {
-    let text = key.into();
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
 fn type_text(ui: &MainWindow, text: &str) {
@@ -229,19 +190,7 @@ fn snapshot(ui: &MainWindow, name: &str) {
     }
     let image = ui.window().take_snapshot().unwrap();
     let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ui-tests");
-    std::fs::create_dir_all(&directory).unwrap();
-    let mut encoder = png::Encoder::new(
-        BufWriter::new(File::create(directory.join(name)).unwrap()),
-        image.width(),
-        image.height(),
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &directory.join(name));
 }
 
 struct World {
@@ -251,12 +200,7 @@ struct World {
 
 /// A window on the Market page with two held parts and, when `linked`, a stored account.
 fn world(linked: bool, mode: AccessMode) -> World {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let requests = Arc::new(Requests::default());
     let fake = Arc::new(
         FakeBackend::new()

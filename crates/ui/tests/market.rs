@@ -1,5 +1,7 @@
 //! Market UI-to-runtime integration using an entirely in-memory transport and fake game.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use crate::harness::wait;
+use i_slint_backend_testing::ElementHandle;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
 use runtime::fake::FakeBackend;
@@ -9,7 +11,7 @@ use serde_json::{Value, json};
 use slint::{ComponentHandle, Model};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use ui::shell::{Shell, ShellOptions};
 use ui::view::Page;
 use warframe_market::{MarketError, MarketRequest, MarketResponse, MarketTransport, Method};
@@ -158,18 +160,6 @@ impl MarketTransport for Transport {
 }
 
 #[track_caller]
-fn wait(shell: &Shell, done: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        shell.pump();
-        if done() {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 fn type_into(ui: &ui::MainWindow, label: &str, text: &str) {
     use slint::platform::{PointerEventButton, WindowEvent};
     let control = ElementHandle::find_by_accessible_label(ui, label)
@@ -215,12 +205,7 @@ fn field_pixels(ui: &ui::MainWindow, label: &str) -> Vec<u8> {
 
 #[test]
 fn market_forms_dispatch_and_confirm_with_fake_account() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fixture = Arc::new(Mutex::new(Fixture {
         orders: vec![json!({
             "id":"000000000000000000000001", "itemId":ITEM, "type":"sell", "platinum":12, "quantity":1,
@@ -824,12 +809,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
 #[test]
 fn order_cards_compare_and_match_only_the_displayed_terms() {
     use slint::platform::WindowEvent;
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fixture = Arc::new(Mutex::new(Fixture {
         orders: vec![
             json!({"id":"000000000000000000000001","itemId":ITEM,"type":"sell","platinum":9,"quantity":3,"perTrade":1,"visible":true}),
@@ -952,17 +932,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         }
         if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_some() {
             let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ui-tests");
-            std::fs::create_dir_all(&directory).unwrap();
-            let sink =
-                std::io::BufWriter::new(std::fs::File::create(directory.join(filename)).unwrap());
-            let mut encoder = png::Encoder::new(sink, image.width(), image.height());
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            encoder
-                .write_header()
-                .unwrap()
-                .write_image_data(image.as_bytes())
-                .unwrap();
+            harness::write_png(&image, &directory.join(filename));
         }
     }
 

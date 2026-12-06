@@ -42,7 +42,6 @@ import { CollectionCard, CraftCard, CraftTreeLine } from "data.slint";
 export { CollectionCard, CraftCard, CraftIngredient, CraftTreeLine } from "data.slint";
 
 export { PageData, CheckItem, Stat, SectionData, RewardsAction } from "data.slint";
-export { SnapProbe, WrapProbe, SetupButtonProbe, RailLabelProbe } from "@probes";
 
 component SectionTab inherits Rectangle {
     in property <string> text;
@@ -697,9 +696,6 @@ export component MainWindow inherits Window {
                                 width: parent.width; height: parent.height;
                                 text: "Scan Screen";
                                 quiet: true;
-                                text-face: ReadingType.sans;
-                                text-size: ReadingType.label-size;
-                                text-tracking: 0px;
                                 enabled: root.overlay-can-scan;
                                 accessible-description: root.overlay-scan-status;
                                 clicked => { root.overlay-scan(); }

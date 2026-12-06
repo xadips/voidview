@@ -106,14 +106,14 @@ pub(crate) struct CollectionView {
     progress: Option<Arc<BTreeMap<ChecklistGroup, ChecklistCounts>>>,
 }
 
+/// Whether a layout reported a finite, positive size and a finite scroll offset.
+fn has_geometry(width: f32, height: f32, offset: f32) -> bool {
+    width.is_finite() && height.is_finite() && offset.is_finite() && width > 0.0 && height > 0.0
+}
+
 /// Geometry agrees with collection.slint. One row before and after is prefetched.
 fn visible(count: usize, width: f32, height: f32, offset: f32) -> std::ops::Range<usize> {
-    if !width.is_finite()
-        || !height.is_finite()
-        || !offset.is_finite()
-        || width <= 0.0
-        || height <= 0.0
-    {
+    if !has_geometry(width, height, offset) {
         return 0..0;
     }
     let columns = (width / CARD_WIDTH).floor().max(1.0) as usize;
@@ -206,42 +206,44 @@ pub(crate) fn update_progress(
     let evidence = if saved_evidence {
         saved_notice(collection, now)
     } else if collection.live_read && collection.checklist_verified {
-        (match collection.inventory {
-            RefreshState::Failed => "Last inventory refresh failed; showing retained live evidence",
-            RefreshState::Running => "Refreshing inventory; showing the last live evidence",
-            RefreshState::Idle => "Live inventory and Mastery evidence",
-        })
+        inventory_copy(
+            collection.inventory,
+            [
+                "Last inventory refresh failed; showing retained live evidence",
+                "Refreshing inventory; showing the last live evidence",
+                "Live inventory and Mastery evidence",
+            ],
+        )
         .to_owned()
     } else if collection.live_read {
-        (match collection.inventory {
-            RefreshState::Failed => {
-                "Last inventory refresh failed; live checklist evidence unavailable"
-            }
-            RefreshState::Running => "Refreshing inventory; live checklist evidence unavailable",
-            RefreshState::Idle => "Live inventory read; checklist evidence unavailable",
-        })
+        inventory_copy(
+            collection.inventory,
+            [
+                "Last inventory refresh failed; live checklist evidence unavailable",
+                "Refreshing inventory; live checklist evidence unavailable",
+                "Live inventory read; checklist evidence unavailable",
+            ],
+        )
         .to_owned()
     } else if collection.snapshot.is_some() {
-        (match collection.inventory {
-            RefreshState::Failed => {
-                "Inventory refresh failed; saved snapshot, ownership and Mastery unknown"
-            }
-            RefreshState::Running => {
-                "Refreshing inventory; saved snapshot, ownership and Mastery unknown"
-            }
-            RefreshState::Idle => {
-                "Saved inventory snapshot; checklist ownership and Mastery are unknown"
-            }
-        })
+        inventory_copy(
+            collection.inventory,
+            [
+                "Inventory refresh failed; saved snapshot, ownership and Mastery unknown",
+                "Refreshing inventory; saved snapshot, ownership and Mastery unknown",
+                "Saved inventory snapshot; checklist ownership and Mastery are unknown",
+            ],
+        )
         .to_owned()
     } else {
-        (match collection.inventory {
-            RefreshState::Failed => {
-                "Inventory refresh failed; no live inventory or Mastery evidence"
-            }
-            RefreshState::Running => "Refreshing inventory; no live inventory or Mastery evidence",
-            RefreshState::Idle => "No live inventory or Mastery evidence",
-        })
+        inventory_copy(
+            collection.inventory,
+            [
+                "Inventory refresh failed; no live inventory or Mastery evidence",
+                "Refreshing inventory; no live inventory or Mastery evidence",
+                "No live inventory or Mastery evidence",
+            ],
+        )
         .to_owned()
     };
     let catalogue = if collection.item_catalog_available {
@@ -250,6 +252,23 @@ pub(crate) fn update_progress(
         " Item catalogue unavailable."
     };
     ui.set_collection_progress_status(format!("{evidence}.{catalogue} Mastery totals include eligible entries and entries with unknown eligibility. Unknown includes partial coverage.").into());
+}
+
+/// Picks the progress sentence for the inventory refresh state: failed, running, idle.
+fn inventory_copy(state: RefreshState, [failed, running, idle]: [&'static str; 3]) -> &'static str {
+    match state {
+        RefreshState::Failed => failed,
+        RefreshState::Running => running,
+        RefreshState::Idle => idle,
+    }
+}
+
+/// The position of a checklist group in `CATEGORIES`, for the Slint category indices.
+fn category_index(group: Option<ChecklistGroup>) -> i32 {
+    CATEGORIES
+        .iter()
+        .position(|(candidate, _)| *candidate == group)
+        .unwrap_or(0) as i32
 }
 
 impl CollectionView {
@@ -391,12 +410,7 @@ impl CollectionView {
                 .collect::<Vec<_>>();
             ui.set_collection_category_labels(ModelRc::new(VecModel::from(labels)));
         }
-        ui.set_collection_category_index(
-            CATEGORIES
-                .iter()
-                .position(|(group, _)| *group == query.checklist_group)
-                .unwrap_or(0) as i32,
-        );
+        ui.set_collection_category_index(category_index(query.checklist_group));
         ui.set_collection_ownership_index(match query.ownership {
             Ownership::All => 0,
             Ownership::Owned => 1,
@@ -567,13 +581,13 @@ impl CollectionView {
         }
     }
 
+    /// Whether the first layout has reported a usable width, height and scroll offset.
+    fn has_geometry(&self) -> bool {
+        has_geometry(self.width, self.height, self.offset)
+    }
+
     pub(crate) fn visible_range(&self, count: usize) -> std::ops::Range<usize> {
-        if !self.width.is_finite()
-            || !self.height.is_finite()
-            || !self.offset.is_finite()
-            || self.width <= 0.0
-            || self.height <= 0.0
-        {
+        if !self.has_geometry() {
             // Geometry arrives after the first layout; hydrate the initial Foundry screen now.
             return 0..count.min(6);
         }
@@ -581,12 +595,7 @@ impl CollectionView {
     }
 
     pub(crate) fn lookahead_range(&self, count: usize) -> std::ops::Range<usize> {
-        if !self.width.is_finite()
-            || self.width <= 0.0
-            || !self.height.is_finite()
-            || self.height <= 0.0
-            || !self.offset.is_finite()
-        {
+        if !self.has_geometry() {
             return 0..0;
         }
         let visible = self.visible_range(count);
@@ -794,10 +803,7 @@ impl CollectionView {
                 let mastered = self.verified && row.checklist_mastery == ChecklistMastery::Mastered;
                 CollectionCard {
                     name: row.name.clone().into(),
-                    category: CATEGORIES
-                        .iter()
-                        .position(|(group, _)| *group == Some(row.checklist_group))
-                        .unwrap_or(0) as i32,
+                    category: category_index(Some(row.checklist_group)),
                     detail: detail.into(),
                     equipped: equipped.into(),
                     accessible_detail: accessible.into(),

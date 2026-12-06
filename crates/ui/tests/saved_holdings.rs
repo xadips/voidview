@@ -1,5 +1,6 @@
 //! Cached holdings appear in Full and are withdrawn from hidden views on downgrade.
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+use crate::harness;
+use crate::harness::wait;
 use runtime::{
     BackendError, Runtime,
     access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
@@ -8,37 +9,16 @@ use runtime::{
     rivens::{SavedRivens, data::RivenClass},
 };
 use slint::{ComponentHandle, Model};
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, sync::Arc};
 use ui::{
     shell::{Shell, ShellOptions},
     view::Page,
 };
 use warframe_acquisition::{RelicRewardIndex, RivenHoldings, RivenRow};
 
-fn until(shell: &Shell, condition: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        shell.pump();
-        if condition() {
-            return;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 #[test]
 fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
 
     let mut tables = Vec::new();
     for (name, path) in [("Lith A1", "A"), ("Lith B1", "B")] {
@@ -98,7 +78,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     let ui = shell.window();
     ui.show().unwrap();
 
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().collection.saved_relic_holdings.is_some()
             && shell.slices().rivens.inventory_saved_at.is_some()
             && ui.get_relic_browse_cards().row_count() == 1
@@ -140,7 +120,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     );
 
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().collection.inventory == RefreshState::Failed
     });
     assert!(ui.get_relic_status().contains("refresh failed"));
@@ -162,7 +142,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     ui.set_page(Page::Timers.index() as i32);
     ui.invoke_page_changed(Page::Timers.index() as i32);
     runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().setup.mode == AccessMode::Companion
             && shell.slices().collection.saved_relic_holdings.is_none()
             && !shell.slices().rivens.inventory
@@ -193,7 +173,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     ui.set_page(Page::Relics.index() as i32);
     ui.invoke_page_changed(Page::Relics.index() as i32);
     runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Full));
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().collection.saved_relic_holdings.is_some() && ui.get_relic_browse_owned() == 1
     });
     assert_eq!(ui.get_relic_browse_cards().row_count(), 1);

@@ -1,5 +1,6 @@
 //! Deterministic diagnostic source states and responsive rendering.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use i_slint_backend_testing::ElementHandle;
 use runtime::{BackendHealth, HealthState, Slices};
 use slint::{ComponentHandle, LogicalSize, Model, ModelRc, PhysicalSize, VecModel};
 use std::sync::Arc;
@@ -25,27 +26,13 @@ fn fixture() -> Slices {
 fn snapshot(ui: &ui::MainWindow, name: &str) {
     let image = ui.window().take_snapshot().unwrap();
     if let Ok(dir) = std::env::var("VOIDVIEW_DIAGNOSTICS_SCREENSHOTS") {
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = std::fs::File::create(std::path::Path::new(&dir).join(name)).unwrap();
-        let mut encoder = png::Encoder::new(file, image.width(), image.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(image.as_bytes())
-            .unwrap();
+        harness::write_png(&image, &std::path::Path::new(&dir).join(name));
     }
 }
 
 #[test]
 fn diagnostics_fixture_at_both_sizes() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let ui = ui::MainWindow::new().unwrap();
     ui.set_pages(ModelRc::new(VecModel::from(pages(
         &fixture(),

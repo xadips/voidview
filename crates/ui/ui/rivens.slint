@@ -127,7 +127,6 @@ export component RivensPage inherits Rectangle {
             Label { text: (root.public ? "Community weapon builds · " : "Owned Rivens · ") + root.public-status; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; horizontal-stretch: 1; v-align: center; accessible-role: text; accessible-label: self.text; }
             Stamp {
                 text: root.sources-open ? "Hide sources" : "Show sources";
-                text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px;
                 accessible-expanded: root.sources-open;
                 clicked => { root.sources-open = !root.sources-open; }
             }

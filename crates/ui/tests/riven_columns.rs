@@ -1,7 +1,9 @@
 //! Owned Riven layout, settings, and scroll behavior through the shell.
+use crate::harness;
+use crate::harness::press;
 use std::sync::Arc;
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use i_slint_backend_testing::ElementHandle;
 use platform::paths::Paths;
 use runtime::Runtime;
 use runtime::fake::FakeBackend;
@@ -65,32 +67,8 @@ fn resize(ui: &ui::MainWindow, width: u32, height: u32, scale: f32) {
     window.take_snapshot().unwrap();
 }
 
-fn key(ui: &ui::MainWindow, key: Key) {
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
-}
-
 fn click(ui: &ui::MainWindow, label: &str) {
-    let control = ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap();
-    let origin = control.absolute_position();
-    let size = control.size();
-    let position = LogicalPosition::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0);
-    for event in [
-        WindowEvent::PointerPressed {
-            position,
-            button: PointerEventButton::Left,
-        },
-        WindowEvent::PointerReleased {
-            position,
-            button: PointerEventButton::Left,
-        },
-    ] {
-        ui.window().dispatch_event(event);
-    }
+    harness::click_at(ui, harness::center(&harness::element(ui, label)), false);
 }
 
 fn capture(ui: &ui::MainWindow, name: &str) {
@@ -98,25 +76,12 @@ fn capture(ui: &ui::MainWindow, name: &str) {
         return;
     };
     let image = ui.window().take_snapshot().unwrap();
-    let file = std::fs::File::create(std::path::Path::new(&directory).join(name)).unwrap();
-    let mut encoder = png::Encoder::new(file, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &std::path::Path::new(&directory).join(name));
 }
 
 #[test]
 fn owned_columns_reflow_and_restore_the_saved_setting() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::under(dir.path());
     std::fs::create_dir_all(&paths.config).unwrap();
@@ -213,11 +178,11 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     // The same focused list remains usable after content height changes on resize.
     click(&ui, "REFRESH INVENTORY");
     for _ in 0..4 {
-        key(&ui, Key::Tab);
+        press(&ui, Key::Tab);
     }
     let first = item(&ui, "Alpha");
     let original_y = first.absolute_position().y;
-    key(&ui, Key::End);
+    press(&ui, Key::End);
     ui.window().take_snapshot().unwrap();
     assert!(first.absolute_position().y < original_y);
     resize(&ui, 1600, 560, 1.0);
@@ -232,12 +197,12 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
         last.absolute_position().y + last.size().height
             <= list.absolute_position().y + list.size().height + 1.0
     );
-    key(&ui, Key::Home);
+    press(&ui, Key::Home);
     ui.window().take_snapshot().unwrap();
     assert!((item(&ui, "Alpha").absolute_position().y - list.absolute_position().y).abs() < 2.0);
-    key(&ui, Key::End);
+    press(&ui, Key::End);
     resize(&ui, 900, 560, 1.0);
-    key(&ui, Key::Home);
+    press(&ui, Key::Home);
     ui.window().take_snapshot().unwrap();
     assert!((item(&ui, "Alpha").absolute_position().y - original_y).abs() < 2.0);
 
@@ -265,11 +230,11 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
 
     click(&ui, "Spacious density");
     assert_eq!(ui.get_density_preference(), 1);
-    key(&ui, Key::RightArrow);
+    press(&ui, Key::RightArrow);
     assert_eq!(ui.get_density_preference(), 2);
-    key(&ui, Key::Home);
+    press(&ui, Key::Home);
     assert_eq!(ui.get_density_preference(), 0);
-    key(&ui, Key::End);
+    press(&ui, Key::End);
     assert_eq!(ui.get_density_preference(), 2);
     for scale in [1.0, 1.6] {
         resize(&ui, 900, 900, scale);
@@ -324,11 +289,11 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     ui.window().take_snapshot().unwrap();
     click(&ui, "FULL");
     for _ in 0..8 {
-        key(&ui, Key::Tab);
+        press(&ui, Key::Tab);
     }
-    key(&ui, Key::Home);
+    press(&ui, Key::Home);
     assert_eq!(ui.get_density_preference(), 0);
-    key(&ui, Key::RightArrow);
+    press(&ui, Key::RightArrow);
     assert_eq!(ui.get_density_preference(), 1);
     let selected = ElementHandle::find_by_accessible_label(&ui, "Spacious density")
         .next()

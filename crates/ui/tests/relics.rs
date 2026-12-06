@@ -1,8 +1,7 @@
 //! The relic planner on the headless Slint backend with cached fixture data.
 use super::snapshot;
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::Runtime;
 use runtime::fake::FakeBackend;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -20,29 +19,12 @@ fn save_snapshot(buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, scale: f3
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../target/test-output/screenshots/relics-ready-{scale:.1}.png"
     ));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(std::fs::File::create(path).unwrap()),
-        buffer.width(),
-        buffer.height(),
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(buffer.as_bytes())
-        .unwrap();
+    harness::write_png(buffer, &path);
 }
 
 #[test]
 fn filters_results_and_keyboard_controls_work_headlessly() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let index = RelicRewardIndex::from_wfcd_json(br#"[
       {"uniqueName":"/Lotus/Types/Game/Projections/A1Bronze","name":"Lith A1 Intact","vaulted":false,"rewards":[{"chance":100,"item":{"name":"Part A"}}]},
       {"uniqueName":"/Lotus/Types/Game/Projections/A1Platinum","name":"Lith A1 Radiant","vaulted":false,"rewards":[{"chance":100,"item":{"name":"Part A"}}]},

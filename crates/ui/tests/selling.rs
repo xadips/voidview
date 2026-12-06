@@ -1,7 +1,6 @@
 //! Headless Selling controls and unavailable states; the fake backend never uses a network.
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::Runtime;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::CollectionRow;
@@ -33,26 +32,12 @@ fn save_snapshot(image: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, name: &str
         return;
     }
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ui-tests");
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(dir.join(name)).unwrap());
-    let mut encoder = png::Encoder::new(file, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(image, &dir.join(name));
 }
 
 #[test]
 fn selling_controls_and_unavailable_states_are_visible_headlessly() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fake = Arc::new(
         FakeBackend::new()
             .with_setup(PersistedSetup {
@@ -478,12 +463,7 @@ impl warframe_market::MarketTransport for PublicListings {
 fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
     use runtime::collection::Category;
     use warframe_acquisition::PriceTable;
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let prices = PriceTable::from_dump_json(br#"{"Primed Continuity":[{"order_type":"sell","median":12,"mod_rank":0},{"order_type":"sell","median":130,"mod_rank":5}],"Arcane Velocity":[{"order_type":"sell","median":5,"mod_rank":0},{"order_type":"sell","median":180,"mod_rank":5}]}"#, "2026-01-01").unwrap();
     let rows = [
         (

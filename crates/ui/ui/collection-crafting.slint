@@ -3,8 +3,6 @@ import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
 import { CollectionCard, CraftCard, CraftIngredient } from "data.slint";
 
-component FoundryLabel inherits Label { font-family: ReadingType.sans; }
-
 export component IngredientRow inherits Rectangle {
     in property <CraftIngredient> ingredient;
     in property <image> image: root.ingredient.image;
@@ -19,7 +17,7 @@ export component IngredientRow inherits Rectangle {
         : root.ingredient.availability == 2 ? #73403f : Tokens.rule;
     accessible-role: list-item;
     accessible-label: root.ingredient.name + ", " + root.ingredient.status + (root.ingredient.blueprint-status != "" ? ", " + root.ingredient.blueprint-status : "");
-    if root.ingredient.heading: FoundryLabel {
+    if root.ingredient.heading: Label {
         text: root.ingredient.name; font-size: 12px; font-weight: 700; tint: Tokens.gold;
         width: parent.width; height: parent.height; wrap: true; max-lines: 2; v-align: center;
     }
@@ -40,7 +38,7 @@ export component IngredientRow inherits Rectangle {
             spacing: root.foundry ? 0px : 1px;
             Label { text: root.ingredient.name; font-family: root.foundry ? ReadingType.sans : Tokens.face-text; font-size: root.compact ? 12px : root.foundry ? 14px : Tokens.size-body; font-weight: 700; elide: root.foundry; wrap: root.foundry ? !root.compact : root.ingredient.blueprint-status == ""; max-lines: root.foundry ? (root.compact ? 1 : 2) : 0; }
             Label { text: root.ingredient.status; font-family: root.foundry ? ReadingType.sans : Tokens.face-text; font-size: root.compact ? 11px : root.foundry ? 13px : Tokens.size-small; tint: Tokens.platinum-dim; elide: true; }
-            if root.ingredient.blueprint-status != "": FoundryLabel {
+            if root.ingredient.blueprint-status != "": Label {
                 text: root.ingredient.blueprint-status; tint: Tokens.gold;
                 font-size: root.compact ? 10px : 12px; font-weight: 700; elide: true;
             }
@@ -142,10 +140,10 @@ export component CollectionCrafting inherits Rectangle {
                             Image { source: root.artwork[i].image; image-fit: contain; width: parent.width; height: parent.height; }
                             if !root.artwork[i].has-image: Label { text: "◇"; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
                         }
-                        FoundryLabel { text: card.name; font-size: 14px; font-weight: 700; wrap: true; v-align: center; horizontal-stretch: 1; }
+                        Label { text: card.name; font-size: 14px; font-weight: 700; wrap: true; v-align: center; horizontal-stretch: 1; }
                     }
-                    FoundryLabel { text: card.summary; font-size: 13px; tint: Tokens.platinum; wrap: true; }
-                    if root.density-preference == 2 && card.more != "": FoundryLabel { text: card.more; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }
+                    Label { text: card.summary; font-size: 13px; tint: Tokens.platinum; wrap: true; }
+                    if root.density-preference == 2 && card.more != "": Label { text: card.more; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }
                     if root.density-preference != 2: VerticalLayout {
                         spacing: 2px;
                         for ingredient in card.ingredients: IngredientRow { ingredient: ingredient; foundry: true; }
@@ -155,7 +153,7 @@ export component CollectionCrafting inherits Rectangle {
                         for ingredient in card.compact-ingredients: IngredientRow { ingredient: ingredient; foundry: true; compact: true; }
                     }
                     Rectangle { vertical-stretch: 1; }
-                    if card.has-recipe: FoundryLabel { text: "View recipe →"; font-size: 13px; font-weight: 700; tint: Tokens.gold; height: 22px; v-align: center; accessible-role: text; accessible-label: "View recipe"; }
+                    if card.has-recipe: Label { text: "View recipe →"; font-size: 13px; font-weight: 700; tint: Tokens.gold; height: 22px; v-align: center; accessible-role: text; accessible-label: "View recipe"; }
                 }
             }
         }

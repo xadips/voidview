@@ -4,12 +4,7 @@ use slint::{ModelRc, VecModel};
 
 #[test]
 fn market_prefetch_tickets_survive_a_full_artwork_tick() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let fake = Arc::new(FakeBackend::new());
     let runtime = Runtime::start(fake.backends()).unwrap();
     let shell = Shell::new(runtime, ShellOptions::default()).unwrap();

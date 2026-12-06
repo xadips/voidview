@@ -1,22 +1,14 @@
 //! Blank pointer input must not highlight an unrelated scrolling region.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use i_slint_backend_testing::ElementHandle;
 use slint::{
     ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, VecModel,
-    platform::{Key, PointerEventButton, WindowEvent},
+    platform::{Key, WindowEvent},
 };
 use ui::view::{Page, ViewContext, pages};
 
 fn click(ui: &ui::MainWindow, point: LogicalPosition) {
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position: point });
-    ui.window().dispatch_event(WindowEvent::PointerPressed {
-        position: point,
-        button: PointerEventButton::Left,
-    });
-    ui.window().dispatch_event(WindowEvent::PointerReleased {
-        position: point,
-        button: PointerEventButton::Left,
-    });
+    harness::click_at(ui, point, true);
 }
 fn tab(ui: &ui::MainWindow) {
     ui.window().dispatch_event(WindowEvent::KeyPressed {
@@ -40,30 +32,15 @@ fn save(ui: &ui::MainWindow, name: &str) {
         return;
     };
     let image = ui.window().take_snapshot().unwrap();
-    let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let mut encoder = png::Encoder::new(
-        std::fs::File::create(path).unwrap(),
-        image.width(),
-        image.height(),
+    harness::write_png(
+        &image,
+        &std::path::PathBuf::from(dir).join(format!("{name}.png")),
     );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
 }
 
 #[test]
 fn blank_clicks_do_not_highlight_scroll_regions() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let ui = ui::MainWindow::new().unwrap();
     let mut page_data = pages(&runtime::Slices::default(), &ViewContext::default());
     page_data[Page::Rewards.index()].sections = ModelRc::new(VecModel::from(

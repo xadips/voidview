@@ -1,5 +1,6 @@
 //! The common screen-scan control dispatches from outside the Rivens page.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use i_slint_backend_testing::ElementHandle;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::fake::FakeBackend;
 use runtime::overlay::{OverlayBackend, OverlayFeed, OverlayScanStatus};
@@ -35,12 +36,7 @@ impl OverlayBackend for Host {
 
 #[test]
 fn accessible_button_dispatches_a_shared_scan_from_timers() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fake = Arc::new(FakeBackend::new().with_setup(PersistedSetup {
         mode: AccessMode::Overlay,
         preferences: Preferences::default(),
@@ -90,16 +86,7 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
             "../../target/test-output/scan-control/{scale}.png"
         ));
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-        let mut encoder = png::Encoder::new(file, image.width(), image.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(image.as_bytes())
-            .unwrap();
+        harness::write_png(&image, &path);
         let button = ElementHandle::find_by_accessible_label(ui, "Scan Screen")
             .next()
             .unwrap();

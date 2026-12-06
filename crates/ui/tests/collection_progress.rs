@@ -1,7 +1,6 @@
 //! Progress view keyboard navigation with saved, unverified fixture rows.
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Runtime,
     collection::{Category, CollectionRow},
@@ -22,12 +21,7 @@ use ui::{
 
 #[test]
 fn progress_scrolls_by_keyboard_at_the_minimum_size() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let categories = [
         Category::Frame,
         Category::Weapon,

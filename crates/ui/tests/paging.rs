@@ -1,14 +1,10 @@
 //! Pager sizing, pointer tolerance and keyboard paging through actual window layouts.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use crate::harness::element;
+use i_slint_backend_testing::ElementHandle;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, PhysicalSize};
 use ui::view::{Page, ViewContext, pages};
-
-fn find(ui: &ui::MainWindow, label: &str) -> ElementHandle {
-    ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap_or_else(|| panic!("missing {label}"))
-}
 
 fn action(ui: &ui::MainWindow, key: impl Into<slint::SharedString> + Copy) {
     for event in [
@@ -47,12 +43,7 @@ fn selling_page(ui: &ui::MainWindow, page: u8) {
 
 #[test]
 fn visible_pagers_fit_the_viewport_and_support_boundary_focus() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let ui = ui::MainWindow::new().unwrap();
     ui.set_pages(slint::ModelRc::new(slint::VecModel::from(pages(
         &runtime::Slices::default(),
@@ -103,9 +94,9 @@ fn visible_pagers_fit_the_viewport_and_support_boundary_focus() {
             ui.set_relic_view(i32::from(context == "Relic Planner"));
             ui.set_page(page.index() as i32);
             let _ = ui.window().take_snapshot().unwrap();
-            let pager = find(&ui, &format!("{context} pagination"));
-            let previous = find(&ui, &format!("Previous {context} page"));
-            let next = find(&ui, &format!("Next {context} page"));
+            let pager = element(&ui, &format!("{context} pagination"));
+            let previous = element(&ui, &format!("Previous {context} page"));
+            let next = element(&ui, &format!("Next {context} page"));
             let p = pager.absolute_position();
             let previous_p = previous.absolute_position();
             let next_p = next.absolute_position();
@@ -139,8 +130,8 @@ fn visible_pagers_fit_the_viewport_and_support_boundary_focus() {
     });
     selling_page(&ui, 1);
     let _ = ui.window().take_snapshot().unwrap();
-    let previous = find(&ui, "Previous Selling page");
-    let next = find(&ui, "Next Selling page");
+    let previous = element(&ui, "Previous Selling page");
+    let next = element(&ui, "Next Selling page");
     assert_eq!(previous.accessible_enabled(), Some(false));
     let p = next.absolute_position();
     // The pointer well beyond the glyph, near the top-left edge, is still inside the target.
@@ -186,5 +177,5 @@ fn visible_pagers_fit_the_viewport_and_support_boundary_focus() {
             .next()
             .is_none()
     );
-    find(&ui, "4 items");
+    element(&ui, "4 items");
 }

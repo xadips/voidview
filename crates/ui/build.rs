@@ -6,24 +6,14 @@ fn main() {
     let ui = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"))
         .join("ui");
     let live_checks = std::env::var_os("CARGO_FEATURE_LIVE_CHECKS").is_some();
-    let libraries = HashMap::from([
-        (
-            "livecheck".to_owned(),
-            ui.join(if live_checks {
-                "livecheck.slint"
-            } else {
-                "livecheck-disabled.slint"
-            }),
-        ),
-        (
-            "probes".to_owned(),
-            ui.join(if live_checks {
-                "probes.slint"
-            } else {
-                "probes-disabled.slint"
-            }),
-        ),
-    ]);
+    let libraries = HashMap::from([(
+        "livecheck".to_owned(),
+        ui.join(if live_checks {
+            "livecheck.slint"
+        } else {
+            "livecheck-disabled.slint"
+        }),
+    )]);
     // The element tree's names and ids (what the headless tests search by) are compiled in only
     // outside release builds; the shipped binary does not carry them.
     let debug_info = std::env::var("PROFILE").is_ok_and(|profile| profile != "release");

@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use thumbnails::{ARTWORK_BASE_URL, Archive, ArchiveProgress, ArchiveStatus, Loader};
+use crate::present::{artwork_url, grouped};
+use thumbnails::{Archive, ArchiveProgress, ArchiveStatus, Loader};
 use warframe_acquisition::CatalogIndex;
 
 /// Every artwork URL the Collection, Foundry, Relics and Market pages can show: classified
@@ -38,10 +39,7 @@ pub(crate) fn artwork_urls(index: &CatalogIndex) -> Vec<String> {
                 .filter_map(|table| table.image_name.as_deref()),
         );
     }
-    names
-        .into_iter()
-        .map(|name| format!("{ARTWORK_BASE_URL}{name}"))
-        .collect()
+    names.into_iter().map(artwork_url).collect()
 }
 
 #[derive(Default)]
@@ -128,18 +126,6 @@ impl CatalogueArt {
     }
 }
 
-fn grouped(value: usize) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
 pub(crate) fn summarize(progress: &ArchiveProgress) -> String {
     let status = match progress.status {
         ArchiveStatus::Scanning => "checking the cache",
@@ -180,10 +166,6 @@ mod tests {
             summarize(&progress),
             "5,017 / 5,020, complete · 3 unavailable"
         );
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1000), "1,000");
-        assert_eq!(grouped(1_234_567), "1,234,567");
     }
 
     #[test]
@@ -201,7 +183,7 @@ mod tests {
         ]"#;
         let index = CatalogIndex::from_wfcd_json(json).unwrap();
         let urls = artwork_urls(&index);
-        let wanted = |name: &str| urls.contains(&format!("{ARTWORK_BASE_URL}{name}"));
+        let wanted = |name: &str| urls.contains(&artwork_url(name));
         assert!(wanted("ash.png") && wanted("relic.png"), "{urls:?}");
         assert!(!wanted("skin.png"), "unclassified entries stay on demand");
         assert!(urls.iter().all(|url| !url.contains("..")));

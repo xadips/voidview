@@ -1,5 +1,6 @@
 //! Saved account evidence remains useful after startup and disappears when access is downgraded.
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapsed_time};
+use crate::harness;
+use i_slint_backend_testing::mock_elapsed_time;
 use runtime::{
     Runtime,
     access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
@@ -39,12 +40,7 @@ impl warframe_market::MarketTransport for Listings {
 
 #[test]
 fn saved_account_views_show_age_and_withdraw_hidden_models() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[
         {"uniqueName":"/Lotus/Powersuits/Test/Frame","name":"Fixture frame","type":"Warframe","category":"Warframes","masterable":true},
         {"uniqueName":"/Lotus/Weapons/Test/Rifle","name":"Fixture rifle","type":"Rifle","category":"Primary","masterable":true},

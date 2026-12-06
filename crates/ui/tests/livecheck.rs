@@ -4,11 +4,12 @@
 //! REFLOW paragraph's readings at scale 1.0 and 1.6, and the file written. No display server is
 //! touched. One test per process because the platform can only be set once.
 
+use crate::harness;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapsed_time};
+use i_slint_backend_testing::mock_elapsed_time;
 use runtime::Runtime;
 use runtime::fake::FakeBackend;
 use slint::platform::WindowEvent;
@@ -25,16 +26,7 @@ fn save_png(buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, name: &str) {
     if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_none() {
         return;
     }
-    std::fs::create_dir_all(out_dir()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(out_dir().join(name)).unwrap());
-    let mut encoder = png::Encoder::new(file, buffer.width(), buffer.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(buffer.as_bytes())
-        .unwrap();
+    harness::write_png(buffer, &out_dir().join(name));
 }
 
 fn settle(shell: &Shell, snapshot: Option<&str>) {
@@ -64,12 +56,7 @@ fn set_scale(shell: &Shell, scale: f32) {
 
 #[test]
 fn the_live_check_records_answers_readings_and_scales() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
 
     let directory = tempfile::tempdir().unwrap();
     let result_path = directory.path().join("target").join("shell-1.json");

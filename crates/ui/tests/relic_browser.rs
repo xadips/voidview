@@ -1,7 +1,7 @@
 //! Headless Browse/Planner interaction and responsive card layout.
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use crate::harness::press;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     BackendError, Runtime,
     access::{AccessIntent, AccessMode},
@@ -36,24 +36,7 @@ fn save(ui: &ui::MainWindow, name: &str) {
         },
         std::path::PathBuf::from,
     );
-    let path = directory.join(format!("{name}.png"));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::fs::File::create(path).unwrap();
-    let mut encoder = png::Encoder::new(file, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
-}
-
-fn press(ui: &ui::MainWindow, key: Key) {
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    harness::write_png(&image, &directory.join(format!("{name}.png")));
 }
 
 fn assert_filter_value(ui: &ui::MainWindow, label: &str, value: &str) {
@@ -66,12 +49,7 @@ fn assert_filter_value(ui: &ui::MainWindow, label: &str, value: &str) {
 
 #[test]
 fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let mut tables = Vec::new();
     for number in 0..30 {
         for (suffix, tier) in [

@@ -1,18 +1,16 @@
+use crate::harness;
+use crate::harness::{press, wait};
 use serde_json::{Value, json};
-use std::fs::File;
-use std::io::BufWriter;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use i_slint_backend_testing::{
-    AccessibleRole, ElementHandle, TestingBackend, TestingBackendOptions,
-};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use runtime::Runtime;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
 use runtime::fake::FakeBackend;
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model, PhysicalSize};
 use ui::MainWindow;
 use ui::shell::{Shell, ShellOptions};
@@ -104,19 +102,10 @@ impl MarketTransport for Transport {
 }
 
 #[track_caller]
-fn wait(shell: &Shell, done: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        shell.pump();
-        if done() {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+fn click(ui: &MainWindow, label: &str) {
+    ui.window().take_snapshot().unwrap();
+    harness::click_at(ui, harness::center(&element(ui, label)), true);
 }
-
-#[track_caller]
 fn element(ui: &MainWindow, label: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|element| {
@@ -126,52 +115,12 @@ fn element(ui: &MainWindow, label: &str) -> ElementHandle {
         .unwrap_or_else(|| panic!("missing {label}"))
 }
 
-fn click(ui: &MainWindow, label: &str) {
-    ui.window().take_snapshot().unwrap();
-    let item = element(ui, label);
-    let mut position = item.absolute_position();
-    let size = item.size();
-    position.x += size.width / 2.0;
-    position.y += size.height / 2.0;
-    println!("click {label:?} at {:?}, size {:?}", position, size);
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    ui.window().dispatch_event(WindowEvent::PointerPressed {
-        position,
-        button: PointerEventButton::Left,
-    });
-    ui.window().dispatch_event(WindowEvent::PointerReleased {
-        position,
-        button: PointerEventButton::Left,
-    });
-}
-
-fn press(ui: &MainWindow, key: Key) {
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
-}
-
 fn snapshot(ui: &MainWindow, name: &str) {
     let Some(directory) = std::env::var_os("VOIDVIEW_MARKET_INVENTORY_SCREENSHOTS") else {
         return;
     };
     let image = ui.window().take_snapshot().unwrap();
-    let directory = std::path::Path::new(&directory);
-    std::fs::create_dir_all(directory).unwrap();
-    let mut encoder = png::Encoder::new(
-        BufWriter::new(File::create(directory.join(name)).unwrap()),
-        image.width(),
-        image.height(),
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &std::path::Path::new(&directory).join(name));
 }
 
 fn type_text(ui: &MainWindow, text: &str) {
@@ -203,12 +152,7 @@ fn exists(ui: &MainWindow, label: &str) -> bool {
 
 #[test]
 fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let requests = Arc::new(Requests::default());
     let fake = Arc::new(
         FakeBackend::new()

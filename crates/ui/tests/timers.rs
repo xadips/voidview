@@ -1,4 +1,5 @@
 //! Fixed-time worldstate dashboard tests, with no platform or network.
+use crate::harness;
 use std::sync::Arc;
 
 use runtime::worldstate::WorldstateSlice;
@@ -219,18 +220,13 @@ fn failed_first_fetch_does_not_claim_cached_activities() {
 
 #[test]
 fn keyboard_scrolls_the_page_and_keeps_actions_reachable() {
-    use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+    use i_slint_backend_testing::ElementHandle;
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, LogicalPosition, LogicalSize, ModelRc, PhysicalSize, VecModel};
     use std::cell::Cell;
     use ui::view::pages;
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let slices = Slices {
         worldstate: Arc::new(fixture()),
         ..Slices::default()

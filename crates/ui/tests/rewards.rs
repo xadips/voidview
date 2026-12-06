@@ -1,5 +1,6 @@
 //! Exercise Rewards through the real Shell with scrubbed, scripted reads and no live session.
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use crate::harness;
+use i_slint_backend_testing::ElementHandle;
 use runtime::access::{AccessIntent, AccessMode, PersistedSetup, Preferences};
 use runtime::fake::FakeBackend;
 use runtime::kiosk_poller::{
@@ -212,28 +213,12 @@ fn screenshot(shell: &Shell, name: &str) {
     };
     let path = Path::new(&directory).join(format!("{name}.png"));
     let image = shell.window().window().take_snapshot().unwrap();
-    let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(std::fs::File::create(path).unwrap()),
-        image.width(),
-        image.height(),
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &path);
 }
 
 #[test]
 fn rewards_guides_each_access_state_and_keeps_live_reads_first() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
 
     let catalogue = serde_json::json!([{
         "uniqueName": RELIC,

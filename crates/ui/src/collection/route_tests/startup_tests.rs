@@ -4,7 +4,6 @@ use crate::{
     collection::CollectionView,
     shell::{Shell, ShellOptions},
 };
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
 use runtime::{Runtime, collection::CollectionRow, fake::FakeBackend};
 use slint::{ComponentHandle, Model};
 use std::{rc::Rc, sync::Arc};
@@ -14,12 +13,7 @@ use thumbnails::Error;
 fn shell_publishes_placeholders_without_waiting_for_loader() {
     use warframe_acquisition::CatalogIndex;
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let items = include_str!("../../../tests/fixtures/real_warframes.tsv")
         .lines()
         .map(|line| {

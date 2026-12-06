@@ -4,7 +4,7 @@ use runtime::crafting::CraftBranch;
 
 use super::{
     availability, blueprint_availability, blueprint_quantity, component_blueprint_status,
-    component_quantity, duration, grouped, image_url,
+    component_quantity, duration, fallback_glyph, grouped, item_artwork_url,
 };
 use crate::CraftTreeLine;
 
@@ -91,7 +91,7 @@ pub(super) fn append_branches(
             .unwrap_or_default()
             .into();
         }
-        blueprint.image_url = image_url(catalog, &branch.blueprint.path).into();
+        blueprint.image_url = item_artwork_url(catalog, &branch.blueprint.path).into();
         blueprint.fallback = "BP".into();
         output.push(blueprint);
         for (ingredient_index, ingredient) in branch.ingredients.iter().enumerate() {
@@ -116,13 +116,8 @@ pub(super) fn append_branches(
                 .unwrap_or_default()
                 .into();
             row.blueprint_status = component_blueprint_status(ingredient).into();
-            row.image_url = image_url(catalog, &ingredient.item.path).into();
-            row.fallback = if ingredient.item.path.ends_with("Blueprint") {
-                "BP"
-            } else {
-                "◇"
-            }
-            .into();
+            row.image_url = item_artwork_url(catalog, &ingredient.item.path).into();
+            row.fallback = fallback_glyph(&ingredient.item.path).into();
             output.push(row);
             if expandable && expanded {
                 append_branches(

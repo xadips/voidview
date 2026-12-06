@@ -1,12 +1,12 @@
 //! Owned Riven rendering and filtering through a synthetic runtime inventory.
 use super::snapshot;
+use crate::harness;
+use crate::harness::wait;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::Runtime;
 use runtime::access::{AccessIntent, AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, InventoryRead};
@@ -38,38 +38,12 @@ fn save_snapshot(buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, scale: f3
     };
     let path = std::path::PathBuf::from(directory)
         .join(format!("rivens-{name}-{scale:.1}-{}.png", buffer.width()));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut encoder = png::Encoder::new(file, buffer.width(), buffer.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(buffer.as_bytes())
-        .unwrap();
-}
-
-fn until(shell: &Shell, condition: impl Fn() -> bool) {
-    let started = Instant::now();
-    loop {
-        shell.pump();
-        if condition() {
-            break;
-        }
-        assert!(started.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    harness::write_png(buffer, &path);
 }
 
 #[test]
 fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let data = ScriptedRivenData::new();
     data.set_clock(1000);
     let mut upgrades: serde_json::Value = serde_json::from_slice(include_bytes!(
@@ -162,9 +136,9 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     let ui = shell.window();
     ui.window().set_size(PhysicalSize::new(900, 560));
     ui.show().unwrap();
-    until(&shell, || shell.slices().setup.mode == AccessMode::Full);
+    wait(&shell, || shell.slices().setup.mode == AccessMode::Full);
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    until(&shell, || {
+    wait(&shell, || {
         ui.get_riven_rows().row_count() == 3
             && shell.slices().rivens.inventory
             && shell.slices().rivens.sheet.fetched_unix.is_some()
@@ -229,19 +203,19 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     assert!(ui.get_riven_pending().contains("1 unreadable"));
 
     ui.invoke_riven_grade(1);
-    until(&shell, || ui.get_riven_rows().row_count() == 1);
+    wait(&shell, || ui.get_riven_rows().row_count() == 1);
     assert_eq!(ui.get_riven_rows().row_data(0).unwrap().weapon, "Braton");
     ui.invoke_riven_search("Unmatched".into());
-    until(&shell, || {
+    wait(&shell, || {
         ui.get_riven_status()
             .contains("0 observed matching of 3 readable")
     });
     assert_eq!(ui.get_riven_rows().row_count(), 0);
     ui.invoke_riven_search("Braton".into());
-    until(&shell, || ui.get_riven_rows().row_count() == 1);
+    wait(&shell, || ui.get_riven_rows().row_count() == 1);
     ui.invoke_riven_grade(0);
     ui.invoke_riven_search("".into());
-    until(&shell, || ui.get_riven_rows().row_count() == 3);
+    wait(&shell, || ui.get_riven_rows().row_count() == 3);
     for label in ["Previous Rivens page", "Next Rivens page"] {
         assert!(
             ElementHandle::find_by_accessible_label(ui, label)
@@ -509,17 +483,17 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     ui.window().dispatch_event(WindowEvent::KeyReleased {
         text: "Braton".into(),
     });
-    until(&shell, || shell.slices().rivens.query.weapon == "Braton");
+    wait(&shell, || shell.slices().rivens.query.weapon == "Braton");
     for key in [Key::Tab, Key::Return, Key::DownArrow, Key::Return] {
         ui.window()
             .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
         ui.window()
             .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
     }
-    until(&shell, || shell.slices().rivens.query.min_grade.is_some());
+    wait(&shell, || shell.slices().rivens.query.min_grade.is_some());
     ui.invoke_riven_grade(0);
     ui.invoke_riven_search("".into());
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().rivens.query.min_grade.is_none()
             && shell.slices().rivens.query.weapon.is_empty()
     });
@@ -637,7 +611,7 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     ));
     fake.set_game_read(many_read);
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    until(&shell, || {
+    wait(&shell, || {
         ui.get_riven_rows().row_count() == 20 && ui.get_riven_can_next()
     });
     ui.invoke_density_selected(2);
@@ -657,7 +631,7 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     assert_eq!(ui.get_density_preference(), 2);
     fake.set_game_read(original_read);
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    until(&shell, || {
+    wait(&shell, || {
         ui.get_riven_rows().row_count() == 3 && !ui.get_riven_can_next()
     });
 
@@ -665,7 +639,7 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
         AcquisitionFailure::for_test(AcquisitionError::GameNotRunning).into(),
     ));
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    until(&shell, || {
+    wait(&shell, || {
         ui.get_riven_status()
             .contains("retained results may be stale")
     });
@@ -674,7 +648,7 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     ui.set_page(Page::Timers.index() as i32);
     ui.invoke_page_changed(Page::Timers.index() as i32);
     runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
-    until(&shell, || {
+    wait(&shell, || {
         shell.slices().setup.mode == AccessMode::Companion && !shell.slices().rivens.inventory
     });
     assert!(ui.get_riven_public());
@@ -751,7 +725,7 @@ fn synthetic_rivens_render_filter_and_withdraw_when_hidden() {
     }
 
     ui.invoke_riven_search("braton".into());
-    until(&shell, || shell.slices().rivens.query.weapon == "braton");
+    wait(&shell, || shell.slices().rivens.query.weapon == "braton");
     assert!(
         ui.get_riven_rows()
             .iter()

@@ -183,15 +183,7 @@ impl CollectionView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collection::ArtTicket;
-
-    struct Pending;
-
-    impl ArtTicket for Pending {
-        fn result(&self) -> Option<thumbnails::Outcome> {
-            None
-        }
-    }
+    use crate::test_support::{Slot, SlotTicket};
 
     #[test]
     fn artwork_deadline_tracks_only_work_that_can_progress() {
@@ -212,7 +204,7 @@ mod tests {
         view.art.insert(
             "visible".into(),
             Art::Pending {
-                ticket: Box::new(Pending),
+                ticket: Box::new(SlotTicket(Slot::default())),
                 foreground: true,
             },
         );

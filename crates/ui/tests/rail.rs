@@ -2,12 +2,11 @@
 
 //! Headless navigation smoke test at normal and fractional scale.
 
+use crate::harness;
 use std::sync::Arc;
 use std::time::Duration;
 
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{Runtime, fake::FakeBackend};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
@@ -48,12 +47,7 @@ fn checked(shell: &Shell, label: &str) -> Option<bool> {
 
 #[test]
 fn rail_click_and_keyboard_select_the_current_page_at_fractional_scale() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let runtime = Runtime::start(Arc::new(FakeBackend::new()).backends()).unwrap();
     let shell = Shell::new(runtime.clone(), ShellOptions::default()).unwrap();
     shell.window().show().unwrap();

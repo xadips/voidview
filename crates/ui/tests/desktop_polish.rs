@@ -1,7 +1,7 @@
 //! Software-rendered dashboard snapshots with fixture data.
+use crate::harness;
 use std::sync::Arc;
 
-use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
 use runtime::worldstate::WorldstateSlice;
 use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, VecModel};
 use ui::view::{Page, ViewContext, pages};
@@ -19,47 +19,16 @@ fn save(ui: &ui::MainWindow, name: &str, width: u32, height: u32) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../target/test-output/desktop-polish/{name}-{width}.png"
     ));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::fs::File::create(path).unwrap();
-    let mut encoder = png::Encoder::new(file, image.width(), image.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(image.as_bytes())
-        .unwrap();
+    harness::write_png(&image, &path);
 }
 
 fn click(ui: &ui::MainWindow, label: &str) {
-    let control = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap_or_else(|| panic!("missing control {label}"));
-    let p = control.absolute_position();
-    let size = control.size();
-    let position = slint::LogicalPosition::new(p.x + size.width / 2.0, p.y + size.height / 2.0);
-    for event in [
-        slint::platform::WindowEvent::PointerPressed {
-            position,
-            button: slint::platform::PointerEventButton::Left,
-        },
-        slint::platform::WindowEvent::PointerReleased {
-            position,
-            button: slint::platform::PointerEventButton::Left,
-        },
-    ] {
-        ui.window().dispatch_event(event);
-    }
+    harness::click_at(ui, harness::center(&harness::element(ui, label)), false);
 }
 
 #[test]
 fn dashboard_fixture_renders_at_minimum_and_wide_sizes() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let state = runtime::worldstate::data::parse(include_bytes!(
         "../../warframe-worldstate/tests/fixtures/worldstate.json"
     ))

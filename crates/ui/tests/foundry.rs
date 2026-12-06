@@ -1,4 +1,5 @@
 //! Foundry fixture rendered on the software testing backend; no game or desktop access.
+use crate::harness;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -30,12 +31,7 @@ fn assert_left_border(
 
 #[test]
 fn cards_and_nested_tree_are_reachable_at_minimum_and_fractional_scale() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let ui = ui::MainWindow::new().unwrap();
     ui.set_pages(ModelRc::new(VecModel::from(pages(
         &runtime::Slices::default(),
@@ -140,18 +136,11 @@ fn cards_and_nested_tree_are_reachable_at_minimum_and_fractional_scale() {
         });
         let snapshot = window.take_snapshot().unwrap();
         if let Some(dir) = std::env::var_os("VOIDVIEW_FOUNDRY_SCREENSHOTS") {
-            std::fs::create_dir_all(&dir).unwrap();
-            let path = std::path::Path::new(&dir)
-                .join(format!("foundry-{width:.0}x{height:.0}-{scale:.1}.png"));
-            let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-            let mut encoder = png::Encoder::new(file, snapshot.width(), snapshot.height());
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            encoder
-                .write_header()
-                .unwrap()
-                .write_image_data(snapshot.as_bytes())
-                .unwrap();
+            harness::write_png(
+                &snapshot,
+                &std::path::Path::new(&dir)
+                    .join(format!("foundry-{width:.0}x{height:.0}-{scale:.1}.png")),
+            );
         }
         let titles: Vec<_> = ElementHandle::find_by_accessible_label(&ui, "Foundry").collect();
         let rail = titles
@@ -425,15 +414,7 @@ fn cards_and_nested_tree_are_reachable_at_minimum_and_fractional_scale() {
     assert_left_border(&ui, &image, "Expand Row 19, ", (216, 176, 74));
     if let Some(dir) = std::env::var_os("VOIDVIEW_FOUNDRY_SCREENSHOTS") {
         let path = std::path::Path::new(&dir).join("foundry-keyboard-focus.png");
-        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-        let mut encoder = png::Encoder::new(file, image.width(), image.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(image.as_bytes())
-            .unwrap();
+        harness::write_png(&image, &path);
     }
     ui.set_craft_tree_open(false);
     window.take_snapshot().unwrap();
@@ -493,12 +474,7 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
     use ui::shell::{Shell, ShellOptions};
     use warframe_acquisition::{CatalogIndex, CraftCatalog, InventoryJsonDecoder};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[
         {"uniqueName":"/Lotus/Powersuits/Test/Frame","name":"Fixture frame","type":"Warframe","category":"Warframes","masterable":true,
          "components":[{"uniqueName":"/Lotus/Parts/FixtureChassis","name":"Fixture Chassis","imageName":"FixtureChassis.png"}]},

@@ -132,14 +132,11 @@ fn session(
         .app_overlay_result
         .as_ref()
         .map(|_| std::sync::Arc::new(::backends::overlay_host::AppObserver::default()));
-    #[cfg(target_os = "linux")]
-    #[cfg(feature = "live-checks")]
+    #[cfg(all(target_os = "linux", feature = "live-checks"))]
     let observer = app_observer
         .clone()
         .map(|observer| observer as std::sync::Arc<dyn ::backends::overlay_host::Observer>);
-    #[cfg(all(target_os = "linux", not(feature = "live-checks")))]
-    let observer = None;
-    #[cfg(windows)]
+    #[cfg(any(windows, all(target_os = "linux", not(feature = "live-checks"))))]
     let observer = None;
     #[cfg(any(target_os = "linux", windows))]
     let runtime = start_app_runtime(backends, !args.fake, observer, Some((paths, &options)))

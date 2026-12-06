@@ -1,7 +1,9 @@
 //! Storage confirmations use fake backends and an isolated profile.
+use crate::harness;
+use crate::harness::press;
 use std::sync::Arc;
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
+use i_slint_backend_testing::ElementHandle;
 use platform::paths::Paths;
 use runtime::{Runtime, fake::FakeBackend};
 use slint::platform::{Key, WindowEvent};
@@ -36,21 +38,9 @@ fn reveal_storage(ui: &ui::MainWindow) {
     }
 }
 
-fn key(ui: &ui::MainWindow, key: Key) {
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
-}
-
 #[test]
 fn storage_actions_require_confirmation_and_support_escape() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let temp = tempfile::tempdir().unwrap();
     let paths = Paths::under(temp.path());
     paths.ensure().unwrap();
@@ -87,7 +77,7 @@ fn storage_actions_require_confirmation_and_support_escape() {
     );
     assert!(paths.setup_file().is_file());
     click(ui, "CLEAR CACHE");
-    key(ui, Key::Escape);
+    press(ui, Key::Escape);
     ui.window().take_snapshot().unwrap();
     assert!(
         ElementHandle::find_by_accessible_label(ui, "CLEAR AND CLOSE")
@@ -97,13 +87,13 @@ fn storage_actions_require_confirmation_and_support_escape() {
     assert!(paths.setup_file().is_file());
     // Escape returns focus to the initiating action. Enter reopens the same dialog, and its
     // initial focus is the safe Cancel action rather than Clear and Close.
-    key(ui, Key::Return);
+    press(ui, Key::Return);
     assert!(
         ElementHandle::find_by_accessible_label(ui, "CLEAR AND CLOSE")
             .next()
             .is_some()
     );
-    key(ui, Key::Return);
+    press(ui, Key::Return);
     assert!(
         ElementHandle::find_by_accessible_label(ui, "CLEAR AND CLOSE")
             .next()

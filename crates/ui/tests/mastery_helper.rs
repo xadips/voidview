@@ -1,8 +1,7 @@
 //! Fixture-backed helper navigation, uncertainty and access withdrawal.
 use super::snapshot;
-use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
-};
+use crate::harness;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Runtime,
     access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
@@ -28,26 +27,12 @@ fn save_snapshot(buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>, scale: f3
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../target/test-output/screenshots/mastery-relic-routes-{scale:.1}.png"
     ));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut encoder = png::Encoder::new(file, buffer.width(), buffer.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(buffer.as_bytes())
-        .unwrap();
+    harness::write_png(buffer, &path);
 }
 
 #[test]
 fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let mut items: serde_json::Value = serde_json::from_slice(br#"[
       {"uniqueName":"/Lotus/Powersuits/Fixture/TestPrime","name":"Fixture Prime","type":"Warframe","category":"Warframes","masterable":true,"components":[
         {"uniqueName":"/Lotus/Types/Recipes/FixturePrimeBlueprint","name":"Blueprint","tradable":true,"ducats":45},
@@ -542,18 +527,7 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         let image = window.take_snapshot().unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/test-output/mastery-route-navigation");
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = std::io::BufWriter::new(
-            std::fs::File::create(dir.join(format!("route-900x560-{scale:.1}.png"))).unwrap(),
-        );
-        let mut encoder = png::Encoder::new(file, image.width(), image.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(image.as_bytes())
-            .unwrap();
+        harness::write_png(&image, &dir.join(format!("route-900x560-{scale:.1}.png")));
     }
     let origin_scroll = ui.get_mastery_helper_scroll_offset();
     assert!(origin_scroll < 0.0);

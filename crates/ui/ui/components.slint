@@ -158,7 +158,7 @@ export component Label inherits Rectangle {
     min-height: t.preferred-height;
 
     // Rounds a logical length to whole physical pixels. `1phx` is one physical pixel, so this goes
-    // through the window's scale factor. Rust mirror: `ui::snap`.
+    // through the window's scale factor.
     pure function snap(v: length) -> length {
         round(v / 1phx) * 1phx
     }

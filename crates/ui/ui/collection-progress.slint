@@ -14,7 +14,7 @@ export component CollectionProgressPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.tight;
             Label { text: "Progress"; font-family: ReadingType.sans; font-size: 19px; font-weight: 700; v-align: center; }
-            Stamp { text: "BACK TO COLLECTION"; text-face: ReadingType.sans; text-size: 13px; text-tracking: 0px; clicked => { root.back(); } }
+            Stamp { text: "BACK TO COLLECTION"; clicked => { root.back(); } }
             Rectangle { horizontal-stretch: 1; }
         }
         Label { text: root.summary; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.summary; }

@@ -5,12 +5,7 @@ fn foundry_loads_visible_ingredients_through_loader() {
     use runtime::collection::CraftCatalogRead;
     use warframe_acquisition::{CatalogIndex, CraftCatalog};
 
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    crate::test_support::set_headless_platform(false);
     let mut items = (0..48)
         .map(|id| {
             serde_json::json!({
