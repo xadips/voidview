@@ -15,6 +15,7 @@ use crate::prep::{Prep, prepare};
 use crate::vocab::{Vocabulary, basket_quantity, edit_distance};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "engines", derive(clap::ValueEnum))]
 pub enum GroupBy {
     Kind,
     KindSet,
@@ -25,18 +26,6 @@ pub enum GroupBy {
 }
 
 impl GroupBy {
-    pub fn parse(text: &str) -> Option<Self> {
-        Some(match text {
-            "kind" => Self::Kind,
-            "kind-set" => Self::KindSet,
-            "theme" => Self::Theme,
-            "resolution" => Self::Resolution,
-            "origin" => Self::Origin,
-            "set" => Self::Set,
-            _ => return None,
-        })
-    }
-
     pub fn key(self, s: &LoadedSample) -> String {
         match self {
             Self::Kind => s.sample.kind.name().to_owned(),
@@ -552,5 +541,3 @@ pub struct Report {
     pub engines: Vec<EngineReport>,
     pub skipped: Vec<Skipped>,
 }
-
-pub use crate::report::render_table;

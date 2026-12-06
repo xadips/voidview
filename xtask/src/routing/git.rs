@@ -1,16 +1,18 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::process;
+
 pub(super) fn command(root: &Path) -> Command {
-    let mut command = Command::new("git");
-    command.current_dir(root).stderr(Stdio::null());
+    let mut command = process::git(root);
+    command.stderr(Stdio::null());
     command
 }
 
 pub(super) fn output(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let result = command(root).args(args).output();
+    let result = process::stdout(command(root).args(args));
     match result {
-        Ok(output) if output.status.success() => Ok(output.stdout),
+        Ok(Ok(stdout)) => Ok(stdout),
         _ => Err("git could not establish the affected scope".into()),
     }
 }

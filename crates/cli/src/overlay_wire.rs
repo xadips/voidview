@@ -41,25 +41,11 @@ pub fn run(paths: &Paths, result: Option<PathBuf>, check: bool) -> Result<(), St
     }
 }
 
-#[cfg(all(feature = "live-checks", not(target_os = "linux")))]
-pub fn run_latency(_: &Paths, _: Option<PathBuf>) -> Result<(), String> {
-    Err("reward overlay latency needs Linux and Hyprland".into())
-}
-#[cfg(all(feature = "live-checks", target_os = "linux"))]
-pub fn run_latency(paths: &Paths, result: Option<PathBuf>) -> Result<(), String> {
-    host::run(paths, result, host::Mode::Latency)
-}
-
 #[cfg(any(target_os = "linux", windows))]
 mod host {
-    #[cfg(all(feature = "live-checks", target_os = "linux"))]
-    use crate::reward_overlay_latency;
     use crate::session::{Session, ignore};
     #[cfg(feature = "live-checks")]
-    use crate::{
-        check::{default_result_path, write_report},
-        prompt,
-    };
+    use crate::{check::write_result, prompt};
     use backends::{
         Monitor, Options,
         overlay_host::{HostExit, Observer, OverlayHost},
@@ -148,8 +134,6 @@ mod host {
         Overlay,
         #[cfg(feature = "live-checks")]
         Wire,
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        Latency,
     }
 
     struct Diagnostics {
@@ -159,108 +143,65 @@ mod host {
         stopped: Option<HostExit>,
         #[cfg(feature = "live-checks")]
         progress: CheckProgress,
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        latency: reward_overlay_latency::Progress,
         #[cfg(feature = "live-checks")]
         last_kiosk: KioskState,
         #[cfg(feature = "live-checks")]
         reward_visible: bool,
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        mode: Mode,
     }
     impl Diagnostics {
-        fn new(mode: Mode, start: Instant) -> Self {
-            #[cfg(not(all(feature = "live-checks", target_os = "linux")))]
-            let _ = (mode, start);
+        fn new() -> Self {
             Self {
                 state: Mutex::new(DiagnosticState {
                     stopped: None,
                     #[cfg(feature = "live-checks")]
                     progress: CheckProgress::default(),
-                    #[cfg(all(feature = "live-checks", target_os = "linux"))]
-                    latency: reward_overlay_latency::Progress::new(start),
                     #[cfg(feature = "live-checks")]
                     last_kiosk: KioskState::Closed,
                     #[cfg(feature = "live-checks")]
                     reward_visible: false,
-                    #[cfg(all(feature = "live-checks", target_os = "linux"))]
-                    mode,
                 }),
             }
         }
+
+        fn lock(&self) -> std::sync::MutexGuard<'_, DiagnosticState> {
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
+        }
     }
     impl Observer for Diagnostics {
-        fn slices(&self, reward: &RewardSlice, kiosk: &KioskSlice, now: Instant) {
+        fn slices(&self, reward: &RewardSlice, kiosk: &KioskSlice, _now: Instant) {
             #[cfg(not(feature = "live-checks"))]
-            let _ = (reward, kiosk, now);
+            let _ = (reward, kiosk);
             #[cfg(feature = "live-checks")]
             {
-                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let mut state = self.lock();
                 state.progress.observe_reward(reward);
-                #[cfg(target_os = "linux")]
-                state.latency.observe(reward, now);
-                #[cfg(windows)]
-                let _ = now;
                 if kiosk.state == KioskState::Closed && state.last_kiosk != KioskState::Closed {
                     state.progress.ended_kiosk = true;
                 }
                 state.last_kiosk = kiosk.state;
             }
         }
-        fn presented(&self, reward: bool, kiosk: bool, session: Option<u64>, now: Instant) -> bool {
+        fn presented(&self, reward: bool, kiosk: bool, _: Option<u64>, _: Instant) -> bool {
             #[cfg(not(feature = "live-checks"))]
-            {
-                let _ = (reward, kiosk, session, now);
-                false
-            }
+            let _ = (reward, kiosk);
             #[cfg(feature = "live-checks")]
             {
-                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let mut state = self.lock();
                 state.progress.reward_frame_submitted |= reward;
                 state.progress.kiosk_frame_submitted |= kiosk;
-                #[cfg(target_os = "linux")]
-                if state.mode == Mode::Latency
-                    && reward
-                    && state.latency.accepts(session)
-                    && !state.latency.submitted_frame()
-                {
-                    state.latency.submitted(now);
-                    return true;
-                }
-                #[cfg(windows)]
-                let _ = (session, now);
-                false
             }
+            false
         }
-        #[cfg(target_os = "linux")]
-        fn frame_callback(&self, at: Instant) {
+        fn visibility(&self, reward: bool, _kiosk: bool, _mapped: bool) {
             #[cfg(not(feature = "live-checks"))]
-            let _ = at;
-            #[cfg(feature = "live-checks")]
-            self.state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .latency
-                .callback(at);
-        }
-        fn visibility(&self, reward: bool, kiosk: bool, mapped: bool) {
-            #[cfg(not(feature = "live-checks"))]
-            let _ = (reward, kiosk, mapped);
+            let _ = reward;
             #[cfg(feature = "live-checks")]
             {
-                let _ = kiosk;
-                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                state.reward_visible = reward;
-                #[cfg(target_os = "linux")]
-                if !mapped {
-                    state.latency.unmapped();
-                }
-                #[cfg(windows)]
-                let _ = mapped;
+                self.lock().reward_visible = reward;
             }
         }
         fn stopped(&self, exit: HostExit) {
-            self.state.lock().unwrap_or_else(|e| e.into_inner()).stopped = Some(exit);
+            self.lock().stopped = Some(exit);
         }
     }
 
@@ -271,16 +212,12 @@ mod host {
     ) -> Result<(), String> {
         #[cfg(not(feature = "live-checks"))]
         let _ = mode;
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        if mode == Mode::Latency {
-            backends::check_reward_models(paths)
-                .map_err(|reason| format!("Reward recognition is unavailable: {reason}"))?;
-        }
+        #[cfg(feature = "live-checks")]
         let start = Instant::now();
-        let diagnostic = Arc::new(Diagnostics::new(mode, start));
+        let diagnostic = Arc::new(Diagnostics::new());
         let backends = backends::build(paths, &Options::from_env(Monitor::Log, true))
             .map_err(|e| e.to_string())?;
-        let mut session = start_cli_overlay(backends, Arc::clone(&diagnostic), mode)?;
+        let mut session = start_cli_overlay(backends, Arc::clone(&diagnostic))?;
         println!("Waiting for reward and kiosk screens. Ctrl-C stops.");
         #[cfg(feature = "live-checks")]
         let mut completion_reason = "access_changed";
@@ -295,7 +232,7 @@ mod host {
             {
                 break;
             }
-            let state = diagnostic.state.lock().unwrap_or_else(|e| e.into_inner());
+            let state = diagnostic.lock();
             if state.stopped.is_some() {
                 break;
             }
@@ -305,8 +242,6 @@ mod host {
                     Mode::Wire => state
                         .progress
                         .completion_reason(state.reward_visible, start.elapsed()),
-                    #[cfg(target_os = "linux")]
-                    Mode::Latency => state.latency.completion(Instant::now(), start.elapsed()),
                     Mode::Overlay => None,
                 };
                 if let Some(reason) = reason {
@@ -316,59 +251,11 @@ mod host {
             }
         }
         session.shutdown();
-        check_terminal(
-            diagnostic
-                .state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .stopped,
-        )?;
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        if mode == Mode::Latency {
-            write_latency_report(paths, result.clone(), &diagnostic, completion_reason)?;
-        }
+        check_terminal(diagnostic.lock().stopped)?;
         #[cfg(feature = "live-checks")]
         if mode == Mode::Wire {
             write_wire_report(paths, result, &diagnostic, completion_reason)?;
         }
-        Ok(())
-    }
-
-    #[cfg(all(feature = "live-checks", target_os = "linux"))]
-    fn write_latency_report(
-        paths: &Paths,
-        result: Option<std::path::PathBuf>,
-        diagnostic: &Diagnostics,
-        completion_reason: &'static str,
-    ) -> Result<(), String> {
-        let submitted = diagnostic
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .latency
-            .submitted_frame();
-        let aligned = submitted.then(|| prompt::confirm("Did reward cards align over the game?"));
-        let observed_countdown = submitted
-            .then(reward_overlay_latency::ask_countdown)
-            .flatten();
-        let report = diagnostic
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .latency
-            .report(completion_reason, aligned, observed_countdown);
-        let path = result.clone().unwrap_or_else(|| {
-            default_result_path(
-                paths,
-                "reward-overlay-latency",
-                ::platform::unix_now().unwrap_or(0),
-            )
-        });
-        write_report(&path, &report).map_err(|e| format!("cannot write result: {e}"))?;
-        println!(
-            "reward-overlay-latency: {completion_reason}; wrote {}",
-            path.display()
-        );
         Ok(())
     }
 
@@ -379,12 +266,7 @@ mod host {
         diagnostic: &Diagnostics,
         completion_reason: &'static str,
     ) -> Result<(), String> {
-        let progress = diagnostic
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .progress
-            .clone();
+        let progress = diagnostic.lock().progress.clone();
         let reward_confirmed = progress.reward_frame_submitted
             && prompt::confirm("Did reward cards align over the game?");
         let kiosk_confirmed = progress.kiosk_frame_submitted
@@ -420,8 +302,7 @@ mod host {
             completion_reason,
             outcome,
         };
-        let path = result.unwrap_or_else(|| default_result_path(paths, "overlay-wire", unix));
-        write_report(&path, &report).map_err(|e| format!("cannot write result: {e}"))?;
+        let path = write_result(paths, result, "overlay-wire", unix, &report)?;
         println!("overlay-wire: {outcome}; wrote {}", path.display());
         Ok(())
     }
@@ -437,17 +318,8 @@ mod host {
     fn start_cli_overlay(
         backends: runtime::Backends,
         diagnostic: Arc<Diagnostics>,
-        mode: Mode,
     ) -> Result<Session, String> {
-        #[cfg(not(all(feature = "live-checks", target_os = "linux")))]
-        let _ = mode;
         let host = OverlayHost::new(Some(diagnostic));
-        #[cfg(all(feature = "live-checks", target_os = "linux"))]
-        let host = if mode == Mode::Latency {
-            host.reward_only()
-        } else {
-            host
-        };
         let mut session = Session::start_with_overlay(backends, Some(Arc::new(host)))?;
         if !session
             .slices()
@@ -511,8 +383,8 @@ mod host {
         fn cli_entry_rejects_companion_mode_before_host_startup() {
             use runtime::fake::FakeBackend;
             let fake = Arc::new(FakeBackend::new());
-            let diagnostic = Arc::new(Diagnostics::new(Mode::Overlay, Instant::now()));
-            let result = start_cli_overlay(fake.backends(), diagnostic, Mode::Overlay);
+            let diagnostic = Arc::new(Diagnostics::new());
+            let result = start_cli_overlay(fake.backends(), diagnostic);
             assert!(matches!(result, Err(error) if error.contains("access is off")));
         }
 
@@ -534,9 +406,8 @@ mod host {
                     mode: AccessMode::Overlay,
                     preferences: Preferences::default(),
                 }));
-                let diagnostic = Arc::new(Diagnostics::new(Mode::Overlay, Instant::now()));
-                let session =
-                    start_cli_overlay(fake.backends(), diagnostic, Mode::Overlay).unwrap();
+                let diagnostic = Arc::new(Diagnostics::new());
+                let session = start_cli_overlay(fake.backends(), diagnostic).unwrap();
                 sway::wait_for_hyprland(&hypr);
                 session.shutdown();
                 sway::finish_entry_child();

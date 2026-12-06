@@ -1,6 +1,7 @@
 //! The everyday commands: status, watch, mode, refresh, fake and the market read commands.
 
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use backends::{Monitor, Options};
@@ -27,6 +28,15 @@ const ITEM_DATA_TIMEOUT: Duration = Duration::from_secs(240);
 const PRICES_TIMEOUT: Duration = Duration::from_secs(120);
 const MARKET_TIMEOUT: Duration = Duration::from_secs(60);
 const FAKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The `voidview` app binary installed beside the CLI.
+pub fn sibling_app(cli: &Path) -> PathBuf {
+    cli.with_file_name(if cfg!(windows) {
+        "voidview.exe"
+    } else {
+        "voidview"
+    })
+}
 
 /// Starts the runtime with the live backends, runs `f`, and always stops the runtime again.
 pub fn with_session<T>(
@@ -307,15 +317,25 @@ pub fn fake(paths: &Paths) -> Result<(), String> {
     })
 }
 
+/// Why the market link cannot be used, as a fixed failure kind and the text for the terminal.
+pub fn link_problem(link: LinkState) -> Option<(&'static str, &'static str)> {
+    match link {
+        LinkState::Linked => None,
+        LinkState::Unlinked => Some((
+            "not_linked",
+            "no warframe.market account is linked (voidview-cli market sign-in <email>)",
+        )),
+        LinkState::NeedsRelink => Some((
+            "needs_relink",
+            "the stored warframe.market token was refused; sign in again",
+        )),
+    }
+}
+
 fn require_linked(session: &Session) -> Result<(), String> {
-    match session.slices().market.link {
-        LinkState::Linked => Ok(()),
-        LinkState::Unlinked => {
-            Err("no warframe.market account is linked (voidview-cli market sign-in <email>)".into())
-        }
-        LinkState::NeedsRelink => {
-            Err("the stored warframe.market token was refused; sign in again".into())
-        }
+    match link_problem(session.slices().market.link) {
+        None => Ok(()),
+        Some((_, message)) => Err(message.to_owned()),
     }
 }
 

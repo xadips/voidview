@@ -125,8 +125,8 @@ fn render(report: &KioskReport) -> String {
     out
 }
 
-impl super::ReportTable for KioskReport {
-    fn render_table(&self) -> String {
+impl KioskReport {
+    pub fn render_table(&self) -> String {
         render(self)
     }
 }

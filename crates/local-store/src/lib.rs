@@ -223,31 +223,10 @@ impl SqliteStore {
     ) -> Result<Self, StoreError> {
         connection.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        // Schema 6 is the first this crate reads: no shipped build wrote an older one, so an
+        // older or newer database is refused untouched rather than migrated.
         match version {
             0 => initialize_schema(&mut connection)?,
-            1 => {
-                migrate_v1_to_v2(&mut connection)?;
-                migrate_v2_to_v3(&mut connection)?;
-                migrate_v3_to_v4(&mut connection)?;
-                migrate_v4_to_v5(&mut connection)?;
-                migrate_v5_to_v6(&mut connection)?;
-            }
-            2 => {
-                migrate_v2_to_v3(&mut connection)?;
-                migrate_v3_to_v4(&mut connection)?;
-                migrate_v4_to_v5(&mut connection)?;
-                migrate_v5_to_v6(&mut connection)?;
-            }
-            3 => {
-                migrate_v3_to_v4(&mut connection)?;
-                migrate_v4_to_v5(&mut connection)?;
-                migrate_v5_to_v6(&mut connection)?;
-            }
-            4 => {
-                migrate_v4_to_v5(&mut connection)?;
-                migrate_v5_to_v6(&mut connection)?;
-            }
-            5 => migrate_v5_to_v6(&mut connection)?,
             SCHEMA_VERSION => validate_schema(&connection)?,
             other => return Err(StoreError::UnsupportedSchemaVersion(other)),
         }
@@ -378,79 +357,6 @@ fn initialize_schema(connection: &mut Connection) -> Result<(), StoreError> {
     transaction.execute_batch(SCHEMA_SQL)?;
     validate_schema(&transaction)?;
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    transaction.commit()?;
-    Ok(())
-}
-
-/// Adds `image_name` as schema version 2 before the v3 migration runs.
-fn migrate_v1_to_v2(connection: &mut Connection) -> Result<(), StoreError> {
-    let transaction = connection.transaction()?;
-    transaction.execute("ALTER TABLE inventory ADD COLUMN image_name TEXT", [])?;
-    transaction.pragma_update(None, "user_version", 2)?;
-    transaction.commit()?;
-    Ok(())
-}
-
-/// Adds fusion rank. Existing rows remain unranked until the next sync.
-fn migrate_v2_to_v3(connection: &mut Connection) -> Result<(), StoreError> {
-    let transaction = connection.transaction()?;
-    transaction.execute(
-        "ALTER TABLE inventory ADD COLUMN rank INTEGER CHECK (rank IS NULL OR rank >= 0)",
-        [],
-    )?;
-    transaction.execute(
-        "ALTER TABLE inventory ADD COLUMN max_rank INTEGER CHECK (max_rank IS NULL OR max_rank >= 0)",
-        [],
-    )?;
-    transaction.pragma_update(None, "user_version", 3)?;
-    transaction.commit()?;
-    Ok(())
-}
-
-/// Adds one row for the market token when no OS keyring is available. Authenticated calls reissue
-/// tokens, so the schema prevents ambiguous duplicates.
-fn migrate_v3_to_v4(connection: &mut Connection) -> Result<(), StoreError> {
-    let transaction = connection.transaction()?;
-    transaction.execute_batch(
-        "CREATE TABLE market_credential (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            token TEXT NOT NULL CHECK (length(trim(token)) > 0)
-        );",
-    )?;
-    transaction.pragma_update(None, "user_version", 4)?;
-    transaction.commit()?;
-    Ok(())
-}
-
-/// Adds installed-copy counts. Existing rows remain unknown until the next sync.
-fn migrate_v4_to_v5(connection: &mut Connection) -> Result<(), StoreError> {
-    let transaction = connection.transaction()?;
-    transaction.execute(
-        "ALTER TABLE inventory ADD COLUMN equipped INTEGER CHECK (equipped IS NULL OR equipped >= 0)",
-        [],
-    )?;
-    transaction.pragma_update(None, "user_version", 5)?;
-    transaction.commit()?;
-    Ok(())
-}
-
-/// Remove the legacy plaintext credential while scrubbing deleted table pages.
-fn migrate_v5_to_v6(connection: &mut Connection) -> Result<(), StoreError> {
-    connection.pragma_update(None, "secure_delete", true)?;
-    // Serialize the version check with the migration. Another process may have upgraded
-    // this database since the caller read the version.
-    let transaction =
-        connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let version: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    match version {
-        5 => {
-            transaction.execute("DROP TABLE market_credential", [])?;
-            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        }
-        SCHEMA_VERSION => {}
-        other => return Err(StoreError::UnsupportedSchemaVersion(other)),
-    }
-    validate_schema(&transaction)?;
     transaction.commit()?;
     Ok(())
 }
@@ -995,6 +901,23 @@ mod tests {
     }
 
     #[test]
+    fn older_and_newer_databases_are_refused_untouched() {
+        for version in [1, 2, 3, 4, 5, 7] {
+            let (_directory, path) = database_with(&format!(
+                "CREATE TABLE inventory (wrong TEXT); PRAGMA user_version = {version};"
+            ));
+            let before = std::fs::read(&path).unwrap();
+
+            let error = SqliteStore::open(&path).err().unwrap();
+            assert!(
+                matches!(error, StoreError::UnsupportedSchemaVersion(found) if found == version),
+                "{version}: {error}"
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), before, "{version}");
+        }
+    }
+
+    #[test]
     fn version_zero_database_with_conflicting_table_is_rejected() {
         let (_directory, path) = database_with("CREATE TABLE inventory (wrong TEXT);");
 
@@ -1003,15 +926,32 @@ mod tests {
         assert!(error.contains("inventory"));
     }
 
+    /// A database at the current version whose schema is the canonical one after `edits`.
+    fn database_with_schema_edits(
+        edits: &[(&str, &str)],
+    ) -> (tempfile::TempDir, std::path::PathBuf) {
+        let mut sql = SCHEMA_SQL.to_owned();
+        for (from, to) in edits {
+            assert!(sql.contains(from), "the schema has no {from:?}");
+            sql = sql.replace(from, to);
+        }
+        database_with(&format!("{sql}\nPRAGMA user_version = {SCHEMA_VERSION};"))
+    }
+
+    fn open_error(edits: &[(&str, &str)]) -> String {
+        let (_directory, path) = database_with_schema_edits(edits);
+        SqliteStore::open(&path).err().unwrap().to_string()
+    }
+
     #[test]
-    fn version_one_database_missing_required_table_is_rejected_at_open() {
-        let (_directory, path) = database_with(
-            "CREATE TABLE inventory (
-                item_id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
-                quantity INTEGER NOT NULL, mastered INTEGER NOT NULL
-             );
-             PRAGMA user_version = 1;",
-        );
+    fn current_version_database_missing_required_table_is_rejected_at_open() {
+        let (_directory, path) = database_with(&format!(
+            "{}\nPRAGMA user_version = {SCHEMA_VERSION};",
+            SCHEMA_SQL
+                .split("CREATE TABLE snapshot_audit")
+                .next()
+                .unwrap()
+        ));
 
         let error = SqliteStore::open(&path).err().unwrap().to_string();
         assert!(error.contains("schema"));
@@ -1019,85 +959,45 @@ mod tests {
     }
 
     #[test]
-    fn version_one_database_with_incompatible_column_is_rejected_at_open() {
-        let (_directory, path) = database_with(
-            "CREATE TABLE inventory (
-                item_id TEXT PRIMARY KEY, name TEXT, category TEXT NOT NULL,
-                quantity INTEGER NOT NULL, mastered INTEGER NOT NULL
-             );
-             CREATE TABLE snapshot_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, observed_at TEXT NOT NULL,
-                game_build TEXT NOT NULL, source TEXT NOT NULL, item_count INTEGER NOT NULL
-             );
-             PRAGMA user_version = 1;",
-        );
-
-        let error = SqliteStore::open(&path).err().unwrap().to_string();
+    fn current_version_database_with_incompatible_column_is_rejected_at_open() {
+        let error = open_error(&[("name TEXT NOT NULL", "name TEXT")]);
         assert!(error.contains("schema"));
         assert!(error.contains("name"));
     }
 
     #[test]
-    fn version_one_database_with_missing_checks_is_rejected_at_open() {
-        let (_directory, path) = database_with(
-            "CREATE TABLE inventory (
-                item_id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
-                quantity INTEGER NOT NULL, mastered INTEGER NOT NULL
-             );
-             CREATE TABLE snapshot_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, observed_at TEXT NOT NULL,
-                game_build TEXT NOT NULL, source TEXT NOT NULL, item_count INTEGER NOT NULL
-             );
-             PRAGMA user_version = 1;",
-        );
-
-        let error = SqliteStore::open(&path).err().unwrap().to_string();
+    fn current_version_database_with_missing_checks_is_rejected_at_open() {
+        let error = open_error(&[(
+            "quantity INTEGER NOT NULL CHECK (quantity >= 0)",
+            "quantity INTEGER NOT NULL",
+        )]);
         assert!(error.contains("schema"));
         assert!(error.contains("constraint"));
     }
 
     #[test]
-    fn version_one_database_without_audit_autoincrement_is_rejected_at_open() {
-        let (_directory, path) = database_with(
-            "CREATE TABLE inventory (
-                item_id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
-                quantity INTEGER NOT NULL CHECK (quantity >= 0),
-                mastered INTEGER NOT NULL CHECK (mastered IN (0, 1))
-             );
-             CREATE TABLE snapshot_audit (
-                id INTEGER PRIMARY KEY,
-                observed_at TEXT NOT NULL CHECK (length(trim(observed_at)) > 0),
-                game_build TEXT NOT NULL CHECK (length(trim(game_build)) > 0),
-                source TEXT NOT NULL CHECK (length(trim(source)) > 0),
-                item_count INTEGER NOT NULL CHECK (item_count >= 0)
-             );
-             PRAGMA user_version = 1;",
-        );
-
-        let error = SqliteStore::open(&path).err().unwrap().to_string();
+    fn current_version_database_without_audit_autoincrement_is_rejected_at_open() {
+        let error = open_error(&[("PRIMARY KEY AUTOINCREMENT", "PRIMARY KEY")]);
         assert!(error.contains("schema"));
         assert!(error.contains("AUTOINCREMENT"));
     }
 
     #[test]
-    fn version_one_database_with_probe_shaped_weaker_checks_is_rejected() {
-        let (_directory, path) = database_with(
-            "CREATE TABLE inventory (
-                item_id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
-                quantity INTEGER NOT NULL CHECK (quantity != -1),
-                mastered INTEGER NOT NULL CHECK (mastered != 2)
-             );
-             CREATE TABLE snapshot_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                observed_at TEXT NOT NULL CHECK (observed_at != ' '),
-                game_build TEXT NOT NULL CHECK (game_build != ' '),
-                source TEXT NOT NULL CHECK (source != ' '),
-                item_count INTEGER NOT NULL CHECK (item_count != -1)
-             );
-             PRAGMA user_version = 1;",
-        );
-
-        let error = SqliteStore::open(&path).err().unwrap().to_string();
+    fn current_version_database_with_probe_shaped_weaker_checks_is_rejected() {
+        let error = open_error(&[
+            ("CHECK (quantity >= 0)", "CHECK (quantity != -1)"),
+            ("CHECK (mastered IN (0, 1))", "CHECK (mastered != 2)"),
+            (
+                "CHECK (length(trim(observed_at)) > 0)",
+                "CHECK (observed_at != ' ')",
+            ),
+            (
+                "CHECK (length(trim(game_build)) > 0)",
+                "CHECK (game_build != ' ')",
+            ),
+            ("CHECK (length(trim(source)) > 0)", "CHECK (source != ' ')"),
+            ("CHECK (item_count >= 0)", "CHECK (item_count != -1)"),
+        ]);
         assert!(error.contains("schema"));
         assert!(error.contains("canonical"));
     }

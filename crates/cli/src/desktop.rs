@@ -53,7 +53,7 @@ fn desktop_executable(cli: &std::path::Path) -> std::path::PathBuf {
             return root.join("current/bin/voidview");
         }
     }
-    cli.with_file_name("voidview")
+    crate::commands::sibling_app(cli)
 }
 
 #[cfg(all(test, unix))]

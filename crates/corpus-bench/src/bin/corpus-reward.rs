@@ -7,16 +7,12 @@
 //!     [--json PATH]
 //! ```
 
-mod support;
-
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
 use corpus_bench::engines::registry;
-use corpus_bench::pipelines::reward::{
-    RewardReport, Skipped, load_cases, render_table, score_cases,
-};
+use corpus_bench::pipelines::reward::{RewardReport, Skipped, load_cases, score_cases};
 use corpus_bench::{Corpus, default_data_dir};
 use recognize::Rescore;
 use recognize::reward::{CropPrep, ReadOptions};
@@ -39,7 +35,7 @@ struct Args {
 }
 
 fn main() -> ExitCode {
-    let args: Args = support::parse();
+    let args: Args = corpus::cli_args::parse();
     let wanted = args.engine;
     let preps = match args.prep.as_str() {
         "raw" => vec![CropPrep::Raw],
@@ -113,7 +109,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    print!("{}", render_table(&report));
+    print!("{}", report.render_table());
     if let Some(parent) = json.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

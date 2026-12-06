@@ -16,8 +16,6 @@ pub const POLISH_HELP: &str = "On native Hyprland run ./target/release/voidview-
 
 pub const RIVEN_OVERLAY_HELP: &str = "On native Hyprland, with Warframe running, select Overlay or Full access, enable the Riven overlay, and set the game interface to Full. Open a Riven in the cycle screen, select Scan Screen, and compare the displayed roll and available grades. If possible, cycle the Riven and compare both rolls before confirming. Check that leaving the screen and downgrading access clear the overlay. Record each result in LIVE CHECK, mark unavailable evidence UNVERIFIED, and leave notes blank.";
 
-pub const OVERLAY_SCAN_HELP: &str = "On native Hyprland with Warframe running, select Overlay or Full access and enable the overlays in Settings. Open a Riven cycle screen, relic reward selection or Ducat kiosk and use Scan Screen. Compare each available overlay with the game. Test kiosk scrolling and dismissal. Disable individual overlays and select Companion to check withdrawal. Record each result in LIVE CHECK, mark unavailable screens UNVERIFIED and leave notes blank.";
-
 pub const KDE_CAPTURE_HELP: &str = "On Plasma 6 Wayland, start native-Wayland Warframe in borderless fullscreen on one output, with Interface set to Full. Close other Voidview instances. In Settings, enable Overlay or Full and press Select Warframe Window. Select Warframe in KDE's window picker. Open a Riven cycle screen or Ducat kiosk, use Scan Screen, return focus to Warframe and compare the result. Re-enter a Ducat kiosk and check the automatic price overlay without pressing Scan Screen. Change focus and confirm the overlay disappears. Stop sharing or close Warframe, check Settings and Diagnostics, then start Warframe again and reconnect from Settings. Check that gameplay and startup never show a picker. Record the results in LIVE CHECK and close Voidview. Share target/live-checks/kde-capture-<unix>.json.";
 
 pub const WAYLAND_COMPOSITORS_HELP: &str = "On Sway 1.12+, niri 26.04+ or GNOME Wayland, start native-Wayland Warframe with Interface set to Full and enable the desired features in Overlay or Full mode. On niri and GNOME select the Warframe window from Settings. On Sway use a fullscreen or borderless game window on one display. Open a Riven cycle, Ducat kiosk or relic reward screen, press Scan Screen and return focus to Warframe. On Sway check the automatic kiosk overlay and switch focus away. On niri check the overlay if a focused, borderless floating game window fills one display and Settings verifies placement. For other niri layouts and GNOME, confirm the placement status after a manual scan. Close the game or revoke sharing. Restart Warframe and reconnect from Settings on niri or GNOME. On Sway scan again after restarting. Mark unavailable evidence UNVERIFIED, leave notes blank and share the result JSON.";
@@ -31,7 +29,6 @@ pub fn run(paths: &Paths, check: Check) -> Result<(), String> {
         Check::Arbitrations(args) => ("arbitrations", args),
         Check::DesktopPolish(args) => ("desktop-polish", args),
         Check::RivenOverlay(args) => ("riven-overlay", args),
-        Check::OverlayScan(args) => ("overlay-scan", args),
         Check::KdeCapture(args) => ("kde-capture", args),
         Check::WaylandCompositors(args) => ("wayland-compositors", args),
         _ => unreachable!("only desktop checks are routed here"),
@@ -41,12 +38,8 @@ pub fn run(paths: &Paths, check: Check) -> Result<(), String> {
 
 fn run_named(paths: &Paths, result: Option<PathBuf>, name: &str) -> Result<(), String> {
     let executable = std::env::current_exe()
-        .map_err(|error| format!("cannot locate CLI: {error}"))?
-        .with_file_name(if cfg!(windows) {
-            "voidview.exe"
-        } else {
-            "voidview"
-        });
+        .map(|cli| crate::commands::sibling_app(&cli))
+        .map_err(|error| format!("cannot locate CLI: {error}"))?;
     let result = result.unwrap_or_else(|| {
         crate::check::default_result_path(paths, name, platform::unix_now().unwrap_or(0))
     });

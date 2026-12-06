@@ -13,5 +13,5 @@ pub mod report;
 pub mod score;
 pub mod vocab;
 pub use prep::Prep;
-pub use score::{EngineReport, GroupBy, Options, Report, render_table, score_engine};
+pub use score::{EngineReport, GroupBy, Options, Report, score_engine};
 pub use vocab::Vocabulary;

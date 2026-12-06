@@ -7,7 +7,7 @@ use platform::paths::Paths;
 use runtime::Capability;
 use serde::Serialize;
 
-use crate::check::{default_result_path, write_check_report};
+use crate::check::write_result;
 use crate::commands::with_session;
 
 pub const HELP: &str = "voidview-cli check wayland [--result PATH]\n\n\
@@ -78,7 +78,6 @@ impl Report {
 
 pub fn run(paths: &Paths, result: Option<PathBuf>) -> Result<(), String> {
     let unix = platform::unix_now().unwrap_or(0);
-    let path = result.unwrap_or_else(|| default_result_path(paths, "wayland", unix));
     let mut report = Report {
         check: "wayland",
         schema: 1,
@@ -98,7 +97,7 @@ pub fn run(paths: &Paths, result: Option<PathBuf>) -> Result<(), String> {
         Err(_) => Some("runtime"),
     };
     report.finish();
-    write_check_report(&path, &report)?;
+    let path = write_result(paths, result, "wayland", unix, &report)?;
     println!("wayland: {}; wrote {}", report.outcome, path.display());
     if report.outcome == "ok" {
         Ok(())

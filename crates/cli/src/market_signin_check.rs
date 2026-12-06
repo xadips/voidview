@@ -11,11 +11,11 @@ use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::check::{
-    SCHEMA, StepReport, Verdict, default_result_path, short_intent_failure, write_check_report,
+    Flow, RuntimePort, SCHEMA, StepReport, Verdict, short_intent_failure, write_result,
 };
 use crate::commands::with_session;
 use crate::prompt;
-use crate::session::{Session, ignore};
+use crate::session::ignore;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -30,11 +30,6 @@ trait SigninPort {
     fn sign_in(&mut self, email: &str, password: &str) -> Option<Outcome>;
     fn list(&mut self) -> Option<Outcome>;
     fn sign_out(&mut self) -> Option<Outcome>;
-}
-
-struct RuntimePort<'a> {
-    session: &'a mut Session,
-    timeout: Duration,
 }
 
 impl SigninPort for RuntimePort<'_> {
@@ -83,41 +78,29 @@ impl SigninPort for RuntimePort<'_> {
     }
 }
 
-#[derive(Debug)]
-struct Flow {
-    outcome: Verdict,
-    reason: Option<&'static str>,
-    steps: Vec<StepReport>,
+fn new_flow() -> Flow {
+    Flow {
+        steps: Vec::new(),
+        outcome: Verdict::Ok,
+        reason: None,
+        left_behind: false,
+    }
 }
 
-impl Flow {
-    fn new() -> Self {
-        Self {
-            outcome: Verdict::Ok,
-            reason: None,
-            steps: Vec::new(),
-        }
-    }
-
-    fn step(&mut self, name: &'static str, start: Instant, failure: Option<&'static str>) {
-        self.steps.push(StepReport {
-            name,
-            ok: failure.is_none(),
-            ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
-            reason: failure,
-        });
-        if let Some(reason) = failure {
-            self.outcome = Verdict::Failed;
-            self.reason.get_or_insert(reason);
-        }
+/// Records a step; a failed step fails the check, and the first failure is its reason.
+fn record(flow: &mut Flow, name: &'static str, start: Instant, failure: Option<&'static str>) {
+    flow.step(name, start, failure.map_or(Ok(()), Err));
+    if let Some(reason) = failure {
+        flow.outcome = Verdict::Failed;
+        flow.reason.get_or_insert(reason);
     }
 }
 
 fn run_flow(port: &mut dyn SigninPort) -> Flow {
-    let mut flow = Flow::new();
+    let mut flow = new_flow();
     let start = Instant::now();
     let failure = short_intent_failure(port.startup());
-    flow.step("startup", start, failure);
+    record(&mut flow, "startup", start, failure);
     if failure.is_some() {
         return flow;
     }
@@ -126,40 +109,40 @@ fn run_flow(port: &mut dyn SigninPort) -> Flow {
     // credential, and sign-out can retry clearing it after the keyring becomes available.
     let start = Instant::now();
     if !port.confirm() {
-        flow.step("consent", start, Some("declined"));
+        record(&mut flow, "consent", start, Some("declined"));
         flow.outcome = Verdict::Aborted;
         return flow;
     }
-    flow.step("consent", start, None);
+    record(&mut flow, "consent", start, None);
 
     let start = Instant::now();
     let (email, password) = match port.credentials() {
         Ok(credentials) => {
-            flow.step("input", start, None);
+            record(&mut flow, "input", start, None);
             credentials
         }
         Err(reason) => {
-            flow.step("input", start, Some(reason));
+            record(&mut flow, "input", start, Some(reason));
             return flow;
         }
     };
 
     let start = Instant::now();
     let signin_failure = short_intent_failure(port.sign_in(&email, &password));
-    flow.step("sign-in", start, signin_failure);
+    record(&mut flow, "sign-in", start, signin_failure);
     drop(email);
     drop(password);
     if signin_failure.is_none() {
         let start = Instant::now();
         let list_failure =
             short_intent_failure(port.list()).or_else(|| (!port.linked()).then_some("not_linked"));
-        flow.step("list", start, list_failure);
+        record(&mut flow, "list", start, list_failure);
     }
 
     // Even a failed or timed-out sign-in may have stored a token. SignOut fences in-flight work.
     let start = Instant::now();
     let cleanup_failure = short_intent_failure(port.sign_out());
-    flow.step("sign-out", start, cleanup_failure);
+    record(&mut flow, "sign-out", start, cleanup_failure);
     flow
 }
 
@@ -206,8 +189,8 @@ pub fn run(
         }))
     })
     .unwrap_or_else(|_| {
-        let mut flow = Flow::new();
-        flow.step("startup", Instant::now(), Some("unavailable"));
+        let mut flow = new_flow();
+        record(&mut flow, "startup", Instant::now(), Some("unavailable"));
         flow
     });
     for step in &flow.steps {
@@ -228,8 +211,7 @@ pub fn run(
     }
     let unix = ::platform::unix_now().unwrap_or(0);
     let report = report(unix, flow);
-    let path = result.unwrap_or_else(|| default_result_path(paths, "market-signin", unix));
-    write_check_report(&path, &report)?;
+    let path = write_result(paths, result, "market-signin", unix, &report)?;
     println!("result written to {}", path.display());
     match report.outcome {
         Verdict::Ok => Ok(()),

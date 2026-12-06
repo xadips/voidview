@@ -1,7 +1,5 @@
 //! voidview-cli: a headless harness for the Voidview runtime.
 
-#[cfg(feature = "live-checks")]
-mod app_overlay;
 mod args;
 #[cfg(feature = "live-checks")]
 mod check;
@@ -21,8 +19,6 @@ mod market_signin_check;
 mod overlay_wire;
 mod prompt;
 mod render;
-#[cfg(feature = "live-checks")]
-mod reward_overlay_latency;
 mod reward_session;
 mod rivens;
 mod session;
@@ -97,10 +93,6 @@ fn run(
         } => overlay_wire::run(&paths, result, true),
         #[cfg(feature = "live-checks")]
         RuntimeCommand::Check {
-            check: Check::AppOverlay(ResultArgs { result }),
-        } => app_overlay::run(&paths, result),
-        #[cfg(feature = "live-checks")]
-        RuntimeCommand::Check {
             check:
                 check @ (Check::DatasetFreshness(_)
                 | Check::CollectionProgress(_)
@@ -109,14 +101,9 @@ fn run(
                 | Check::Arbitrations(_)
                 | Check::DesktopPolish(_)
                 | Check::RivenOverlay(_)
-                | Check::OverlayScan(_)
                 | Check::KdeCapture(_)
                 | Check::WaylandCompositors(_)),
         } => dataset_check::run(&paths, check),
-        #[cfg(feature = "live-checks")]
-        RuntimeCommand::Check {
-            check: Check::RewardOverlayLatency(ResultArgs { result }),
-        } => overlay_wire::run_latency(&paths, result),
         RuntimeCommand::Timers => timers::run(&paths, offline, timeout),
         RuntimeCommand::Market { command } => commands::market(&paths, offline, &command, timeout),
         #[cfg(feature = "live-checks")]
@@ -132,18 +119,6 @@ fn run(
         RuntimeCommand::Check {
             check: Check::Gamescope(ResultArgs { result }),
         } => gamescope::run(&paths, result, timeout),
-        #[cfg(feature = "live-checks")]
-        RuntimeCommand::Check {
-            check: Check::RewardSession(ResultArgs { result }),
-        } => reward_session::run(&paths, result),
-        #[cfg(feature = "live-checks")]
-        RuntimeCommand::Check {
-            check: Check::KioskPoller(ResultArgs { result }),
-        } => kiosk_poller::run(
-            &paths,
-            result,
-            timeout.unwrap_or(kiosk_poller::DEFAULT_TIMEOUT),
-        ),
         #[cfg(feature = "live-checks")]
         RuntimeCommand::Check {
             check: Check::RivenCompat(ResultArgs { result }),

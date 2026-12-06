@@ -19,26 +19,11 @@ struct Args {
 }
 
 fn main() -> ExitCode {
-    let argv: Vec<_> = std::env::args_os().collect();
     let Args {
         sources,
         out,
         plans,
-    } = match Args::try_parse_from(&argv) {
-        Ok(args) => args,
-        Err(error) => {
-            if error.use_stderr()
-                && argv
-                    .iter()
-                    .skip(1)
-                    .any(|arg| arg.to_string_lossy().chars().any(char::is_control))
-            {
-                eprintln!("error: invalid arguments (control characters omitted)");
-                return ExitCode::from(2);
-            }
-            error.exit()
-        }
-    };
+    } = corpus::cli_args::parse();
     let out = out.unwrap_or_else(default_data_dir);
     for path in plans {
         let result = Plan::read(&path).and_then(|plan| run(&plan, Path::new(&sources), &out));

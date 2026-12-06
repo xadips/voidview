@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use corpus_bench::pipelines::kiosk::{load, render_table, score_engine};
+use corpus_bench::pipelines::kiosk::{load, score_engine};
 use corpus_bench::{Vocabulary, default_data_dir};
 
 fn extra_frames() -> PathBuf {
@@ -14,13 +14,14 @@ fn loaded() -> corpus_bench::pipelines::kiosk::Loaded {
 }
 
 fn render_table_of(report: &corpus_bench::pipelines::kiosk::EngineKioskReport) -> String {
-    render_table(&corpus_bench::pipelines::kiosk::KioskReport {
+    corpus_bench::pipelines::kiosk::KioskReport {
         frames: report.frames.len(),
         vocabulary: 0,
         missing_frames: vec![],
         engines: vec![report.clone()],
         skipped: vec![],
-    })
+    }
+    .render_table()
 }
 
 #[test]

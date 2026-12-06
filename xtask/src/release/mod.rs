@@ -2,7 +2,10 @@ use std::path::Path;
 use std::process::Command;
 
 use semver::Version;
+
 use toml_edit::{Document, Item};
+
+use crate::process;
 
 mod bump;
 mod draft;
@@ -92,9 +95,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
 }
 
 fn command_output(command: &mut Command) -> Result<String> {
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(format!(
+    match process::stdout(command)? {
+        Ok(stdout) => Ok(String::from_utf8(stdout)?),
+        Err(output) => Err(format!(
             "{} {} failed ({}): {}",
             command.get_program().to_string_lossy(),
             command
@@ -105,17 +108,13 @@ fn command_output(command: &mut Command) -> Result<String> {
             output.status,
             String::from_utf8_lossy(&output.stderr).trim(),
         )
-        .into());
+        .into()),
     }
-    Ok(String::from_utf8(output.stdout)?)
 }
 
 fn git_command(root: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
-    command
-        .current_dir(root)
-        .env("GIT_NO_REPLACE_OBJECTS", "1")
-        .args(args);
+    let mut command = process::git_pinned(root);
+    command.args(args);
     command
 }
 

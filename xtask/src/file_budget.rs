@@ -3,7 +3,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::ops::AddAssign;
 use std::path::Path;
-use std::process::Command;
+
+use crate::process;
 
 /// Source files under the budget: crate sources and build scripts.
 pub(super) const BUDGET_PATHSPECS: &[&str] = &[
@@ -134,7 +135,7 @@ pub(super) fn tracked_rust_files(
     pathspecs: &[&str],
     log: &mut impl Write,
 ) -> io::Result<Option<Vec<String>>> {
-    let output = Command::new("git")
+    let output = process::git(root)
         .args([
             "ls-files",
             "--cached",
@@ -144,7 +145,6 @@ pub(super) fn tracked_rust_files(
             "--",
         ])
         .args(pathspecs)
-        .current_dir(root)
         .output()?;
     log.write_all(&output.stderr)?;
     if !output.status.success() {
@@ -281,19 +281,16 @@ fn base_source(root: &Path) -> Result<String, Halt> {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .output()
-        .map_err(|error| format!("cannot run git: {error}"))?;
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    match process::stdout(process::git(root).args(args))
+        .map_err(|error| format!("cannot run git: {error}"))?
+    {
+        Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).into_owned()),
+        Err(output) => Err(format!(
+            "git {} failed: {}",
+            args[0],
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
     }
-    Err(format!(
-        "git {} failed: {}",
-        args[0],
-        String::from_utf8_lossy(&output.stderr).trim()
-    ))
 }
 
 /// The body of the `EXCEPTIONS` table: the lines between its opening `= &[` and its `];`.

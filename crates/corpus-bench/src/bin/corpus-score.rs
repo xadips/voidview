@@ -7,27 +7,43 @@
 //!     [--shortlist N] [--full-vocabulary] [--limit N] [--data DIR] [--json PATH]
 //! ```
 
-mod support;
-
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use corpus_bench::engines::registry;
 use corpus_bench::score::{Report, Skipped};
-use corpus_bench::{
-    Corpus, GroupBy, Options, Prep, Vocabulary, default_data_dir, render_table, score_engine,
-};
+use corpus_bench::{Corpus, GroupBy, Options, Prep, Vocabulary, default_data_dir, score_engine};
+
+/// `--prep`: one preparation, or `all` of them.
+#[derive(Clone, Copy, ValueEnum)]
+enum PrepChoice {
+    Raw,
+    Binarised,
+    Gray,
+    All,
+}
+
+impl PrepChoice {
+    fn preps(self) -> Vec<Prep> {
+        match self {
+            Self::Raw => vec![Prep::Raw],
+            Self::Binarised => vec![Prep::Binarised],
+            Self::Gray => vec![Prep::Gray],
+            Self::All => Prep::ALL.to_vec(),
+        }
+    }
+}
 
 #[derive(Parser)]
 #[command(bin_name = "corpus-score", args_override_self = true)]
 struct Args {
     #[arg(long)]
     engine: Vec<String>,
-    #[arg(long, value_parser = ["raw", "binarised", "gray", "all"])]
-    prep: Option<String>,
-    #[arg(long, value_parser = ["kind", "kind-set", "theme", "resolution", "origin", "set"])]
-    group_by: Option<String>,
+    #[arg(long, value_enum)]
+    prep: Option<PrepChoice>,
+    #[arg(long, value_enum)]
+    group_by: Option<GroupBy>,
     #[arg(long)]
     shortlist: Option<usize>,
     #[arg(long)]
@@ -41,17 +57,13 @@ struct Args {
 }
 
 fn main() -> ExitCode {
-    let args: Args = support::parse();
+    let args: Args = corpus::cli_args::parse();
     let wanted = args.engine;
     let mut opts = Options::default();
-    if let Some(prep) = args.prep.as_deref() {
-        opts.preps = if prep == "all" {
-            Prep::ALL.to_vec()
-        } else {
-            Prep::parse(prep).into_iter().collect()
-        };
+    if let Some(prep) = args.prep {
+        opts.preps = prep.preps();
     }
-    if let Some(group) = args.group_by.as_deref().and_then(GroupBy::parse) {
+    if let Some(group) = args.group_by {
         opts.group_by = group;
     }
     if let Some(shortlist) = args.shortlist {
@@ -104,7 +116,7 @@ fn main() -> ExitCode {
             },
         }
     }
-    print!("{}", render_table(&report));
+    print!("{}", report.render_table());
     if let Some(parent) = json.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

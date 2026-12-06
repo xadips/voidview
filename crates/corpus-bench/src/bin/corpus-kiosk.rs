@@ -8,8 +8,6 @@
 //!     [--frames DIR] [--json PATH]
 //! ```
 
-mod support;
-
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -17,7 +15,7 @@ use clap::Parser;
 use corpus_bench::Vocabulary;
 use corpus_bench::default_data_dir;
 use corpus_bench::engines::registry_with_threads;
-use corpus_bench::pipelines::kiosk::{KioskReport, Options, load, render_table, score_engine};
+use corpus_bench::pipelines::kiosk::{KioskReport, Options, load, score_engine};
 use corpus_bench::score::Skipped;
 use recognize::Rescore;
 use recognize::kiosk::QuantityPrep;
@@ -61,7 +59,7 @@ fn crop_prep(value: &str) -> CropPrep {
 }
 
 fn main() -> ExitCode {
-    let args: Args = support::parse();
+    let args: Args = corpus::cli_args::parse();
     let wanted = args.engine;
     let mut options = Options::default();
     if let Some(warm) = args.warm {
@@ -134,7 +132,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    print!("{}", render_table(&report));
+    print!("{}", report.render_table());
     if let Some(parent) = json.parent() {
         let _ = std::fs::create_dir_all(parent);
     }

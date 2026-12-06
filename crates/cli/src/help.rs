@@ -1,9 +1,19 @@
 //! Help texts. `check <name> --help` prints the live-check steps in full.
 
-#[cfg(debug_assertions)]
-pub const GENERAL_DETAILS: &str = "--offline reads caches only, without network or keyring access.\nExit codes: 0 ok, 1 failure, 2 usage.\nVOIDVIEW_HOME overrides the root for Voidview directories; otherwise XDG directories are used.\nVOIDVIEW_PROC_ROOT overrides /proc for game lookup.";
-#[cfg(not(debug_assertions))]
-pub const GENERAL_DETAILS: &str = "--offline reads caches only, without network or keyring access.\nExit codes: 0 ok, 1 failure, 2 usage.\nVOIDVIEW_HOME overrides the root for Voidview directories; otherwise XDG directories are used.";
+macro_rules! general_details {
+    () => {
+        "--offline reads caches only, without network or keyring access.\nExit codes: 0 ok, 1 failure, 2 usage.\nVOIDVIEW_HOME overrides the root for Voidview directories; otherwise XDG directories are used."
+    };
+}
+
+pub const GENERAL_DETAILS: &str = if cfg!(debug_assertions) {
+    concat!(
+        general_details!(),
+        "\nVOIDVIEW_PROC_ROOT overrides /proc for game lookup."
+    )
+} else {
+    general_details!()
+};
 
 pub const OVERLAY: &str = "Show reward and kiosk overlays on Windows or Linux with Hyprland.";
 
@@ -258,8 +268,6 @@ mod tests {
             &["check", "market-signin"][..],
             &["check", "riven-compat"][..],
             &["check", "wayland"][..],
-            &["check", "reward-session"][..],
-            &["check", "kiosk-poller"][..],
         ] {
             assert!(text(topic).lines().count() > 3, "{topic:?}");
         }
@@ -312,7 +320,7 @@ mod tests {
         let general = text(&[][..]);
         assert!(general.contains("rivens"));
         for listing in [text(&["check"][..])] {
-            for name in ["riven-compat", "wayland", "reward-session", "kiosk-poller"] {
+            for name in ["riven-compat", "wayland", "gamescope"] {
                 assert!(listing.contains(name), "{listing}");
             }
         }
@@ -349,8 +357,6 @@ mod tests {
             &["check", "market-signin"][..],
             &["check", "riven-compat"][..],
             &["check", "wayland"][..],
-            &["check", "reward-session"][..],
-            &["check", "kiosk-poller"][..],
         ] {
             let help = text(topic).to_lowercase();
             for banned in ["sudo", "setuid", "voidview-launch"] {

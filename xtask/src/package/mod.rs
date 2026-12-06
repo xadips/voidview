@@ -14,6 +14,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::process;
 use crate::release::check_tag;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -166,14 +167,12 @@ fn run_command(command: &mut Command) -> Result<()> {
 }
 
 fn capture(command: &mut Command) -> Result<String> {
-    let output = command
-        .stderr(Stdio::inherit())
-        .output()
+    let result = process::stdout(command.stderr(Stdio::inherit()))
         .map_err(|err| command_error(command, err))?;
-    if !output.status.success() {
-        return Err(command_error(command, output.status).into());
+    match result {
+        Ok(stdout) => Ok(String::from_utf8(stdout)?),
+        Err(output) => Err(command_error(command, output.status).into()),
     }
-    Ok(String::from_utf8(output.stdout)?)
 }
 
 fn command_error(command: &Command, err: impl std::fmt::Display) -> String {

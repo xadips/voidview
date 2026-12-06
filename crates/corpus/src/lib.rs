@@ -1,6 +1,8 @@
 //! Corpus data, image ingestion, and reward fixtures.
 
 pub mod add;
+#[cfg(feature = "ingest-cli")]
+pub mod cli_args;
 pub mod corpus;
 pub mod geometry;
 pub mod ingest;

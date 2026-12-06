@@ -232,12 +232,13 @@ fn the_production_reader_reads_the_corpus() {
     assert!(run.read_latency.n > 100 && run.read_latency.median_ms > 0.0);
     println!(
         "{}",
-        corpus_bench::render_table(&corpus_bench::score::Report {
+        corpus_bench::score::Report {
             corpus_samples: t.samples,
             vocabulary: 0,
             group_by: String::from("kind"),
             engines: vec![report.clone()],
             skipped: Vec::new(),
-        })
+        }
+        .render_table()
     );
 }

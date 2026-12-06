@@ -615,5 +615,3 @@ pub struct KioskReport {
     pub engines: Vec<EngineKioskReport>,
     pub skipped: Vec<Skipped>,
 }
-
-pub use crate::report::render_table;

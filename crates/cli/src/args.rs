@@ -271,8 +271,6 @@ pub enum Check {
     Gamescope(ResultArgs),
     #[command(after_long_help = crate::overlay_wire::help())]
     OverlayWire(ResultArgs),
-    #[command(after_long_help = crate::app_overlay::HELP)]
-    AppOverlay(ResultArgs),
     #[command(after_long_help = crate::dataset_check::HELP)]
     DatasetFreshness(ResultArgs),
     #[command(after_long_help = crate::dataset_check::PROGRESS_HELP)]
@@ -287,86 +285,72 @@ pub enum Check {
     DesktopPolish(ResultArgs),
     #[command(after_long_help = crate::dataset_check::RIVEN_OVERLAY_HELP)]
     RivenOverlay(ResultArgs),
-    #[command(after_long_help = crate::dataset_check::OVERLAY_SCAN_HELP)]
-    OverlayScan(ResultArgs),
     #[command(after_long_help = crate::dataset_check::KDE_CAPTURE_HELP)]
     KdeCapture(ResultArgs),
     #[command(after_long_help = crate::dataset_check::WAYLAND_COMPOSITORS_HELP)]
     WaylandCompositors(ResultArgs),
-    #[command(after_long_help = crate::reward_overlay_latency::help())]
-    RewardOverlayLatency(ResultArgs),
-    #[command(after_long_help = crate::reward_session::help())]
-    RewardSession(ResultArgs),
-    #[command(after_long_help = crate::kiosk_poller::help())]
-    KioskPoller(ResultArgs),
 }
 
+/// How a check treats one of the global `--offline` and `--timeout` options.
 #[cfg(feature = "live-checks")]
-impl Check {
-    /// Whether the check honours `--offline` and `--timeout`; it refuses what it would ignore.
-    fn accepts(&self) -> (bool, bool) {
-        match self {
-            Self::Wayland(_)
-            | Self::RewardSession(_)
-            | Self::DatasetFreshness(_)
-            | Self::CollectionProgress(_)
-            | Self::Foundry(_)
-            | Self::RelicBrowser(_)
-            | Self::Arbitrations(_)
-            | Self::DesktopPolish(_)
-            | Self::RivenOverlay(_)
-            | Self::OverlayScan(_)
-            | Self::KdeCapture(_)
-            | Self::WaylandCompositors(_) => (false, false),
-            Self::AppOverlay(_) | Self::KioskPoller(_) | Self::Gamescope(_) => (false, true),
-            _ => (true, true),
-        }
-    }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Global {
+    /// The check reads the option itself and its help lists it.
+    Shown,
+    /// The check accepts the option but its help leaves it out.
+    HiddenAccepted,
+    /// The check would ignore the option, so it refuses it and its help leaves it out.
+    HiddenRefused,
 }
+
+/// Every check's `(name, --offline, --timeout)`; one table drives both the help and the refusals,
+/// so the two cannot disagree.
+#[cfg(feature = "live-checks")]
+const CHECK_GLOBALS: [(&str, Global, Global); 16] = {
+    use Global::{HiddenAccepted as Hidden, HiddenRefused as Refused, Shown};
+    [
+        ("inventory-sync", Shown, Shown),
+        ("market-orders", Hidden, Shown),
+        ("market-signin", Hidden, Shown),
+        ("riven-compat", Shown, Shown),
+        ("wayland", Refused, Refused),
+        ("gamescope", Refused, Shown),
+        ("overlay-wire", Hidden, Hidden),
+        ("dataset-freshness", Refused, Refused),
+        ("collection-progress", Refused, Refused),
+        ("foundry", Refused, Refused),
+        ("relic-browser", Refused, Refused),
+        ("arbitrations", Refused, Refused),
+        ("desktop-polish", Refused, Refused),
+        ("riven-overlay", Refused, Refused),
+        ("kde-capture", Refused, Refused),
+        ("wayland-compositors", Refused, Refused),
+    ]
+};
 
 /// The command tree. Checks show `--offline` and `--timeout` in their help only where the check
 /// reads them itself; the others get a hidden copy of the global option, so they still refuse it
-/// with a message of their own.
+/// with a message of their own where they would ignore it.
 fn cli_command() -> clap::Command {
     let root = Cli::command().version(build_info::BUILD_ID);
     #[cfg(feature = "live-checks")]
     let root = {
-        const SHOWN: [(&str, bool, bool); 18] = [
-            ("inventory-sync", true, true),
-            ("dataset-freshness", false, false),
-            ("collection-progress", false, false),
-            ("foundry", false, false),
-            ("relic-browser", false, false),
-            ("arbitrations", false, false),
-            ("desktop-polish", false, false),
-            ("riven-overlay", false, false),
-            ("market-orders", false, true),
-            ("market-signin", false, true),
-            ("riven-compat", true, true),
-            ("overlay-wire", false, false),
-            ("reward-overlay-latency", false, false),
-            ("app-overlay", false, false),
-            ("kiosk-poller", false, true),
-            ("reward-session", false, false),
-            ("wayland", false, false),
-            ("gamescope", false, true),
-        ];
         let hidden = |id: &str| {
             let arg = root.get_arguments().find(|arg| arg.get_id() == id);
             arg.expect("declared global").clone().hide(true)
         };
         let (offline, timeout) = (hidden("offline"), hidden("timeout"));
         root.mut_subcommand("check", |check| {
-            SHOWN
+            CHECK_GLOBALS
                 .into_iter()
                 .fold(check, |check, (name, show_offline, show_timeout)| {
                     check.mut_subcommand(name, |leaf| {
-                        let leaf = if show_offline {
+                        let leaf = if show_offline == Global::Shown {
                             leaf
                         } else {
                             leaf.arg(offline.clone())
                         };
-                        if show_timeout {
+                        if show_timeout == Global::Shown {
                             leaf
                         } else {
                             leaf.arg(timeout.clone())
@@ -408,12 +392,19 @@ fn parse_args(args: Vec<OsString>) -> Result<Parsed, String> {
     let argv = std::iter::once(OsString::from("voidview-cli")).chain(args);
     let parsed = cli_command()
         .try_get_matches_from(argv)
-        .and_then(|mut matches| Cli::from_arg_matches_mut(&mut matches));
-    let cli = match parsed {
-        Ok(cli) => cli,
+        .and_then(|mut matches| {
+            let check = matches
+                .subcommand_matches("check")
+                .and_then(|check| check.subcommand_name().map(str::to_owned));
+            Cli::from_arg_matches_mut(&mut matches).map(|cli| (cli, check))
+        });
+    let (cli, check_name) = match parsed {
+        Ok(parsed) => parsed,
         Err(error) if error.use_stderr() => return Err(error.to_string()),
         Err(help) => return Ok(Parsed::Print(help.to_string())),
     };
+    #[cfg(not(feature = "live-checks"))]
+    let _ = check_name;
     let command = match cli.command {
         None => {
             let version = format!("voidview-cli {}\n", build_info::BUILD_ID);
@@ -431,12 +422,15 @@ fn parse_args(args: Vec<OsString>) -> Result<Parsed, String> {
         Some(Command::Runtime(command)) => command,
     };
     #[cfg(feature = "live-checks")]
-    if let RuntimeCommand::Check { check } = &command {
-        let (offline, timeout) = check.accepts();
-        if cli.offline && !offline {
+    if let Some(name) = check_name {
+        let (_, offline, timeout) = *CHECK_GLOBALS
+            .iter()
+            .find(|(known, ..)| *known == name)
+            .expect("every check has a CHECK_GLOBALS row");
+        if cli.offline && offline == Global::HiddenRefused {
             return Err("this check cannot run with --offline".into());
         }
-        if cli.timeout.is_some() && !timeout {
+        if cli.timeout.is_some() && timeout == Global::HiddenRefused {
             return Err("this check does not take --timeout".into());
         }
     }
@@ -608,5 +602,46 @@ mod tests {
             error(&["bogus\u{1b}[31m"]),
             "invalid arguments (control characters omitted)"
         );
+    }
+
+    #[cfg(feature = "live-checks")]
+    #[test]
+    fn every_check_help_and_refusals_agree() {
+        let command = cli_command();
+        let checks = command.find_subcommand("check").expect("check command");
+        let names: Vec<&str> = checks
+            .get_subcommands()
+            .map(clap::Command::get_name)
+            .collect();
+        let mut table: Vec<&str> = CHECK_GLOBALS.iter().map(|row| row.0).collect();
+        table.sort_unstable();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(
+            sorted, table,
+            "every check needs exactly one CHECK_GLOBALS row"
+        );
+        for (name, offline, timeout) in CHECK_GLOBALS {
+            let Ok(Parsed::Print(help)) = parsed(&["check", name, "--help"]) else {
+                panic!("{name} --help");
+            };
+            for (flag, state, extra) in [
+                ("--offline", offline, None),
+                ("--timeout", timeout, Some("5")),
+            ] {
+                assert_eq!(
+                    help.contains(flag),
+                    state == Global::Shown,
+                    "{name} help and {flag}"
+                );
+                let mut args = vec!["check", name, flag];
+                args.extend(extra);
+                assert_eq!(
+                    parsed(&args).is_ok(),
+                    state != Global::HiddenRefused,
+                    "{name} {flag} acceptance"
+                );
+            }
+        }
     }
 }

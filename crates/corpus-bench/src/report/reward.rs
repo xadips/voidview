@@ -82,8 +82,8 @@ fn render(report: &RewardReport) -> String {
     out
 }
 
-impl super::ReportTable for RewardReport {
-    fn render_table(&self) -> String {
+impl RewardReport {
+    pub fn render_table(&self) -> String {
         render(self)
     }
 }

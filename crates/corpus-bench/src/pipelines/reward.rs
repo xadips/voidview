@@ -254,5 +254,3 @@ pub struct RewardReport {
     pub engines: Vec<RewardEngineReport>,
     pub skipped: Vec<Skipped>,
 }
-
-pub use crate::report::render_table;

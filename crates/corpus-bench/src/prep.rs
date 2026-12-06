@@ -26,10 +26,6 @@ impl Prep {
             Self::Gray => "gray",
         }
     }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.name() == text)
-    }
 }
 
 pub struct Prepared {

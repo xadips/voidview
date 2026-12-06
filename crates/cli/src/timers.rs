@@ -15,8 +15,9 @@ use runtime::worldstate::data::{
 };
 use runtime::worldstate::{WorldstateIntent, WorldstateSlice};
 
+use crate::commands::start_session;
 use crate::render;
-use crate::session::{Session, ignore};
+use crate::session::ignore;
 
 /// Longer than the client's own 30 s request limit.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(45);
@@ -28,29 +29,29 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(45);
 pub fn run(paths: &Paths, offline: bool, timeout: Option<Duration>) -> Result<(), String> {
     let timeout = timeout.unwrap_or(DEFAULT_TIMEOUT);
     let options = Options::from_env(Monitor::Idle, offline).with_worldstate(WorldstateSource::Live);
-    let mut session =
-        Session::start(backends::build(paths, &options).map_err(|error| error.to_string())?)?;
-    let outcome = (!offline).then(|| session.run(WorldstateIntent::Refresh, timeout, &mut ignore));
-    let slice = session.slices().worldstate;
-    let fallback = if slice.state.is_some() {
-        CACHED_NOTE
-    } else {
-        FORMULA_NOTE
-    };
-    let note = match outcome {
-        None => Some(OFFLINE_NOTE.to_owned()),
-        Some(Some(Outcome::Done)) => None,
-        Some(Some(Outcome::Failed(error))) => Some(format!(
-            "could not fetch the worldstate ({}); {fallback}",
-            render::failure_text(&error)
-        )),
-        Some(Some(Outcome::Accepted) | None) => Some(format!(
-            "no worldstate within {} seconds (--timeout SECS waits longer); {fallback}",
-            timeout.as_secs()
-        )),
-    };
-    let report = timers_text(&slice, now_ms(), note.as_deref());
-    session.shutdown();
+    let report = start_session(paths, &options, |session| {
+        let outcome =
+            (!offline).then(|| session.run(WorldstateIntent::Refresh, timeout, &mut ignore));
+        let slice = session.slices().worldstate;
+        let fallback = if slice.state.is_some() {
+            CACHED_NOTE
+        } else {
+            FORMULA_NOTE
+        };
+        let note = match outcome {
+            None => Some(OFFLINE_NOTE.to_owned()),
+            Some(Some(Outcome::Done)) => None,
+            Some(Some(Outcome::Failed(error))) => Some(format!(
+                "could not fetch the worldstate ({}); {fallback}",
+                render::failure_text(&error)
+            )),
+            Some(Some(Outcome::Accepted) | None) => Some(format!(
+                "no worldstate within {} seconds (--timeout SECS waits longer); {fallback}",
+                timeout.as_secs()
+            )),
+        };
+        Ok(timers_text(&slice, now_ms(), note.as_deref()))
+    })?;
     print!("{report}");
     Ok(())
 }

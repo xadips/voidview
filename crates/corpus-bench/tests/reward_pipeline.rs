@@ -5,7 +5,7 @@ use std::sync::Arc;
 use corpus::manifest::{Frame, FrameKind};
 use corpus::pipelines::reward::load_default_frames;
 use corpus_bench::pipelines::reward::{
-    CaseKind, FrameCase, RewardReport, load_default_cases, render_table, score_cases,
+    CaseKind, FrameCase, RewardReport, load_default_cases, score_cases,
 };
 use corpus_bench::{Rgba, default_data_dir};
 use recognize::reward::{
@@ -407,11 +407,12 @@ fn the_chosen_reward_reader_names_every_card() {
         t.pipeline_matched,
         t.pipeline_cards,
         "{}",
-        render_table(&RewardReport {
+        RewardReport {
             frames: report.frames.len(),
             engines: vec![report.clone()],
             skipped: Vec::new(),
-        })
+        }
+        .render_table()
     );
     assert_eq!(t.frames_correct, t.frames);
     assert_eq!(

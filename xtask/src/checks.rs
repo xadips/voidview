@@ -178,77 +178,21 @@ pub(super) fn ci_steps(root: &Path) -> Vec<Step> {
     all
 }
 
+/// The tooling tests under their own names: the hosted workflows and path-only routing select
+/// them by name, where no workspace `nextest` step runs.
 fn tooling_steps() -> Vec<Step> {
+    let xtask_test = |name: &'static str, selection: &[&str]| {
+        let mut args = vec!["test", "--locked", "-p", "xtask"];
+        args.extend(selection);
+        step(name, "cargo", &args)
+    };
     vec![
-        step(
-            "routing",
-            "cargo",
-            &[
-                "test",
-                "--locked",
-                "-p",
-                "xtask",
-                "--bin",
-                "xtask",
-                "scope::tests",
-            ],
-        ),
-        step(
-            "packaging",
-            "cargo",
-            &[
-                "test",
-                "--locked",
-                "-p",
-                "xtask",
-                "--bin",
-                "xtask",
-                "package::",
-            ],
-        ),
-        step(
-            "release",
-            "cargo",
-            &[
-                "test",
-                "--locked",
-                "-p",
-                "xtask",
-                "--test",
-                "release_commands",
-            ],
-        ),
-        step(
-            "hook",
-            "cargo",
-            &[
-                "test",
-                "--locked",
-                "-p",
-                "xtask",
-                "--test",
-                "pre_push",
-                "--",
-                "--ignored",
-            ],
-        ),
-        step(
-            "draft",
-            "cargo",
-            &["test", "--locked", "-p", "xtask", "--test", "draft_release"],
-        ),
-        step(
-            "installer",
-            "cargo",
-            &[
-                "test",
-                "--locked",
-                "-p",
-                "xtask",
-                "--test",
-                "install_release",
-            ],
-        ),
+        xtask_test("routing", &["--bin", "xtask", "scope::tests"]),
+        xtask_test("packaging", &["--bin", "xtask", "package::"]),
+        xtask_test("release", &["--test", "release_commands"]),
+        xtask_test("hook", &["--test", "pre_push", "--", "--ignored"]),
+        xtask_test("draft", &["--test", "draft_release"]),
+        xtask_test("installer", &["--test", "install_release"]),
     ]
 }
 

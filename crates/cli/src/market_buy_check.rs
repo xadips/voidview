@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 
 use backends::Monitor;
 use platform::paths::Paths;
-use runtime::market::{BuyOrderRequest, LinkState, MarketIntent, OrderSide};
+use runtime::market::{BuyOrderRequest, MarketIntent, OrderSide};
 
 use crate::check::{
     Failure, Flow, MARKET_TIMEOUT, MarketReport, OrderPort, RuntimePort, Verdict,
-    default_result_path, market_report, write_check_report,
+    finish_market_check, link_failure, market_report,
 };
 use crate::commands::with_session;
 use crate::prompt;
@@ -139,23 +139,7 @@ struct BuyRuntimePort<'a> {
 
 impl BuyPort for BuyRuntimePort<'_> {
     fn load(&mut self, item: &str) -> Result<String, Failure> {
-        match self.inner.session.slices().market.link {
-            LinkState::Linked => {}
-            LinkState::Unlinked => {
-                return Err(Failure {
-                    kind: "not_linked",
-                    message:
-                        "no warframe.market account is linked (voidview-cli market sign-in <email>)"
-                            .into(),
-                });
-            }
-            LinkState::NeedsRelink => {
-                return Err(Failure {
-                    kind: "needs_relink",
-                    message: "the stored warframe.market token was refused; sign in again".into(),
-                });
-            }
-        }
+        link_failure(self.inner.session.slices().market.link)?;
         self.inner.intent(MarketIntent::RefreshOrders)?;
         let wanted = item.trim().to_lowercase();
         let slice = self.inner.session.slices().market;
@@ -253,31 +237,30 @@ pub fn run(
                 &mut |line| println!("{line}"),
             )
         };
-        for step in &flow.steps {
-            println!(
-                "  {}: {}{}",
-                step.name,
-                if step.ok { "ok" } else { "not done" },
-                step.reason
-                    .map_or_else(String::new, |reason| format!(" ({reason})"))
-            );
-        }
         let unix = ::platform::unix_now().unwrap_or(0);
-        let report = buy_report(unix, &flow);
-        let path = result.unwrap_or_else(|| default_result_path(paths, "market-orders-buy", unix));
-        write_check_report(&path, &report)?;
-        println!("result written to {}", path.display());
-        match flow.outcome {
-            Verdict::Ok => Ok(()),
-            Verdict::Aborted => {
-                Err("check market-orders --buy was not completed (declined)".to_owned())
-            }
-            Verdict::Failed => Err(format!(
-                "check market-orders --buy failed ({}); see the result file",
-                flow.reason.unwrap_or("other")
-            )),
-        }
+        finish_market_check(
+            paths,
+            result,
+            &flow,
+            buy_report(unix, &flow),
+            "check market-orders --buy",
+        )
     })
+}
+
+/// `check market-orders`, with `--buy` choosing the buy variant.
+pub fn dispatch(
+    paths: &Paths,
+    offline: bool,
+    (item, buy): (Option<&str>, bool),
+    result: Option<PathBuf>,
+    timeout: Option<Duration>,
+) -> Result<(), String> {
+    if buy {
+        run(paths, offline, item, result, timeout)
+    } else {
+        crate::check::market_orders(paths, offline, item, result, timeout)
+    }
 }
 
 #[cfg(test)]
@@ -355,20 +338,5 @@ mod tests {
         assert_eq!(flow.outcome, Verdict::Aborted);
         assert!(flow.left_behind);
         assert_eq!(port.calls, ["load", "create"]);
-    }
-}
-
-/// `check market-orders`, with `--buy` choosing the buy variant.
-pub fn dispatch(
-    paths: &Paths,
-    offline: bool,
-    (item, buy): (Option<&str>, bool),
-    result: Option<PathBuf>,
-    timeout: Option<Duration>,
-) -> Result<(), String> {
-    if buy {
-        run(paths, offline, item, result, timeout)
-    } else {
-        crate::check::market_orders(paths, offline, item, result, timeout)
     }
 }

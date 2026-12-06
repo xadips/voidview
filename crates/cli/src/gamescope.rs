@@ -8,7 +8,7 @@ use runtime::Capability;
 use runtime::access::AccessBackend;
 use serde::Serialize;
 
-use crate::check::{default_result_path, write_check_report};
+use crate::check::write_result;
 
 pub const HELP: &str = "voidview-cli check gamescope [--result PATH] [--timeout SECONDS]\n\nSet Overlay or Full mode, launch this command inside the Gamescope session and open Warframe.\nThe check waits for a verified game window, captures it and records its dimensions and capture time.\nThe captured frame remains in memory.\n";
 
@@ -29,7 +29,6 @@ pub fn run(
     timeout: Option<Duration>,
 ) -> Result<(), String> {
     let unix = platform::unix_now().unwrap_or(0);
-    let path = result.unwrap_or_else(|| default_result_path(paths, "gamescope", unix));
     let mut report = Report {
         check: "gamescope",
         schema: 1,
@@ -62,7 +61,7 @@ pub fn run(
     } else {
         "failed"
     };
-    write_check_report(&path, &report)?;
+    let path = write_result(paths, result, "gamescope", unix, &report)?;
     println!("gamescope: {}; wrote {}", report.outcome, path.display());
     if report.reason.is_none() {
         Ok(())

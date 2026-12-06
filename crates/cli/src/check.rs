@@ -59,6 +59,19 @@ pub fn write_check_report(path: &Path, report: &impl Serialize) -> Result<(), St
     write_report(path, report).map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
+/// Writes `report` to `result`, or to the default path for `check`; returns the path written.
+pub fn write_result(
+    paths: &Paths,
+    result: Option<PathBuf>,
+    check: &str,
+    unix: u64,
+    report: &impl Serialize,
+) -> Result<PathBuf, String> {
+    let path = result.unwrap_or_else(|| default_result_path(paths, check, unix));
+    write_check_report(&path, report)?;
+    Ok(path)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
@@ -270,8 +283,7 @@ pub fn inventory_sync(
             read,
             total: started.elapsed(),
         });
-        let path = result.unwrap_or_else(|| default_result_path(paths, "inventory-sync", unix));
-        write_check_report(&path, &report)?;
+        let path = write_result(paths, result, "inventory-sync", unix, &report)?;
         println!("result written to {}", path.display());
         match failure {
             None => {
@@ -574,23 +586,7 @@ fn failure_text(error: &IntentError) -> String {
 
 impl OrderPort for RuntimePort<'_> {
     fn load(&mut self) -> Result<Vec<Candidate>, Failure> {
-        match self.session.slices().market.link {
-            LinkState::Linked => {}
-            LinkState::Unlinked => {
-                return Err(Failure {
-                    kind: "not_linked",
-                    message:
-                        "no warframe.market account is linked (voidview-cli market sign-in <email>)"
-                            .into(),
-                });
-            }
-            LinkState::NeedsRelink => {
-                return Err(Failure {
-                    kind: "needs_relink",
-                    message: "the stored warframe.market token was refused; sign in again".into(),
-                });
-            }
-        }
+        link_failure(self.session.slices().market.link)?;
         self.intent(MarketIntent::RefreshOrders)?;
         let listable: HashSet<String> = self
             .session
@@ -694,29 +690,56 @@ pub fn market_orders(
                 &mut |line| println!("{line}"),
             )
         };
-        for step in &flow.steps {
-            println!(
-                "  {}: {}{}",
-                step.name,
-                if step.ok { "ok" } else { "not done" },
-                step.reason
-                    .map_or_else(String::new, |reason| format!(" ({reason})"))
-            );
-        }
         let unix = ::platform::unix_now().unwrap_or(0);
-        let report = market_report(unix, &flow);
-        let path = result.unwrap_or_else(|| default_result_path(paths, "market-orders", unix));
-        write_check_report(&path, &report)?;
-        println!("result written to {}", path.display());
-        match flow.outcome {
-            Verdict::Ok => Ok(()),
-            Verdict::Aborted => Err("check market-orders was not completed (declined)".to_owned()),
-            Verdict::Failed => Err(format!(
-                "check market-orders failed ({}); see the result file",
-                flow.reason.unwrap_or("other")
-            )),
-        }
+        finish_market_check(
+            paths,
+            result,
+            &flow,
+            market_report(unix, &flow),
+            "check market-orders",
+        )
     })
+}
+
+/// Prints the flow's steps, writes `report` and maps the verdict to the check's result. `label` is
+/// the command as the user typed it, for the failure messages.
+pub(crate) fn finish_market_check(
+    paths: &Paths,
+    result: Option<PathBuf>,
+    flow: &Flow,
+    report: MarketReport,
+    label: &str,
+) -> Result<(), String> {
+    for step in &flow.steps {
+        println!(
+            "  {}: {}{}",
+            step.name,
+            if step.ok { "ok" } else { "not done" },
+            step.reason
+                .map_or_else(String::new, |reason| format!(" ({reason})"))
+        );
+    }
+    let path = write_result(paths, result, report.check, report.unix, &report)?;
+    println!("result written to {}", path.display());
+    match flow.outcome {
+        Verdict::Ok => Ok(()),
+        Verdict::Aborted => Err(format!("{label} was not completed (declined)")),
+        Verdict::Failed => Err(format!(
+            "{label} failed ({}); see the result file",
+            flow.reason.unwrap_or("other")
+        )),
+    }
+}
+
+/// Why a check cannot use the market link, or `Ok` when an account is linked.
+pub(crate) fn link_failure(link: LinkState) -> Result<(), Failure> {
+    match crate::commands::link_problem(link) {
+        None => Ok(()),
+        Some((kind, message)) => Err(Failure {
+            kind,
+            message: message.into(),
+        }),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -742,8 +765,7 @@ pub fn riven_compat(
         for line in rivens::compat_lines(&report, slice.revealed.len()) {
             println!("{line}");
         }
-        let path = result.unwrap_or_else(|| default_result_path(paths, "riven-compat", unix));
-        write_check_report(&path, &report)?;
+        let path = write_result(paths, result, "riven-compat", unix, &report)?;
         println!("result written to {}", path.display());
         match report.outcome {
             rivens::Compat::Failed => Err(format!(

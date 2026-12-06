@@ -34,7 +34,7 @@ required-features = ["engines"]
 
 [features]
 default = ["engines"]
-engines = ["recognize/rten", "dep:clap"]
+engines = ["recognize/rten", "dep:clap", "corpus/ingest-cli"]
 
 [lints]
 workspace = true
