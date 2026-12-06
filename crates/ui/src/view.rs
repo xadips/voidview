@@ -111,6 +111,8 @@ pub struct ViewContext {
     pub models: ModelCheck,
     pub report_result: String,
     pub report_busy: bool,
+    /// Background artwork download progress; `None` when downloads are disabled.
+    pub artwork_cache: Option<String>,
 }
 
 /// The local preflight outcome. Its detail is never included in a report.
@@ -685,6 +687,12 @@ fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
     let mut dataset_section = section("DATASETS", dataset_rows);
     dataset_section.datasets = model(dataset_metadata);
     sections.push(dataset_section);
+    if let Some(artwork) = &context.artwork_cache {
+        sections.push(section(
+            "ARTWORK",
+            vec![stat("ARTWORK CACHE", artwork.clone(), Tone::Plain)],
+        ));
+    }
     sections.push(section("BACKENDS", backends));
     if !health.acquisition_stages.is_empty() {
         let mut history = vec![stat(
@@ -1001,6 +1009,22 @@ mod tests {
         assert_eq!(
             find(&diagnostics, "BACKENDS", "RUNTIME").as_deref(),
             Some("FAILED: The runtime failed unexpectedly")
+        );
+    }
+
+    #[test]
+    fn diagnostics_show_artwork_cache_progress_only_when_downloads_are_enabled() {
+        let slices = Slices::default();
+        let off = page(Page::Diagnostics, &slices, &ViewContext::default());
+        assert_eq!(find(&off, "ARTWORK", "ARTWORK CACHE"), None);
+        let context = ViewContext {
+            artwork_cache: Some("3,412 / 5,020, paused (rate limited)".into()),
+            ..ViewContext::default()
+        };
+        let on = page(Page::Diagnostics, &slices, &context);
+        assert_eq!(
+            find(&on, "ARTWORK", "ARTWORK CACHE").as_deref(),
+            Some("3,412 / 5,020, paused (rate limited)")
         );
     }
 

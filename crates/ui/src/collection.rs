@@ -1,9 +1,11 @@
 //! Bounded card projection and off-thread artwork delivery for the Collection page.
 mod cache;
+mod catalogue_art;
 mod presentation;
 mod progress;
 mod saved;
 mod startup;
+pub(crate) use catalogue_art::CatalogueArt;
 use progress::progress_row;
 use saved::source_qualifier;
 pub(crate) use saved::{checklist_available, helper_holdings, saved_notice};
@@ -44,6 +46,10 @@ pub(crate) trait ArtLoader {
     fn prefetch(&self, url: &str) -> Result<Box<dyn ArtTicket>, Error> {
         self.request(url)
     }
+    /// The shared loader, for background archiving through the same queue as visible work.
+    fn shared(&self) -> Option<Loader> {
+        None
+    }
 }
 impl ArtLoader for Loader {
     fn request(&self, url: &str) -> Result<Box<dyn ArtTicket>, Error> {
@@ -51,6 +57,9 @@ impl ArtLoader for Loader {
     }
     fn prefetch(&self, url: &str) -> Result<Box<dyn ArtTicket>, Error> {
         Loader::prefetch(self, url).map(|ticket| Box::new(ticket) as Box<dyn ArtTicket>)
+    }
+    fn shared(&self) -> Option<Loader> {
+        Some(self.clone())
     }
 }
 
@@ -479,6 +488,15 @@ impl CollectionView {
         let (action, status) = collection_status(collection, pending, loading, now);
         ui.set_collection_mastery_action(action);
         ui.set_collection_status(status.into());
+    }
+
+    pub(crate) fn shared_loader(&self) -> Option<Loader> {
+        self.loader.as_ref().and_then(|loader| loader.shared())
+    }
+
+    /// Whether this view has, or is still creating, a disk-backed loader.
+    pub(crate) fn artwork_enabled(&self) -> bool {
+        self.loader.is_some() || self.initializing.is_some()
     }
 
     pub(crate) fn initialize_loader(&mut self) {

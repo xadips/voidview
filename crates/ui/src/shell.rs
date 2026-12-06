@@ -227,6 +227,7 @@ impl State {
             models: self.models.borrow().clone(),
             report_busy: self.report_busy.get(),
             report_result: self.report_result.borrow().clone(),
+            artwork_cache: self.artwork_cache_text(),
             about: About {
                 renderer: self.renderer_text(),
                 ..self.about.clone()

@@ -104,6 +104,10 @@ impl State {
             let query = self.collection_query.borrow().clone();
             self.send_collection_query(query);
         }
+        // A newer catalogue adds artwork; restart the background archive for it.
+        if self.tick_catalogue_art() {
+            self.invalidate_artwork();
+        }
         // Hidden ownership filters must not reappear after a policy or inventory change.
         let slice = self.slices.borrow().collection.clone();
         let mut query = self.collection_query.borrow().clone();
