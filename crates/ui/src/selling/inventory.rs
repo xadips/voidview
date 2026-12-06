@@ -27,12 +27,6 @@ pub(crate) struct Filters {
     pub reverse: bool,
 }
 
-impl Filters {
-    fn needs_books(self) -> bool {
-        self.ask != 0 || (4..=6).contains(&self.sort)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Stock {
     pub eligible: Option<u32>,
@@ -133,23 +127,16 @@ impl QuoteCache {
         }
     }
 
-    fn lookup(&self, key: &BookKey, now: u64) -> (Option<QuoteView>, bool) {
-        let Some((mut quote, seen)) = self.cards.get(key).copied() else {
-            return (None, false);
-        };
-        let settled = match quote.status {
-            QuoteStatus::Available | QuoteStatus::NoSellers => {
-                if now.saturating_sub(quote.fetched_at.unwrap_or(seen)) >= 300 {
-                    quote.status = QuoteStatus::Stale;
-                    false
-                } else {
-                    true
-                }
-            }
-            QuoteStatus::Unavailable | QuoteStatus::Stale => now.saturating_sub(seen) < 30,
-            QuoteStatus::Loading => false,
-        };
-        (Some(quote), settled)
+    fn lookup(&self, key: &BookKey, now: u64) -> Option<QuoteView> {
+        let (mut quote, seen) = self.cards.get(key).copied()?;
+        if matches!(
+            quote.status,
+            QuoteStatus::Available | QuoteStatus::NoSellers
+        ) && now.saturating_sub(quote.fetched_at.unwrap_or(seen)) >= 300
+        {
+            quote.status = QuoteStatus::Stale;
+        }
+        Some(quote)
     }
 }
 
@@ -174,23 +161,41 @@ pub(crate) struct Entry<'a> {
     pub book: Option<QuoteView>,
 }
 
-impl Entry<'_> {
-    fn fresh_book(&self) -> bool {
-        self.book.is_some_and(|book| {
-            matches!(book.status, QuoteStatus::Available | QuoteStatus::NoSellers)
-        })
-    }
+/// Where a shown price comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    Live,
+    /// A held live quote past its five-minute life.
+    Stale,
+    /// The daily statistics on the row, per unit.
+    Estimate,
+}
 
-    pub fn best(&self, buy: bool, fresh_only: bool) -> Option<Lot> {
-        if fresh_only && !self.fresh_book() {
+impl Entry<'_> {
+    /// A held live quote wins, fresh or stale. Without one, the daily estimate stands in, unless
+    /// a fresh book says nobody is selling. Buy prices are never estimated.
+    pub fn best(&self, buy: bool) -> Option<(Lot, Source)> {
+        if let Some(book) = self.book {
+            let live = if buy { book.buy } else { book.sell };
+            if let Some(lot) = live {
+                let stale = book.status == QuoteStatus::Stale;
+                return Some((lot, if stale { Source::Stale } else { Source::Live }));
+            }
+            if matches!(book.status, QuoteStatus::Available | QuoteStatus::NoSellers) {
+                return None;
+            }
+        }
+        if buy {
             return None;
         }
-        let book = self.book?;
-        if buy { book.buy } else { book.sell }
+        self.row
+            .item
+            .platinum
+            .map(|plat| ((plat, 1), Source::Estimate))
     }
 
     fn unit(&self, buy: bool) -> Option<f64> {
-        let (plat, lot) = self.best(buy, true)?;
+        let ((plat, lot), _) = self.best(buy)?;
         Some(f64::from(plat) / f64::from(lot))
     }
 }
@@ -212,10 +217,7 @@ pub(crate) fn favorite_key(row: &SellingRow) -> String {
     }
 }
 
-pub(crate) fn build<'a>(
-    inputs: Inputs<'a>,
-    filters: Filters,
-) -> (Vec<Entry<'a>>, Vec<BookKey>, usize, bool) {
+pub(crate) fn build<'a>(inputs: Inputs<'a>, filters: Filters) -> (Vec<Entry<'a>>, usize, bool) {
     let Inputs {
         slice,
         market,
@@ -226,7 +228,7 @@ pub(crate) fn build<'a>(
         now,
     } = inputs;
     if !slice.inventory_verified && slice.inventory_saved_at.is_none() {
-        return (Vec::new(), Vec::new(), 0, false);
+        return (Vec::new(), 0, false);
     }
     let known_orders = market.link == LinkState::Linked && market.fetched_at.is_some();
     let by_variant = orders_by_variant(market, known_orders);
@@ -238,15 +240,12 @@ pub(crate) fn build<'a>(
     let mut rows = slice.rows.to_vec();
     add_missing_orders(&mut rows, slice, market, filters, known_orders);
     let (copy_counts, reserves) = inventory_reserves(slice, holdings, evidence);
-    let mut pending = Vec::new();
-    let mut uncovered = 0;
+    let mut estimated = 0;
     let mut unknown_stock = false;
     let mut entries = Vec::new();
     for row in rows {
         let key = key(&row);
-        let (book, settled) = key
-            .as_ref()
-            .map_or((None, false), |key| quotes.lookup(key, now));
+        let book = key.as_ref().and_then(|key| quotes.lookup(key, now));
         let orders: Vec<_> = key
             .as_ref()
             .and_then(|key| by_variant.get(&(&key.item_id, key.rank, key.subtype.as_deref())))
@@ -314,25 +313,16 @@ pub(crate) fn build<'a>(
             unknown_stock |= filters.stock != 0 && entry.stock.remainder().is_none();
             continue;
         }
-        if filters.needs_books() && entry.key.is_some() && !entry.fresh_book() {
-            uncovered += 1;
-        }
-        if filters.needs_books()
-            && !settled
-            && let Some(key) = &entry.key
-        {
-            pending.push(key.clone());
-        }
+        let sell = entry.best(false);
         if filters.ask == 0
-            || entry
-                .best(false, true)
-                .is_some_and(|(p, lot)| u64::from(p) > u64::from(lot) * filters.ask as u64)
+            || sell.is_some_and(|((p, lot), _)| u64::from(p) > u64::from(lot) * filters.ask as u64)
         {
+            estimated += usize::from(sell.is_some_and(|(_, source)| source == Source::Estimate));
             entries.push(entry);
         }
     }
     entries.sort_by(|a, b| compare(a, b, filters));
-    (entries, pending, uncovered, unknown_stock)
+    (entries, estimated, unknown_stock)
 }
 
 type OrdersByVariant<'a> = BTreeMap<(&'a String, Option<u32>, Option<&'a str>), Vec<&'a OrderRow>>;
@@ -572,16 +562,18 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
-    fn strict_ask_coverage_advances_beyond_the_first_book_request_batch() {
-        let rows: Vec<_> = (0..70)
-            .map(|index| SellingRow {
+    fn ask_filter_and_sort_use_estimates_until_a_live_quote_is_held() {
+        let rows: Vec<_> = [("cheap", 4), ("mid", 6), ("dear", 20)]
+            .into_iter()
+            .map(|(name, platinum)| SellingRow {
                 item: CollectionRow {
-                    id: format!("item-{index}"),
-                    name: format!("Item {index}"),
+                    id: name.into(),
+                    name: name.into(),
                     quantity: 1,
+                    platinum: Some(platinum),
                     ..Default::default()
                 },
-                listing_id: format!("listing-{index}"),
+                listing_id: format!("listing-{name}"),
                 ..Default::default()
             })
             .collect();
@@ -594,8 +586,8 @@ mod tests {
         let evidence = Evidence::default();
         let favorites = HashSet::new();
         let mut quotes = QuoteCache::default();
-        let scan = |quotes: &QuoteCache, now| {
-            let (entries, pending, uncovered, _) = build(
+        let scan = |quotes: &QuoteCache, now, filters| {
+            let (entries, estimated, _) = build(
                 Inputs {
                     slice: &slice,
                     market: &market,
@@ -605,62 +597,72 @@ mod tests {
                     quotes,
                     now,
                 },
-                Filters {
-                    ask: 5,
-                    ..Default::default()
-                },
+                filters,
             );
+            let names = entries
+                .into_iter()
+                .map(|entry| entry.row.item.name)
+                .collect::<Vec<_>>();
+            (names, estimated)
+        };
+        let ask = Filters {
+            ask: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            scan(&quotes, 100, ask),
+            (vec!["dear".into(), "mid".into()], 2)
+        );
+        let by_sell = Filters {
+            sort: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            scan(&quotes, 100, by_sell),
+            (vec!["dear".into(), "mid".into(), "cheap".into()], 3)
+        );
+
+        // A held quote replaces the estimate in both the filter and the order.
+        let held = |sell, status, fetched_at| {
             (
-                entries
-                    .into_iter()
-                    .map(|entry| entry.row.listing_id)
-                    .collect::<Vec<_>>(),
-                pending,
-                uncovered,
+                QuoteView {
+                    status,
+                    sell,
+                    buy: None,
+                    fetched_at: Some(fetched_at),
+                },
+                100,
             )
         };
-        let (shown, pending, uncovered) = scan(&quotes, 100);
-        assert!(shown.is_empty());
-        assert_eq!(uncovered, 70);
-        for key in pending.into_iter().take(64) {
-            quotes.cards.insert(
-                key,
-                (
-                    QuoteView {
-                        status: QuoteStatus::Available,
-                        sell: Some((10, 2)),
-                        buy: None,
-                        fetched_at: Some(100),
-                    },
-                    100,
-                ),
-            );
-        }
-        let (shown, pending, uncovered) = scan(&quotes, 101);
-        assert!(shown.is_empty(), "5p per unit does not match >5p");
-        assert_eq!(uncovered, 6);
-        for key in pending {
-            quotes.cards.insert(
-                key,
-                (
-                    QuoteView {
-                        status: QuoteStatus::Available,
-                        sell: Some((11, 2)),
-                        buy: None,
-                        fetched_at: Some(101),
-                    },
-                    101,
-                ),
-            );
-        }
-        let (shown, pending, uncovered) = scan(&quotes, 102);
-        assert_eq!(shown.len(), 6);
-        assert!(shown.contains(&"listing-64".to_owned()));
-        assert!(pending.is_empty());
-        assert_eq!(uncovered, 0);
-        let (shown, pending, _) = scan(&quotes, 401);
-        assert!(shown.is_empty());
-        assert_eq!(pending.len(), 70);
+        let key = |name: &str| BookKey {
+            item_id: format!("listing-{name}"),
+            rank: None,
+            subtype: None,
+            per_trade: None,
+        };
+        quotes
+            .cards
+            .insert(key("dear"), held(Some((3, 1)), QuoteStatus::Available, 100));
+        quotes.cards.insert(
+            key("cheap"),
+            held(Some((11, 2)), QuoteStatus::Available, 100),
+        );
+        assert_eq!(
+            scan(&quotes, 101, ask),
+            (vec!["cheap".into(), "mid".into()], 1)
+        );
+        assert_eq!(
+            scan(&quotes, 101, by_sell).0,
+            vec!["mid".to_owned(), "cheap".into(), "dear".into()]
+        );
+        // Stale quotes still outrank the estimate; a fresh empty book does not fall back to it.
+        assert_eq!(scan(&quotes, 500, by_sell).1, 1);
+        quotes
+            .cards
+            .insert(key("mid"), held(None, QuoteStatus::NoSellers, 500));
+        let (names, estimated) = scan(&quotes, 501, by_sell);
+        assert_eq!(names, vec!["cheap", "dear", "mid"]);
+        assert_eq!(estimated, 0);
     }
 
     #[test]

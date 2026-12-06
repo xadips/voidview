@@ -199,8 +199,8 @@ component OrderPrices inherits HorizontalLayout {
         width: 130px; spacing: 2px; alignment: center;
         HorizontalLayout {
             spacing: 4px;
-            Label { text: root.order.buy ? "Highest buy" : "Lowest sell"; tint: Tokens.platinum-dim; font-size: Tokens.size-small; v-align: center; }
-            PlatinumPrice { value: root.order.market-price; description: root.order.buy ? "Highest buy" : "Lowest sell"; }
+            Label { text: root.order.market-estimate != "" ? "Est. price" : root.order.buy ? "Highest buy" : "Lowest sell"; tint: Tokens.platinum-dim; font-size: Tokens.size-small; v-align: center; }
+            PlatinumPrice { value: root.order.market-price; description: root.order.market-estimate != "" ? root.order.market-estimate + ", " : root.order.buy ? "Highest buy" : "Lowest sell"; }
         }
         HorizontalLayout {
             spacing: 6px;

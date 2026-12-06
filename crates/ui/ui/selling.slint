@@ -237,7 +237,7 @@ component InventoryCard inherits Rectangle {
                 horizontal-stretch: 1;
                 text: root.card.best-sell == "" ? "Sell (WTS)" : "WTS " + root.card.best-sell;
                 label: "Sell listings for " + root.card.name;
-                hint: "Offers from sellers. Lowest eligible ask: " + (root.card.best-sell == "" ? "unavailable" : root.card.best-sell);
+                hint: root.card.best-sell-note != "" ? "Offers from sellers. " + root.card.best-sell-note + ": " + root.card.best-sell : "Offers from sellers. Lowest eligible ask: " + (root.card.best-sell == "" ? "unavailable" : root.card.best-sell);
                 tone: #592739;
                 focus-request: root.focus-action == 1 ? root.focus-revision : 0;
                 changed keyboard-focused => { root.action-focus(1, self.keyboard-focused); }
@@ -471,9 +471,9 @@ export component SellingPage inherits Rectangle {
             } }
             LineEdit { horizontal-stretch: 1; min-width: 100px; text <=> root.search-text; placeholder-text: "Search owned items"; accessible-label: "Search selling items"; edited(value) => { root.search(value); } }
             ComboBox {
-                width: 165px; model: ["Name", "Platinum", "Ducats", "Amount", "Ducats per Platinum", "Live sell price", "Live buy price"];
+                width: 165px; model: ["Name", "Platinum", "Ducats", "Amount", "Ducats per Platinum", "Sell price", "Buy price (live)"];
                 current-index: root.sort-index; accessible-label: "Sort selling items";
-                Tooltip { text: @markdown("Ducats per Platinum uses redeemable Ducats divided by the lowest current online sell price per unit."); }
+                Tooltip { text: @markdown("Ducats per Platinum uses redeemable Ducats divided by the sell price per unit: a live quote once you have opened the item, otherwise the daily estimate. Sell price sorts the same way."); }
                 selected(_) => { root.sort-indexed(self.current-index); }
             }
             SellingButton { text: root.reverse ? "↑" : "↓"; label: "Reverse sorting direction"; hint: self.label; active: root.reverse; clicked => { root.reverse-sort(); } }

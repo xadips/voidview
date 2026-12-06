@@ -14,6 +14,11 @@ use crate::market::{MarketBackend, MarketState};
 use crate::slices::same_arc;
 use crate::worker::{CancelToken, Capability};
 
+mod estimates;
+
+pub use estimates::DailyEstimates;
+use estimates::estimate;
+
 pub(crate) type SetDetails = HashMap<String, Result<MarketSet, MarketError>>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -80,7 +85,10 @@ pub struct SellingSlice {
     pub rows: Arc<[SellingRow]>,
     pub mastery_quotes: Arc<[crate::mastery_prices::PartQuote]>,
     pub public_books: Arc<[crate::mastery_prices::PublicBook]>,
+    /// The daily statistics behind each row's `platinum`, for items that have no row.
+    pub estimates: DailyEstimates,
 }
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SetProgress {
     pub catalogue_available: bool,
@@ -450,14 +458,7 @@ fn priced(
 ) -> CollectionRow {
     let mut row = row.clone();
     let name = price_name(items, listing);
-    row.platinum = items
-        .name(listing.item_id)
-        .filter(|_| items.quote_identity_is_unique(listing))
-        .and_then(|public_name| {
-            prices.and_then(|table| {
-                table.exact_listing_price(public_name, listing.subtype, listing.rank)
-            })
-        });
+    row.platinum = prices.and_then(|table| estimate(items, table, listing));
     row.platinum_ceiling = None;
     row.market_name = name;
     row.live = false;
@@ -686,6 +687,9 @@ pub(crate) fn on_derived(
         rows: rows.into(),
         mastery_quotes: state.mastery_prices.rows(),
         public_books: state.mastery_prices.books(),
+        estimates: DailyEstimates {
+            prices: inputs.prices.cloned(),
+        },
     };
     if state.published.as_ref() != Some(&slice) {
         state.published = Some(slice.clone());

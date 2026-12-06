@@ -69,7 +69,7 @@ fn spare_copies(
         crafting: inventory.crafting,
         ..Default::default()
     };
-    let (entries, _, _, _) = crate::selling::inventory::build(inputs, filters);
+    let (entries, _, _) = crate::selling::inventory::build(inputs, filters);
     let Some(entry) = entries.iter().find(|entry| entry.row.item.id == row_id) else {
         return Err("No copy of this item is held.".into());
     };

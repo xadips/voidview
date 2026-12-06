@@ -75,6 +75,9 @@ struct Row<'a> {
     canonical_name: String,
     artwork: Option<&'a str>,
     benchmark: Option<Benchmark<'a>>,
+    /// The daily-statistics price, held back once a settled live book has spoken.
+    estimate: Option<u32>,
+    dump_date: Option<&'a str>,
 }
 
 impl Row<'_> {
@@ -114,7 +117,10 @@ impl Row<'_> {
             format!("Match {benchmark_kind} unavailable")
         };
         let (market_price, market_lot, id) = self.benchmark.as_ref().map_or_else(
-            || ("—".to_owned(), "".to_owned(), ""),
+            || match self.estimate {
+                Some(price) => (format!("~{price}p"), "Estimate".to_owned(), ""),
+                None => ("—".to_owned(), "".to_owned(), ""),
+            },
             |quote| {
                 let price = price_per_unit(quote.platinum, quote.lot);
                 let mut terms = lot_terms(quote.platinum, quote.lot);
@@ -204,6 +210,11 @@ impl Row<'_> {
             image: image.unwrap_or_default(),
             market_price: market_price.into(),
             market_lot: market_lot.into(),
+            market_estimate: match (&self.benchmark, self.estimate) {
+                (None, Some(_)) => crate::selling::estimate_note(self.dump_date),
+                _ => String::new(),
+            }
+            .into(),
             match_label: match_label.into(),
             target_price: target.unwrap_or(0) as i32,
             benchmark_id: id.into(),
@@ -286,6 +297,7 @@ pub(crate) fn project(
         .map(|order| order.order_id.as_str())
         .collect();
     let own_ids_known = !own.contains("");
+    let dump_date = slices.selling.estimates.dump_date();
     let books: BTreeMap<_, _> = slices
         .selling
         .public_books
@@ -309,6 +321,7 @@ pub(crate) fn project(
                 &books,
                 &own,
                 own_ids_known,
+                dump_date,
                 (&search, side, category, shortage_only),
             )
         })
@@ -448,6 +461,7 @@ fn project_order<'a>(
     books: &BTreeMap<&BookKey, &'a runtime::mastery_prices::PublicBook>,
     own: &HashSet<&str>,
     own_ids_known: bool,
+    dump_date: Option<&'a str>,
     (search, side, category, shortage_only): (&str, i32, i32, bool),
 ) -> Option<Row<'a>> {
     let catalog = slices.collection.overlay_data.catalog.as_deref();
@@ -517,6 +531,17 @@ fn project_order<'a>(
                 current: entry.status == QuoteStatus::Available,
             })
         });
+    let settled = books.get(&key).is_some_and(|entry| {
+        matches!(
+            entry.status,
+            QuoteStatus::Available | QuoteStatus::NoSellers
+        )
+    });
+    let estimate = if benchmark.is_none() && !settled && !key.item_id.is_empty() {
+        order_estimate(slices, order)
+    } else {
+        None
+    };
     Some(Row {
         order,
         key,
@@ -524,7 +549,37 @@ fn project_order<'a>(
         canonical_name,
         artwork,
         benchmark,
+        estimate,
+        dump_date,
     })
+}
+
+/// The daily estimate for an order's item, only when no other item shares its name and variant.
+fn order_estimate(slices: &Slices, order: &OrderRow) -> Option<u32> {
+    let name = order.name.as_deref()?;
+    let fits = |option: &&runtime::market::MarketItemOption| {
+        option.name == name
+            && order.rank.map_or(option.max_rank.is_none(), |rank| {
+                option.max_rank.is_some_and(|max| rank <= max)
+            })
+            && order
+                .subtype
+                .as_deref()
+                .map_or(option.subtypes.is_empty(), |subtype| {
+                    option.subtypes.iter().any(|s| s == subtype)
+                })
+    };
+    let mut matches = slices.market.item_options.iter().filter(fits);
+    let only = matches
+        .next()
+        .filter(|option| option.item_id == order.item_id);
+    if only.is_none() || matches.next().is_some() {
+        return None;
+    }
+    slices
+        .selling
+        .estimates
+        .price(name, order.subtype.as_deref(), order.rank)
 }
 
 fn compare(a: &Row<'_>, b: &Row<'_>, sort: i32, descending: bool) -> Ordering {
@@ -613,6 +668,8 @@ mod tests {
                 canonical_name: "fixture".into(),
                 artwork: None,
                 benchmark: None,
+                estimate: None,
+                dump_date: None,
             };
             let card = row.card(false, "", "", &|_| None);
             assert_eq!(card.owned, expected);

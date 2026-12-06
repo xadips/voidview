@@ -2,12 +2,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use runtime::market::OrderSide;
-use runtime::mastery_prices::{BookKey, QuoteStatus};
 use slint::Image;
 
 pub(crate) mod evidence;
 pub(crate) mod inventory;
-use inventory::{Entry, Filters, Stock};
+use inventory::{Entry, Filters, Source, Stock};
 
 use crate::{MainWindow, SellingCard};
 use runtime::selling::{Listings, SellingRow, SellingSlice, SetEvidence};
@@ -110,8 +109,6 @@ pub(crate) fn update_status(ui: &MainWindow, slice: &SellingSlice, now: u64) {
 }
 
 pub(crate) struct PageData {
-    pub keys: Vec<Option<BookKey>>,
-    pub extra_keys: Vec<BookKey>,
     pub unknown_stock: bool,
 }
 
@@ -127,13 +124,17 @@ pub(crate) fn update(
         && (!inputs.slice.inventory_verified
             || inputs.market.link != runtime::market::LinkState::Linked
             || inputs.market.fetched_at.is_none());
-    let (entries, extra_keys, uncovered, unknown_stock) = inventory::build(inputs, filters);
+    let dump_date = inputs.slice.estimates.dump_date().map(str::to_owned);
+    let (entries, estimated, unknown_stock) = inventory::build(inputs, filters);
     let partial_stock = stock_evidence_missing || unknown_stock;
     let stock_unverified = partial_stock && entries.is_empty();
-    let coverage = if uncovered == 0 {
+    let coverage = if estimated == 0 {
         String::new()
     } else {
-        format!("Current quotes still needed for {uncovered} variants in this filter scope.")
+        format!(
+            "{estimated} of {} prices are daily estimates. Open an item for its live price.",
+            entries.len()
+        )
     };
     ui.set_selling_coverage(coverage.into());
     ui.set_selling_totals(if stock_unverified {
@@ -160,7 +161,7 @@ pub(crate) fn update(
         .collect();
     let mut cards: Vec<_> = visible
         .iter()
-        .map(|entry| inventory_card(entry, &portraits, catalog))
+        .map(|entry| inventory_card(entry, &portraits, catalog, dump_date.as_deref()))
         .collect();
     let keep_rows = current.row_count() == cards.len()
         && current
@@ -214,11 +215,7 @@ pub(crate) fn update(
     });
     ui.set_selling_can_previous(*page > 1);
     ui.set_selling_can_next(*page < pages);
-    PageData {
-        keys: visible.iter().map(|entry| entry.key.clone()).collect(),
-        extra_keys,
-        unknown_stock,
-    }
+    PageData { unknown_stock }
 }
 
 fn totals(entries: &[Entry<'_>], sets: bool) -> String {
@@ -377,6 +374,7 @@ fn inventory_card(
     entry: &Entry<'_>,
     portraits: &HashMap<slint::SharedString, Image>,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
+    dump_date: Option<&str>,
 ) -> SellingCard {
     let row = &entry.row;
     let mut card = selling_card(row);
@@ -455,22 +453,27 @@ fn inventory_card(
     };
     let price = |buy| {
         entry
-            .best(buy, false)
-            .map_or_else(String::new, |(plat, lot)| {
-                let stale = entry
-                    .book
-                    .is_some_and(|book| book.status == QuoteStatus::Stale);
+            .best(buy)
+            .map_or_else(String::new, |((plat, lot), source)| {
                 let per = f64::from(plat) / f64::from(lot);
                 let amount = if per.fract() == 0.0 {
                     format!("{per:.0}")
                 } else {
                     format!("{per:.2}")
                 };
-                format!("{amount}p{}", if stale { " old" } else { "" })
+                match source {
+                    Source::Live => format!("{amount}p"),
+                    Source::Stale => format!("{amount}p old"),
+                    Source::Estimate => format!("~{amount}p"),
+                }
             })
     };
     card.best_sell = price(false).into();
     card.best_buy = price(true).into();
+    card.best_sell_note = match entry.best(false) {
+        Some((_, Source::Estimate)) => estimate_note(dump_date).into(),
+        _ => "".into(),
+    };
     if entry
         .orders
         .iter()
@@ -481,6 +484,18 @@ fn inventory_card(
         card.listed = "Has a buy listing".into();
     }
     card
+}
+
+pub(crate) fn estimate_note(dump_date: Option<&str>) -> String {
+    match dump_date {
+        Some(date) => format!(
+            "Estimate from warframe.market daily statistics, {date}. Open the listings for the live price"
+        ),
+        None => {
+            "Estimate from warframe.market daily statistics. Open the listings for the live price"
+                .to_owned()
+        }
+    }
 }
 
 fn selling_card(row: &SellingRow) -> SellingCard {

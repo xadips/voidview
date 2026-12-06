@@ -14,6 +14,7 @@ mod harness;
 mod livecheck;
 mod market;
 mod market_composer;
+mod market_estimates;
 mod market_inventory;
 mod market_listings;
 mod market_sell_limit;

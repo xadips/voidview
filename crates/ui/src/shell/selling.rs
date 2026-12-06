@@ -29,8 +29,6 @@ pub(super) struct InventoryState {
     orders_request: Option<IntentId>,
     orders_error: Option<String>,
     needs_reconciliation: bool,
-    visible_keys: Vec<Option<runtime::mastery_prices::BookKey>>,
-    scan_keys: Vec<runtime::mastery_prices::BookKey>,
     quotes: crate::selling::inventory::QuoteCache,
 }
 
@@ -311,8 +309,6 @@ impl State {
                 projection.unknown_stock,
             );
         }
-        inventory.visible_keys = projection.keys;
-        inventory.scan_keys = projection.extra_keys;
         drop(inventory);
         if active {
             self.publish_inventory_books(ui);
@@ -320,31 +316,12 @@ impl State {
         }
     }
 
+    /// Inventory prices come from the daily estimates; only an opened item fetches a book, and
+    /// that request belongs to the listings panel.
     fn publish_inventory_books(&self, ui: &MainWindow) {
-        if !Self::inventory_active(ui) {
-            return;
+        if Self::inventory_active(ui) {
+            self.set_market_visible_books(Vec::new());
         }
-        let inventory = self.inventory.borrow();
-        let start = usize::try_from(ui.get_selling_viewport_start()).unwrap_or_default();
-        let size = usize::try_from(ui.get_selling_viewport_size())
-            .unwrap_or_default()
-            .max(8);
-        let mut seen = std::collections::BTreeSet::new();
-        let keys = if ui.get_market_account_open() {
-            Vec::new()
-        } else {
-            inventory
-                .visible_keys
-                .iter()
-                .skip(start)
-                .take(size)
-                .filter_map(Clone::clone)
-                .chain(inventory.scan_keys.iter().cloned())
-                .filter(|key| seen.insert(key.clone()))
-                .take(runtime::mastery_prices::MAX_VISIBLE)
-                .collect()
-        };
-        self.set_market_visible_books(keys);
     }
 
     pub(super) fn tick_inventory_art(
