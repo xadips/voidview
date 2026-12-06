@@ -803,8 +803,9 @@ fn accumulated_entry(
         max_rank: metadata.map(|metadata| metadata.max_rank()),
         rank: None,
         fusion_limit: metadata.and_then(|metadata| metadata.fusion_limit()),
-        image_name: metadata
-            .and_then(|metadata| metadata.image_name())
+        // Components without a classified item identity still carry exact-path art.
+        image_name: catalog
+            .and_then(|catalog| catalog.artwork_name(path))
             .map(str::to_owned),
         equipped: None,
     }
@@ -836,4 +837,52 @@ fn display_label(path: &str) -> Option<String> {
     }
     let label = label.trim().to_owned();
     (!label.is_empty()).then_some(label)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{CatalogIndex, InventoryJsonDecoder, SnapshotDecoder};
+
+    #[test]
+    fn inventory_components_use_exact_path_catalogue_art_when_unclassified() {
+        let catalog = CatalogIndex::from_wfcd_json(
+            br#"[
+              {"uniqueName":"/Lotus/Powersuits/Ash/Ash","name":"Ash","type":"Warframe","category":"Warframes","masterable":true,"imageName":"Ash.png",
+               "components":[
+                 {"uniqueName":"/Lotus/Types/Recipes/WarframeRecipes/AshHelmetComponent","name":"Neuroptics","imageName":"AshNeuroptics.png"},
+                 {"uniqueName":"/Lotus/Types/Recipes/WarframeRecipes/AshSystemsComponent","name":"Systems"}]}
+            ]"#,
+        )
+        .unwrap();
+        let payload = br#"{
+          "LastInventorySync":{"$date":{"$numberLong":"1753392000000"}},
+          "Suits":[],"LongGuns":[],"Pistols":[],"Melee":[],"Sentinels":[],
+          "MiscItems":[
+            {"ItemType":"/Lotus/Types/Recipes/WarframeRecipes/AshHelmetComponent","ItemCount":2},
+            {"ItemType":"/Lotus/Types/Recipes/WarframeRecipes/AshSystemsComponent","ItemCount":1}],
+          "Recipes":[],"PendingRecipes":[],"SpaceSuits":[],"SpaceMelee":[],"SpaceGuns":[],
+          "SentinelWeapons":[],"KubrowPets":[],"OperatorAmps":[],"MechSuits":[],"XPInfo":[]
+        }"#;
+        let snapshot = InventoryJsonDecoder::with_catalog(&catalog)
+            .decode(payload)
+            .unwrap();
+        let art = |path: &str| {
+            snapshot
+                .entries()
+                .iter()
+                .find(|entry| entry.item.id.as_str() == path)
+                .unwrap_or_else(|| panic!("missing {path}"))
+                .item
+                .image_name
+                .clone()
+        };
+        assert_eq!(
+            art("/Lotus/Types/Recipes/WarframeRecipes/AshHelmetComponent").as_deref(),
+            Some("AshNeuroptics.png")
+        );
+        assert_eq!(
+            art("/Lotus/Types/Recipes/WarframeRecipes/AshSystemsComponent"),
+            None
+        );
+    }
 }
