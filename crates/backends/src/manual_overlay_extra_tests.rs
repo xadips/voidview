@@ -643,6 +643,7 @@ mod tests {
                 script.push(Ok(fixture_block(new_text)));
             }
             let mut engine = FakeEngine::with_script(script.clone());
+            cache.row_sessions.clear();
             let conflicted = cache
                 .read(&image, &mut engine, Some(&export), None, || false)
                 .unwrap()
@@ -668,6 +669,7 @@ mod tests {
                 ComparisonIdentity::Conflict
             );
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            cache.row_sessions.clear();
             let again = cache
                 .read(&image, &mut engine, Some(&export), None, || false)
                 .unwrap()
@@ -694,6 +696,7 @@ mod tests {
                 script.push(Ok(fixture_block(text)));
             }
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            cache.row_sessions.clear();
             let same_pair = cache
                 .read(&changed, &mut engine, Some(&export), None, || false)
                 .unwrap()
@@ -746,6 +749,7 @@ mod tests {
                     script.push(Ok(fixture_block(text)));
                 }
                 cache.current.as_mut().unwrap().next_attempt = Instant::now();
+                cache.row_sessions.clear();
                 let result = cache
                     .read(&uncertain, &mut engine, Some(&export), None, || false)
                     .unwrap()
@@ -786,6 +790,7 @@ mod tests {
                 script.push(Ok(fixture_block("")));
             }
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            cache.row_sessions.clear();
             assert!(
                 cache
                     .read(&missed_image, &mut engine, Some(&export), None, || false)
@@ -799,6 +804,7 @@ mod tests {
             for text in [old, new] {
                 script.push(Ok(fixture_block(text)));
             }
+            cache.row_sessions.clear();
             let recovered = cache
                 .read(&changed, &mut engine, Some(&export), None, || false)
                 .unwrap()
@@ -862,6 +868,7 @@ mod tests {
                 script.push(Ok(fixture_block(text)));
             }
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            cache.row_sessions.clear();
             let replaced = cache
                 .read(&replacement, &mut engine, Some(&export), None, || false)
                 .unwrap()
@@ -900,6 +907,7 @@ mod tests {
                 lines: vec![],
                 elapsed: Duration::ZERO,
             }));
+            cache.row_sessions.clear();
             assert!(
                 cache
                     .read(&blank_image, &mut engine, Some(&export), None, || false)

@@ -294,12 +294,19 @@ fn cinta_cycle_capture_reads_both_rolls() {
         .unwrap()
         .expect("partial comparison");
     assert!(!weak.new_complete);
+    // One read only proposes candidates: every row shows its best text with no grade until a
+    // second capture agrees.
     assert!(
         weak.new
             .iter()
             .all(|row| row.grade.is_none() && row.quality.is_none())
     );
-    assert!(weak.new.iter().any(|row| row.text.contains("Zoom1")));
+    assert!(
+        weak.new
+            .iter()
+            .any(|row| row.text.contains("+111.1% Multishot"))
+    );
+    assert!(weak.new.iter().any(|row| row.text.contains("+77.8% Zoom")));
 }
 
 #[path = "manual_overlay_cinta_stability_tests.rs"]

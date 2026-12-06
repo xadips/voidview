@@ -16,7 +16,7 @@ fn row_text(line: &crate::OcrLine) -> String {
 /// Number of leading characters that look like a card-frame ornament read as a glyph: a bullet or
 /// other symbol, a lone letter or digit glued to a sign or multiplier, or a capital stuck in front
 /// of a capitalised word.
-fn stray_prefix(text: &str) -> usize {
+pub(super) fn stray_prefix(text: &str) -> usize {
     let mut chars = text.chars();
     let (Some(first), second, third) = (chars.next(), chars.next(), chars.next()) else {
         return 0;
@@ -46,7 +46,7 @@ fn stray_prefix(text: &str) -> usize {
 }
 
 /// Number of trailing characters that look like an ornament read as a glyph beside the line's end.
-fn stray_suffix(text: &str) -> usize {
+pub(super) fn stray_suffix(text: &str) -> usize {
     let mut rev = text.chars().rev();
     let (Some(last), previous) = (rev.next(), rev.next()) else {
         return 0;
@@ -85,7 +85,10 @@ fn safe_glyph_replacement(original: &str, candidate: &str, prefix: usize, suffix
 }
 
 /// A copy of `row` whose outermost `blank` columns on both sides are black.
-fn blanked_row(row: &ImageView<'_>, blank: u32) -> Option<(Vec<u8>, u32, u32, crate::PixelFormat)> {
+pub(super) fn blanked_row(
+    row: &ImageView<'_>,
+    blank: u32,
+) -> Option<(Vec<u8>, u32, u32, crate::PixelFormat)> {
     let bpp = row.format().bytes_per_pixel();
     let width = row.width() as usize;
     let blank = blank as usize;

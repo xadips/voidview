@@ -3,6 +3,13 @@
 
 #[path = "riven_rereads.rs"]
 mod rereads;
+#[path = "riven_rows.rs"]
+mod rows;
+
+pub use rows::{
+    RowBand, band_lines, band_rect, body_lines, read_band, row_bands, same_layout, scan_top,
+    without_stray_glyphs,
+};
 
 use crate::{Charset, ImageView, Interface, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
 
@@ -647,16 +654,9 @@ fn maximum_rank(frame: &ImageView<'_>) -> Option<u8> {
 /// geometry describe the measured Full interface; an unknown colour or ambiguous row is not
 /// evidence of a complete shape. This is deliberately stricter than the comparison gate.
 pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usize) -> bool {
-    use crate::PixelFormat;
-    let bpp = match crop.format() {
-        PixelFormat::Rgb8 => 3,
-        PixelFormat::Rgba8 => 4,
-        PixelFormat::Gray8 => return false,
-    };
-    let scale = crop.width() as f64 / [380.0, 450.0, 420.0].get(slot).copied().unwrap_or(0.0);
-    if !scale.is_finite() || !(0.5..=4.0).contains(&scale) {
+    let Some(scale) = rows::slot_scale(crop, slot) else {
         return false;
-    }
+    };
     let line_text = |line: &crate::OcrLine| {
         line.words
             .iter()
@@ -664,25 +664,10 @@ pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usiz
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let Some(first) = output.lines.iter().position(|line| {
-        let text = line_text(line);
-        let multiplier = text
-            .strip_prefix(['x', 'X'])
-            .and_then(|rest| rest.chars().next())
-            .is_some_and(|character| character.is_ascii_digit() || character == '.');
-        text.split_whitespace().count() >= 2
-            && !text.starts_with(['+', '-'])
-            && !multiplier
-            && text.chars().any(char::is_alphabetic)
-    }) else {
+    let Some(first) = rows::title_line(output) else {
         return false;
     };
-    let stop = if slot == 1 {
-        crop.height()
-    } else {
-        (233.0 * scale).round() as u32
-    }
-    .min(crop.height());
+    let stop = rows::stop_row(crop, slot, scale);
     let lines: Vec<_> = output.lines[first..]
         .iter()
         .take_while(|line| {
@@ -694,49 +679,9 @@ pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usiz
         return false;
     }
     let start = lines[0].bbox.y.min(stop);
-    let inset = ([70.0, 50.0, 90.0][slot] * scale).round() as u32;
-    if crop.width() <= inset.saturating_mul(2) {
+    let Some(mut groups) = rows::ink_groups(crop, slot, start, stop, scale) else {
         return false;
-    }
-    let (red, rg, bg) = if slot == 1 {
-        (140, 30, 60)
-    } else {
-        (60, 15, 30)
     };
-    let minimum = (8.0 * scale).round().max(4.0) as usize;
-    let mut ink = Vec::new();
-    for y in start..stop {
-        let row = crop.row(y);
-        let count = (inset..crop.width() - inset)
-            .filter(|x| {
-                let pos = *x as usize * bpp;
-                let (r, g, b) = (row[pos], row[pos + 1], row[pos + 2]);
-                r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg
-            })
-            .count();
-        ink.push(count >= minimum);
-    }
-    // Close one-pixel antialias gaps without joining neighbouring text lines.
-    for i in 1..ink.len().saturating_sub(1) {
-        if !ink[i] && ink[i - 1] && ink[i + 1] {
-            ink[i] = true;
-        }
-    }
-    let min_height = (5.0 * scale).round().max(3.0) as usize;
-    let mut groups = Vec::new();
-    let mut begin = None;
-    for i in 0..=ink.len() {
-        let on = i < ink.len() && ink[i];
-        if on && begin.is_none() {
-            begin = Some(i);
-        }
-        if !on
-            && let Some(a) = begin.take()
-            && i - a >= min_height
-        {
-            groups.push((start + a as u32, start + i as u32));
-        }
-    }
     if !rereads::merge_descender_slivers(&mut groups, lines.len(), scale) {
         return false;
     }

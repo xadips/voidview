@@ -224,12 +224,16 @@ impl RivenCache {
         &self,
         image: &ImageView<'_>,
         engine: &mut dyn recognize::OcrEngine,
-        export: Option<&RivenExport>,
-        catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
+        data: (
+            Option<&RivenExport>,
+            Option<&Arc<warframe_acquisition::CatalogIndex>>,
+        ),
         cancelled: &impl Fn() -> bool,
         prior: Option<&RivenRead>,
+        sessions: &mut super::super::cycle_rows::RowSessions,
     ) -> Result<Option<(recognize::riven::Screen, [bool; 3])>, recognize::OcrError> {
-        let mut found = self.observe_screen(image, engine, export, catalog, cancelled);
+        let (export, catalog) = data;
+        let mut found = self.observe_screen(image, engine, export, catalog, cancelled, sessions);
         if let Ok(Some((screen, occupied))) = &mut found {
             self.preserve_complete_cards(screen, image, *occupied, export, catalog, prior);
         }

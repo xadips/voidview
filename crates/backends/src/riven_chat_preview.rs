@@ -861,4 +861,6 @@ mod tab_tests;
 
 #[path = "riven_cycle_repair.rs"]
 mod cycle_repair;
+pub(crate) use cycle_repair::repair_cycle_slot_output_unless;
+#[cfg(test)]
 pub(crate) use cycle_repair::repair_cycle_slot_unless;

@@ -349,8 +349,6 @@ pub(super) fn roll(
     riven_details::project_preview(text, complete, rank, weapon, export).0
 }
 
-// Additional capture and worker code is below.
-
 use crate::{Options, rivens::LiveRivenData, screen::Screen};
 use capture::{BufferRect, CaptureError, FrameGeometry};
 use platform::paths::Paths;
@@ -367,6 +365,8 @@ use std::time::{Duration, Instant};
 mod capture_deadline;
 #[path = "riven_cycle_fingerprint.rs"]
 mod cycle_fingerprint;
+#[path = "riven_cycle_rows.rs"]
+mod cycle_rows;
 use capture_deadline::CaptureDeadline;
 #[path = "manual_overlay.rs"]
 pub(super) mod manual_overlay;

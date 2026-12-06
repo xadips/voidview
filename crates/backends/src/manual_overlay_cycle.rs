@@ -1,3 +1,4 @@
+use super::super::cycle_rows::RowSessions;
 use super::*;
 
 impl RivenCache {
@@ -280,6 +281,7 @@ impl RivenCache {
         export: Option<&RivenExport>,
         catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
         cancelled: &impl Fn() -> bool,
+        sessions: &mut RowSessions,
     ) -> Result<Option<(recognize::riven::Screen, [bool; 3])>, recognize::OcrError> {
         if let Some(occupancy) = recognize::riven::comparison_occupancy(image, Interface::Full) {
             let slots = if occupancy[0] { [0, 1] } else { [1, 2] };
@@ -312,9 +314,11 @@ impl RivenCache {
                     let card = if locked[index].is_some() {
                         locked[index].clone()
                     } else {
-                        read_cycle_slot(engine, image, slot, export, catalog, cancelled)
-                            .ok()
-                            .flatten()
+                        read_cycle_slot_rows(
+                            sessions, engine, image, slot, export, catalog, cancelled,
+                        )
+                        .ok()
+                        .flatten()
                     };
                     if cancelled() {
                         return Ok(None);
@@ -349,7 +353,18 @@ impl RivenCache {
         } else if let Some(occupied) =
             recognize::riven::comparison_occupancy(image, Interface::Full)
         {
-            read_cycle_comparison(engine, image, occupied, export, catalog, &cancelled)
+            read_cycle_comparison_rows(
+                sessions, engine, image, occupied, export, catalog, &cancelled,
+            )
+        } else if let Some(card) =
+            read_selected_from_rows(sessions, engine, image, export, catalog, cancelled)?
+        {
+            Ok(card.map(|card| {
+                (
+                    recognize::riven::Screen::Current(card),
+                    [false, true, false],
+                )
+            }))
         } else {
             recognize::riven::read_located_unless(engine, *image, Interface::Full, cancelled).map(
                 |found| {
@@ -358,17 +373,14 @@ impl RivenCache {
                             if !occupied || cancelled() {
                                 continue;
                             }
-                            if let Some(repaired) =
-                                crate::riven_chat_preview::repair_cycle_slot_unless(
-                                    image,
-                                    found.observations[slot].clone(),
-                                    engine,
-                                    export,
-                                    catalog.map(Arc::as_ref),
-                                    slot,
-                                    cancelled,
-                                )
-                            {
+                            if let Some(repaired) = read_repaired_slot(
+                                sessions,
+                                (image, found.observations[slot].clone()),
+                                engine,
+                                (export, catalog),
+                                slot,
+                                cancelled,
+                            ) {
                                 match &mut found.screen {
                                     recognize::riven::Screen::Current(card) => *card = repaired,
                                     recognize::riven::Screen::Comparison(cards) => {
@@ -393,36 +405,7 @@ impl RivenCache {
     }
 }
 
-pub(super) fn read_cycle_slot(
-    engine: &mut dyn recognize::OcrEngine,
-    image: &ImageView<'_>,
-    slot: usize,
-    export: Option<&RivenExport>,
-    catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
-    cancelled: &impl Fn() -> bool,
-) -> Result<Option<recognize::riven::Current>, recognize::OcrError> {
-    Ok(
-        recognize::riven::observe_slot_unless(engine, *image, Interface::Full, slot, cancelled)?
-            .map(|observation| {
-                let original = recognize::riven::Current {
-                    text: observation.output.text(),
-                    rank: observation.rank,
-                    complete: observation.complete,
-                };
-                crate::riven_chat_preview::repair_cycle_slot_unless(
-                    image,
-                    observation,
-                    engine,
-                    export,
-                    catalog.map(Arc::as_ref),
-                    slot,
-                    cancelled,
-                )
-                .unwrap_or(original)
-            }),
-    )
-}
-
+#[cfg(test)]
 pub(super) fn read_cycle_comparison(
     engine: &mut dyn recognize::OcrEngine,
     image: &ImageView<'_>,
@@ -431,12 +414,37 @@ pub(super) fn read_cycle_comparison(
     catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Option<(recognize::riven::Screen, [bool; 3])>, recognize::OcrError> {
+    let mut sessions = RowSessions::default();
+    read_cycle_comparison_rows(
+        &mut sessions,
+        engine,
+        image,
+        occupied,
+        export,
+        catalog,
+        cancelled,
+    )
+}
+
+pub(super) fn read_cycle_comparison_rows(
+    sessions: &mut RowSessions,
+    engine: &mut dyn recognize::OcrEngine,
+    image: &ImageView<'_>,
+    occupied: [bool; 3],
+    export: Option<&RivenExport>,
+    catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Option<(recognize::riven::Screen, [bool; 3])>, recognize::OcrError> {
     let (old_slot, new_slot) = if occupied[0] { (0, 1) } else { (1, 2) };
-    let old = read_cycle_slot(engine, image, old_slot, export, catalog, cancelled);
+    let old = read_cycle_slot_rows(
+        sessions, engine, image, old_slot, export, catalog, cancelled,
+    );
     if cancelled() {
         return Ok(None);
     }
-    let new = read_cycle_slot(engine, image, new_slot, export, catalog, cancelled);
+    let new = read_cycle_slot_rows(
+        sessions, engine, image, new_slot, export, catalog, cancelled,
+    );
     if cancelled() {
         return Ok(None);
     }

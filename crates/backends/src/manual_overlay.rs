@@ -10,6 +10,9 @@ use ink::card_may_have_ink;
 #[path = "manual_overlay_cycle.rs"]
 mod cycle_read;
 use cycle_read::*;
+#[path = "manual_overlay_cycle_rows.rs"]
+mod row_reads;
+use row_reads::*;
 #[path = "manual_overlay_cycle_snapshot.rs"]
 mod cycle_snapshot;
 use cycle_snapshot::*;
@@ -110,6 +113,8 @@ pub(super) struct RivenCache {
     )>; 2],
     snapshot_invalidated: bool,
     ambiguous_until: Option<Instant>,
+    /// Row locks of the cards on screen; forgotten when a card leaves or the visit ends.
+    row_sessions: super::cycle_rows::RowSessions,
 }
 
 impl RivenCache {
@@ -147,6 +152,25 @@ impl RivenCache {
     }
 
     pub(super) fn read(
+        &mut self,
+        image: &ImageView<'_>,
+        engine: &mut dyn recognize::OcrEngine,
+        export: Option<&RivenExport>,
+        catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Option<RivenView>, recognize::OcrError> {
+        let result = self.read_frame(image, engine, export, catalog, &cancelled);
+        if cancelled() || result.is_err() {
+            self.row_sessions.clear();
+        }
+        let mut view = result?;
+        if let Some(view) = &mut view {
+            self.with_row_evidence(image, view, export, catalog);
+        }
+        Ok(view)
+    }
+
+    fn read_frame(
         &mut self,
         image: &ImageView<'_>,
         engine: &mut dyn recognize::OcrEngine,
@@ -201,14 +225,21 @@ impl RivenCache {
             return Ok(None);
         }
 
+        let mut sessions = std::mem::take(&mut self.row_sessions);
         let found = self.observe_with_continuity(
             image,
             engine,
-            export,
-            catalog,
+            (export, catalog),
             &cancelled,
             previous.as_ref().or(self.current.as_ref()),
+            &mut sessions,
         );
+        if let Ok(Some((_, occupied))) = &found {
+            sessions.retain_occupied(*occupied);
+        } else {
+            sessions.clear();
+        }
+        self.row_sessions = sessions;
         if cancelled() {
             return Ok(None);
         }
@@ -237,6 +268,7 @@ impl RivenCache {
             if !cancelled() {
                 self.snapshot_invalidated |= self.retained_selected.take().is_some();
                 self.comparison_locks = [None, None];
+                self.row_sessions.clear();
                 self.negative_hash = Some(image_hash);
                 self.anchor_validated = true;
                 // OCR no-match alone cannot prove that a conflicted comparison was replaced.
@@ -1740,6 +1772,32 @@ mod tests {
             ) -> Result<OcrOutput, recognize::OcrError> {
                 let size = (request.image.width(), request.image.height());
                 self.requests.push((request.layout, size.0, size.1));
+                // A single-line reread only ever targets the pending combo row of the centre card;
+                // answer it from the current pass like the block read would.
+                if request.layout == recognize::Layout::SingleLine {
+                    let mut line = self
+                        .batches
+                        .get(self.pass)
+                        .and_then(|batch| {
+                            batch[1]
+                                .lines
+                                .iter()
+                                .find(|line| line.words.iter().any(|w| w.text.contains("9.2s")))
+                        })
+                        .cloned();
+                    if let Some(line) = &mut line {
+                        line.bbox = PixelRect {
+                            x: 0,
+                            y: 0,
+                            width: size.0,
+                            height: size.1,
+                        };
+                    }
+                    return Ok(OcrOutput {
+                        lines: line.into_iter().collect(),
+                        elapsed: Duration::ZERO,
+                    });
+                }
                 let slot = match (request.layout, size) {
                     (recognize::Layout::Block, (380, 275)) => Some(0),
                     (recognize::Layout::Block, (450, 275)) => Some(1),
@@ -1912,6 +1970,9 @@ mod tests {
 
             fake.pass = 1;
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            // These passes script whole-card block reads of identical pixels, which a second
+            // capture of the card would not give.
+            cache.row_sessions.clear();
             let kept = cache
                 .read(&image, &mut fake, Some(&export), None, || false)
                 .unwrap()
@@ -1919,6 +1980,7 @@ mod tests {
             assert_eq!(kept, first, "an inferior read cannot hide a value");
             fake.pass = 2;
             cache.current.as_mut().unwrap().next_attempt = Instant::now();
+            cache.row_sessions.clear();
             let recovered = cache
                 .read(&image, &mut fake, Some(&export), None, || false)
                 .unwrap()
@@ -1980,3 +2042,7 @@ mod cycle_tests;
 #[cfg(test)]
 #[path = "manual_overlay_cycle_ocr_tests.rs"]
 mod cycle_ocr_tests;
+
+#[cfg(test)]
+#[path = "manual_overlay_cycle_rows_tests.rs"]
+mod cycle_rows_tests;

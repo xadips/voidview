@@ -2,6 +2,7 @@ use super::*;
 
 /// Apply the same evidence checks to a measured cycle slot. All retry rectangles stay inside
 /// that slot, and its independent cycle coverage remains authoritative.
+#[cfg(test)]
 pub(crate) fn repair_cycle_slot_unless(
     frame: &ImageView<'_>,
     observation: recognize::riven::SlotObservation,
@@ -11,6 +12,21 @@ pub(crate) fn repair_cycle_slot_unless(
     slot: usize,
     cancelled: impl Fn() -> bool,
 ) -> Option<recognize::riven::Current> {
+    repair_cycle_slot_output_unless(frame, observation, engine, export, catalog, slot, cancelled)
+        .map(|(card, _)| card)
+}
+
+/// As [`repair_cycle_slot_unless`], also returning the repaired OCR lines with their boxes so a
+/// caller can account for each printed row.
+pub(crate) fn repair_cycle_slot_output_unless(
+    frame: &ImageView<'_>,
+    observation: recognize::riven::SlotObservation,
+    engine: &mut dyn OcrEngine,
+    export: Option<&RivenExport>,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
+    slot: usize,
+    cancelled: impl Fn() -> bool,
+) -> Option<(recognize::riven::Current, recognize::OcrOutput)> {
     let region = observation.region;
     let located = riven_preview::Located {
         regions: riven_preview::Regions {
@@ -74,11 +90,14 @@ pub(crate) fn repair_cycle_slot_unless(
     let lost_row = signed_count(&text) < signed_count(&original);
     let text = if lost_row { original } else { text };
     let crop = frame.crop(region).ok()?;
-    Some(recognize::riven::Current {
-        complete: !lost_row && recognize::riven::complete_card(&crop, &text, slot),
-        text: text.text(),
-        rank: observation.rank,
-    })
+    Some((
+        recognize::riven::Current {
+            complete: !lost_row && recognize::riven::complete_card(&crop, &text, slot),
+            text: text.text(),
+            rank: observation.rank,
+        },
+        text,
+    ))
 }
 
 fn signed_row(text: &str) -> bool {
