@@ -81,11 +81,6 @@ impl FakeSurface {
         &self.presented
     }
 
-    /// The most recent presented frame.
-    pub fn last_presented(&self) -> Option<&(DrawList, Damage)> {
-        self.presented.last()
-    }
-
     /// The number of `map` calls.
     pub fn map_count(&self) -> usize {
         self.map_count

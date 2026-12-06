@@ -13,18 +13,13 @@
 
 mod support;
 
-use std::io::{Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use overlay::{Damage, OverlaySurface, SurfaceEvent, SurfaceTarget};
 use overlay_wayland::LayerShellSurface;
 use support::{RED, list};
 use wayland_client::Connection;
+use wayland_test_support::sway::{GET_SEATS, GET_TREE, Sway};
 use wayland_test_support::xdg_client::SmokeClient;
 
 const APP_ID: &str = "voidview.smoke";
@@ -32,147 +27,20 @@ const TITLE: &str = "Voidview Smoke";
 const START_TIMEOUT: Duration = Duration::from_secs(15);
 const CYCLES: usize = 60;
 
-/// i3-ipc message types.
-const RUN_COMMAND: u32 = 0;
-const GET_TREE: u32 = 4;
-const GET_SEATS: u32 = 101;
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "voidview-{label}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::SeqCst)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
+/// One i3-ipc request and its parsed JSON reply.
+fn query(sway: &Sway, kind: u32, payload: &str) -> serde_json::Value {
+    serde_json::from_slice(&sway.ipc_request(kind, payload)).expect("ipc json")
 }
 
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// A headless sway that is killed on drop.
-struct Sway {
-    child: Child,
-    runtime: TempDir,
-    wayland: PathBuf,
-    ipc: PathBuf,
-}
-
-impl Sway {
-    fn start() -> Self {
-        let runtime = TempDir::new("sway-overlay");
-        std::fs::set_permissions(&runtime.0, std::fs::Permissions::from_mode(0o700))
-            .expect("private runtime dir");
-        let config = runtime.0.join("sway.conf");
-        std::fs::write(&config, "xwayland disable\n").expect("config");
-        let log = std::fs::File::create(runtime.0.join("sway.log")).expect("log");
-        let child = Command::new("sway")
-            .arg("-c")
-            .arg(&config)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", &runtime.0)
-            .env("XDG_RUNTIME_DIR", &runtime.0)
-            .env("LIBSEAT_BACKEND", "noop")
-            .env("WLR_BACKENDS", "headless")
-            .env("WLR_RENDERER", "pixman")
-            .env("WLR_LIBINPUT_NO_DEVICES", "1")
-            .env("WLR_HEADLESS_OUTPUTS", "1")
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(log.try_clone().expect("log handle")))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .expect("cannot start sway: is it installed (1.12 or newer)?");
-        let mut sway = Self {
-            child,
-            runtime,
-            wayland: PathBuf::new(),
-            ipc: PathBuf::new(),
-        };
-        // Sway ignores a preset WAYLAND_DISPLAY and picks the first free wayland-N.
-        let deadline = Instant::now() + START_TIMEOUT;
-        loop {
-            if let Some(status) = sway.child.try_wait().expect("poll sway") {
-                panic!("sway exited early ({status}):\n{}", sway.log());
-            }
-            let wayland = find_socket(&sway.runtime.0, |n| {
-                n.starts_with("wayland-") && !n.ends_with(".lock")
-            });
-            let ipc = find_socket(&sway.runtime.0, |n| n.starts_with("sway-ipc."));
-            if let (Some(wayland), Some(ipc)) = (wayland, ipc) {
-                sway.wayland = wayland;
-                sway.ipc = ipc;
-                return sway;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "sway made no sockets in {START_TIMEOUT:?}:\n{}",
-                sway.log()
-            );
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
-
-    fn log(&self) -> String {
-        std::fs::read_to_string(self.runtime.0.join("sway.log")).unwrap_or_default()
-    }
-
-    fn stream(&self) -> UnixStream {
-        UnixStream::connect(&self.wayland).expect("connect to sway")
-    }
-
-    /// One i3-ipc request and its JSON reply.
-    fn query(&self, kind: u32, payload: &str) -> serde_json::Value {
-        let mut stream = UnixStream::connect(&self.ipc).expect("connect to the sway ipc");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .expect("timeout");
-        let mut request = b"i3-ipc".to_vec();
-        request.extend_from_slice(&(payload.len() as u32).to_ne_bytes());
-        request.extend_from_slice(&kind.to_ne_bytes());
-        request.extend_from_slice(payload.as_bytes());
-        stream.write_all(&request).expect("send");
-        let mut header = [0u8; 14];
-        stream.read_exact(&mut header).expect("ipc header");
-        let len = u32::from_ne_bytes(header[6..10].try_into().expect("length")) as usize;
-        let mut body = vec![0u8; len];
-        stream.read_exact(&mut body).expect("ipc body");
-        serde_json::from_slice(&body).expect("ipc json")
-    }
-
-    /// The focused node's app id (or name) and the seat's focused container id.
-    fn focus(&self) -> (Option<String>, Option<u64>) {
-        let tree = self.query(GET_TREE, "");
-        let app = focused_app(&tree);
-        let seat = self
-            .query(GET_SEATS, "")
-            .as_array()
-            .and_then(|seats| seats.first().cloned())
-            .and_then(|seat| seat["focus"].as_u64());
-        (app, seat)
-    }
-}
-
-impl Drop for Sway {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn find_socket(dir: &Path, wanted: impl Fn(&str) -> bool) -> Option<PathBuf> {
-    std::fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        wanted(&name).then(|| entry.path())
-    })
+/// The focused node's app id (or name) and the seat's focused container id.
+fn focus(sway: &Sway) -> (Option<String>, Option<u64>) {
+    let tree = query(sway, GET_TREE, "");
+    let app = focused_app(&tree);
+    let seat = query(sway, GET_SEATS, "")
+        .as_array()
+        .and_then(|seats| seats.first().cloned())
+        .and_then(|seat| seat["focus"].as_u64());
+    (app, seat)
 }
 
 /// The `app_id` (or `name`) of the node marked focused, if any.
@@ -216,7 +84,7 @@ fn headless_sway_maps_and_unmaps_the_overlay_without_moving_focus() {
     // Focus lands on the new window a moment after it maps.
     let deadline = Instant::now() + START_TIMEOUT;
     let baseline = loop {
-        let focus = sway.focus();
+        let focus = focus(&sway);
         if focus.0.as_deref() == Some(APP_ID) && focus.1.is_some() {
             break focus;
         }
@@ -237,10 +105,7 @@ fn headless_sway_maps_and_unmaps_the_overlay_without_moving_focus() {
 
     for scale in [None, Some("1.5")] {
         if let Some(scale) = scale {
-            sway.query(
-                RUN_COMMAND,
-                &format!("output {} scale {scale}", output.name),
-            );
+            sway.run_command(&format!("output {} scale {scale}", output.name));
             std::thread::sleep(Duration::from_millis(200));
         }
         for cycle in 0..CYCLES {
@@ -277,13 +142,13 @@ fn headless_sway_maps_and_unmaps_the_overlay_without_moving_focus() {
                 previous = Some(frame);
             }
             assert_eq!(
-                sway.focus(),
+                focus(&sway),
                 baseline,
                 "focus moved while mapped (cycle {cycle})"
             );
             surface.unmap();
             assert_eq!(
-                sway.focus(),
+                focus(&sway),
                 baseline,
                 "focus moved after unmap (cycle {cycle})"
             );

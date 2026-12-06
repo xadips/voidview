@@ -1,24 +1,19 @@
-//! Test support: a fake Hyprland IPC + event socket server and a mock Wayland layer-shell
-//! compositor. Tests never touch the live Hyprland socket or `$WAYLAND_DISPLAY`.
+//! Test support: a mock Wayland layer-shell compositor. Tests never touch the live Hyprland socket or `$WAYLAND_DISPLAY`.
 
 #![expect(
     dead_code,
     reason = "each integration test uses a subset of shared fixtures"
 )]
 
-use std::collections::HashMap;
 use std::fs::File;
-use std::io::{Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use capture::LogicalRect;
-use capture_wayland::HyprlandIpc;
 use overlay::{OverlaySurface, SurfaceConfig, SurfaceEvent, SurfaceTarget};
 use overlay_wayland::LayerShellSurface;
 use wayland_protocols::wp::fractional_scale::v1::server::wp_fractional_scale_manager_v1::{
@@ -52,206 +47,7 @@ use wayland_server::{
 
 pub const T: Duration = Duration::from_secs(5);
 
-pub struct TempDir(PathBuf);
-
-impl TempDir {
-    pub fn new(label: &str) -> Self {
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "voidview-{label}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::SeqCst)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Fake Hyprland serving both `.socket.sock` (requests) and `.socket2.sock` (events).
-pub struct FakeHyprland {
-    dir: TempDir,
-    ipc_socket: PathBuf,
-    event_socket: PathBuf,
-    stop: Arc<AtomicBool>,
-    event_enabled: Arc<AtomicBool>,
-    ipc_thread: Option<JoinHandle<()>>,
-    event_thread: Option<JoinHandle<()>>,
-    replies: Arc<Mutex<HashMap<String, String>>>,
-    requests: Arc<Mutex<Vec<String>>>,
-    event_clients: Arc<Mutex<Vec<UnixStream>>>,
-}
-
-impl FakeHyprland {
-    pub fn start(clients_json: String, monitors_json: String) -> Self {
-        let dir = TempDir::new("place-hypr");
-        let ipc_socket = dir.path().join(".socket.sock");
-        let event_socket = dir.path().join(".socket2.sock");
-        let ipc_listener = UnixListener::bind(&ipc_socket).expect("bind .socket.sock");
-        ipc_listener.set_nonblocking(true).expect("nonblocking");
-
-        let mut map = HashMap::new();
-        map.insert("j/clients".to_string(), clients_json);
-        map.insert("j/monitors".to_string(), monitors_json);
-        let replies = Arc::new(Mutex::new(map));
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let event_clients: Arc<Mutex<Vec<UnixStream>>> = Arc::new(Mutex::new(Vec::new()));
-        let stop = Arc::new(AtomicBool::new(false));
-        let event_enabled = Arc::new(AtomicBool::new(true));
-
-        let ipc_thread = {
-            let (replies, requests, stop) = (replies.clone(), requests.clone(), stop.clone());
-            std::thread::spawn(move || {
-                while !stop.load(Ordering::SeqCst) {
-                    match ipc_listener.accept() {
-                        Ok((mut stream, _)) => {
-                            let _ = stream.set_nonblocking(false);
-                            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-                            let mut buf = [0u8; 512];
-                            if let Ok(n) = stream.read(&mut buf) {
-                                let cmd = String::from_utf8_lossy(&buf[..n]).to_string();
-                                requests.lock().expect("req").push(cmd.clone());
-                                let reply = replies
-                                    .lock()
-                                    .expect("rep")
-                                    .get(&cmd)
-                                    .cloned()
-                                    .unwrap_or_else(|| "unknown request".into());
-                                let _ = stream.write_all(reply.as_bytes());
-                            }
-                        }
-                        Err(_) => std::thread::sleep(Duration::from_millis(2)),
-                    }
-                }
-            })
-        };
-
-        let event_thread = {
-            let (event_socket, event_enabled, stop, event_clients) = (
-                event_socket.clone(),
-                event_enabled.clone(),
-                stop.clone(),
-                event_clients.clone(),
-            );
-            std::thread::spawn(move || {
-                let mut listener: Option<UnixListener> = None;
-                while !stop.load(Ordering::SeqCst) {
-                    if event_enabled.load(Ordering::SeqCst) {
-                        if listener.is_none() {
-                            let _ = std::fs::remove_file(&event_socket);
-                            let l = UnixListener::bind(&event_socket).expect("bind .socket2.sock");
-                            l.set_nonblocking(true).expect("nonblocking");
-                            listener = Some(l);
-                        }
-                        if let Some(l) = &listener {
-                            match l.accept() {
-                                Ok((stream, _)) => {
-                                    let _ = stream.set_nonblocking(false);
-                                    event_clients.lock().expect("clients").push(stream);
-                                }
-                                Err(_) => std::thread::sleep(Duration::from_millis(2)),
-                            }
-                        }
-                    } else {
-                        if listener.take().is_some() {
-                            let _ = std::fs::remove_file(&event_socket);
-                        }
-                        event_clients.lock().expect("clients").clear();
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                }
-                let _ = std::fs::remove_file(&event_socket);
-            })
-        };
-
-        Self {
-            dir,
-            ipc_socket,
-            event_socket,
-            stop,
-            event_enabled,
-            ipc_thread: Some(ipc_thread),
-            event_thread: Some(event_thread),
-            replies,
-            requests,
-            event_clients,
-        }
-    }
-
-    pub fn ipc(&self) -> HyprlandIpc {
-        HyprlandIpc::at(&self.ipc_socket)
-    }
-
-    pub fn event_socket(&self) -> &Path {
-        &self.event_socket
-    }
-
-    pub fn set_clients(&self, json: String) {
-        self.replies
-            .lock()
-            .expect("rep")
-            .insert("j/clients".into(), json);
-    }
-
-    pub fn set_monitors(&self, json: String) {
-        self.replies
-            .lock()
-            .expect("rep")
-            .insert("j/monitors".into(), json);
-    }
-
-    pub fn emit_event(&self, line: &str) {
-        let payload = format!("{line}\n");
-        let mut clients = self.event_clients.lock().expect("clients");
-        clients.retain_mut(|stream| stream.write_all(payload.as_bytes()).is_ok());
-    }
-
-    pub fn emit_raw_bytes(&self, bytes: &[u8]) {
-        let mut clients = self.event_clients.lock().expect("clients");
-        clients.retain_mut(|stream| stream.write_all(bytes).is_ok());
-    }
-
-    pub fn event_client_count(&self) -> usize {
-        self.event_clients.lock().expect("clients").len()
-    }
-
-    pub fn drop_event_socket(&self) {
-        self.event_enabled.store(false, Ordering::SeqCst);
-        self.event_clients.lock().expect("clients").clear();
-    }
-
-    pub fn restore_event_socket(&self) {
-        self.event_enabled.store(true, Ordering::SeqCst);
-    }
-
-    pub fn request_count(&self) -> usize {
-        self.requests.lock().expect("req").len()
-    }
-}
-
-impl Drop for FakeHyprland {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        self.event_clients.lock().expect("clients").clear();
-        if let Some(t) = self.ipc_thread.take() {
-            let _ = t.join();
-        }
-        if let Some(t) = self.event_thread.take() {
-            let _ = t.join();
-        }
-    }
-}
-
-// --- Minimal mock layer-shell compositor ---
+pub use wayland_test_support::ipc::TempDir;
 
 #[derive(Clone, Debug)]
 pub struct OutputSpec {
@@ -432,18 +228,15 @@ impl Dispatch<WlCompositor, ()> for Server {
     }
 }
 
-impl Dispatch<WlRegion, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlRegion,
-        _: wl_region::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
+wayland_test_support::noop_dispatch!(Server {
+    WlRegion, (), wl_region::Request;
+    WlBuffer, Arc<File>, wl_buffer::Request;
+    WlOutput, usize, wl_output::Request;
+    ZxdgOutputV1, (), zxdg_output_v1::Request;
+    WlCallback, (), wl_callback::Request;
+    WpViewport, (), wp_viewport::Request;
+    WpFractionalScaleV1, (), wp_fractional_scale_v1::Request;
+});
 
 impl GlobalDispatch<WlShm, ()> for Server {
     fn bind(
@@ -491,19 +284,6 @@ impl Dispatch<WlShmPool, Arc<File>> for Server {
     }
 }
 
-impl Dispatch<WlBuffer, Arc<File>> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlBuffer,
-        _: wl_buffer::Request,
-        _: &Arc<File>,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
-
 impl GlobalDispatch<WlOutput, usize> for Server {
     fn bind(
         state: &mut Self,
@@ -534,19 +314,6 @@ impl GlobalDispatch<WlOutput, usize> for Server {
         out.scale(spec.wl_scale);
         out.name(spec.name.into());
         out.done();
-    }
-}
-
-impl Dispatch<WlOutput, usize> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlOutput,
-        _: wl_output::Request,
-        _: &usize,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 
@@ -582,32 +349,6 @@ impl Dispatch<ZxdgOutputManagerV1, ()> for Server {
             xdg.name(spec.name.into());
             output.done();
         }
-    }
-}
-
-impl Dispatch<ZxdgOutputV1, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &ZxdgOutputV1,
-        _: zxdg_output_v1::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
-
-impl Dispatch<WlCallback, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlCallback,
-        _: wl_callback::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 
@@ -750,19 +491,6 @@ impl Dispatch<WpViewporter, ()> for Server {
     }
 }
 
-impl Dispatch<WpViewport, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WpViewport,
-        _: wp_viewport::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
-
 impl GlobalDispatch<WpFractionalScaleManagerV1, ()> for Server {
     fn bind(
         _: &mut Self,
@@ -790,19 +518,6 @@ impl Dispatch<WpFractionalScaleManagerV1, ()> for Server {
             let frac = init.init(id, ());
             state.fractionals.push((surface, frac));
         }
-    }
-}
-
-impl Dispatch<WpFractionalScaleV1, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WpFractionalScaleV1,
-        _: wp_fractional_scale_v1::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 

@@ -41,6 +41,12 @@ impl Scale120 {
     pub fn as_f64(self) -> f64 {
         f64::from(self.0) / 120.0
     }
+
+    /// `round(logical * scale / 120)`, halves up, saturating at `u32::MAX`.
+    pub fn scale_round(self, logical: u32) -> u32 {
+        let units = (u64::from(logical) * u64::from(self.0) + 60) / 120;
+        u32::try_from(units).unwrap_or(u32::MAX)
+    }
 }
 
 /// A rectangle in global compositor logical coordinates; the origin may be negative.
@@ -222,8 +228,8 @@ impl FrameGeometry {
             return Err(GeometryError::OutputMismatch);
         }
         let expected = BufferSize::new(
-            scaled(window_logical_rect.width, scale_120),
-            scaled(window_logical_rect.height, scale_120),
+            scale_120.scale_round(window_logical_rect.width),
+            scale_120.scale_round(window_logical_rect.height),
         );
         if buffer_px.width.abs_diff(expected.width) > 1
             || buffer_px.height.abs_diff(expected.height) > 1
@@ -422,12 +428,6 @@ impl FrameGeometry {
         let origin = self.output.logical_rect;
         r.translate(origin.x.saturating_neg(), origin.y.saturating_neg())
     }
-}
-
-/// `round(logical * scale / 120)`, halves up.
-fn scaled(logical: u32, scale: Scale120) -> u32 {
-    let units = (u64::from(logical) * u64::from(scale.get()) + 60) / 120;
-    u32::try_from(units).unwrap_or(u32::MAX)
 }
 
 /// `ceil(n / d)` for `n >= 0`, `d > 0`.

@@ -1,11 +1,11 @@
 //! An input-transparent ARGB overlay tied to a verified foreground X11 window.
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use capture::{BufferRect, GameWindow, Scale120};
 use overlay::{
     Damage, DrawList, OverlaySurface, Renderer, SurfaceConfig, SurfaceError, SurfaceEvent,
-    SurfaceKind, SurfaceTarget, Wake,
+    SurfaceKind, SurfaceTarget, Wake, WakeSignal,
 };
 use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::protocol::xproto::{
@@ -65,30 +65,6 @@ fn argb_visual(source: &X11Source) -> Result<u32, SurfaceError> {
     Ok(visual)
 }
 
-#[derive(Default)]
-struct Signal {
-    pending: Mutex<bool>,
-    ready: Condvar,
-}
-impl Wake for Signal {
-    fn wake(&self) {
-        *self.pending.lock().unwrap() = true;
-        self.ready.notify_one();
-    }
-}
-impl Signal {
-    fn wait(&self, duration: Duration) -> bool {
-        let pending = self.pending.lock().unwrap();
-        let (mut pending, _) = self
-            .ready
-            .wait_timeout_while(pending, duration, |p| !*p)
-            .unwrap();
-        let woke = *pending;
-        *pending = false;
-        woke
-    }
-}
-
 /// The surface and foreground discovery share one connection, so checked requests are ordered.
 pub struct X11Surface {
     source: X11Source,
@@ -105,7 +81,7 @@ pub struct X11Surface {
     pixels: Vec<u8>,
     region: Option<BufferRect>,
     renderer: Renderer,
-    signal: Arc<Signal>,
+    signal: Arc<WakeSignal>,
     next_frame_at: Instant,
     commits: u64,
 }

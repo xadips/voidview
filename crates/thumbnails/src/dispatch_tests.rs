@@ -83,25 +83,11 @@ fn cached_thumbnails_finish_while_all_network_workers_are_blocked() {
 #[test]
 fn visible_request_promotes_prefetch_and_precedes_other_queued_work() {
     let loader = Loader {
-        shared: Arc::new(Shared {
-            state: Mutex::new(State {
-                cache_foreground: VecDeque::new(),
-                cache_background: VecDeque::new(),
-                network_foreground: VecDeque::new(),
-                network_background: VecDeque::new(),
-                pending: HashMap::new(),
-                loaders: 1,
-                shutdown: false,
-            }),
-            ready: Condvar::new(),
-            wake: None,
-            cache_lock: Arc::new(Mutex::new(CacheBudget::default())),
-            cache_init: OnceLock::new(),
-            directory: PathBuf::new(),
-            retry_after: Mutex::new(None),
-            stopped_hook: Mutex::new(None),
-            before_persist_hook: Mutex::new(None),
-        }),
+        shared: Arc::new(Shared::new(
+            PathBuf::new(),
+            Arc::new(Mutex::new(CacheBudget::default())),
+            None,
+        )),
     };
     let old = url("old.png");
     let promoted = url("promoted.png");

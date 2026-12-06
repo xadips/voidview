@@ -2,18 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::tail::{Chunk, Start, TailError, Tailer};
-
-/// A polling source of complete, newline-delimited records.
-pub(crate) trait LineSource {
-    fn poll(&mut self) -> Result<Chunk, TailError>;
-}
-
-impl LineSource for Tailer {
-    fn poll(&mut self) -> Result<Chunk, TailError> {
-        Tailer::poll(self)
-    }
-}
+use crate::tail::{Start, Tailer};
 
 pub(crate) fn source(path: PathBuf, attached_unix: u64) -> Tailer {
     // Never replay an existing log when attaching. A file created later is subject to Tailer's

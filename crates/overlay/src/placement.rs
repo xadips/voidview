@@ -16,11 +16,10 @@ use crate::units::{PxPoint, PxRect, PxSize};
 /// The buffer size of a surface covering `logical` at `scale`: each dimension is
 /// `logical * scale / 120` rounded half up, in integer arithmetic (saturating at `u32::MAX`).
 pub fn surface_buffer_size(logical: LogicalRect, scale: Scale120) -> BufferSize {
-    let round = |v: u32| {
-        let units = (u64::from(v) * u64::from(scale.get()) + 60) / 120;
-        u32::try_from(units).unwrap_or(u32::MAX)
-    };
-    BufferSize::new(round(logical.width), round(logical.height))
+    BufferSize::new(
+        scale.scale_round(logical.width),
+        scale.scale_round(logical.height),
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]

@@ -241,19 +241,7 @@ pub fn connect_unix_until(
     };
     let address = SocketAddrUnix::new(path).map_err(std::io::Error::from)?;
     loop {
-        if cancelled() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "connection cancelled",
-            ));
-        }
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "connection timed out",
-            ));
-        }
+        let left = time_left(deadline, &cancelled)?;
         let fd = socket_with(
             AddressFamily::UNIX,
             SocketType::STREAM,
@@ -263,24 +251,10 @@ pub fn connect_unix_until(
         .map_err(std::io::Error::from)?;
         match connect(&fd, &address) {
             Ok(()) => {
-                let stream = std::os::unix::net::UnixStream::from(fd);
-                stream.set_nonblocking(false)?;
-                return Ok(stream);
+                return into_stream(fd);
             }
             Err(Errno::INPROGRESS) => loop {
-                if cancelled() {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Interrupted,
-                        "connection cancelled",
-                    ));
-                }
-                let left = deadline.saturating_duration_since(std::time::Instant::now());
-                if left.is_zero() {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "connection timed out",
-                    ));
-                }
+                let left = time_left(deadline, &cancelled)?;
                 let mut fds = [PollFd::new(&fd, PollFlags::OUT)];
                 match rustix::event::poll(
                     &mut fds,
@@ -291,9 +265,7 @@ pub fn connect_unix_until(
                         rustix::net::sockopt::socket_error(&fd)
                             .map_err(std::io::Error::from)?
                             .map_err(std::io::Error::from)?;
-                        let stream = std::os::unix::net::UnixStream::from(fd);
-                        stream.set_nonblocking(false)?;
-                        return Ok(stream);
+                        return into_stream(fd);
                     }
                     Err(error) => return Err(error.into()),
                 }
@@ -304,4 +276,31 @@ pub fn connect_unix_until(
             Err(error) => return Err(error.into()),
         }
     }
+}
+
+/// The time left before `deadline`, or the cancellation/timeout error.
+fn time_left(
+    deadline: std::time::Instant,
+    cancelled: &impl Fn() -> bool,
+) -> std::io::Result<Duration> {
+    if cancelled() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Interrupted,
+            "connection cancelled",
+        ));
+    }
+    let left = deadline.saturating_duration_since(std::time::Instant::now());
+    if left.is_zero() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "connection timed out",
+        ));
+    }
+    Ok(left)
+}
+
+fn into_stream(fd: rustix::fd::OwnedFd) -> std::io::Result<std::os::unix::net::UnixStream> {
+    let stream = std::os::unix::net::UnixStream::from(fd);
+    stream.set_nonblocking(false)?;
+    Ok(stream)
 }

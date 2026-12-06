@@ -1,5 +1,6 @@
 //! Isolated headless Sway process shared by private compositor tests.
 
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -9,6 +10,11 @@ use std::time::{Duration, Instant};
 use wayland_client::Connection;
 
 const START_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// i3-ipc message types.
+pub const RUN_COMMAND: u32 = 0;
+pub const GET_TREE: u32 = 4;
+pub const GET_SEATS: u32 = 101;
 
 /// A headless sway that is killed on drop.
 pub struct Sway {
@@ -57,7 +63,9 @@ impl Sway {
             if let Some(status) = sway.child.try_wait().expect("poll sway") {
                 panic!("sway exited early ({status}):\n{}", sway.log());
             }
-            if let Some(socket) = find_socket(sway.runtime.path()) {
+            if let Some(socket) = find_socket(sway.runtime.path())
+                && sway.try_ipc_socket().is_some()
+            {
                 sway.socket = socket;
                 return sway;
             }
@@ -75,6 +83,10 @@ impl Sway {
     }
 
     pub fn ipc_socket(&self) -> PathBuf {
+        self.try_ipc_socket().expect("private Sway IPC socket")
+    }
+
+    fn try_ipc_socket(&self) -> Option<PathBuf> {
         std::fs::read_dir(self.runtime.path())
             .expect("private runtime")
             .flatten()
@@ -84,7 +96,30 @@ impl Sway {
                     .is_some_and(|name| name.to_string_lossy().starts_with("sway-ipc."))
                     && path.extension().is_some_and(|ext| ext == "sock")
             })
-            .expect("private Sway IPC socket")
+    }
+
+    /// One i3-ipc request of `kind` and its raw (JSON) reply body.
+    pub fn ipc_request(&self, kind: u32, payload: &str) -> Vec<u8> {
+        let mut stream = UnixStream::connect(self.ipc_socket()).expect("connect to the sway ipc");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("timeout");
+        let mut request = b"i3-ipc".to_vec();
+        request.extend_from_slice(&(payload.len() as u32).to_ne_bytes());
+        request.extend_from_slice(&kind.to_ne_bytes());
+        request.extend_from_slice(payload.as_bytes());
+        stream.write_all(&request).expect("send");
+        let mut header = [0u8; 14];
+        stream.read_exact(&mut header).expect("ipc header");
+        let len = u32::from_ne_bytes(header[6..10].try_into().expect("length")) as usize;
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).expect("ipc body");
+        body
+    }
+
+    /// Runs one sway command through i3-ipc.
+    pub fn run_command(&self, payload: &str) {
+        self.ipc_request(RUN_COMMAND, payload);
     }
 
     pub fn log(&self) -> String {

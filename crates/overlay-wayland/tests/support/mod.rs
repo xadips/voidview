@@ -764,18 +764,13 @@ impl Dispatch<WlShmPool, Arc<File>> for Server {
     }
 }
 
-impl Dispatch<WlBuffer, BufferInfo> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlBuffer,
-        _: wl_buffer::Request,
-        _: &BufferInfo,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
+wayland_test_support::noop_dispatch!(Server {
+    WlBuffer, BufferInfo, wl_buffer::Request;
+    WlOutput, usize, wl_output::Request;
+    ZxdgOutputV1, (), zxdg_output_v1::Request;
+    WlCallback, (), wl_callback::Request;
+    WpFractionalScaleV1, (), wp_fractional_scale_v1::Request;
+});
 
 impl GlobalDispatch<WlOutput, usize> for Server {
     fn bind(
@@ -812,19 +807,6 @@ impl GlobalDispatch<WlOutput, usize> for Server {
     }
 }
 
-impl Dispatch<WlOutput, usize> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlOutput,
-        _: wl_output::Request,
-        _: &usize,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
-
 impl GlobalDispatch<ZxdgOutputManagerV1, ()> for Server {
     fn bind(
         _: &mut Self,
@@ -857,32 +839,6 @@ impl Dispatch<ZxdgOutputManagerV1, ()> for Server {
             xdg.name(spec.name.into());
             output.done();
         }
-    }
-}
-
-impl Dispatch<ZxdgOutputV1, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &ZxdgOutputV1,
-        _: zxdg_output_v1::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-}
-
-impl Dispatch<WlCallback, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlCallback,
-        _: wl_callback::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 
@@ -1190,19 +1146,6 @@ impl Dispatch<WpFractionalScaleManagerV1, ()> for Server {
             let fractional = init.init(id, ());
             state.fractionals.push((surface, fractional));
         }
-    }
-}
-
-impl Dispatch<WpFractionalScaleV1, ()> for Server {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WpFractionalScaleV1,
-        _: wp_fractional_scale_v1::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 

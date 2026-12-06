@@ -42,6 +42,7 @@ capture = { path = "../capture", features = ["test-support"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 overlay-wayland = { path = "../overlay-wayland", default-features = false }
+wayland-test-support = { path = "../wayland-test-support" }
 rustix = { version = "1.1.6", features = ["event", "fs", "std"] }
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.13", features = ["client", "server", "staging", "unstable"] }

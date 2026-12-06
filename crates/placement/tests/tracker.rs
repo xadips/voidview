@@ -12,7 +12,8 @@ use capture::{
 };
 use overlay::OverlaySurface;
 use placement::{HyprlandTracker, OverlayCoordinator, TrackTarget, TrackerEvent, TrackerOptions};
-use support::{FakeHyprland, LogEntry, MockCompositor, OutputSpec, T, await_configured};
+use support::{LogEntry, MockCompositor, OutputSpec, T, await_configured};
+use wayland_test_support::ipc::FakeHyprland;
 
 fn clients_json(
     monitor: i64,
@@ -61,10 +62,13 @@ fn fast_opts() -> TrackerOptions {
 
 #[test]
 fn monitor_change_remaps_overlay_and_gone_unmaps() {
-    let hypr = FakeHyprland::start(
-        clients_json(0, 1, [0, 0], [2560, 1440], 2, true),
-        monitors_json(1, 2, 1.6),
-    );
+    let hypr = FakeHyprland::start_with_events([
+        (
+            "j/clients",
+            clients_json(0, 1, [0, 0], [2560, 1440], 2, true),
+        ),
+        ("j/monitors", monitors_json(1, 2, 1.6)),
+    ]);
     let mock = MockCompositor::start(vec![
         OutputSpec {
             name: "DP-1",
@@ -208,10 +212,13 @@ fn monitor_change_remaps_overlay_and_gone_unmaps() {
 
 #[test]
 fn event_socket_loss_falls_back_to_polling_and_reconnects() {
-    let hypr = FakeHyprland::start(
-        clients_json(0, 1, [0, 0], [1920, 1080], 0, true),
-        monitors_json(1, 2, 1.0),
-    );
+    let hypr = FakeHyprland::start_with_events([
+        (
+            "j/clients",
+            clients_json(0, 1, [0, 0], [1920, 1080], 0, true),
+        ),
+        ("j/monitors", monitors_json(1, 2, 1.0)),
+    ]);
     let target = TrackTarget::Toplevel {
         identifier: "1800000c".into(),
         hyprland_address: Some(0x55d0_c2a3_b4c0),
@@ -264,10 +271,13 @@ fn event_socket_loss_falls_back_to_polling_and_reconnects() {
 
 #[test]
 fn consecutive_ipc_failures_emit_gone_and_recovery_re_emits_tracked() {
-    let hypr = FakeHyprland::start(
-        clients_json(0, 1, [0, 0], [1920, 1080], 2, true),
-        monitors_json(1, 2, 1.0),
-    );
+    let hypr = FakeHyprland::start_with_events([
+        (
+            "j/clients",
+            clients_json(0, 1, [0, 0], [1920, 1080], 2, true),
+        ),
+        ("j/monitors", monitors_json(1, 2, 1.0)),
+    ]);
     let target = TrackTarget::Toplevel {
         identifier: "1800000c".into(),
         hyprland_address: Some(0x55d0_c2a3_b4c0),

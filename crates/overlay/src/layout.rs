@@ -46,10 +46,6 @@ impl HudFrame {
         self
     }
 
-    pub const fn interface_scale(&self) -> f64 {
-        self.scale
-    }
-
     const fn is_calibration(&self) -> bool {
         self.scale == 1.0 && self.shift_x == 0.0
     }

@@ -7,7 +7,8 @@
 //! state machine's job, not this crate's.
 
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use thiserror::Error;
 
@@ -87,6 +88,34 @@ pub enum OverlayEvent {
     SurfaceLost(String),
     /// The overlay failed in a way it cannot recover from by itself.
     Failed(String),
+}
+
+/// A [`Wake`] that a surface can block on with a timeout.
+#[derive(Default)]
+pub struct WakeSignal {
+    pending: Mutex<bool>,
+    ready: Condvar,
+}
+
+impl Wake for WakeSignal {
+    fn wake(&self) {
+        *self.pending.lock().unwrap() = true;
+        self.ready.notify_one();
+    }
+}
+
+impl WakeSignal {
+    /// Blocks until woken or `timeout` elapses; returns whether a wake was pending.
+    pub fn wait(&self, timeout: Duration) -> bool {
+        let pending = self.pending.lock().unwrap();
+        let (mut pending, _) = self
+            .ready
+            .wait_timeout_while(pending, timeout, |p| !*p)
+            .unwrap();
+        let woke = *pending;
+        *pending = false;
+        woke
+    }
 }
 
 /// Wakes the overlay thread's blocking wait from any thread.

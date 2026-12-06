@@ -35,8 +35,6 @@ impl TempDir {
 #[derive(Clone)]
 pub enum Reply {
     Text(String),
-    /// Computed per request.
-    Dynamic(std::sync::Arc<dyn Fn() -> String + Send + Sync>),
     /// Keep the connection open and never answer.
     Stall,
 }
@@ -48,10 +46,74 @@ pub struct FakeHyprland {
     thread: Option<JoinHandle<()>>,
     replies: Arc<Mutex<HashMap<String, Reply>>>,
     requests: Arc<Mutex<Vec<String>>>,
+    events: Option<EventServer>,
+}
+
+/// The `.socket2.sock` side: accepted clients receive each emitted line in order.
+struct EventServer {
+    enabled: Arc<AtomicBool>,
+    clients: Arc<Mutex<Vec<UnixStream>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl EventServer {
+    fn start(socket: PathBuf, stop: Arc<AtomicBool>) -> Self {
+        let enabled = Arc::new(AtomicBool::new(true));
+        let clients: Arc<Mutex<Vec<UnixStream>>> = Arc::new(Mutex::new(Vec::new()));
+        let thread = {
+            let (socket, enabled, clients) = (socket.clone(), enabled.clone(), clients.clone());
+            std::thread::spawn(move || {
+                let mut listener: Option<UnixListener> = None;
+                while !stop.load(Ordering::SeqCst) {
+                    if enabled.load(Ordering::SeqCst) {
+                        if listener.is_none() {
+                            let _ = std::fs::remove_file(&socket);
+                            let l = UnixListener::bind(&socket).expect("bind .socket2.sock");
+                            l.set_nonblocking(true).expect("nonblocking");
+                            listener = Some(l);
+                        }
+                        if let Some(l) = &listener {
+                            match l.accept() {
+                                Ok((stream, _)) => {
+                                    let _ = stream.set_nonblocking(false);
+                                    clients.lock().expect("clients").push(stream);
+                                }
+                                Err(_) => std::thread::sleep(Duration::from_millis(2)),
+                            }
+                        }
+                    } else {
+                        if listener.take().is_some() {
+                            let _ = std::fs::remove_file(&socket);
+                        }
+                        clients.lock().expect("clients").clear();
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                let _ = std::fs::remove_file(&socket);
+            })
+        };
+        Self {
+            enabled,
+            clients,
+            thread: Some(thread),
+        }
+    }
 }
 
 impl FakeHyprland {
     pub fn start(replies: impl IntoIterator<Item = (&'static str, String)>) -> Self {
+        Self::start_inner(replies, false)
+    }
+
+    /// Like [`start`](Self::start), also serving `.socket2.sock` for event tests.
+    pub fn start_with_events(replies: impl IntoIterator<Item = (&'static str, String)>) -> Self {
+        Self::start_inner(replies, true)
+    }
+
+    fn start_inner(
+        replies: impl IntoIterator<Item = (&'static str, String)>,
+        with_events: bool,
+    ) -> Self {
         let dir = TempDir::new("hypr");
         let socket = dir.path().join(".socket.sock");
         let listener = UnixListener::bind(&socket).expect("bind fake hyprland socket");
@@ -79,6 +141,8 @@ impl FakeHyprland {
                 }
             })
         };
+        let events =
+            with_events.then(|| EventServer::start(dir.path().join(".socket2.sock"), stop.clone()));
         Self {
             _dir: dir,
             socket,
@@ -86,15 +150,12 @@ impl FakeHyprland {
             thread: Some(thread),
             replies,
             requests,
+            events,
         }
     }
 
     pub fn ipc(&self) -> HyprlandIpc {
         HyprlandIpc::at(&self.socket)
-    }
-
-    pub fn set_dynamic(&self, command: &str, make: impl Fn() -> String + Send + Sync + 'static) {
-        self.set(command, Reply::Dynamic(std::sync::Arc::new(make)));
     }
 
     pub fn set(&self, command: &str, reply: Reply) {
@@ -107,12 +168,53 @@ impl FakeHyprland {
     pub fn requests(&self) -> Vec<String> {
         self.requests.lock().expect("requests").clone()
     }
+
+    pub fn set_clients(&self, json: String) {
+        self.set("j/clients", Reply::Text(json));
+    }
+
+    pub fn set_monitors(&self, json: String) {
+        self.set("j/monitors", Reply::Text(json));
+    }
+
+    fn events(&self) -> &EventServer {
+        self.events
+            .as_ref()
+            .expect("started with start_with_events")
+    }
+
+    /// Sends one event line to every connected event client.
+    pub fn emit_event(&self, line: &str) {
+        self.emit_raw_bytes(format!("{line}\n").as_bytes());
+    }
+
+    pub fn emit_raw_bytes(&self, bytes: &[u8]) {
+        let mut clients = self.events().clients.lock().expect("clients");
+        clients.retain_mut(|stream| stream.write_all(bytes).is_ok());
+    }
+
+    /// Closes the event socket and every connected client until `restore_event_socket`.
+    pub fn drop_event_socket(&self) {
+        let events = self.events();
+        events.enabled.store(false, Ordering::SeqCst);
+        events.clients.lock().expect("clients").clear();
+    }
+
+    pub fn restore_event_socket(&self) {
+        self.events().enabled.store(true, Ordering::SeqCst);
+    }
 }
 
 impl Drop for FakeHyprland {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Some(events) = &self.events {
+            events.clients.lock().expect("clients").clear();
+        }
         if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        if let Some(t) = self.events.as_mut().and_then(|e| e.thread.take()) {
             let _ = t.join();
         }
     }
@@ -136,10 +238,6 @@ fn serve(
     match reply {
         Some(Reply::Text(text)) => {
             let _ = stream.write_all(text.as_bytes());
-            None
-        }
-        Some(Reply::Dynamic(make)) => {
-            let _ = stream.write_all(make().as_bytes());
             None
         }
         Some(Reply::Stall) => Some(stream),

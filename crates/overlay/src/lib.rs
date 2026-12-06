@@ -31,7 +31,7 @@ pub use layout::{
 };
 pub use message::{
     ContentKind, Disconnected, HideReason, OverlayCommand, OverlayContent, OverlayEvent,
-    OverlayReceiver, OverlaySender, Wake, channel,
+    OverlayReceiver, OverlaySender, Wake, WakeSignal, channel,
 };
 pub use placement::{Placement, PlacementError, surface_buffer_size};
 pub use render::{CopyError, PixelOrder, RenderError, Renderer};

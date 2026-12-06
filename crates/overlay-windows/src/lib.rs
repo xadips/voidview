@@ -4,39 +4,15 @@
 mod window;
 
 use std::io;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use capture::{GameWindow, Scale120, WindowHandle};
 use overlay::{
     Damage, DrawList, OverlaySurface, Renderer, SurfaceConfig, SurfaceError, SurfaceEvent,
-    SurfaceKind, SurfaceTarget, Wake,
+    SurfaceKind, SurfaceTarget, Wake, WakeSignal,
 };
 use window::{Bitmap, NativeWindow};
-
-#[derive(Default)]
-struct Signal {
-    pending: Mutex<bool>,
-    ready: Condvar,
-}
-
-impl Wake for Signal {
-    fn wake(&self) {
-        *self.pending.lock().unwrap() = true;
-        self.ready.notify_one();
-    }
-}
-
-impl Signal {
-    fn wait(&self, timeout: Duration) {
-        let pending = self.pending.lock().unwrap();
-        let (mut pending, _) = self
-            .ready
-            .wait_timeout_while(pending, timeout, |p| !*p)
-            .unwrap();
-        *pending = false;
-    }
-}
 
 pub struct Win32Surface {
     window: NativeWindow,
@@ -46,7 +22,7 @@ pub struct Win32Surface {
     config: Option<SurfaceConfig>,
     pending: Option<SurfaceEvent>,
     ready: bool,
-    signal: Arc<Signal>,
+    signal: Arc<WakeSignal>,
     renderer: Renderer,
     bitmap: Option<Bitmap>,
     commits: u64,

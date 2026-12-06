@@ -22,6 +22,12 @@ use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::{
+    self, WpFractionalScaleV1,
+};
+use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
+use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols::xdg::shell::client::xdg_surface::{self, XdgSurface};
 use wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
 use wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
@@ -29,11 +35,27 @@ use wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
 /// Used when the compositor leaves the size to the client.
 const FALLBACK_SIZE: (i32, i32) = (640, 360);
 
-#[derive(Default)]
+/// Used instead when the fractional-scale client is left to pick its own size.
+const FRACTIONAL_FALLBACK_SIZE: (i32, i32) = (1280, 720);
+
 struct App {
     pending_serial: Option<u32>,
     size: (i32, i32),
+    scale_120: u32,
+    needs_commit: bool,
     closed: bool,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            pending_serial: None,
+            size: (0, 0),
+            scale_120: 120,
+            needs_commit: false,
+            closed: false,
+        }
+    }
 }
 
 pub struct SmokeClient {
@@ -44,13 +66,28 @@ pub struct SmokeClient {
 
 impl SmokeClient {
     pub fn start(stream: UnixStream, app_id: &'static str, title: &'static str) -> Self {
+        Self::start_inner(stream, app_id, title, false)
+    }
+
+    /// Like [`start`](Self::start), but follows the compositor's preferred fractional scale:
+    /// the buffer is sized in physical pixels and a viewport maps it to the logical size.
+    pub fn start_fractional(stream: UnixStream, app_id: &'static str, title: &'static str) -> Self {
+        Self::start_inner(stream, app_id, title, true)
+    }
+
+    fn start_inner(
+        stream: UnixStream,
+        app_id: &'static str,
+        title: &'static str,
+        fractional: bool,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let mapped = Arc::new(AtomicBool::new(false));
         let (stop2, mapped2) = (stop.clone(), mapped.clone());
         let thread = std::thread::Builder::new()
             .name("smoke-client".into())
             .spawn(move || {
-                if let Err(e) = run(stream, app_id, title, &stop2, &mapped2) {
+                if let Err(e) = run(stream, app_id, title, fractional, &stop2, &mapped2) {
                     eprintln!("smoke client: {e}");
                 }
             })
@@ -115,6 +152,7 @@ fn run(
     stream: UnixStream,
     app_id: &str,
     title: &str,
+    fractional: bool,
     stop: &AtomicBool,
     mapped: &AtomicBool,
 ) -> Result<(), String> {
@@ -131,8 +169,20 @@ fn run(
     let wm_base: XdgWmBase = globals
         .bind(&qh, 1..=2, ())
         .map_err(|e| format!("xdg_wm_base: {e}"))?;
+    let viewporter: Option<WpViewporter> = fractional
+        .then(|| globals.bind(&qh, 1..=1, ()).ok())
+        .flatten();
+    let scale_manager: Option<WpFractionalScaleManagerV1> = fractional
+        .then(|| globals.bind(&qh, 1..=1, ()).ok())
+        .flatten();
 
     let surface = compositor.create_surface(&qh, ());
+    let viewport: Option<WpViewport> = viewporter
+        .as_ref()
+        .map(|v| v.get_viewport(&surface, &qh, ()));
+    let _scale: Option<WpFractionalScaleV1> = scale_manager
+        .as_ref()
+        .map(|f| f.get_fractional_scale(&surface, &qh, ()));
     let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
     let toplevel = xdg.get_toplevel(&qh, ());
     toplevel.set_app_id(app_id.into());
@@ -146,16 +196,33 @@ fn run(
         queue
             .dispatch_pending(&mut app)
             .map_err(|e| format!("dispatch: {e}"))?;
-        if let Some(serial) = app.pending_serial.take() {
-            xdg.ack_configure(serial);
+        let serial = app.pending_serial.take();
+        if serial.is_some() || app.needs_commit {
+            if let Some(serial) = serial {
+                xdg.ack_configure(serial);
+            }
+            app.needs_commit = false;
             let (w, h) = if app.size.0 > 0 && app.size.1 > 0 {
                 app.size
+            } else if fractional {
+                FRACTIONAL_FALLBACK_SIZE
             } else {
                 FALLBACK_SIZE
             };
-            let (buffer, pool) = paint(&shm, &qh, w, h)?;
+            let (bw, bh) = if viewport.is_some() {
+                (
+                    ((w as u64 * u64::from(app.scale_120) + 60) / 120).max(1) as i32,
+                    ((h as u64 * u64::from(app.scale_120) + 60) / 120).max(1) as i32,
+                )
+            } else {
+                (w, h)
+            };
+            let (buffer, pool) = paint(&shm, &qh, bw, bh)?;
+            if let Some(viewport) = &viewport {
+                viewport.set_destination(w, h);
+            }
             surface.attach(Some(&buffer), 0, 0);
-            surface.damage_buffer(0, 0, w, h);
+            surface.damage_buffer(0, 0, bw, bh);
             surface.commit();
             if let Some((old, old_pool)) = held.replace((buffer, pool)) {
                 old.destroy();
@@ -250,7 +317,29 @@ impl Dispatch<XdgToplevel, ()> for App {
     }
 }
 
+impl Dispatch<WpFractionalScaleV1, ()> for App {
+    fn event(
+        app: &mut Self,
+        _: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && scale > 0
+            && app.scale_120 != scale
+        {
+            app.scale_120 = scale;
+            app.needs_commit = true;
+        }
+    }
+}
+
 delegate_noop!(App: WlCompositor);
+delegate_noop!(App: WpViewporter);
+delegate_noop!(App: WpViewport);
+delegate_noop!(App: WpFractionalScaleManagerV1);
 delegate_noop!(App: WlShmPool);
 delegate_noop!(App: ignore WlShm);
 delegate_noop!(App: ignore WlBuffer);

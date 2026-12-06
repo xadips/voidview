@@ -26,7 +26,7 @@ use crate::lines::{
     session_start_utc, stale_prefix_end,
 };
 use crate::process::{Detection, GameProcess, ProcessProbe};
-use crate::proton::{self, LineSource};
+use crate::proton;
 use crate::reward_log::{RewardLogEvent, RewardLogMachine};
 use crate::tail::{Chunk, Start, Tailer, read_tail};
 
@@ -355,7 +355,7 @@ fn step_session(
     let mut riven_lines = Vec::new();
     let prior_identity = session.proton.identity().map(str::to_owned);
     let mut proton_new_file = false;
-    if let Ok(chunk) = LineSource::poll(&mut session.proton) {
+    if let Ok(chunk) = session.proton.poll() {
         proton_new_file = prior_identity
             .as_deref()
             .zip(session.proton.identity())
