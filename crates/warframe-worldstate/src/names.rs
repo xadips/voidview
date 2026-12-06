@@ -86,22 +86,22 @@ pub fn node(id: &str) -> String {
     node_info(id).map_or_else(|| id.to_owned(), |info| info.value.clone())
 }
 
-/// A mission type key such as `MT_SURVIVAL`.
-pub fn mission_type(key: &str) -> String {
-    tables()
-        .mission_types
+/// The table's entry for `key`, else `key` without `prefix` made into words.
+fn named_or_humanized(table: &HashMap<String, String>, key: &str, prefix: &str) -> String {
+    table
         .get(key)
         .cloned()
-        .unwrap_or_else(|| humanize(key.strip_prefix("MT_").unwrap_or(key)))
+        .unwrap_or_else(|| humanize(key.strip_prefix(prefix).unwrap_or(key)))
+}
+
+/// A mission type key such as `MT_SURVIVAL`.
+pub fn mission_type(key: &str) -> String {
+    named_or_humanized(&tables().mission_types, key, "MT_")
 }
 
 /// A faction key such as `FC_GRINEER`.
 pub fn faction(key: &str) -> String {
-    tables()
-        .factions
-        .get(key)
-        .cloned()
-        .unwrap_or_else(|| humanize(key.strip_prefix("FC_").unwrap_or(key)))
+    named_or_humanized(&tables().factions, key, "FC_")
 }
 
 /// A relic tier from `Modifier`/`ActiveMissionTier` (`VoidT1`..`VoidT6`): name and number.
@@ -114,12 +114,7 @@ pub fn fissure_tier(key: &str) -> (String, u8) {
 
 /// A sortie modifier key such as `SORTIE_MODIFIER_HAZARD_FOG`.
 pub fn sortie_modifier(key: &str) -> String {
-    tables()
-        .sortie
-        .modifier_types
-        .get(key)
-        .cloned()
-        .unwrap_or_else(|| humanize(key.strip_prefix("SORTIE_MODIFIER_").unwrap_or(key)))
+    named_or_humanized(&tables().sortie.modifier_types, key, "SORTIE_MODIFIER_")
 }
 
 /// A sortie or Archon Hunt boss key and its faction, when known.

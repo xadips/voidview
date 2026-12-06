@@ -1,6 +1,4 @@
 use std::fs;
-#[cfg(feature = "live")]
-use std::io::Read;
 use std::io::Write;
 use std::path::PathBuf;
 #[cfg(feature = "live")]
@@ -114,15 +112,9 @@ impl RelicsRunHttp {
         let response = response
             .error_for_status()
             .map_err(|_| PriceFetch::Unavailable)?;
-        let mut body = Vec::new();
-        response
-            .take((MAX_DUMP_BYTES + 1) as u64)
-            .read_to_end(&mut body)
-            .map_err(|_| PriceFetch::Unavailable)?;
-        if body.len() > MAX_DUMP_BYTES {
-            return Err(PriceFetch::TooLarge);
-        }
-        Ok(body)
+        net::read_bounded(response, MAX_DUMP_BYTES)
+            .map_err(|_| PriceFetch::Unavailable)?
+            .ok_or(PriceFetch::TooLarge)
     }
 }
 

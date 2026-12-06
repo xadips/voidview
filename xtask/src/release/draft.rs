@@ -5,7 +5,6 @@ use std::process::Command;
 
 use clap::Parser;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use super::{Result, full_object_id, git, tag_ref, tag_version};
 use crate::package::{checksum, windows_update};
@@ -172,7 +171,7 @@ fn asset_digests(directory: &Path, version: &str) -> Result<BTreeMap<String, Str
     }
     expected.insert(
         "SHA256SUMS".into(),
-        format!("sha256:{:x}", Sha256::digest(&sums_bytes)),
+        format!("sha256:{}", recognize::models::sha256_hex(&sums_bytes)),
     );
     Ok(expected)
 }

@@ -13,7 +13,6 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,7 +241,7 @@ fn inferred_rarities(table: &Table) -> Vec<&'static str> {
 
 fn read<T: DeserializeOwned>(source: &Path, name: &str, digest: &str) -> Result<T, Box<dyn Error>> {
     let bytes = fs::read(source.join(name))?;
-    if format!("{:x}", Sha256::digest(&bytes)) != digest {
+    if recognize::models::sha256_hex(&bytes) != digest {
         return Err(format!("unexpected digest for {name}").into());
     }
     Ok(serde_json::from_slice(&bytes)?)

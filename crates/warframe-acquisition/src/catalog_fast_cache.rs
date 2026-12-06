@@ -85,7 +85,11 @@ pub(super) fn load(directory: &Path, bytes_read: &mut usize) -> Option<(u64, Vec
         return None;
     }
     let mut source_digest = Sha256::new();
-    io::copy(&mut source, &mut source_digest).ok()?;
+    io::copy(
+        &mut source,
+        &mut crate::catalog_generation::DigestWriter(&mut source_digest),
+    )
+    .ok()?;
     if header[8..40] != source_digest.finalize().as_slice()[..] {
         return None;
     }

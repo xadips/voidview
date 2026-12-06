@@ -6,8 +6,7 @@
 mod common;
 
 use recognize::{
-    Charset, ImageView, Interface, Layout, OcrRequest, PixelFormat, choice, models::PPOCR_V6_TINY,
-    riven,
+    ImageView, Interface, Layout, OcrRequest, PixelFormat, choice, models::PPOCR_V6_TINY, riven,
 };
 use std::path::Path;
 
@@ -62,12 +61,7 @@ fn both_selections_read_both_rolls_and_other_cycle_stages_do_not() {
                     .crop(riven::regions(data.width, data.height, Interface::Full).unwrap()[1])
                     .unwrap();
                 let mut output = engine
-                    .recognize_text(&OcrRequest {
-                        image: crop,
-                        layout: Layout::Block,
-                        charset: Charset::Any,
-                        max_choices: 0,
-                    })
+                    .recognize_text(&OcrRequest::text(crop, Layout::Block))
                     .unwrap();
                 assert!(riven::complete_card(&crop, &output, 1));
                 let line = output
@@ -135,12 +129,7 @@ fn measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
                     .unwrap();
                 selected_output = Some(
                     engine
-                        .recognize_text(&OcrRequest {
-                            image: crop,
-                            layout: Layout::Block,
-                            charset: Charset::Any,
-                            max_choices: 0,
-                        })
+                        .recognize_text(&OcrRequest::text(crop, Layout::Block))
                         .unwrap(),
                 );
             }

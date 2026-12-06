@@ -61,7 +61,7 @@ path = "src/lib.rs"
 version = "2"
 
 [dependencies.convert_case]
-version = "0.8.0"
+version = "0.10.0"
 
 [dependencies.cookie-factory]
 version = "0.3.3"

@@ -22,23 +22,22 @@ impl CatalogIndex {
 
     /// Resolve only when the preferred reward spelling identifies exactly one path.
     pub fn unique_part_path_for_reward(&self, reward_name: &str) -> Option<&str> {
-        let matching = |exact: bool| {
-            self.part_parents.keys().filter_map(move |path| {
-                let name = self.items.get(path.as_str())?.name();
-                (if exact {
-                    name == reward_name
-                } else {
-                    reward_name_matches(name, reward_name)
-                })
-                .then_some(path.as_str())
-            })
-        };
-        let mut exact = matching(true);
-        if let Some(path) = exact.next() {
-            return exact.next().is_none().then_some(path);
+        let mut exact = None;
+        let mut fuzzy = (None, 0_u8);
+        for path in self.part_parents.keys() {
+            let Some(metadata) = self.items.get(path.as_str()) else {
+                continue;
+            };
+            let name = metadata.name();
+            if name == reward_name {
+                if exact.replace(path.as_str()).is_some() {
+                    return None;
+                }
+            } else if fuzzy.1 < 2 && reward_name_matches(name, reward_name) {
+                fuzzy = (fuzzy.0.or(Some(path.as_str())), fuzzy.1 + 1);
+            }
         }
-        let mut fuzzy = matching(false);
-        let path = fuzzy.next()?;
-        fuzzy.next().is_none().then_some(path)
+        // Any exact spelling decides; fuzzy matches count only when no exact one exists.
+        exact.or(if fuzzy.1 == 1 { fuzzy.0 } else { None })
     }
 }

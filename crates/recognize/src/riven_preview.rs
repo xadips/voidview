@@ -1,6 +1,6 @@
 //! Recognizes the centered Full-interface Riven link preview from its card regions, excluding chat.
 
-use crate::{Charset, ImageView, Interface, Layout, OcrEngine, OcrError, OcrOutput, OcrRequest};
+use crate::{ImageView, Interface, Layout, OcrEngine, OcrError, OcrOutput, OcrRequest};
 use crate::{PixelFormat, PixelRect};
 
 #[path = "riven_preview_ink.rs"]
@@ -125,12 +125,8 @@ pub fn side_labels_unless(
         if cancelled() {
             return Ok(None);
         }
-        let output = engine.recognize_text(&OcrRequest {
-            image: frame.crop(rect)?,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        })?;
+        let output =
+            engine.recognize_text(&OcrRequest::text(frame.crop(rect)?, Layout::SingleLine))?;
         if cancelled() {
             return Ok(None);
         }
@@ -199,7 +195,7 @@ pub fn locate(frame: &ImageView<'_>, interface: Interface) -> Option<Located> {
         },
         rank,
     };
-    let scale = |n: u32| (u64::from(n) * u64::from(frame.width()) / 2560) as u32;
+    let scale = |n: u32| hud_geometry::scale_2560(n, frame.width());
     if ink_groups(frame, &candidate).is_some_and(|groups| {
         groups.len() >= 5
             && groups
@@ -311,12 +307,10 @@ pub fn read_unless(
     let Some(located) = located else {
         return Ok(Observation::Absent);
     };
-    let result = engine.recognize_text(&OcrRequest {
-        image: frame.crop(located.regions.text)?,
-        layout: Layout::Block,
-        charset: Charset::Any,
-        max_choices: 0,
-    });
+    let result = engine.recognize_text(&OcrRequest::text(
+        frame.crop(located.regions.text)?,
+        Layout::Block,
+    ));
     if cancelled() {
         return Ok(Observation::Cancelled);
     }
@@ -563,7 +557,7 @@ fn covers((top, bottom): (u32, u32), line: &crate::OcrLine) -> bool {
 
 fn ink_groups(frame: &ImageView<'_>, located: &Located) -> Option<Vec<(u32, u32)>> {
     let text = frame.crop(located.regions.text).ok()?;
-    let scale = |n: u32| (u64::from(n) * u64::from(frame.width()) / 2560) as u32;
+    let scale = |n: u32| hud_geometry::scale_2560(n, frame.width());
     let inset = scale(15);
     let minimum = scale(8).max(4) as usize;
     let bpp = frame.format().bytes_per_pixel();
@@ -604,15 +598,7 @@ fn ink_groups(frame: &ImageView<'_>, located: &Located) -> Option<Vec<(u32, u32)
 }
 
 fn scaled_rect(width: u32, x: u32, y: u32, w: u32, h: u32) -> PixelRect {
-    let scale = |n: u32| (u64::from(n) * u64::from(width) / 2560) as u32;
-    let left = scale(x);
-    let top = scale(y);
-    PixelRect {
-        x: left,
-        y: top,
-        width: scale(x + w) - left,
-        height: scale(y + h) - top,
-    }
+    hud_geometry::scaled_rect_2560(width, x, y, w, h)
 }
 
 fn has_preview_marker(frame: &ImageView<'_>) -> bool {
@@ -658,7 +644,7 @@ fn share(frame: &ImageView<'_>, rect: PixelRect, predicate: impl Fn(u8, u8, u8) 
 }
 
 fn detected_rank(frame: &ImageView<'_>) -> Option<u8> {
-    let scale = |n: u32| (u64::from(n) * u64::from(frame.width()) / 2560) as usize;
+    let scale = |n: u32| hud_geometry::scale_2560(n, frame.width()) as usize;
     let bpp = frame.format().bytes_per_pixel();
     let sample = |x, y| {
         let row = frame.row(scale(y) as u32);

@@ -3,7 +3,6 @@
 #[cfg(feature = "live")]
 use std::{
     collections::HashMap,
-    io::Read,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -161,18 +160,11 @@ impl WarframeMarketHttp {
         let Ok(response) = response.error_for_status() else {
             return PriceLookup::Unavailable;
         };
-        let mut body = Vec::new();
-        if response
-            .take((MAX_ORDERS_BYTES + 1) as u64)
-            .read_to_end(&mut body)
-            .is_err()
-        {
-            return PriceLookup::Unavailable;
+        match net::read_bounded(response, MAX_ORDERS_BYTES) {
+            Err(_) => PriceLookup::Unavailable,
+            Ok(None) => PriceLookup::Oversize,
+            Ok(Some(body)) => lowest_sell_top(&body, subtype),
         }
-        if body.len() > MAX_ORDERS_BYTES {
-            return PriceLookup::Oversize;
-        }
-        lowest_sell_top(&body, subtype)
     }
 }
 

@@ -696,23 +696,14 @@ mod tests {
         }
         let set = CandidateSet::new(["ab", "ba"]);
         let ids: Vec<CandidateId> = set.ids().collect();
-        let request = OcrRequest {
-            image: ImageView::gray(64, 24, &data).unwrap(),
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        };
+        let request = OcrRequest::text(ImageView::gray(64, 24, &data).unwrap(), Layout::SingleLine);
         engine.score_candidates(&request, &set, &ids).unwrap();
         let cached = engine.last.as_ref().unwrap();
         assert!(!cached.rows.is_empty());
         assert!(cached.rows.iter().all(|row| row.unrestricted.is_none()));
         let run = |engine: &mut PpOcrEngine<Scripted>, data: &[u8]| {
-            let request = OcrRequest {
-                image: ImageView::gray(64, 24, data).unwrap(),
-                layout: Layout::SingleLine,
-                charset: Charset::Any,
-                max_choices: 0,
-            };
+            let request =
+                OcrRequest::text(ImageView::gray(64, 24, data).unwrap(), Layout::SingleLine);
             engine.recognize(&request).unwrap();
             let after_read = engine.backend.seen_widths.len();
             let scores = engine.score_candidates(&request, &set, &ids).unwrap();

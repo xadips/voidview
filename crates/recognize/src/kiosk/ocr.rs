@@ -5,10 +5,10 @@ use std::collections::HashMap;
 
 use super::geometry::{BASKET_ROWS, Layout};
 use super::matching::{best_match, score_of, shortlist};
-use super::prep::{FrameLuma, gray_floor, prepare_crop};
+use super::prep::{FrameLuma, gray_floor};
 use crate::candidates::{CandidateSet, Rescore, engine_pick};
-use crate::engine::{Charset, Layout as TextLayout, OcrEngine, OcrError, OcrRequest};
-use crate::image::prep::{CropPrep, prepare_gray_view};
+use crate::engine::{Layout as TextLayout, OcrEngine, OcrError, OcrRequest};
+use crate::image::prep::{CropPrep, PreparedCrop, prepare_gray_view, prepare_view};
 use crate::image::{ImageView, PixelRect};
 use crate::interface::Interface;
 
@@ -595,12 +595,7 @@ fn read_text(
         return Ok(text);
     }
     let prepared = prepared(crop, prep);
-    let request = OcrRequest {
-        image: prepared.as_ref().map_or(*crop, |p| p.view()),
-        layout,
-        charset: Charset::Any,
-        max_choices: 0,
-    };
+    let request = OcrRequest::text(prepared.as_ref().map_or(*crop, |p| p.view()), layout);
     let text = match lane {
         Lane::Name if matches!(rescore, Rescore::Engine { .. }) => engine.recognize(&request)?,
         Lane::Name => engine.recognize_text(&request)?,
@@ -645,9 +640,9 @@ fn band_has_text(band: &ImageView<'_>) -> bool {
 }
 
 /// The prepared pixels of `crop` for `prep`; `None` when the engine reads the crop itself.
-fn prepared(crop: &ImageView<'_>, prep: CropPrep) -> Option<super::prep::PreparedCrop> {
+fn prepared(crop: &ImageView<'_>, prep: CropPrep) -> Option<PreparedCrop> {
     match prep {
-        CropPrep::Binarised => Some(prepare_crop(crop)),
+        CropPrep::Binarised => Some(prepare_view(crop)),
         CropPrep::Gray => Some(prepare_gray_view(crop)),
         CropPrep::Raw => None,
     }
@@ -721,12 +716,10 @@ fn read_crop(
         // The engine scores the crop it read; a cached text has no read behind it, so the crop
         // goes through once more.
         let prepared = prepared(crop, prep);
-        let request = OcrRequest {
-            image: prepared.as_ref().map_or(*crop, |p| p.view()),
-            layout: TextLayout::Block,
-            charset: Charset::Any,
-            max_choices: 0,
-        };
+        let request = OcrRequest::text(
+            prepared.as_ref().map_or(*crop, |p| p.view()),
+            TextLayout::Block,
+        );
         if let Some(id) = engine_pick(engine, &request, candidates, &near)?
             && id != found.id
             && let Some(score) = score_of(&text, candidates, id)
@@ -780,6 +773,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::Charset;
     use crate::engine::{Layout, OcrLine, OcrOutput, OcrWord};
     use crate::fake::{FakeEngine, FakeScript};
     use crate::kiosk::testing::{TestFrame, corpus_frame, fixture_frame};

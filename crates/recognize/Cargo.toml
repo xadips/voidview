@@ -21,7 +21,7 @@ rten = ["dep:rten", "dep:rten-tensor"]
 platform = { path = "../platform", optional = true }
 hud-geometry = { path = "../hud-geometry" }
 warframe-domain = { path = "../warframe-domain" }
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 pic-scale = { version = "=0.7.14", default-features = false, features = ["sse", "avx", "neon"] }
 thiserror.workspace = true
 rten = { version = "0.28", default-features = false, features = ["onnx_format"], optional = true }

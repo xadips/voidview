@@ -4,7 +4,6 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::{Result, Target, archive, checksum};
 
@@ -76,7 +75,7 @@ pub(crate) fn read(directory: &Path, version: &str) -> Result<Option<VerifiedFee
     }
     Ok(Some(VerifiedFeed {
         feed,
-        digest: format!("sha256:{:x}", Sha256::digest(&bytes)),
+        digest: format!("sha256:{}", recognize::models::sha256_hex(&bytes)),
     }))
 }
 

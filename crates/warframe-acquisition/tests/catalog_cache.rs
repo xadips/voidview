@@ -252,8 +252,10 @@ fn streaming_download_preserves_exact_canonical_generation_and_validates_before_
     digest.update(100_u64.to_le_bytes());
     digest.update(canonical.as_bytes());
     let hash = digest.finalize();
-    let expected =
-        format!("{{\"fetched_unix\":100,\"catalog\":{canonical},\"content_hash\":\"{hash:x}\"}}");
+    let expected = format!(
+        "{{\"fetched_unix\":100,\"catalog\":{canonical},\"content_hash\":\"{}\"}}",
+        hex(&hash)
+    );
     assert_eq!(
         fs::read_to_string(dir.path().join("catalog-generation.json")).unwrap(),
         expected
@@ -551,11 +553,11 @@ fn relic_stream_preserves_canonical_hash_and_rejects_bad_refreshes() {
     digest.update(100_u64.to_le_bytes());
     digest.update(canonical.as_bytes());
     let mut dated = Sha256::new();
-    dated.update(format!("{:x}", digest.finalize()));
+    dated.update(hex(&digest.finalize()));
     dated.update(b"2026-07-24");
     let expected = format!(
-        "{{\"fetched_unix\":100,\"catalog\":{canonical},\"content_hash\":\"{:x}\",\"snapshot_date\":\"2026-07-24\"}}",
-        dated.finalize()
+        "{{\"fetched_unix\":100,\"catalog\":{canonical},\"content_hash\":\"{}\",\"snapshot_date\":\"2026-07-24\"}}",
+        hex(&dated.finalize())
     );
     let path = dir.path().join("relic-generation.json");
     assert_eq!(fs::read_to_string(&path).unwrap(), expected);
@@ -635,4 +637,8 @@ fn relic_cached_generation_accepts_legacy_order_and_duplicate_row_fields() {
     ]);
     fs::write(path, serde_json::to_vec(&sequence).unwrap()).unwrap();
     assert_eq!(cache.load_cached().unwrap().fetched_unix(), 100);
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

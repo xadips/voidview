@@ -26,7 +26,7 @@ pub use matching::{
     CATALOG_MATCH_FLOOR, CardCandidates, MATCH_FLOOR, PARTIAL_MATCH_FLOOR, RewardEntry,
     best_card_match, best_match, edit_distance, output_text, text_groups,
 };
-pub use names::{names_logged_reward, reward_name_matches, without_quantity};
+pub use names::names_logged_reward;
 pub use prep::{
     CropPrep, PreparedCrop, UPSCALE, normalize_contrast, prepare_crop, threshold_inverted,
 };

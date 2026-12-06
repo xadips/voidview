@@ -1,7 +1,7 @@
 //! Reads reward cards in screen order and matches them against the squad's known rewards.
 
 use crate::candidates::{CandidateSet, Rescore, engine_pick, normalise};
-use crate::engine::{Charset, Layout, OcrEngine, OcrError, OcrRequest};
+use crate::engine::{Layout, OcrEngine, OcrError, OcrRequest};
 pub use crate::image::prep::CropPrep;
 use crate::image::{ImageError, ImageView};
 use crate::interface::Interface;
@@ -279,12 +279,7 @@ fn with_slot_request<R>(
         }
         CropPrep::Raw => frame.crop(rect)?,
     };
-    read(&OcrRequest {
-        image,
-        layout,
-        charset: Charset::Any,
-        max_choices: 0,
-    })
+    read(&OcrRequest::text(image, layout))
 }
 
 /// The engine's text for one title slot of a `cards`-card layout, in the shape the matcher's
@@ -306,6 +301,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::Charset;
     use crate::engine::{OcrLine, OcrOutput, OcrWord};
     use crate::fake::{FakeEngine, FakeScript};
     use crate::image::{PixelFormat, PixelRect};

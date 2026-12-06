@@ -29,14 +29,7 @@ impl CatalogIndex {
                 Some(Category::Frame | Category::Weapon | Category::Companion)
             )
         {
-            self.equipment_groups
-                .entry(item.unique_name.clone())
-                .and_modify(|previous| {
-                    if *previous != group {
-                        *previous = None;
-                    }
-                })
-                .or_insert(group);
+            super::merge_unique(&mut self.equipment_groups, &item.unique_name, group);
         }
     }
 

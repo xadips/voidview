@@ -1,7 +1,6 @@
 use super::*;
 use crate::package::layout;
 use flate2::read::GzDecoder;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
 use tempfile::TempDir;
@@ -138,7 +137,7 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
     );
     let expected_sums = sorted
         .iter()
-        .map(|name| format!("{:x}  {name}\n", Sha256::digest(&first[*name])))
+        .map(|name| format!("{}  {name}\n", recognize::models::sha256_hex(&first[*name])))
         .collect::<String>();
     assert_eq!(first["SHA256SUMS"], expected_sums.as_bytes());
     assert_eq!(first[names[0]], fs::read(&fixture.args.windows).unwrap());
@@ -148,7 +147,7 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
         serde_json::json!({
             "version": "0.1.0",
             "filename": names[0],
-            "sha256": format!("{:x}", Sha256::digest(&first[names[0]])),
+            "sha256": recognize::models::sha256_hex(&first[names[0]]),
             "size": first[names[0]].len(),
         })
     );

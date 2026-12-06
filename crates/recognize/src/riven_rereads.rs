@@ -3,7 +3,7 @@
 //! raise confidence of identical text; none can add, remove or reorder a row.
 
 use super::signed_number;
-use crate::{Charset, ImageView, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
+use crate::{ImageView, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
 
 fn row_text(line: &crate::OcrLine) -> String {
     line.words
@@ -167,12 +167,7 @@ pub(super) fn retry_ornaments_and_floor(
                     format,
                     &data,
                 )?;
-                let retry = engine.recognize_text(&OcrRequest {
-                    image,
-                    layout: Layout::SingleLine,
-                    charset: Charset::Any,
-                    max_choices: 0,
-                })?;
+                let retry = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine))?;
                 if cancelled() {
                     return Ok(());
                 }
@@ -199,12 +194,7 @@ pub(super) fn retry_ornaments_and_floor(
             width: crop.width() - inset * 2,
             height,
         })?;
-        let retry = engine.recognize_text(&OcrRequest {
-            image: row,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        })?;
+        let retry = engine.recognize_text(&OcrRequest::text(row, Layout::SingleLine))?;
         if let [replacement] = retry.lines.as_slice()
             && replacement.confidence >= 0.90
             && row_text(replacement) == current

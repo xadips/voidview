@@ -152,7 +152,7 @@ fn write_verified(
         ));
     }
     let digest = hasher.finalize();
-    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = models::hex_lower(&digest);
     if hex != file.sha256 {
         return Err(format!(
             "{label}: SHA-256 mismatch (got {hex}); refusing the file"

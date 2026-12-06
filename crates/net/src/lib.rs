@@ -19,6 +19,15 @@ pub const USER_AGENT: &str = concat!(
     " (+https://github.com/xadips/voidview)"
 );
 
+/// Read a body of at most `limit` bytes. Reads one byte beyond the limit to detect an oversized
+/// body and returns `None` for it; a read error is returned as is.
+pub fn read_bounded(body: impl std::io::Read, limit: usize) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    body.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    Ok((bytes.len() <= limit).then_some(bytes))
+}
+
 /// Install the workspace's one crypto provider, idempotently.
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -200,6 +209,30 @@ mod tests {
             "user-agent: {}\r\n",
             USER_AGENT.to_ascii_lowercase()
         )));
+    }
+
+    #[test]
+    fn a_bounded_read_accepts_the_limit_and_refuses_one_byte_over() {
+        use std::io::Read;
+        let body = |length: u64| std::io::repeat(b'x').take(length);
+        assert_eq!(read_bounded(body(0), 4).unwrap(), Some(Vec::new()));
+        assert_eq!(read_bounded(body(4), 4).unwrap(), Some(vec![b'x'; 4]));
+        assert_eq!(read_bounded(body(5), 4).unwrap(), None);
+        assert_eq!(read_bounded(body(u64::MAX / 2), 4).unwrap(), None);
+    }
+
+    #[test]
+    fn a_bounded_read_reports_the_read_error() {
+        struct Failing;
+        impl std::io::Read for Failing {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::TimedOut.into())
+            }
+        }
+        assert_eq!(
+            read_bounded(Failing, 4).unwrap_err().kind(),
+            std::io::ErrorKind::TimedOut
+        );
     }
 
     #[test]

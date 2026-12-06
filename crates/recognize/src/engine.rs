@@ -40,6 +40,18 @@ pub struct OcrRequest<'a> {
     pub max_choices: u8,
 }
 
+impl<'a> OcrRequest<'a> {
+    /// Unconstrained text with no per-symbol alternatives.
+    pub fn text(image: ImageView<'a>, layout: Layout) -> Self {
+        Self {
+            image,
+            layout,
+            charset: Charset::Any,
+            max_choices: 0,
+        }
+    }
+}
+
 /// Recognised text. Every confidence is normalised to `0.0..=1.0`; an engine reporting another
 /// scale (say 0..100) converts and clamps before it returns.
 #[derive(Debug, Clone, PartialEq)]

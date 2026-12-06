@@ -399,7 +399,7 @@ impl MarketItems {
             body: None,
         })?;
         match response.status {
-            200..=299 if response.body.len() <= 512 * 1024 => self
+            200..=299 if response.body.len() <= MAX_SET_BYTES => self
                 .parse_set_response(root_id, slug, &response.body)
                 .map(|set| (set, response.body)),
             429 => Err(MarketError::RateLimited),
@@ -416,7 +416,7 @@ impl MarketItems {
         slug: &str,
         body: &[u8],
     ) -> Result<MarketSet, MarketError> {
-        if self.set_slug(root_id) != Some(slug) || body.len() > 512 * 1024 {
+        if self.set_slug(root_id) != Some(slug) || body.len() > MAX_SET_BYTES {
             return Err(MarketError::Malformed);
         }
         let response: SetResponse =
@@ -659,6 +659,9 @@ impl ItemEntry {
     }
 }
 
+/// Largest accepted item-set response body.
+const MAX_SET_BYTES: usize = 512 * 1024;
+
 /// A relic refinement's two vocabularies: the metal tier the game suffixes onto the path, and the
 /// lowercase subtype the market publishes. These four pairs are the whole vocabulary in both
 /// directions.
@@ -686,15 +689,9 @@ fn refinement_of(path: &str) -> Option<(&str, &str)> {
 /// The metal tier a market subtype puts back on a relic's path, the reverse direction of
 /// `refinement_of`, over the same vocabulary.
 fn tier_suffix(subtype: &str) -> Option<&'static str> {
-    const TIERS: [(&str, &str); 4] = [
-        ("intact", "Bronze"),
-        ("exceptional", "Silver"),
-        ("flawless", "Gold"),
-        ("radiant", "Platinum"),
-    ];
-    TIERS
+    REFINEMENTS
         .into_iter()
-        .find_map(|(word, suffix)| (word == subtype).then_some(suffix))
+        .find_map(|(suffix, word)| (word == subtype).then_some(suffix))
 }
 
 /// Whether `gameRef` identifies one collection row. Most paths join exactly; relic entries name

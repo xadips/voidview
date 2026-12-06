@@ -15,26 +15,16 @@ impl CatalogIndex {
                 if let Ok(name) = validated_name(&component.name)
                     && name != "Blueprint"
                 {
-                    self.component_names
-                        .entry(component.unique_name.clone())
-                        .and_modify(|old| {
-                            if old.as_deref().is_some_and(|old| old != name) {
-                                *old = None;
-                            }
-                        })
-                        .or_insert(Some(name));
+                    super::merge_unique(
+                        &mut self.component_names,
+                        &component.unique_name,
+                        Some(name),
+                    );
                 }
                 let Ok(Some(image)) = validated_image_name(component.image_name.as_deref()) else {
                     continue;
                 };
-                self.component_art
-                    .entry(component.unique_name.clone())
-                    .and_modify(|old| {
-                        if old.as_deref().is_some_and(|old| old != image) {
-                            *old = None;
-                        }
-                    })
-                    .or_insert(Some(image));
+                super::merge_unique(&mut self.component_art, &component.unique_name, Some(image));
             }
         }
     }

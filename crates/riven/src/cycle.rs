@@ -233,10 +233,9 @@ fn damage_icon_name(name: &str) -> Option<&str> {
     crate::analysis::DAMAGE_STATS
         .iter()
         .find_map(|(_, canonical)| {
-            if remainder.eq_ignore_ascii_case(canonical)
-                || (canonical.starts_with('I')
-                    && remainder.starts_with('l')
-                    && remainder[1..].eq_ignore_ascii_case(&canonical[1..]))
+            if (canonical.starts_with('I')
+                && remainder.starts_with('l')
+                && remainder[1..].eq_ignore_ascii_case(&canonical[1..]))
                 || remainder
                     .chars()
                     .map(|letter| match letter {

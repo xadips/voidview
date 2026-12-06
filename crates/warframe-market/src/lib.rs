@@ -36,8 +36,8 @@ pub use items::{ItemShape, Listing, MAX_ITEMS_BYTES, MarketItems, MarketSet, Set
 
 mod quotes;
 pub use quotes::{
-    BookOrder, LiveQuote, MAX_QUOTES_BYTES, OnlineStatus, OrderBook, lowest_online_sell,
-    plain_trader_name, public_order_book,
+    BookOrder, LiveQuote, MAX_QUOTES_BYTES, OnlineStatus, OrderBook, plain_trader_name,
+    public_order_book,
 };
 
 mod orders;

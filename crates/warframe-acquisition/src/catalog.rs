@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use warframe_domain::{CatalogItem, Category, DomainError, InventoryEntry, ItemId};
+use warframe_domain::{
+    CatalogItem, Category, DomainError, InventoryEntry, ItemId, is_catalog_path, is_image_file_name,
+};
 
 use crate::catalog_inventory::{
     InventoryWeaponPartSection, InventoryWeaponSection, weapon_part_section, weapon_section,
@@ -92,6 +94,18 @@ impl CatalogMetadata {
     pub const fn ducats(&self) -> u32 {
         self.ducats
     }
+}
+
+/// Record `value` for `key`. A second, different value leaves the entry `None`: the catalogue
+/// disagrees with itself, so nothing is known.
+fn merge_unique<T: PartialEq>(map: &mut BTreeMap<String, Option<T>>, key: &str, value: Option<T>) {
+    map.entry(key.to_owned())
+        .and_modify(|previous| {
+            if *previous != value {
+                *previous = None;
+            }
+        })
+        .or_insert(value);
 }
 
 #[derive(Debug, Error, Eq, PartialEq)]
@@ -240,15 +254,11 @@ impl CatalogIndex {
                     _ => None,
                 };
                 if let Some(subtype) = subtype {
-                    index
-                        .primary_weapon_subtypes
-                        .entry(item.unique_name.clone())
-                        .and_modify(|previous| {
-                            if *previous != Some(subtype) {
-                                *previous = None
-                            }
-                        })
-                        .or_insert(Some(subtype));
+                    merge_unique(
+                        &mut index.primary_weapon_subtypes,
+                        &item.unique_name,
+                        Some(subtype),
+                    );
                 }
             }
             index.insert(
@@ -353,26 +363,20 @@ impl CatalogIndex {
             &item.item_type,
             item.masterable,
         );
-        self.inventory_weapon_sections
-            .entry(item.unique_name.clone())
-            .and_modify(|previous| {
-                if *previous != section {
-                    *previous = None;
-                }
-            })
-            .or_insert(section);
+        merge_unique(
+            &mut self.inventory_weapon_sections,
+            &item.unique_name,
+            section,
+        );
     }
 
     fn index_weapon_part_section(&mut self, component: &WfcdComponent) {
         let section = weapon_part_section(&component.unique_name, &component.name);
-        self.inventory_weapon_part_sections
-            .entry(component.unique_name.clone())
-            .and_modify(|previous| {
-                if *previous != section {
-                    *previous = None;
-                }
-            })
-            .or_insert(section);
+        merge_unique(
+            &mut self.inventory_weapon_part_sections,
+            &component.unique_name,
+            section,
+        );
     }
 
     /// Ordinary recipes stay separate from Prime reward and selling indexes.
@@ -455,14 +459,11 @@ impl CatalogIndex {
                         };
                         (parent.unique_name.clone(), market_name)
                     });
-                    self.helper_component_market_names
-                        .entry(component.unique_name.clone())
-                        .and_modify(|previous| {
-                            if *previous != evidence {
-                                *previous = None;
-                            }
-                        })
-                        .or_insert(evidence);
+                    merge_unique(
+                        &mut self.helper_component_market_names,
+                        &component.unique_name,
+                        evidence,
+                    );
                 }
             }
         }
@@ -867,14 +868,7 @@ fn validated_name(name: &str) -> Result<String, CatalogError> {
 fn validated_image_name(image_name: Option<&str>) -> Result<Option<String>, CatalogError> {
     Ok(image_name.and_then(|value| {
         let value = value.trim();
-        (!value.is_empty()
-            && value.len() <= 256
-            && !value.contains('/')
-            && !value.contains('\\')
-            && value.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b' ')
-            }))
-        .then(|| base_shard_art(value))
+        is_image_file_name(value, 256).then(|| base_shard_art(value))
     }))
 }
 
@@ -890,5 +884,5 @@ fn base_shard_art(image_name: &str) -> String {
 }
 
 fn valid_unique_name(path: &str) -> bool {
-    path.starts_with("/Lotus/") && path.len() <= 512 && !path.ends_with('/')
+    is_catalog_path(path, 512) && !path.ends_with('/')
 }

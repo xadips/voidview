@@ -98,6 +98,18 @@ fn lenient_json(bytes: &[u8], what: &'static str) -> Result<Value, ExportError> 
     })
 }
 
+/// Each upgrade that names a Riven class and lists upgrade entries, with those entries.
+fn class_entries(upgrades: &[Value]) -> impl Iterator<Item = (RivenClass, &[Value])> {
+    upgrades.iter().filter_map(|upgrade| {
+        let class = upgrade
+            .get("uniqueName")
+            .and_then(Value::as_str)
+            .and_then(RivenClass::from_item_type)?;
+        let entries = upgrade.get("upgradeEntries").and_then(Value::as_array)?;
+        Some((class, entries.as_slice()))
+    })
+}
+
 fn classes_of(
     document: &Value,
 ) -> Result<BTreeMap<RivenClass, BTreeMap<String, Base>>, ExportError> {
@@ -106,17 +118,7 @@ fn classes_of(
         .and_then(Value::as_array)
         .ok_or(ExportError::Shape(UPGRADES_EXPORT))?;
     let mut classes = BTreeMap::new();
-    for upgrade in upgrades {
-        let Some(class) = upgrade
-            .get("uniqueName")
-            .and_then(Value::as_str)
-            .and_then(RivenClass::from_item_type)
-        else {
-            continue;
-        };
-        let Some(entries) = upgrade.get("upgradeEntries").and_then(Value::as_array) else {
-            continue;
-        };
+    for (class, entries) in class_entries(upgrades) {
         let bases: &mut BTreeMap<String, Base> = classes.entry(class).or_default();
         for entry in entries {
             let Some(tag) = entry.get("tag").and_then(Value::as_str) else {
@@ -157,17 +159,7 @@ fn affixes_of(document: &Value) -> BTreeMap<RivenClass, BTreeMap<String, Affixes
     let Some(upgrades) = document.get("ExportUpgrades").and_then(Value::as_array) else {
         return classes;
     };
-    for upgrade in upgrades {
-        let Some(class) = upgrade
-            .get("uniqueName")
-            .and_then(Value::as_str)
-            .and_then(RivenClass::from_item_type)
-        else {
-            continue;
-        };
-        let Some(entries) = upgrade.get("upgradeEntries").and_then(Value::as_array) else {
-            continue;
-        };
+    for (class, entries) in class_entries(upgrades) {
         for entry in entries {
             let (Some(tag), Some(prefix), Some(suffix)) = (
                 entry.get("tag").and_then(Value::as_str),

@@ -11,7 +11,7 @@ pub use rows::{
     without_stray_glyphs,
 };
 
-use crate::{Charset, ImageView, Interface, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
+use crate::{ImageView, Interface, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
 
 /// Text as OCR read it. The left and right sides are the old and new rolls, regardless of which
 /// is selected. OCR may leave individual values unread; callers must preserve that uncertainty.
@@ -68,7 +68,7 @@ pub fn regions(width: u32, height: u32, interface: Interface) -> Option<[PixelRe
         return None;
     }
     let scaled = |x: u32, y: u32, w: u32, h: u32| {
-        let s = |n: u32| (u64::from(n) * u64::from(width) / 2560) as u32;
+        let s = |n: u32| hud_geometry::scale_2560(n, width);
         PixelRect {
             x: s(x),
             y: s(y),
@@ -240,12 +240,7 @@ pub fn observe_slot_unless(
         return Ok(None);
     }
     let crop = frame.crop(rect)?;
-    let mut output = engine.recognize_text(&OcrRequest {
-        image: crop,
-        layout: Layout::Block,
-        charset: Charset::Any,
-        max_choices: 0,
-    })?;
+    let mut output = engine.recognize_text(&OcrRequest::text(crop, Layout::Block))?;
     if cancelled() {
         return Ok(None);
     }
@@ -280,26 +275,21 @@ pub fn observe_slot_unless(
 /// Unrecognized backgrounds or transitions return no geometry.
 pub fn comparison_occupancy(frame: &ImageView<'_>, interface: Interface) -> Option<[bool; 3]> {
     regions(frame.width(), frame.height(), interface)?;
-    let bpp = match frame.format() {
-        crate::PixelFormat::Rgb8 => 3,
-        crate::PixelFormat::Rgba8 => 4,
-        crate::PixelFormat::Gray8 => return None,
-    };
+    if frame.format() == crate::PixelFormat::Gray8 {
+        return None;
+    }
     let measure = |x: u32, width: u32| {
         let mut neutral = 0usize;
         let mut bright = 0usize;
-        for sy in 0..90 {
-            let y = (870 + sy * 2) * frame.height() / 1440;
-            let row = frame.row(y);
-            for sx in 0..120 {
-                let x = (x + sx * width / 120) * frame.width() / 2560;
-                let at = x as usize * bpp;
-                let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
+        sample_panel(
+            frame,
+            |sx| x + sx * width / 120,
+            |r, g, b| {
                 neutral += usize::from(r < 100 && r.abs_diff(g) < 15 && b.abs_diff(g) < 15);
                 bright +=
                     usize::from(r > 140 && r.saturating_sub(g) > 30 && b.saturating_sub(g) > 60);
-            }
-        }
+            },
+        );
         (neutral, bright)
     };
     let (centre_neutral, centre_bright) = measure(1100, 350);
@@ -378,12 +368,7 @@ fn retry_uncertain_continuations(
             width: crop.width() - inset * 2,
             height,
         })?;
-        let retry = engine.recognize_text(&OcrRequest {
-            image: row,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        })?;
+        let retry = engine.recognize_text(&OcrRequest::text(row, Layout::SingleLine))?;
         if cancelled() {
             return Ok(());
         }
@@ -468,12 +453,7 @@ fn retry_border_artifacts(
             width: crop.width() - inset * 2,
             height,
         })?;
-        let raw = engine.recognize_text(&OcrRequest {
-            image: row,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        })?;
+        let raw = engine.recognize_text(&OcrRequest::text(row, Layout::SingleLine))?;
         let [replacement] = raw.lines.as_slice() else {
             continue;
         };
@@ -486,12 +466,8 @@ fn retry_border_artifacts(
         if cancelled() {
             return Ok(());
         }
-        let check = engine.recognize_text(&OcrRequest {
-            image: prepared.view(),
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        })?;
+        let check =
+            engine.recognize_text(&OcrRequest::text(prepared.view(), Layout::SingleLine))?;
         if let [confirmed] = check.lines.as_slice()
             && confirmed.confidence >= 0.90
             && text(confirmed) == candidate
@@ -530,34 +506,24 @@ pub fn selected_geometry(frame: &ImageView<'_>, interface: Interface) -> bool {
 }
 
 fn single_card_background(frame: &ImageView<'_>) -> bool {
-    use crate::PixelFormat;
-    let bpp = match frame.format() {
-        PixelFormat::Rgb8 => 3,
-        PixelFormat::Rgba8 => 4,
-        PixelFormat::Gray8 => return false,
-    };
+    if frame.format() == crate::PixelFormat::Gray8 {
+        return false;
+    }
     let measure = |x: u32, width: u32| {
         let mut neutral = 0usize;
         let mut purple = 0usize;
         let mut bright = 0usize;
-        for sy in 0..90 {
-            let y = (870 + sy * 2) * frame.height() / 1440;
-            let row = frame.row(y);
-            for sx in 0..120 {
-                let x = (x + sx * width / 120) * frame.width() / 2560;
-                let at = x as usize * bpp;
-                let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
-                if r < 100 && r.abs_diff(g) < 15 && b.abs_diff(g) < 15 {
-                    neutral += 1;
-                }
-                if r > 35 && b.saturating_sub(r) > 10 && b.saturating_sub(g) > 25 {
-                    purple += 1;
-                }
-                if r > 140 && r.saturating_sub(g) > 30 && b.saturating_sub(g) > 60 {
-                    bright += 1;
-                }
-            }
-        }
+        sample_panel(
+            frame,
+            |sx| x + sx * width / 120,
+            |r, g, b| {
+                neutral += usize::from(r < 100 && r.abs_diff(g) < 15 && b.abs_diff(g) < 15);
+                purple +=
+                    usize::from(r > 35 && b.saturating_sub(r) > 10 && b.saturating_sub(g) > 25);
+                bright +=
+                    usize::from(r > 140 && r.saturating_sub(g) > 30 && b.saturating_sub(g) > 60);
+            },
+        );
         (neutral, purple, bright)
     };
     let (centre_neutral, _, centre_bright) = measure(1100, 350);
@@ -575,12 +541,9 @@ fn single_card_background(frame: &ImageView<'_>) -> bool {
 /// Confirm the empty comparison side still has the measured purple background and no card panel.
 /// Unknown themes or backgrounds fail this proof and force a fresh OCR read.
 pub fn empty_side_background(frame: &ImageView<'_>, slot: usize) -> bool {
-    use crate::PixelFormat;
-    let bpp = match frame.format() {
-        PixelFormat::Rgb8 => 3,
-        PixelFormat::Rgba8 => 4,
-        PixelFormat::Gray8 => return false,
-    };
+    if frame.format() == crate::PixelFormat::Gray8 {
+        return false;
+    }
     let x = match slot {
         0 => 690,
         2 => 1650,
@@ -588,19 +551,34 @@ pub fn empty_side_background(frame: &ImageView<'_>, slot: usize) -> bool {
     };
     let mut neutral = 0usize;
     let mut purple = 0usize;
+    sample_panel(
+        frame,
+        |sx| x + sx * 2,
+        |r, g, b| {
+            neutral += usize::from(r < 100 && r.abs_diff(g) < 15 && b.abs_diff(g) < 15);
+            purple += usize::from(r > 35 && b.saturating_sub(r) > 10 && b.saturating_sub(g) > 25);
+        },
+    );
+    let samples = 120 * 90;
+    neutral < samples * 3 / 100 && purple > samples / 5
+}
+
+/// Visit the RGB of the 120 x 90 calibrated panel grid. `column` maps a sample column to its
+/// calibrated x; rows start at y 870 in 2-pixel steps. The frame must not be Gray8.
+fn sample_panel(
+    frame: &ImageView<'_>,
+    column: impl Fn(u32) -> u32,
+    mut visit: impl FnMut(u8, u8, u8),
+) {
+    let bpp = frame.format().bytes_per_pixel();
     for sy in 0..90 {
         let y = (870 + sy * 2) * frame.height() / 1440;
         let row = frame.row(y);
         for sx in 0..120 {
-            let x = (x + sx * 2) * frame.width() / 2560;
-            let at = x as usize * bpp;
-            let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
-            neutral += usize::from(r < 100 && r.abs_diff(g) < 15 && b.abs_diff(g) < 15);
-            purple += usize::from(r > 35 && b.saturating_sub(r) > 10 && b.saturating_sub(g) > 25);
+            let at = (column(sx) * frame.width() / 2560) as usize * bpp;
+            visit(row[at], row[at + 1], row[at + 2]);
         }
     }
-    let samples = 120 * 90;
-    neutral < samples * 3 / 100 && purple > samples / 5
 }
 
 fn stat_block(text: &str) -> bool {
@@ -623,13 +601,11 @@ pub fn focused_rank(frame: &ImageView<'_>, interface: Interface) -> Option<u8> {
 // Eight bright cyan diamonds on the selected, centred card prove rank eight. Other ranks and
 // colour/scale settings are deliberately unknown rather than inferred from a partial pattern.
 fn maximum_rank(frame: &ImageView<'_>) -> Option<u8> {
-    use crate::PixelFormat;
-    let bpp = match frame.format() {
-        PixelFormat::Rgb8 => 3,
-        PixelFormat::Rgba8 => 4,
-        PixelFormat::Gray8 => return None,
-    };
-    let scale = |n: u32| (u64::from(n) * u64::from(frame.width()) / 2560) as usize;
+    if frame.format() == crate::PixelFormat::Gray8 {
+        return None;
+    }
+    let bpp = frame.format().bytes_per_pixel();
+    let scale = |n: u32| hud_geometry::scale_2560(n, frame.width()) as usize;
     let row = frame.row(scale(1184) as u32);
     for i in 0..8 {
         let x = scale(1210 + i * 21) * bpp;

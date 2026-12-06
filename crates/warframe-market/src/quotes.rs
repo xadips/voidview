@@ -114,19 +114,6 @@ struct User {
     ingame_name: Option<String>,
 }
 
-/// Fetch the full item list, because the market's top endpoint caps and sorts lots by
-/// platinum per trade, which can omit the lowest price per item. Uses API's PC default.
-/// `None` means a successful request with no eligible online sells.
-pub fn lowest_online_sell(
-    transport: &dyn MarketTransport,
-    listing: &Listing<'_>,
-) -> Result<Option<LiveQuote>, MarketError> {
-    Ok(public_order_book(transport, listing)?
-        .sells
-        .first()
-        .map(|order| order.quote))
-}
-
 /// Fetch both sides in one anonymous request using the API PC default scope.
 pub fn public_order_book(
     transport: &dyn MarketTransport,
@@ -254,6 +241,16 @@ mod tests {
             status: 200,
             requests: Mutex::new(Vec::new()),
         }
+    }
+    /// The cheapest eligible online sell from the full item list, `None` when there is none.
+    fn lowest_online_sell(
+        transport: &dyn MarketTransport,
+        listing: &Listing<'_>,
+    ) -> Result<Option<LiveQuote>, MarketError> {
+        Ok(public_order_book(transport, listing)?
+            .sells
+            .first()
+            .map(|order| order.quote))
     }
     fn listing() -> Listing<'static> {
         Listing {

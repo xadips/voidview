@@ -57,24 +57,12 @@ impl FrameLuma {
 }
 
 #[cfg(test)]
-use crate::image::prep::resize_catmull_rom;
-pub use crate::image::prep::{PreparedCrop, normalize_contrast, threshold_inverted};
-
-/// Luma, stretch, threshold, invert and 3x upscale of one label crop.
-///
-/// Crop preparation, written for a dark-on-light engine: a 58 px title band read
-/// poorly and a 174 px one exactly, hence the inversion. The upscale is
-/// Catmull-Rom as in the `image` crate (vertical pass first, `f32` between passes), which the
-/// reference swept against Nearest, Triangle and Lanczos3 on its labelled crops. The same
-/// preparation as the reward titles' ([`crate::image::prep::prepare_view`]).
-pub fn prepare_crop(crop: &ImageView<'_>) -> PreparedCrop {
-    crate::image::prep::prepare_view(crop)
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::image::luma;
+    use crate::image::prep::{
+        normalize_contrast, prepare_view as prepare_crop, resize_catmull_rom, threshold_inverted,
+    };
 
     #[test]
     fn the_locator_luma_floors_where_the_crop_luma_rounds() {

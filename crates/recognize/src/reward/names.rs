@@ -1,6 +1,6 @@
 //! How a card's name relates to the names other sources use for the same reward.
 
-pub use warframe_domain::{reward_name_matches, without_quantity};
+use warframe_domain::reward_name_matches;
 
 /// Whether a card is the reward EE.log logged. The log's reward takes the catalogue's spelling
 /// and a card the relic table's, which can add a count or a trailing `Blueprint`: the card
@@ -12,6 +12,7 @@ pub fn names_logged_reward(card: &str, logged: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use warframe_domain::without_quantity;
 
     #[test]
     fn a_stacked_reward_matches_the_item_it_stacks() {

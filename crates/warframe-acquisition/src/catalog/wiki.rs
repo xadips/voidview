@@ -57,14 +57,7 @@ impl CatalogIndex {
                 .collect();
             let evidence = Some(parent.unique_name.clone());
             for path in paths {
-                self.component_wiki_owners
-                    .entry(path)
-                    .and_modify(|previous| {
-                        if *previous != evidence {
-                            *previous = None;
-                        }
-                    })
-                    .or_insert_with(|| evidence.clone());
+                super::merge_unique(&mut self.component_wiki_owners, &path, evidence.clone());
             }
         }
     }

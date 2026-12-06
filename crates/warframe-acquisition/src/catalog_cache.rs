@@ -61,22 +61,49 @@ pub enum CatalogLoadSource {
     Network,
     StaleCache,
 }
-pub struct CatalogLoad {
-    index: CatalogIndex,
+/// A loaded catalogue and where it came from.
+pub struct CacheLoad<I> {
+    index: I,
     source: CatalogLoadSource,
     fetched_unix: u64,
+    snapshot_date: Option<String>,
 }
-impl CatalogLoad {
-    pub const fn index(&self) -> &CatalogIndex {
+
+pub type CatalogLoad = CacheLoad<CatalogIndex>;
+pub type RelicCatalogLoad = CacheLoad<RelicRewardIndex>;
+
+impl<I> CacheLoad<I> {
+    fn new(
+        index: I,
+        source: CatalogLoadSource,
+        fetched_unix: u64,
+        snapshot_date: Option<String>,
+    ) -> Self {
+        Self {
+            index,
+            source,
+            fetched_unix,
+            snapshot_date,
+        }
+    }
+
+    /// Publication date of the pinned snapshot, when verified.
+    pub fn snapshot_date(&self) -> Option<&str> {
+        self.snapshot_date.as_deref()
+    }
+
+    pub const fn index(&self) -> &I {
         &self.index
     }
-    pub fn into_index(self) -> CatalogIndex {
+
+    pub fn into_index(self) -> I {
         self.index
     }
 
     pub const fn source(&self) -> CatalogLoadSource {
         self.source
     }
+
     pub const fn fetched_unix(&self) -> u64 {
         self.fetched_unix
     }
@@ -88,35 +115,6 @@ pub enum CatalogCacheError {
     Unavailable,
     #[error("catalog cache could not be updated")]
     CacheWrite,
-}
-
-pub struct RelicCatalogLoad {
-    index: RelicRewardIndex,
-    source: CatalogLoadSource,
-    fetched_unix: u64,
-    snapshot_date: Option<String>,
-}
-
-impl RelicCatalogLoad {
-    pub fn snapshot_date(&self) -> Option<&str> {
-        self.snapshot_date.as_deref()
-    }
-
-    pub const fn index(&self) -> &RelicRewardIndex {
-        &self.index
-    }
-
-    pub fn into_index(self) -> RelicRewardIndex {
-        self.index
-    }
-
-    pub const fn source(&self) -> CatalogLoadSource {
-        self.source
-    }
-
-    pub const fn fetched_unix(&self) -> u64 {
-        self.fetched_unix
-    }
 }
 
 // Track inputs that are decoded into a fresh index. The streaming digest of a
@@ -182,11 +180,12 @@ impl CatalogCache {
                 if let Some(payload) = projection {
                     catalog_fast_cache::store(&self.directory, source_hash, now_unix, &payload);
                 }
-                return Ok(CatalogLoad {
+                return Ok(CatalogLoad::new(
                     index,
-                    source: CatalogLoadSource::Network,
-                    fetched_unix: now_unix,
-                });
+                    CatalogLoadSource::Network,
+                    now_unix,
+                    None,
+                ));
             }
         }
         self.load_cached_with_work(&mut work)
@@ -204,11 +203,12 @@ impl CatalogCache {
             catalog_fast_cache::load(&self.directory, &mut work.projection_bytes)
             && let Ok(index) = CatalogIndex::from_items(items)
         {
-            return Ok(CatalogLoad {
+            return Ok(CatalogLoad::new(
                 index,
-                source: CatalogLoadSource::StaleCache,
+                CatalogLoadSource::StaleCache,
                 fetched_unix,
-            });
+                None,
+            ));
         }
         let catalog_generation::LoadedGeneration {
             fetched_unix,
@@ -227,11 +227,12 @@ impl CatalogCache {
         if let Some(payload) = projection {
             catalog_fast_cache::store(&self.directory, source_hash, fetched_unix, &payload);
         }
-        Ok(CatalogLoad {
+        Ok(CatalogLoad::new(
             index,
-            source: CatalogLoadSource::StaleCache,
+            CatalogLoadSource::StaleCache,
             fetched_unix,
-        })
+            None,
+        ))
     }
 }
 
@@ -277,12 +278,12 @@ impl RelicCatalogCache {
                 catalog_generation::GenerationKind::Relics,
                 snapshot_date.as_deref(),
             )?;
-            return Ok(RelicCatalogLoad {
+            return Ok(RelicCatalogLoad::new(
                 index,
-                source: CatalogLoadSource::Network,
-                fetched_unix: now_unix,
+                CatalogLoadSource::Network,
+                now_unix,
                 snapshot_date,
-            });
+            ));
         }
         self.load_cached()
     }
@@ -302,11 +303,11 @@ impl RelicCatalogCache {
         if index.reward_names().next().is_none() {
             return Err(CatalogCacheError::Unavailable);
         }
-        Ok(RelicCatalogLoad {
+        Ok(RelicCatalogLoad::new(
             index,
-            source: CatalogLoadSource::StaleCache,
+            CatalogLoadSource::StaleCache,
             fetched_unix,
             snapshot_date,
-        })
+        ))
     }
 }

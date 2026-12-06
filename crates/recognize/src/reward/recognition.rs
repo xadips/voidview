@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::matching::RewardEntry;
-use super::names::{names_logged_reward, reward_name_matches};
+use super::names::names_logged_reward;
+use warframe_domain::reward_name_matches;
 
 /// One card as read: the reward it matched and the score it matched at.
 #[derive(Debug, Clone, PartialEq)]

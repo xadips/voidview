@@ -604,8 +604,7 @@ impl ObservedRows {
 }
 
 pub(super) fn validate_item_type(path: &str) -> bool {
-    path.starts_with("/Lotus/")
-        && path.len() <= 512
+    warframe_domain::is_catalog_path(path, 512)
         && path
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-'))

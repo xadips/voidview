@@ -4,7 +4,7 @@ use crate::candidates::normalise;
 use crate::engine::OcrOutput;
 use crate::matching::nearest;
 
-use super::names::reward_name_matches;
+use warframe_domain::reward_name_matches;
 
 /// Below this, a card's read is a failure rather than a guess to publish.
 pub use crate::matching::MATCH_FLOOR;

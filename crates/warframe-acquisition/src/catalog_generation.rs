@@ -69,9 +69,23 @@ impl CanonicalCatalog {
     }
 }
 
+/// `io::Write` adapter feeding a SHA-256 hasher (sha2 0.11 no longer implements `Write`).
+pub(crate) struct DigestWriter<'a>(pub(crate) &'a mut Sha256);
+
+impl Write for DigestWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 enum RowTarget<'a> {
     Download(&'a mut CanonicalCatalog),
-    Legacy(BufWriter<&'a mut Sha256>),
+    Legacy(BufWriter<DigestWriter<'a>>),
 }
 
 impl RowTarget<'_> {
@@ -292,7 +306,7 @@ impl<'de, T: serde::de::DeserializeOwned> DeserializeSeed<'de> for LegacyRows<'_
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
         deserializer.deserialize_seq(RowWriter::<T>(
-            RowTarget::Legacy(BufWriter::new(self.0)),
+            RowTarget::Legacy(BufWriter::new(DigestWriter(self.0))),
             PhantomData,
         ))
     }
@@ -408,14 +422,18 @@ pub(super) fn load<T: serde::de::DeserializeOwned>(
 }
 
 fn dated_hash(digest: Sha256, date: Option<&str>) -> String {
-    let hash = format!("{:x}", digest.finalize());
+    let hash = hex_lower(&digest.finalize());
     match date {
         Some(date) => {
             let mut digest = Sha256::new();
             digest.update(hash.as_bytes());
             digest.update(date.as_bytes());
-            format!("{:x}", digest.finalize())
+            hex_lower(&digest.finalize())
         }
         None => hash,
     }
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

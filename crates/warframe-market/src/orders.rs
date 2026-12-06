@@ -155,20 +155,53 @@ fn validate_order_id(order_id: &str) -> Result<(), MarketError> {
     Ok(())
 }
 
+/// A patch body: only the fields that are set are sent, in this order.
+#[derive(Serialize)]
+struct OrderPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    platinum: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quantity: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible: Option<bool>,
+}
+
+/// Validate the ID, send one authenticated write and read its outcome.
+fn write_order(
+    transport: &dyn MarketTransport,
+    token: &MarketToken,
+    order_id: &str,
+    method: Method,
+    suffix: &str,
+    body: Option<Zeroizing<Vec<u8>>>,
+) -> Result<MarketToken, MarketError> {
+    validate_order_id(order_id)?;
+    let response = transport.send(MarketRequest {
+        method,
+        url: format!("{API_V2}/order/{order_id}{suffix}"),
+        token: Some(token.clone()),
+        body,
+    })?;
+    write_outcome(response, token)
+}
+
+fn patch_order(
+    transport: &dyn MarketTransport,
+    token: &MarketToken,
+    order_id: &str,
+    patch: OrderPatch,
+) -> Result<MarketToken, MarketError> {
+    let body = Zeroizing::new(serde_json::to_vec(&patch).map_err(|_| MarketError::Rejected)?);
+    write_order(transport, token, order_id, Method::Patch, "", Some(body))
+}
+
 /// Take an order down.
 pub fn delete_order(
     transport: &dyn MarketTransport,
     token: &MarketToken,
     order_id: &str,
 ) -> Result<MarketToken, MarketError> {
-    validate_order_id(order_id)?;
-    let response = transport.send(MarketRequest {
-        method: Method::Delete,
-        url: format!("{API_V2}/order/{order_id}"),
-        token: Some(token.clone()),
-        body: None,
-    })?;
-    write_outcome(response, token)
+    write_order(transport, token, order_id, Method::Delete, "", None)
 }
 
 /// Lower an order to the quantity the player actually holds.
@@ -191,15 +224,12 @@ pub fn set_order_quantity(
     if quantity == 0 {
         return Err(MarketError::Rejected);
     }
-    let response = transport.send(MarketRequest {
-        method: Method::Patch,
-        url: format!("{API_V2}/order/{order_id}"),
-        token: Some(token.clone()),
-        body: Some(Zeroizing::new(
-            format!("{{\"quantity\":{quantity}}}").into_bytes(),
-        )),
-    })?;
-    write_outcome(response, token)
+    let patch = OrderPatch {
+        platinum: None,
+        quantity: Some(quantity),
+        visible: None,
+    };
+    patch_order(transport, token, order_id, patch)
 }
 
 /// Patch only the price of an existing order.
@@ -213,15 +243,12 @@ pub fn set_order_price(
     if !(1..=MAX_ORDER_PLATINUM).contains(&platinum) {
         return Err(MarketError::Rejected);
     }
-    let response = transport.send(MarketRequest {
-        method: Method::Patch,
-        url: format!("{API_V2}/order/{order_id}"),
-        token: Some(token.clone()),
-        body: Some(Zeroizing::new(
-            format!("{{\"platinum\":{platinum}}}").into_bytes(),
-        )),
-    })?;
-    write_outcome(response, token)
+    let patch = OrderPatch {
+        platinum: Some(platinum),
+        quantity: None,
+        visible: None,
+    };
+    patch_order(transport, token, order_id, patch)
 }
 
 /// Patch only visibility.
@@ -231,16 +258,12 @@ pub fn set_order_visibility(
     order_id: &str,
     visible: bool,
 ) -> Result<MarketToken, MarketError> {
-    validate_order_id(order_id)?;
-    let response = transport.send(MarketRequest {
-        method: Method::Patch,
-        url: format!("{API_V2}/order/{order_id}"),
-        token: Some(token.clone()),
-        body: Some(Zeroizing::new(
-            format!("{{\"visible\":{visible}}}").into_bytes(),
-        )),
-    })?;
-    write_outcome(response, token)
+    let patch = OrderPatch {
+        platinum: None,
+        quantity: None,
+        visible: Some(visible),
+    };
+    patch_order(transport, token, order_id, patch)
 }
 
 /// Record a sale of the requested number of units. The caller validates lot terms.
@@ -254,15 +277,15 @@ pub fn close_order(
     if !(1..=MAX_ORDER_QUANTITY).contains(&quantity) {
         return Err(MarketError::Rejected);
     }
-    let response = transport.send(MarketRequest {
-        method: Method::Post,
-        url: format!("{API_V2}/order/{order_id}/close"),
-        token: Some(token.clone()),
-        body: Some(Zeroizing::new(
-            format!("{{\"quantity\":{quantity}}}").into_bytes(),
-        )),
-    })?;
-    write_outcome(response, token)
+    let body = Zeroizing::new(format!("{{\"quantity\":{quantity}}}").into_bytes());
+    write_order(
+        transport,
+        token,
+        order_id,
+        Method::Post,
+        "/close",
+        Some(body),
+    )
 }
 
 /// Change the price and the count of a listing the player is looking at and editing on purpose.
@@ -287,15 +310,12 @@ pub fn update_order(
     {
         return Err(MarketError::Rejected);
     }
-    let response = transport.send(MarketRequest {
-        method: Method::Patch,
-        url: format!("{API_V2}/order/{order_id}"),
-        token: Some(token.clone()),
-        body: Some(Zeroizing::new(
-            format!("{{\"platinum\":{platinum},\"quantity\":{quantity}}}").into_bytes(),
-        )),
-    })?;
-    write_outcome(response, token)
+    let patch = OrderPatch {
+        platinum: Some(platinum),
+        quantity: Some(quantity),
+        visible: None,
+    };
+    patch_order(transport, token, order_id, patch)
 }
 
 /// A listing to publish: what the sell form collects, joined to what the item's shape demands.

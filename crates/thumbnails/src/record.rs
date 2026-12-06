@@ -30,7 +30,8 @@ pub(crate) const MAX_CACHE: u64 =
 
 pub(crate) fn cache_path(directory: &Path, url: &str) -> PathBuf {
     let digest = Sha256::digest(url.as_bytes());
-    directory.join(format!("v1-{digest:x}.rgba"))
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    directory.join(format!("v1-{hex}.rgba"))
 }
 
 pub(crate) fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, Error> {

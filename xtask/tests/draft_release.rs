@@ -8,9 +8,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Output;
 
+use recognize::models::sha256_hex;
 use repo::{Repo, ok};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 const VERSION: &str = "0.1.0";
 const TAG: &str = "v0.1.0";
@@ -62,7 +62,7 @@ impl Draft {
                 name.as_bytes().to_vec()
             };
             fs::write(assets.join(&name), &bytes).unwrap();
-            sums.push_str(&format!("{:x}  {name}\n", Sha256::digest(bytes)));
+            sums.push_str(&format!("{}  {name}\n", sha256_hex(&bytes)));
         }
         fs::write(assets.join("SHA256SUMS"), sums).unwrap();
         let bin = repo.temp.path().join("bin");
@@ -247,7 +247,7 @@ fn managed_draft_requires_a_feed_matching_the_windows_archive() {
     let valid = json!({
         "version": VERSION,
         "filename": filename,
-        "sha256": format!("{:x}", Sha256::digest(&archive)),
+        "sha256": sha256_hex(&archive),
         "size": archive.len(),
     });
     let write = |feed: &Value| {
@@ -262,8 +262,8 @@ fn managed_draft_requires_a_feed_matching_the_windows_archive() {
             let name = path.file_name().unwrap().to_str().unwrap();
             if name != "SHA256SUMS" {
                 sums.push_str(&format!(
-                    "{:x}  {name}\n",
-                    Sha256::digest(fs::read(path.parent().unwrap().join(name)).unwrap())
+                    "{}  {name}\n",
+                    sha256_hex(&fs::read(path.parent().unwrap().join(name)).unwrap())
                 ));
             }
         }
@@ -418,7 +418,7 @@ fn upload(files: &[&str], state: &mut Value, directory: &std::path::Path) {
             fs::write(directory.join("interrupted"), []).unwrap();
             break;
         }
-        let digest = Sha256::digest(fs::read(file).unwrap());
-        assets.push(json!({"id": id, "name": file, "state": "uploaded", "digest": format!("sha256:{digest:x}")}));
+        let digest = sha256_hex(&fs::read(file).unwrap());
+        assets.push(json!({"id": id, "name": file, "state": "uploaded", "digest": format!("sha256:{digest}")}));
     }
 }

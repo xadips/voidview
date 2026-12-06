@@ -129,14 +129,8 @@ struct RelicRewardItem {
 /// Only a filename from WFCD can be appended to the fixed artwork origin.
 fn image_name(name: Option<&str>) -> Option<String> {
     let name = name?.trim();
-    (!name.is_empty()
-        && name != "."
-        && name != ".."
-        && name.len() <= 256
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b' ')))
-    .then(|| name.to_owned())
+    (name != "." && name != ".." && warframe_domain::is_image_file_name(name, 256))
+        .then(|| name.to_owned())
 }
 
 /// Project a usable table without making unrelated item records depend on its shape.

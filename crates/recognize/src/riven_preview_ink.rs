@@ -410,7 +410,7 @@ fn tight_band_rect(
     if bpp < 3 {
         return None;
     }
-    let scale = |n: u32| (u64::from(n) * u64::from(frame.width()) / 2560) as u32;
+    let scale = |n: u32| hud_geometry::scale_2560(n, frame.width());
     let pad = scale(8).max(1);
     let min_column = scale(2).max(1) as usize;
     let (top, bottom) = groups[index];

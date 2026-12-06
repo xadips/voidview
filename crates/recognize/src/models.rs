@@ -64,9 +64,20 @@ pub const PPOCR_V6_TINY: ModelSet = ModelSet {
 pub const PPOCR_ONNX_FILE: &str = "inference.onnx";
 pub const PPOCR_DICT_FILE: &str = "inference.yml";
 
+/// Lowercase hex of `bytes`.
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
 /// Lowercase hex SHA-256.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex_lower(&Sha256::digest(bytes))
 }
 
 /// Read `dir/<file.name>` and return its bytes only if the directory and the file are not

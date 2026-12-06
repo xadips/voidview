@@ -6,8 +6,6 @@
 //! is reported as such and the caller backs off.
 
 #[cfg(feature = "live")]
-use std::io::Read;
-#[cfg(feature = "live")]
 use std::time::Duration;
 
 #[cfg(feature = "live")]
@@ -109,20 +107,15 @@ impl Transport for HttpTransport {
     fn get(&self, url: &str) -> Result<Response, TransportError> {
         let response = self.client.get(url).send().map_err(|e| classify(&e))?;
         let status = response.status().as_u16();
-        let mut body = Vec::new();
-        response
-            .take(MAX_BODY_BYTES as u64 + 1)
-            .read_to_end(&mut body)
+        let body = net::read_bounded(response, MAX_BODY_BYTES)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::TimedOut {
                     TransportError::Timeout
                 } else {
                     TransportError::Unreachable
                 }
-            })?;
-        if body.len() > MAX_BODY_BYTES {
-            return Err(TransportError::TooLarge);
-        }
+            })?
+            .ok_or(TransportError::TooLarge)?;
         Ok(Response { status, body })
     }
 }

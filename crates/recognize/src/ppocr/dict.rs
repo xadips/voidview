@@ -80,6 +80,7 @@ impl Dictionary {
         self.chars.iter().position(|&c| c == ch).map(|i| i + 1)
     }
 
+    #[cfg(test)]
     pub fn space_class(&self) -> usize {
         self.chars.len() + 1
     }

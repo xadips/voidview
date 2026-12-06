@@ -3,9 +3,7 @@
 //! rectangle here always corresponds to a printed line, independent of how block OCR grouped text.
 
 use super::rereads;
-use crate::{
-    Charset, ImageView, Layout, OcrEngine, OcrError, OcrLine, OcrOutput, OcrRequest, PixelRect,
-};
+use crate::{ImageView, Layout, OcrEngine, OcrError, OcrLine, OcrOutput, OcrRequest, PixelRect};
 
 /// Calibrated card widths and text insets at 2560x1440, in left, centre, right order.
 const WIDTHS: [f64; 3] = [380.0, 450.0, 420.0];
@@ -96,11 +94,10 @@ fn thresholds(slot: usize) -> (u8, u8, u8) {
 /// The columns, inside `blank` pixels from each side, where the band holds restricted purple
 /// ink, as an inclusive-exclusive range.
 fn ink_extent(crop: &ImageView<'_>, slot: usize, band: RowBand, blank: u32) -> Option<(u32, u32)> {
-    let bpp = match crop.format() {
-        crate::PixelFormat::Rgb8 => 3,
-        crate::PixelFormat::Rgba8 => 4,
-        crate::PixelFormat::Gray8 => return None,
-    };
+    if crop.format() == crate::PixelFormat::Gray8 {
+        return None;
+    }
+    let bpp = crop.format().bytes_per_pixel();
     let (red, rg, bg) = thresholds(slot);
     let end = crop.width().checked_sub(blank)?;
     let mut first = None;
@@ -131,11 +128,10 @@ pub(super) fn ink_groups(
     stop: u32,
     scale: f64,
 ) -> Option<Vec<(u32, u32)>> {
-    let bpp = match crop.format() {
-        crate::PixelFormat::Rgb8 => 3,
-        crate::PixelFormat::Rgba8 => 4,
-        crate::PixelFormat::Gray8 => return None,
-    };
+    if crop.format() == crate::PixelFormat::Gray8 {
+        return None;
+    }
+    let bpp = crop.format().bytes_per_pixel();
     let inset = inset(crop.width(), slot);
     if crop.width() <= inset.saturating_mul(2) {
         return None;
@@ -253,12 +249,7 @@ fn single_line(
     engine: &mut dyn OcrEngine,
     image: ImageView<'_>,
 ) -> Result<Option<OcrLine>, OcrError> {
-    let output = engine.recognize_text(&OcrRequest {
-        image,
-        layout: Layout::SingleLine,
-        charset: Charset::Any,
-        max_choices: 0,
-    })?;
+    let output = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine))?;
     Ok(match <[OcrLine; 1]>::try_from(output.lines) {
         Ok([line]) => Some(line),
         Err(_) => None,

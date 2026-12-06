@@ -34,13 +34,11 @@ impl Presence {
         }
     }
 
+    /// The variant whose serde name is `value`.
     fn from_wire(value: &str) -> Option<Self> {
-        match value {
-            "online" => Some(Self::Online),
-            "ingame" => Some(Self::Ingame),
-            "invisible" => Some(Self::Invisible),
-            _ => None,
-        }
+        use serde::de::IntoDeserializer;
+        Self::deserialize(IntoDeserializer::<serde::de::value::Error>::into_deserializer(value))
+            .ok()
     }
 }
 
@@ -142,3 +140,21 @@ pub fn committed_status(frame: &str) -> Option<Presence> {
 mod live;
 #[cfg(feature = "live")]
 pub use live::StatusLink;
+
+#[cfg(test)]
+mod tests {
+    use super::Presence;
+
+    #[test]
+    fn wire_names_agree_with_serde_and_from_wire() {
+        for presence in [Presence::Online, Presence::Ingame, Presence::Invisible] {
+            assert_eq!(
+                serde_json::to_string(&presence).unwrap(),
+                format!("\"{}\"", presence.wire())
+            );
+            assert_eq!(Presence::from_wire(presence.wire()), Some(presence));
+        }
+        assert_eq!(Presence::from_wire("Online"), None);
+        assert_eq!(Presence::from_wire(""), None);
+    }
+}

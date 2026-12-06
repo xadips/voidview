@@ -680,3 +680,13 @@ fn a_buy_maps_statuses_like_a_sell() {
         );
     }
 }
+
+#[test]
+fn quantity_patch_sends_exactly_the_quantity() {
+    let t = FakeTransport::new(vec![ok("{}")]);
+    set_order_quantity(&t, &token(), "abcdef01", 4).unwrap();
+    assert_eq!(
+        t.seen()[0].body.as_deref().map(|b| b.as_slice()),
+        Some(br#"{"quantity":4}"#.as_slice())
+    );
+}

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use recognize::models::PPOCR_V6_TINY;
 use recognize::ppocr::PpOcrModel;
-use recognize::{CandidateSet, Charset, EngineFactory, Layout, OcrRequest, PixelRect};
+use recognize::{CandidateSet, EngineFactory, Layout, OcrRequest, PixelRect};
 
 use common::{fixture_gray, model_dir};
 
@@ -71,12 +71,7 @@ fn measure(label: &str, factory: &dyn EngineFactory) {
         started.elapsed().as_secs_f64() * 1e3
     );
 
-    let sparse = OcrRequest {
-        image: gray.view(),
-        layout: Layout::Sparse,
-        charset: Charset::Any,
-        max_choices: 0,
-    };
+    let sparse = OcrRequest::text(gray.view(), Layout::Sparse);
     engine.recognize(&sparse).unwrap();
     let times = (0..RUNS)
         .map(|_| {
@@ -99,12 +94,7 @@ fn measure(label: &str, factory: &dyn EngineFactory) {
             height: gray.height() - 70,
         })
         .unwrap();
-    let single = OcrRequest {
-        image: row,
-        layout: Layout::SingleLine,
-        charset: Charset::Any,
-        max_choices: 0,
-    };
+    let single = OcrRequest::text(row, Layout::SingleLine);
     let times = (0..RUNS)
         .map(|_| {
             let t = Instant::now();

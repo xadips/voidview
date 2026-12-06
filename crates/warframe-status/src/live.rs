@@ -168,10 +168,7 @@ impl Resolver {
     }
 }
 
-/// Connect, sign in, then pump commands until told to stop, reconnecting with backoff in between.
-///
-/// ponytail: fixed backoff doubling to a minute, no jitter. This is one connection per client, not
-/// a fleet; add jitter if warframe.market ever asks for it.
+/// [`run_controlled`] with a fresh socket registry, for tests.
 #[cfg(test)]
 fn run(
     url: &str,
@@ -190,6 +187,10 @@ fn run(
     );
 }
 
+/// Connect, sign in, then pump commands until told to stop, reconnecting with backoff in between.
+///
+/// ponytail: fixed backoff doubling to a minute, no jitter. This is one connection per client, not
+/// a fleet; add jitter if warframe.market ever asks for it.
 fn run_controlled(
     url: &str,
     token: &str,

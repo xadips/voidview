@@ -64,8 +64,7 @@ struct ExportIngredient {
 }
 
 fn valid_path(path: &str) -> bool {
-    path.starts_with("/Lotus/")
-        && path.len() <= 1024
+    warframe_domain::is_catalog_path(path, 1024)
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-'))
