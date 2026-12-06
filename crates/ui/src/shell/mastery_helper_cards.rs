@@ -1,12 +1,12 @@
 //! Small card component projection shared with the helper view.
 use crate::present::{artwork_url, empty_artwork, fallback_glyph, item_artwork_url};
+use crate::shell::crafting::routes::summarize;
 use crate::{
     CraftIngredient, MasteryHelperCard, MasteryHelperPart, MasteryHelperPrice, MasteryHelperRoute,
 };
 use runtime::mastery_helper;
-use runtime::mastery_helper::relics::{Availability, Routes};
+use runtime::mastery_helper::relics::Routes;
 use slint::{Model, ModelRc, VecModel};
-use std::collections::BTreeMap;
 
 /// Keep existing delegates, focused controls and decoded images when unrelated slices change.
 pub(super) fn same_cards(current: ModelRc<MasteryHelperCard>, next: &[MasteryHelperCard]) -> bool {
@@ -57,44 +57,11 @@ pub(super) fn part_card(
     routes: &Routes,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
 ) -> MasteryHelperPart {
-    let unique = routes
-        .for_component(&part.path)
+    let summary = summarize(routes, &part.path);
+    let (badge, evidence) = (summary.badge, summary.evidence);
+    let route_rows = summary
+        .routes
         .iter()
-        .map(|route| (route.path.as_str(), route))
-        .collect::<BTreeMap<_, _>>();
-    let count = unique
-        .values()
-        .fold(0_u32, |total, route| total.saturating_add(route.count));
-    let (badge, evidence) = match routes.availability {
-        Availability::Available {
-            ownership_complete, ..
-        } => {
-            let mut evidence = if ownership_complete {
-                format!("{count} owned relics")
-            } else {
-                format!("{count} observed relics; inventory coverage incomplete")
-            };
-            let unresolved = routes.unresolved_for_component(&part.path);
-            if !unresolved.is_empty() {
-                evidence.push_str("; route coverage incomplete for ");
-                evidence.push_str(
-                    &unresolved
-                        .iter()
-                        .take(3)
-                        .copied()
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                );
-                if unresolved.len() > 3 {
-                    evidence.push_str(&format!(" and {} more", unresolved.len() - 3));
-                }
-            }
-            (format!("×{count}"), evidence)
-        }
-        _ => ("?".to_owned(), "owned relic count unavailable".to_owned()),
-    };
-    let route_rows = unique
-        .values()
         .map(|route| MasteryHelperRoute {
             path: route.path.clone().into(),
             name: route.relic.clone().into(),

@@ -27,8 +27,9 @@ export component RelicsPage inherits Rectangle {
     property <length> scrollbar-gutter: 12px;
     in property <int> density-preference;
     in property <[RelicCard]> rows;
-    in property <bool> return-to-helper;
-    callback return-helper();
+    // 0: none, 1: Mastery Helper, 2: Foundry recipe.
+    in property <int> return-origin;
+    callback return-back();
     in property <int> view;
     in property <[RelicBrowseCard]> browse-cards;
     in property <string> browse-status;
@@ -100,7 +101,7 @@ export component RelicsPage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
-            if root.return-to-helper: Stamp { text: "BACK TO HELPER"; clicked => { root.return-helper(); } }
+            if root.return-origin != 0: Stamp { text: root.return-origin == 2 ? "BACK TO FOUNDRY" : "BACK TO HELPER"; clicked => { root.return-back(); } }
         }
         if root.view == 0: RelicBrowser {
             density-preference: root.density-preference;

@@ -12,6 +12,8 @@ use slint::{
 };
 use ui::view::{Page, ViewContext, pages};
 
+mod relics;
+
 fn assert_left_border(
     ui: &ui::MainWindow,
     image: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,

@@ -202,7 +202,9 @@ export component MainWindow inherits Window {
     callback mastery-helper-open-foundry(string);
     callback mastery-helper-card-visibility(string, bool);
     in property <bool> mastery-helper-return-available;
-    callback mastery-helper-return();
+    // Relics Browse was opened from a Foundry recipe; the innermost origin wins the back button.
+    in property <bool> relic-foundry-return-available;
+    callback relic-return();
 
     in-out property <bool> collection-progress-open;
     in property <[CollectionProgressRow]> collection-progress-rows;
@@ -218,6 +220,10 @@ export component MainWindow inherits Window {
     callback craft-open(string);
     callback craft-close();
     callback craft-toggle(string);
+    callback craft-route-toggle(string);
+    callback craft-open-relic(string, string);
+    callback craft-find-relic(string);
+    in property <float> craft-tree-restore-offset;
     callback craft-tree-geometry(float, float);
     callback craft-card-geometry(float, float, float);
     in property <[CollectionCard]> collection-cards;
@@ -953,8 +959,8 @@ export component MainWindow inherits Window {
                     density-preference: root.density-preference;
                     rows: root.relic-rows; status: root.relic-status; page-label: root.relic-page-label;
                     view: root.relic-view;
-                    return-to-helper: root.mastery-helper-return-available;
-                    return-helper => { root.mastery-helper-return(); }
+                    return-origin: root.relic-foundry-return-available ? 2 : root.mastery-helper-return-available ? 1 : 0;
+                    return-back => { root.relic-return(); }
                     browse-cards: root.relic-browse-cards;
                     browse-catalogue-available: root.relic-browse-catalogue-available;
                     browse-catalogue-loading: root.relic-browse-catalogue-loading;
@@ -1207,8 +1213,12 @@ export component MainWindow inherits Window {
         title: root.craft-tree-title;
         return-to-helper: root.mastery-helper-return-available;
         tree: root.craft-tree;
+        restore-offset: root.craft-tree-restore-offset;
         close => { root.craft-close(); }
         toggle(id) => { root.craft-toggle(id); }
+        toggle-routes(id) => { root.craft-route-toggle(id); }
+        open-relic(path, name) => { root.craft-open-relic(path, name); }
+        find-relic(search) => { root.craft-find-relic(search); }
         geometry(height, offset) => { root.craft-tree-geometry(height, offset); }
     }
 

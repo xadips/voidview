@@ -63,7 +63,14 @@ fn tree_keeps_direct_requirements_visible_and_tracks_each_expansion() {
     view.open("frame");
     let render = |view: &CraftView| {
         let mut lines = Vec::new();
-        append_branches(&mut lines, &tree, "", "", 0, &view.toggled, None);
+        append_branches(
+            &mut lines,
+            &tree,
+            "",
+            "",
+            0,
+            &TreeContext::plain(&view.toggled, None),
+        );
         lines
     };
     let lines = render(&view);
@@ -181,7 +188,14 @@ fn tree_uses_scrubbed_inventory_evidence_for_disclosure_and_labels() {
     let projector = Projector::new(&recipes, None, Some(&holdings));
     let tree = projector.tree("/Lotus/Frame/Test");
     let mut lines = Vec::new();
-    append_branches(&mut lines, &tree, "", "", 0, &BTreeSet::new(), None);
+    append_branches(
+        &mut lines,
+        &tree,
+        "",
+        "",
+        0,
+        &TreeContext::plain(&BTreeSet::new(), None),
+    );
     link_controls(&mut lines);
     assert_eq!(lines[0].status, "Makes 1 · 1,000 credits · 1 hour");
     assert_eq!(lines[0].next_disclosure, 5, "skip the blueprint row");
@@ -195,6 +209,7 @@ fn tree_uses_scrubbed_inventory_evidence_for_disclosure_and_labels() {
             ..Default::default()
         }],
         &projector,
+        None,
         None,
     );
     for (name, status, availability) in [
@@ -290,6 +305,7 @@ fn summaries_count_each_alternative_and_keep_partial_shortages_unknown() {
         }],
         &projector,
         None,
+        None,
     );
     assert_eq!(
         cards[0].summary,
@@ -326,6 +342,7 @@ fn long_recipe_keeps_the_last_requirement_and_blueprint_in_full_card() {
             ..Default::default()
         }],
         &projector,
+        None,
         None,
     );
     let card = &cards[0];
@@ -386,6 +403,7 @@ fn saved_ash_component_with_blueprint_precedes_other_missing_requirements() {
         }],
         &projector,
         None,
+        None,
     );
     let first = cards[0].compact_ingredients.row_data(0).unwrap();
     assert_eq!(first.name, "Ash Helmet Component");
@@ -409,8 +427,7 @@ fn saved_ash_component_with_blueprint_precedes_other_missing_requirements() {
         "",
         "/Lotus/Powersuits/Ninja/Ninja",
         0,
-        &BTreeSet::new(),
-        None,
+        &TreeContext::plain(&BTreeSet::new(), None),
     );
     let ash = lines
         .iter()

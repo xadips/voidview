@@ -2,11 +2,13 @@ use std::collections::BTreeSet;
 
 use runtime::crafting::CraftBranch;
 
+use super::routes::RelicView;
 use super::{
     availability, blueprint_availability, blueprint_quantity, component_blueprint_status,
     component_quantity, duration, fallback_glyph, grouped, item_artwork_url,
 };
 use crate::CraftTreeLine;
+use crate::present::artwork_url;
 
 fn line(
     id: String,
@@ -29,18 +31,127 @@ fn line(
     }
 }
 
+/// What a recipe projection reads besides the recipe itself.
+pub(super) struct TreeContext<'a> {
+    pub toggled: &'a BTreeSet<String>,
+    pub catalog: Option<&'a warframe_acquisition::CatalogIndex>,
+    pub relics: Option<RelicView<'a>>,
+}
+
+impl<'a> TreeContext<'a> {
+    #[cfg(test)]
+    pub(super) fn plain(
+        toggled: &'a BTreeSet<String>,
+        catalog: Option<&'a warframe_acquisition::CatalogIndex>,
+    ) -> Self {
+        Self {
+            toggled,
+            catalog,
+            relics: None,
+        }
+    }
+}
+
+/// Mark a part that some relic drops. `skip` is the identity of the ingredient whose own recipe
+/// this line belongs to, which already carries the badge.
+fn badge(row: &mut CraftTreeLine, path: &str, skip: Option<&str>, ctx: &TreeContext) -> bool {
+    let Some(relics) = &ctx.relics else {
+        return false;
+    };
+    if skip == Some(relics.canonical(path)) {
+        return false;
+    }
+    let Some(part) = relics.part(path) else {
+        return false;
+    };
+    row.route_badge = part.summary.badge.clone().into();
+    row.route_accessible = format!("Relics for {}; {}", row.name, part.summary.evidence).into();
+    row.route_open = relics.open.contains(row.id.as_str());
+    row.action = 1;
+    row.route_path = part.canonical.into();
+    row.route_open
+}
+
+/// The rows below an expanded badge. They keep the tree's fixed row pitch.
+fn relic_rows(output: &mut Vec<CraftTreeLine>, owner: &CraftTreeLine, ctx: &TreeContext) {
+    let Some(relics) = &ctx.relics else { return };
+    let Some(part) = relics.part(owner.route_path.as_str()) else {
+        return;
+    };
+    let depth = owner.depth + 1;
+    let id = owner.id.as_str();
+    let row = |suffix: &str, kind: i32, name: String, status: String| CraftTreeLine {
+        id: format!("{id}/{suffix}").into(),
+        name: name.into(),
+        status: status.into(),
+        depth,
+        kind,
+        ..Default::default()
+    };
+    let summary = &part.summary;
+    if summary.available && !summary.routes.is_empty() {
+        if summary.evidence.contains(';') {
+            output.push(row(
+                "note",
+                3,
+                "Relic coverage".into(),
+                summary.evidence.clone(),
+            ));
+        }
+        for (n, route) in summary.routes.iter().enumerate() {
+            let mut line = row(
+                &format!("x{n}"),
+                1,
+                route.relic.clone(),
+                format!(
+                    "{} {}",
+                    route.count,
+                    if route.count_complete {
+                        "owned"
+                    } else {
+                        "observed"
+                    }
+                ),
+            );
+            line.action = if route.navigable { 2 } else { 0 };
+            line.route_path = route.path.clone().into();
+            line.image_url = route
+                .image_name
+                .as_ref()
+                .map_or_else(String::new, |name| artwork_url(name))
+                .into();
+            line.fallback = "◇".into();
+            output.push(line);
+        }
+    } else {
+        let name = if summary.available {
+            "No owned relic drops this part"
+        } else {
+            "Owned relics unavailable"
+        };
+        let mut line = row("find", 2, name.into(), summary.evidence.clone());
+        line.action = 3;
+        line.route_path = part.reward.into();
+        output.push(line);
+    }
+}
+
 pub(super) fn append_branches(
     output: &mut Vec<CraftTreeLine>,
     branches: &[CraftBranch],
     parent: &str,
     result_path: &str,
     depth: usize,
-    toggled: &BTreeSet<String>,
-    catalog: Option<&warframe_acquisition::CatalogIndex>,
+    ctx: &TreeContext,
 ) {
+    let catalog = ctx.catalog;
+    let parent_part = ctx
+        .relics
+        .as_ref()
+        .map(|relics| relics.canonical(result_path));
     for (index, branch) in branches.iter().enumerate() {
         let key = format!("{parent}/r{index}");
-        let expanded = !toggled.contains(&key);
+        let expanded = !ctx.toggled.contains(&key);
         let title = if branches.len() > 1 {
             format!("To craft · option {}", index + 1)
         } else {
@@ -68,7 +179,7 @@ pub(super) fn append_branches(
             continue;
         }
         let mut blueprint = line(
-            String::new(),
+            format!("{key}/b"),
             branch.blueprint.name.clone(),
             blueprint_quantity(branch),
             depth + 1,
@@ -93,11 +204,16 @@ pub(super) fn append_branches(
         }
         blueprint.image_url = item_artwork_url(catalog, &branch.blueprint.path).into();
         blueprint.fallback = "BP".into();
+        let open = badge(&mut blueprint, &branch.blueprint.path, parent_part, ctx);
         output.push(blueprint);
+        if open {
+            let owner = output.last().cloned().unwrap_or_default();
+            relic_rows(output, &owner, ctx);
+        }
         for (ingredient_index, ingredient) in branch.ingredients.iter().enumerate() {
             let ingredient_key = format!("{key}/i{ingredient_index}");
             let expandable = !ingredient.recipes.is_empty();
-            let expanded = toggled.contains(&ingredient_key);
+            let expanded = ctx.toggled.contains(&ingredient_key);
             let mut status = component_quantity(ingredient);
             if ingredient.incomplete {
                 status.push_str(" · nested requirements incomplete");
@@ -118,7 +234,12 @@ pub(super) fn append_branches(
             row.blueprint_status = component_blueprint_status(ingredient).into();
             row.image_url = item_artwork_url(catalog, &ingredient.item.path).into();
             row.fallback = fallback_glyph(&ingredient.item.path).into();
+            let open = badge(&mut row, &ingredient.item.path, None, ctx);
             output.push(row);
+            if open {
+                let owner = output.last().cloned().unwrap_or_default();
+                relic_rows(output, &owner, ctx);
+            }
             if expandable && expanded {
                 append_branches(
                     output,
@@ -126,8 +247,7 @@ pub(super) fn append_branches(
                     &ingredient_key,
                     &ingredient.item.path,
                     depth + 2,
-                    toggled,
-                    catalog,
+                    ctx,
                 );
             }
         }
@@ -196,28 +316,48 @@ fn wiki_url_for_path(
     ))
 }
 
-/// Link the visible controls in traversal order. Zero represents Close;
-/// odd indices are disclosure controls and even indices are Wiki controls.
+/// Link the visible controls in traversal order. Zero represents Close; odd positive codes are
+/// disclosure controls, even ones Wiki controls, and `-(row + 1)` is the row's relic action.
 pub(super) fn link_controls(lines: &mut [CraftTreeLine]) {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind {
+        Disclosure,
+        Action,
+        Wiki,
+    }
     let mut controls = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         if line.expandable {
-            controls.push((i, false));
+            controls.push((i, Kind::Disclosure));
+        }
+        if line.action != 0 {
+            controls.push((i, Kind::Action));
         }
         if !line.wiki_url.is_empty() {
-            controls.push((i, true));
+            controls.push((i, Kind::Wiki));
         }
     }
-    let code = |(i, wiki): (usize, bool)| (i as i32) * 2 + if wiki { 2 } else { 1 };
-    for (position, &(i, wiki)) in controls.iter().enumerate() {
+    let code = |(i, kind): (usize, Kind)| match kind {
+        Kind::Disclosure => (i as i32) * 2 + 1,
+        Kind::Wiki => (i as i32) * 2 + 2,
+        Kind::Action => -(i as i32) - 1,
+    };
+    for (position, &(i, kind)) in controls.iter().enumerate() {
         let previous = position.checked_sub(1).map_or(0, |p| code(controls[p]));
         let next = controls.get(position + 1).copied().map_or(0, code);
-        if wiki {
-            lines[i].wiki_previous = previous;
-            lines[i].wiki_next = next;
-        } else {
-            lines[i].previous_disclosure = previous;
-            lines[i].next_disclosure = next;
+        match kind {
+            Kind::Wiki => {
+                lines[i].wiki_previous = previous;
+                lines[i].wiki_next = next;
+            }
+            Kind::Action => {
+                lines[i].action_previous = previous;
+                lines[i].action_next = next;
+            }
+            Kind::Disclosure => {
+                lines[i].previous_disclosure = previous;
+                lines[i].next_disclosure = next;
+            }
         }
     }
     if let (Some(first), Some(last)) = (lines.first_mut(), controls.last()) {
@@ -277,8 +417,7 @@ mod tests {
             "",
             "/Lotus/Weapon/Root",
             0,
-            &toggled,
-            Some(&catalog),
+            &TreeContext::plain(&toggled, Some(&catalog)),
         );
         let urls: Vec<_> = lines
             .iter()
@@ -303,8 +442,7 @@ mod tests {
                 "",
                 "/Lotus/Weapon/Root",
                 0,
-                &BTreeSet::new(),
-                Some(&catalog),
+                &TreeContext::plain(&BTreeSet::new(), Some(&catalog)),
             );
             assert!(lines[1].wiki_url.is_empty());
         }

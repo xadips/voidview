@@ -1,22 +1,40 @@
 import { Label, VerticalScrollBar } from "components.slint";
 import { Tokens } from "tokens.slint";
 import { CraftTreeLine } from "data.slint";
+import { RelicGlyph, NavIcon } from "rail.slint";
 
 export component CraftTreePopup inherits Rectangle {
     in property <bool> open;
     in property <bool> return-to-helper;
     in property <string> title;
     in property <[CraftTreeLine]> tree;
+    // Scroll offset (in pixels) to restore when the recipe is reopened after a detour.
+    in property <float> restore-offset;
     callback close();
     callback toggle(string);
+    callback toggle-routes(string);
+    callback open-relic(string, string);
+    callback find-relic(string);
     callback geometry(float, float);
     property <int> keyboard-selection: 0;
     property <string> wiki-feedback;
+    // Selection codes: 0 is Close, 2n+1 the disclosure and 2n+2 the Wiki control of row n,
+    // and -(n+1) the relic action of row n (badge, relic row or Find in Relics Browse).
     pure function selected-row() -> int {
-        return floor((root.keyboard-selection - 1) / 2);
+        return root.keyboard-selection < 0 ? -root.keyboard-selection - 1 : floor((root.keyboard-selection - 1) / 2);
     }
     pure function selected-is-wiki() -> bool {
-        return mod(root.keyboard-selection, 2) == 0;
+        return root.keyboard-selection > 0 && mod(root.keyboard-selection, 2) == 0;
+    }
+    function activate(line: CraftTreeLine) {
+        if line.action == 1 { root.toggle-routes(line.id); }
+        else if line.action == 2 { root.open-relic(line.route-path, line.name); }
+        else if line.action == 3 { root.find-relic(line.route-path); }
+    }
+    function activate-row(index: int, line: CraftTreeLine) {
+        root.keyboard-selection = -(index + 1);
+        modal-focus.focus();
+        root.activate(line);
     }
     function open-wiki(url: string) {
         root.wiki-feedback = Platform.open-url(url) ? "" : "Could not open the Wiki.";
@@ -24,10 +42,14 @@ export component CraftTreePopup inherits Rectangle {
 
     visible: root.open;
     background: #000000b8;
-    changed open => { if root.open { root.keyboard-selection = 0; root.wiki-feedback = ""; content.content-y = 0px; modal-focus.focus(); } }
+    changed open => { if root.open { root.keyboard-selection = 0; root.wiki-feedback = ""; content.content-y = -root.restore-offset * 1px; modal-focus.focus(); } }
     changed tree => {
-        if root.keyboard-selection > root.tree.length * 2 {
+        if root.keyboard-selection > root.tree.length * 2 || -root.keyboard-selection > root.tree.length {
             root.keyboard-selection = 0;
+        } else if root.keyboard-selection < 0 {
+            if root.tree[root.selected-row()].action == 0 {
+                root.keyboard-selection = 0;
+            }
         } else if root.keyboard-selection > 0 {
             let selected = root.tree[root.selected-row()];
             if root.selected-is-wiki() ? selected.wiki-url == "" : !selected.expandable {
@@ -37,7 +59,7 @@ export component CraftTreePopup inherits Rectangle {
         content.content-y = max(min(0px, content.height - max(0px, root.tree.length * 68px - 2px)), content.content-y);
     }
     function reveal-selection() {
-        if root.keyboard-selection > 0 {
+        if root.keyboard-selection != 0 {
             let top = root.selected-row() * 68px;
             if top < -content.content-y { content.content-y = -top; }
             if top + 68px > -content.content-y + content.height { content.content-y = min(0px, content.height - top - 68px); }
@@ -59,7 +81,7 @@ export component CraftTreePopup inherits Rectangle {
                         root.keyboard-selection = event.text == Key.Tab ? 1 : root.tree[0].last-disclosure;
                     } else {
                         let selected = root.tree[root.selected-row()];
-                        root.keyboard-selection = root.selected-is-wiki() ? (event.text == Key.Tab ? selected.wiki-next : selected.wiki-previous) : (event.text == Key.Tab ? selected.next-disclosure : selected.previous-disclosure);
+                        root.keyboard-selection = root.keyboard-selection < 0 ? (event.text == Key.Tab ? selected.action-next : selected.action-previous) : root.selected-is-wiki() ? (event.text == Key.Tab ? selected.wiki-next : selected.wiki-previous) : (event.text == Key.Tab ? selected.next-disclosure : selected.previous-disclosure);
                     }
                     root.reveal-selection();
                 }
@@ -68,9 +90,10 @@ export component CraftTreePopup inherits Rectangle {
             if event.text == Key.Return || event.text == " " {
                 if event.repeat { return accept; }
                 if root.keyboard-selection == 0 { root.close(); }
-                else if root.keyboard-selection <= root.tree.length * 2 {
+                else if root.keyboard-selection <= root.tree.length * 2 && -root.keyboard-selection <= root.tree.length {
                     let selected = root.tree[root.selected-row()];
-                    if !root.selected-is-wiki() && selected.expandable { root.toggle(selected.id); }
+                    if root.keyboard-selection < 0 { root.activate(selected); }
+                    else if !root.selected-is-wiki() && selected.expandable { root.toggle(selected.id); }
                     else if selected.wiki-url != "" { root.open-wiki(selected.wiki-url); }
                 }
                 return accept;
@@ -126,41 +149,13 @@ export component CraftTreePopup inherits Rectangle {
                         changed content-y => { self.report-geometry(); }
                         for line[i] in root.tree: Rectangle {
                             x: 0px; y: i * 68px; width: content.width; height: 66px;
-                            background: line.heading ? Tokens.raised : line.availability == 1 ? #173328 : line.availability == 2 ? #3a2223 : Tokens.plate;
-                            border-width: root.keyboard-selection == i * 2 + 1 ? 2px : 1px;
-                            border-color: root.keyboard-selection == i * 2 + 1 ? Tokens.gold : line.heading ? Tokens.rule : line.availability == 1 ? #35694e : line.availability == 2 ? #73403f : Tokens.rule;
+                            background: line.heading ? Tokens.raised : line.kind != 0 ? Tokens.well : line.availability == 1 ? #173328 : line.availability == 2 ? #3a2223 : Tokens.plate;
+                            property <bool> selected: root.keyboard-selection == i * 2 + 1 || (line.kind != 0 && root.keyboard-selection == -(i + 1));
+                            border-width: self.selected ? 2px : 1px;
+                            border-color: self.selected ? Tokens.gold : line.heading ? Tokens.rule : line.availability == 1 ? #35694e : line.availability == 2 ? #73403f : Tokens.rule;
                             property <string> detail: line.name + ", " + line.status + (line.blueprint-status != "" ? ", " + line.blueprint-status : "");
                             accessible-role: list-item;
                             accessible-label: self.detail;
-                            HorizontalLayout {
-                                padding: 4px; spacing: 5px;
-                                Rectangle { width: min(line.depth, 7) * 12px; }
-                                if line.expandable: Rectangle {
-                                    width: 32px; height: 32px;
-                                    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-control;
-                                    Label { width: parent.width; height: parent.height; text: line.expanded ? "−" : "+"; font-size: 16px; h-align: center; v-align: center; }
-                                }
-                                if !line.heading: Rectangle {
-                                    width: 40px; height: 40px; background: Tokens.well;
-                                    Image { width: parent.width; height: parent.height; source: line.image; image-fit: contain; }
-                                    if !line.has-image: Label { text: line.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    Label { text: line.name; font-size: 14px; font-weight: 700; wrap: line.blueprint-status == ""; elide: true; }
-                                    Label { text: line.status; tint: Tokens.platinum-dim; font-size: 13px; elide: true; }
-                                    if line.blueprint-status != "": Label {
-                                        text: line.blueprint-status; tint: Tokens.gold;
-                                        font-size: 12px; font-weight: 700; elide: true;
-                                    }
-                                }
-                                if !line.heading: Label {
-                                    text: line.availability == 1 ? "✓" : line.availability == 2 ? "×" : line.availability == 3 ? "•" : "?";
-                                    tint: line.availability == 1 ? #83d99d : line.availability == 2 ? Tokens.oxblood : line.availability == 3 ? Tokens.gold : Tokens.platinum-dim;
-                                    font-size: 18px; font-weight: 700; width: 20px; h-align: center; v-align: center;
-                                }
-                                if line.wiki-url != "": Rectangle { width: 40px; }
-                            }
                             if line.expandable: Rectangle {
                                 width: parent.width; height: parent.height;
                                 accessible-role: button;
@@ -170,6 +165,74 @@ export component CraftTreePopup inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.toggle-row(i, line.id); }
                                 }
+                            }
+                            if line.kind == 1 && line.action == 2: Rectangle {
+                                width: parent.width; height: parent.height;
+                                accessible-role: button;
+                                accessible-label: "Open " + line.name + ", " + line.status + " in Relics Browse";
+                                accessible-action-default => { root.activate-row(i, line); root.reveal-selection(); }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.activate-row(i, line); }
+                                }
+                            }
+                            HorizontalLayout {
+                                padding: 4px; spacing: 5px;
+                                Rectangle { width: min(line.depth, 7) * 12px; }
+                                if line.expandable: Rectangle {
+                                    width: 32px; height: 32px;
+                                    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-control;
+                                    Label { width: parent.width; height: parent.height; text: line.expanded ? "−" : "+"; font-size: 16px; h-align: center; v-align: center; }
+                                }
+                                if !line.heading && line.kind <= 1: Rectangle {
+                                    width: 40px; height: 40px; background: line.kind == 1 ? Tokens.plate : Tokens.well;
+                                    Image { width: parent.width; height: parent.height; source: line.image; image-fit: contain; }
+                                    if !line.has-image && line.kind == 0: Label { text: line.fallback; font-size: Tokens.size-small; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
+                                    if !line.has-image && line.kind == 1: NavIcon { x: 8px; y: 8px; commands: RelicGlyph.commands; tint: Tokens.platinum-deep; glyph-size: 24px; stroke-size: 1px; }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Label { text: line.name; font-size: 14px; font-weight: 700; wrap: line.blueprint-status == ""; elide: true; }
+                                    Label { text: line.status; tint: Tokens.platinum-dim; font-size: 13px; elide: line.kind != 3; wrap: line.kind == 3; max-lines: line.kind == 3 ? 2 : 0; }
+                                    if line.blueprint-status != "": Label {
+                                        text: line.blueprint-status; tint: Tokens.gold;
+                                        font-size: 12px; font-weight: 700; elide: true;
+                                    }
+                                }
+                                if !line.heading && line.kind == 0: Label {
+                                    text: line.availability == 1 ? "✓" : line.availability == 2 ? "×" : line.availability == 3 ? "•" : "?";
+                                    tint: line.availability == 1 ? #83d99d : line.availability == 2 ? Tokens.oxblood : line.availability == 3 ? Tokens.gold : Tokens.platinum-dim;
+                                    font-size: 18px; font-weight: 700; width: 20px; h-align: center; v-align: center;
+                                }
+                                if line.kind == 2: VerticalLayout {
+                                    width: 190px; alignment: center;
+                                    Rectangle {
+                                        height: 40px; background: Tokens.raised;
+                                        border-width: root.keyboard-selection == -(i + 1) ? 2px : 1px;
+                                        border-color: root.keyboard-selection == -(i + 1) ? Tokens.gold : Tokens.rule-control;
+                                        accessible-role: button; accessible-label: "Find " + line.route-path + " in Relics Browse";
+                                        accessible-action-default => { root.activate-row(i, line); root.reveal-selection(); }
+                                        Label { width: parent.width; height: parent.height; text: "Find in Relics Browse"; font-size: 13px; h-align: center; v-align: center; }
+                                        TouchArea { mouse-cursor: pointer; clicked => { root.activate-row(i, line); } }
+                                    }
+                                }
+                                if line.route-badge != "": VerticalLayout {
+                                    width: 72px; alignment: center;
+                                    Rectangle {
+                                        height: 40px; background: Tokens.raised;
+                                        border-width: root.keyboard-selection == -(i + 1) ? 2px : 1px;
+                                        border-color: root.keyboard-selection == -(i + 1) ? Tokens.gold : line.route-open ? Tokens.platinum-dim : Tokens.rule-control;
+                                        accessible-role: button; accessible-label: line.route-accessible;
+                                        accessible-action-default => { root.activate-row(i, line); root.reveal-selection(); }
+                                        HorizontalLayout {
+                                            padding: 5px; spacing: 4px;
+                                            NavIcon { commands: RelicGlyph.commands; tint: Tokens.platinum; glyph-size: 20px; stroke-size: 1px; }
+                                            Label { text: line.route-badge; font-weight: 700; v-align: center; horizontal-stretch: 1; }
+                                        }
+                                        TouchArea { mouse-cursor: pointer; clicked => { root.activate-row(i, line); } }
+                                    }
+                                }
+                                if line.wiki-url != "": Rectangle { width: 40px; }
                             }
                             if line.wiki-url != "": Rectangle {
                                 x: parent.width - 44px; y: 13px; width: 40px; height: 40px;

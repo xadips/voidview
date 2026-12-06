@@ -301,6 +301,11 @@ LIVE CHECK: collection (native Hyprland, online then offline)
      its notes blank and never put item names, quantities, prices or account details in notes.
      Search and filter the Relics view and compare an owned relic's name, refinement, count and
      drop with a missing component. Mark `collection_helper_relics` UNVERIFIED without a suitable example.
+     In FOUNDRY, open a Prime recipe and compare each part's relic badge, listed refinements and
+     counts with the game; a recipe with no Prime parts shows no badges. Open a relic from the
+     recipe, confirm Browse highlights it and BACK TO FOUNDRY restores the recipe, list and scroll.
+     Use Find in Relics Browse on a part with no owned relics, try keyboard Tab, Space and Escape,
+     and confirm Companion withdraws counts. Mark `foundry_relics` UNVERIFIED without a suitable example.
      Sort by Missing parts cost before opening cards. Compare cached estimates with missing
      tradable parts and owned or pending quantities, including a two-copy requirement if available.
      Expand a tradable part and check ranking stays stable; compare its live PC, crossplay-off

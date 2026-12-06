@@ -2,6 +2,7 @@ import { Label, VerticalScrollBar } from "components.slint";
 import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
 import { CollectionCard, CraftCard, CraftIngredient } from "data.slint";
+import { RelicGlyph, NavIcon } from "rail.slint";
 
 export component IngredientRow inherits Rectangle {
     in property <CraftIngredient> ingredient;
@@ -16,7 +17,7 @@ export component IngredientRow inherits Rectangle {
     border-color: root.ingredient.availability == 1 ? #35694e
         : root.ingredient.availability == 2 ? #73403f : Tokens.rule;
     accessible-role: list-item;
-    accessible-label: root.ingredient.name + ", " + root.ingredient.status + (root.ingredient.blueprint-status != "" ? ", " + root.ingredient.blueprint-status : "");
+    accessible-label: root.ingredient.name + ", " + root.ingredient.status + (root.ingredient.blueprint-status != "" ? ", " + root.ingredient.blueprint-status : "") + (root.ingredient.route-badge != "" ? ", " + root.ingredient.route-accessible : "");
     if root.ingredient.heading: Label {
         text: root.ingredient.name; font-size: 12px; font-weight: 700; tint: Tokens.gold;
         width: parent.width; height: parent.height; wrap: true; max-lines: 2; v-align: center;
@@ -41,6 +42,14 @@ export component IngredientRow inherits Rectangle {
             if root.ingredient.blueprint-status != "": Label {
                 text: root.ingredient.blueprint-status; tint: Tokens.gold;
                 font-size: root.compact ? 10px : 12px; font-weight: 700; elide: true;
+            }
+        }
+        if root.ingredient.route-badge != "": VerticalLayout {
+            width: root.compact ? 40px : 48px; alignment: center;
+            HorizontalLayout {
+                height: 20px; spacing: 2px;
+                NavIcon { width: root.compact ? 14px : 16px; height: 20px; commands: RelicGlyph.commands; tint: Tokens.platinum-dim; glyph-size: root.compact ? 14px : 16px; stroke-size: 1px; }
+                Label { text: root.ingredient.route-badge; font-size: root.compact ? 11px : 12px; font-weight: 700; tint: Tokens.platinum-dim; v-align: center; horizontal-stretch: 1; }
             }
         }
         Label {

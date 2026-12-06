@@ -1,8 +1,19 @@
+use super::routes::RelicView;
 use super::*;
+
+/// Show the owned relic count of a part that some relic drops. Indicator only: no row grows.
+fn mark_routes(row: &mut CraftIngredient, path: &str, relics: Option<&RelicView<'_>>) {
+    let Some(part) = relics.and_then(|relics| relics.part(path)) else {
+        return;
+    };
+    row.route_badge = part.summary.badge.into();
+    row.route_accessible = part.summary.evidence.into();
+}
 
 fn entries(
     branch: &CraftBranch,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
+    relics: Option<&RelicView<'_>>,
 ) -> Vec<(u8, CraftIngredient)> {
     let mut rows = branch
         .ingredients
@@ -15,15 +26,17 @@ fn entries(
                 catalog,
             );
             row.blueprint_status = component_blueprint_status(node).into();
+            mark_routes(&mut row, &node.item.path, relics);
             (ingredient_priority(node, &row), row)
         })
         .collect::<Vec<_>>();
-    let blueprint = ingredient(
+    let mut blueprint = ingredient(
         &branch.blueprint,
         blueprint_quantity(branch),
         blueprint_availability(branch),
         catalog,
     );
+    mark_routes(&mut blueprint, &branch.blueprint.path, relics);
     rows.push((
         match blueprint.availability {
             2 => 2,
@@ -41,6 +54,7 @@ fn card(
     row: &runtime::collection::CollectionRow,
     branches: &[CraftBranch],
     catalog: Option<&warframe_acquisition::CatalogIndex>,
+    relics: Option<&RelicView<'_>>,
 ) -> CraftCard {
     let available = !branches.is_empty();
     let accessible_detail = if available {
@@ -95,7 +109,7 @@ fn card(
             .into(),
             ..Default::default()
         });
-        let mut rows = entries(branch, catalog);
+        let mut rows = entries(branch, catalog, relics);
         if index == 0 {
             let hidden = rows.len().saturating_sub(2);
             compact.extend(rows.iter().take(2).map(|(_, row)| row.clone()));
@@ -146,12 +160,13 @@ pub(super) fn build_cards(
     rows: &[runtime::collection::CollectionRow],
     projector: &Projector<'_>,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
+    relics: Option<&RelicView<'_>>,
 ) -> (Vec<CraftCard>, f32) {
     let mut cards = rows
         .iter()
         .map(|row| {
             let branches = projector.summary(row.catalog_path());
-            card(row, &branches, catalog)
+            card(row, &branches, catalog, relics)
         })
         .collect::<Vec<_>>();
     super::card_layout::place(&mut cards);

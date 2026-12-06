@@ -11,9 +11,12 @@ use crate::{CraftCard, CraftIngredient, MainWindow};
 
 mod card_layout;
 mod card_projection;
+mod navigation;
+pub(in crate::shell) mod routes;
 mod tree;
 use card_projection::build_cards;
-use tree::{append_branches, link_controls};
+use routes::{RelicCache, RelicView};
+use tree::{TreeContext, append_branches, link_controls};
 
 #[derive(Default)]
 pub(super) struct CraftView {
@@ -24,6 +27,14 @@ pub(super) struct CraftView {
     tree_backward: bool,
     // Paths whose disclosure state differs from the recipe/ingredient default.
     toggled: BTreeSet<String>,
+    // Tree line ids whose owned relic list is expanded; reset with the recipe.
+    route_open: BTreeSet<String>,
+    relic_cache: RelicCache,
+    counted: bool,
+    // Relics Browse was opened from this recipe: keep it selected while the page is away.
+    return_pending: bool,
+    return_offset: f32,
+    restore_offset: f32,
     warm_source: Option<(
         Arc<warframe_acquisition::CatalogIndex>,
         Arc<warframe_acquisition::CraftCatalog>,
@@ -306,6 +317,8 @@ fn same_ingredients(old: &ModelRc<CraftIngredient>, new: &ModelRc<CraftIngredien
                 && a.status == b.status
                 && a.blueprint_status == b.blueprint_status
                 && a.availability == b.availability
+                && a.route_badge == b.route_badge
+                && a.route_accessible == b.route_accessible
                 && a.image_url == b.image_url
         })
 }
@@ -491,21 +504,56 @@ impl CraftView {
     }
 
     pub fn open(&mut self, path: &str) {
+        self.reset_recipe();
         self.selected = Some(path.to_owned());
-        self.external_name = None;
-        self.toggled.clear();
     }
 
     pub fn open_external(&mut self, path: &str, name: &str) {
+        self.reset_recipe();
         self.selected = Some(path.to_owned());
         self.external_name = Some(name.to_owned());
-        self.toggled.clear();
     }
 
     pub fn close(&mut self) {
+        self.reset_recipe();
         self.selected = None;
+    }
+
+    fn reset_recipe(&mut self) {
         self.external_name = None;
         self.toggled.clear();
+        self.route_open.clear();
+        self.return_pending = false;
+        self.restore_offset = 0.0;
+    }
+
+    pub fn toggle_routes(&mut self, id: &str) {
+        if !self.route_open.remove(id) {
+            self.route_open.insert(id.to_owned());
+        }
+    }
+
+    /// Relics Browse takes over the window; remember where in the recipe to come back to.
+    pub fn begin_return(&mut self) {
+        self.return_pending = true;
+        self.return_offset = self.tree_offset;
+    }
+
+    pub fn return_pending(&self) -> bool {
+        self.return_pending
+    }
+
+    pub fn clear_return(&mut self) {
+        self.return_pending = false;
+    }
+
+    /// Reopen the same recipe at the same scroll offset.
+    pub fn finish_return(&mut self) -> bool {
+        let pending = std::mem::take(&mut self.return_pending);
+        if pending {
+            self.restore_offset = self.return_offset;
+        }
+        pending
     }
 
     pub fn toggle(&mut self, id: &str) {
@@ -527,6 +575,7 @@ impl CraftView {
             &collection.rows[..]
         };
         if self.external_name.is_none()
+            && !self.return_pending
             && self
                 .selected
                 .as_ref()
@@ -571,8 +620,30 @@ impl CraftView {
             collection.overlay_data.catalog.as_deref(),
             crate::collection::helper_holdings(collection),
         );
-        let (cards, card_height) =
-            build_cards(rows, &projector, collection.overlay_data.catalog.as_deref());
+        let catalog = collection.overlay_data.catalog.as_deref();
+        let inputs = self.relic_cache.inputs(collection);
+        // Counts come only from the relic holdings. Withdrawing them collapses every open list;
+        // the badge then reads "?" and a disclosure opened afterwards lists no relics.
+        let counted = inputs.as_ref().is_some_and(|inputs| {
+            matches!(
+                inputs.routes.availability,
+                runtime::mastery_helper::relics::Availability::Available { .. }
+            )
+        });
+        if self.counted && !counted {
+            self.route_open.clear();
+        }
+        self.counted = counted;
+        let relics = inputs
+            .as_ref()
+            .zip(catalog)
+            .map(|(inputs, catalog)| RelicView {
+                catalog,
+                drops: &inputs.drops,
+                routes: &inputs.routes,
+                open: &self.route_open,
+            });
+        let (cards, card_height) = build_cards(rows, &projector, catalog, relics.as_ref());
         ui.set_craft_card_height(card_height);
         if !same_cards(ui.get_craft_cards(), &cards) {
             ui.set_craft_cards(ModelRc::from(Rc::new(slint::VecModel::from(cards))));
@@ -602,10 +673,14 @@ impl CraftView {
             "",
             path,
             0,
-            &self.toggled,
-            collection.overlay_data.catalog.as_deref(),
+            &TreeContext {
+                toggled: &self.toggled,
+                catalog,
+                relics,
+            },
         );
         link_controls(&mut lines);
+        ui.set_craft_tree_restore_offset(self.restore_offset);
         ui.set_craft_tree_title(name.into());
         ui.set_craft_tree(ModelRc::from(Rc::new(slint::VecModel::from(lines))));
         ui.set_craft_tree_open(true);
@@ -667,6 +742,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<super::State>) {
             }
         }
     });
+    navigation::wire(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_craft_toggle(move |id| {
         if let Some(state) = weak.upgrade() {
@@ -678,5 +754,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<super::State>) {
     });
 }
 
+#[cfg(test)]
+mod relic_tests;
 #[cfg(test)]
 mod tests;

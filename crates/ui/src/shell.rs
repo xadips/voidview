@@ -742,8 +742,16 @@ impl Shell {
                 if index == Page::Collection.index() as i32 && ui.get_mastery_helper_open() {
                     state.mastery_helper.restore_expansion(&ui);
                 }
+                // A Foundry recipe stays selected while Relics Browse, reached from it, is open.
+                if state.crafting.borrow().return_pending() && index != Page::Relics.index() as i32
+                {
+                    state.crafting.borrow_mut().clear_return();
+                    state.mastery_helper.relic_target.borrow_mut().take();
+                }
+                let foundry_return = state.crafting.borrow().return_pending();
                 if ui.get_mastery_helper_return_available()
                     && index != state.mastery_helper.return_destination.get()
+                    && !(foundry_return && index == Page::Relics.index() as i32)
                 {
                     ui.set_mastery_helper_return_available(false);
                     state.mastery_helper.relic_target.borrow_mut().take();
@@ -754,10 +762,13 @@ impl Shell {
                     state.mastery_helper.return_item.borrow_mut().take();
                 }
                 if index != Page::Foundry.index() as i32 {
-                    state.crafting.borrow_mut().close();
+                    if !foundry_return {
+                        state.crafting.borrow_mut().close();
+                    }
                     ui.set_craft_tree_open(false);
                     ui.set_craft_tree(ModelRc::default());
                 }
+                state.sync_return_origin(&ui);
                 if index != Page::Timers.index() as i32 {
                     ui.set_arbitrations_open(false);
                     state.arbitrations_timer.stop();

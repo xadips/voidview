@@ -155,12 +155,4 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             .open_external(path.as_str(), card.name.as_str());
         state.refresh(&ui, &[]);
     });
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_return(move || {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.return_to_mastery_helper(&ui);
-        }
-    });
 }

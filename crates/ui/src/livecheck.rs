@@ -433,7 +433,7 @@ pub const FOUNDRY_CHECKS: [Check; 4] = [
     },
 ];
 
-pub const COLLECTION_CHECKS: [Check; 7] = [
+pub const COLLECTION_CHECKS: [Check; 8] = [
     Check {
         id: "collection_scroll",
         title: "Collection scroll, resize and filters",
@@ -453,6 +453,11 @@ pub const COLLECTION_CHECKS: [Check; 7] = [
         id: "collection_helper_relics",
         title: "Owned relic routes for mastery",
         hint: "In MASTERY HELPER, open a part's relic badge and compare its total, listed refinements and counts with the game. Select a relic and confirm Browse highlights the same one; return and check the item and search. Open its Foundry recipe where available. Check keyboard and partial evidence; switch to Companion and confirm live counts withdraw. Mark unavailable cases UNVERIFIED and leave notes blank.",
+    },
+    Check {
+        id: "foundry_relics",
+        title: "Owned relic routes in Foundry",
+        hint: "In FOUNDRY, open a Prime recipe and compare a part's relic badge total and listed refinements with the game. Check a non-Prime recipe shows no badges. Open a relic and confirm Browse highlights it, then use BACK TO FOUNDRY and check the recipe, expanded list and scroll position. For a part with no owned relics use Find in Relics Browse. Check keyboard Tab, Space and Escape. Switch to Companion and confirm counts withdraw. Mark unavailable cases UNVERIFIED and leave notes blank.",
     },
     Check {
         id: "collection_helper_layout",

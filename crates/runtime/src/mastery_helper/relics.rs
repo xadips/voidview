@@ -1,9 +1,14 @@
 //! Join owned relic drops to tracked mastery components without guessing identities.
 use std::collections::{BTreeMap, BTreeSet};
 
-use warframe_acquisition::{CatalogIndex, ComponentKind, RelicDropTable, RelicRewardIndex};
+use warframe_acquisition::{
+    CatalogIndex, ComponentKind, RelicDrop, RelicDropTable, RelicRewardIndex,
+};
 
 use crate::collection::RelicHoldings;
+
+mod droppable;
+pub use droppable::{droppable, droppable_rewards};
 
 /// One observed relic refinement that can drop a tracked component.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -95,6 +100,20 @@ fn canonical<'a>(catalog: &'a CatalogIndex, path: &'a str) -> &'a str {
     })
 }
 
+/// The catalogue's component slot for a raw Foundry ingredient or blueprint path. Foundry lines
+/// and relic rewards describe the same part with different paths ("... Blueprint" against
+/// "...Component"); lookups in [`Routes`] and [`droppable`] use this identity.
+pub fn canonical_path<'a>(catalog: &'a CatalogIndex, path: &'a str) -> &'a str {
+    canonical(catalog, path)
+}
+
+impl Routes {
+    /// Owned relic routes for a raw item path, after [`canonical_path`].
+    pub fn for_item(&self, catalog: &CatalogIndex, path: &str) -> &[Route] {
+        self.for_component(canonical(catalog, path))
+    }
+}
+
 fn names(catalog: &CatalogIndex) -> BTreeMap<String, BTreeSet<String>> {
     let mut names = BTreeMap::<String, BTreeSet<String>>::new();
     for (path, metadata) in catalog.items() {
@@ -142,13 +161,13 @@ fn reward_matches(
     catalog: &CatalogIndex,
     path: &str,
     names: &BTreeMap<String, BTreeSet<String>>,
-    table: &RelicDropTable,
+    rewards: &[RelicDrop],
 ) -> RewardMatches {
     let mut targets = BTreeSet::new();
     let mut ambiguous = BTreeSet::new();
     let mut unresolved_reward = false;
     let mut complete = true;
-    for reward in &table.rewards {
+    for reward in rewards {
         if !reward
             .chance_percent
             .is_some_and(|chance| chance.is_finite() && chance > 0.0 && chance <= 100.0)
@@ -286,7 +305,7 @@ pub fn query(
             ambiguous,
             unresolved_reward,
             complete: rewards_complete,
-        } = reward_matches(catalog, path, &names, table);
+        } = reward_matches(catalog, path, &names, &table.rewards);
         complete &= rewards_complete;
         if !table_complete || !refinement_known || unresolved_reward {
             unresolved_tables

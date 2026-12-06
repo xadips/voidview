@@ -138,6 +138,9 @@ export struct CraftIngredient {
     image: image,
     has-image: bool,
     fallback: string,
+    // Owned relic count for a part some relic drops: "×N" or "?". Empty for every other row.
+    route-badge: string,
+    route-accessible: string,
 }
 
 export struct MasteryHelperArtwork {
@@ -356,6 +359,18 @@ export struct CraftTreeLine {
     previous-disclosure: int,
     next-disclosure: int,
     last-disclosure: int,
+    // Tab order of the single action control of a row, encoded as -(row + 1); 0 wraps to Close.
+    action-previous: int,
+    action-next: int,
+    // 0: none, 1: toggle the part's relic list, 2: open a relic in Browse, 3: find the part in Browse.
+    action: int,
+    // 0: recipe row, 1: owned relic, 2: no relic to list, 3: coverage note.
+    kind: int,
+    route-badge: string,
+    route-accessible: string,
+    route-open: bool,
+    // Exact relic refinement path for kind 1, reward label to search for for kind 2.
+    route-path: string,
     id: string,
     name: string,
     status: string,
