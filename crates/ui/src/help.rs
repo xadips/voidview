@@ -6,7 +6,7 @@ voidview: the Voidview main window.
 
 USAGE
   voidview [--renderer femtovg-wgpu|software] [--fake] [--page <name>]
-  voidview --live-check shell|nav-rail|collection|selling|market|rivens|riven-overlay|desktop|dataset-freshness|collection-progress|foundry|relic-browser|arbitrations|desktop-polish|overlay-scan|kde-capture|wayland-compositors [--fake] [--renderer ...] [--result <file>]
+  voidview --live-check shell|nav-rail|collection|selling|market|rivens|riven-overlay|desktop|dataset-freshness|collection-progress|foundry|relic-browser|arbitrations|desktop-polish|kde-capture|wayland-compositors [--fake] [--renderer ...] [--result <file>]
 
 OPTIONS
   --renderer <name>   femtovg-wgpu or software. Without it: FemtoVG on wgpu, and the software
@@ -18,7 +18,7 @@ OPTIONS
   --live-check <name> Add a LIVE CHECK page and write a result file when the window closes (no
                       personal data; notes are saved as typed except for dataset-freshness,
                       collection-progress, foundry, relic-browser, arbitrations, desktop-polish,
-                      overlay-scan, kde-capture and wayland-compositors). `shell` adds
+                      kde-capture and wayland-compositors). `shell` adds
                       text-sharpness and reflow tests; `nav-rail` checks the navigation rail;
                       `collection` checks scrolling and cached artwork; `selling` checks owned market listings;
                       `market` checks linked account controls; `rivens` checks owned Rivens; `riven-overlay` checks Riven scans; `desktop` checks desktop services.
@@ -261,14 +261,6 @@ LIVE CHECK: riven-overlay (native Hyprland)
   Mark `riven_clear`. Mark a valid attempted cycle with no comparison as FAIL; mark evidence
   UNVERIFIED only when you cannot attempt it. Leave notes blank, close the app and
   share the printed target/live-checks/riven-overlay-<unix>.json result.
-
-LIVE CHECK: overlay-scan (native Hyprland)
-  Run ./target/release/voidview --live-check overlay-scan with Warframe running. In SETTINGS,
-  select Overlay or Full access and enable the overlays. Open each available Riven cycle screen,
-  two- or four-card relic reward selection and Ducat kiosk in Full interface, and select Scan Screen.
-  Compare the overlays with the game and mark `scan_riven`, `scan_reward`, and `scan_kiosk`. Check scrolling and dismissal, then verify disabled overlays and Companion mode;
-  mark `scan_access`.
-  Record the available results and share the printed result file with notes left blank.
 
 LIVE CHECK: rivens (native Hyprland)
   With Warframe in the Orbiter and Full access enabled, run from the repository root:

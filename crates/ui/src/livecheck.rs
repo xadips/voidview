@@ -54,13 +54,12 @@ pub enum CheckKind {
     RelicBrowser,
     Arbitrations,
     DesktopPolish,
-    OverlayScan,
     KdeCapture,
     WaylandCompositors,
 }
 
 impl CheckKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::Shell,
         Self::NavRail,
         Self::Collection,
@@ -75,7 +74,6 @@ impl CheckKind {
         Self::RelicBrowser,
         Self::Arbitrations,
         Self::DesktopPolish,
-        Self::OverlayScan,
         Self::KdeCapture,
         Self::WaylandCompositors,
     ];
@@ -165,12 +163,6 @@ impl CheckKind {
                 title: "LIVE CHECK: DESKTOP POLISH",
                 intro: "Follow the desktop polish steps in CLI help. Mark unavailable evidence UNVERIFIED.",
                 checks: &DESKTOP_POLISH_CHECKS,
-            },
-            Self::OverlayScan => Spec {
-                name: "overlay-scan",
-                title: "LIVE CHECK: SCREEN SCAN",
-                intro: "Scan each available screen and compare the overlay with the game. Mark unavailable screens UNVERIFIED.",
-                checks: &wayland::OVERLAY_SCAN,
             },
             Self::KdeCapture => Spec {
                 name: "kde-capture",
@@ -821,7 +813,6 @@ impl Recorder {
                             | CheckKind::RelicBrowser
                             | CheckKind::Arbitrations
                             | CheckKind::DesktopPolish
-                            | CheckKind::OverlayScan
                             | CheckKind::KdeCapture
                             | CheckKind::WaylandCompositors
                     ) {
