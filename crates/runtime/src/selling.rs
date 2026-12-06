@@ -473,6 +473,7 @@ fn set_rows(
     let Some(catalog) = inputs.catalog else {
         return Vec::new();
     };
+    let full_read = inputs.verified || inputs.saved_at.is_some();
     let mut parents = BTreeMap::new();
     let mut counts: HashMap<&str, u32> = HashMap::new();
     for (row, listing) in inputs.rows.iter().zip(listings) {
@@ -515,6 +516,24 @@ fn set_rows(
                             owned,
                         });
                     }
+                    // A full inventory read lists every owned item, so a known part of this
+                    // set that it omits is owned zero times: a verified shortfall.
+                    None if full_read
+                        && items
+                            .catalog_path(item_id)
+                            .and_then(|path| catalog.part_parent(path))
+                            .is_some_and(|(parent, slot)| {
+                                slot.tradable && parent.parent == recipe.parent
+                            }) =>
+                    {
+                        copies = 0;
+                        insufficient = true;
+                        components.push(SetComponent {
+                            item_id: item_id.to_owned(),
+                            units_per_set,
+                            owned: 0,
+                        });
+                    }
                     None => missing = true,
                 }
             }
@@ -524,9 +543,9 @@ fn set_rows(
                 SetEvidence::Unavailable
             } else if bundle.is_none() {
                 SetEvidence::Pending
-            } else if insufficient && inputs.saved_at.is_none() {
+            } else if insufficient {
                 SetEvidence::Incomplete
-            } else if insufficient || missing {
+            } else if missing {
                 SetEvidence::Insufficient
             } else {
                 SetEvidence::Complete(copies)
@@ -941,7 +960,7 @@ mod tests {
         assert_eq!(result.rows[0].listing_rank, Some(0));
     }
     #[test]
-    fn tracked_sets_use_quantities_and_do_not_infer_missing_parts() {
+    fn tracked_sets_use_quantities_and_count_known_absent_parts_as_zero() {
         let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[{"uniqueName":"/Lotus/Weapons/Prime","name":"Example Prime","type":"Rifle","category":"Primary","components":[
             {"uniqueName":"/Lotus/Types/Recipes/Bp","name":"Blueprint","tradable":true,"ducats":15},
             {"uniqueName":"/Lotus/Types/Recipes/Blade","name":"Blade","tradable":true,"ducats":15,"itemCount":2}]}]"#).unwrap());
@@ -966,7 +985,7 @@ mod tests {
                 .find(|r| r.listing_id == "set")
                 .unwrap()
                 .set,
-            SetEvidence::Insufficient
+            SetEvidence::Incomplete
         );
         let short: Arc<[CollectionRow]> = vec![
             row("/Lotus/Types/Recipes/Bp", 2),
@@ -1001,7 +1020,7 @@ mod tests {
                 .find(|row| row.listing_id == "set")
                 .unwrap()
                 .set,
-            SetEvidence::Insufficient
+            SetEvidence::Incomplete
         );
         let short_with_missing: Arc<[CollectionRow]> =
             vec![row("/Lotus/Types/Recipes/Blade", 1)].into();
@@ -1110,6 +1129,82 @@ mod tests {
                 .unwrap()
                 .set,
             SetEvidence::Complete(2)
+        );
+    }
+
+    #[test]
+    fn known_absent_set_part_is_verified_zero_only_on_a_full_read() {
+        let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[{"uniqueName":"/Lotus/Weapons/Prime","name":"Example Prime","type":"Rifle","category":"Primary","components":[
+            {"uniqueName":"/Lotus/Types/Recipes/Bp","name":"Blueprint","tradable":true,"ducats":15},
+            {"uniqueName":"/Lotus/Types/Recipes/Blade","name":"Blade","tradable":true,"ducats":15},
+            {"uniqueName":"/Lotus/Types/Recipes/Handle","name":"Handle","tradable":true,"ducats":15}]}]"#).unwrap());
+        let items = Arc::new(MarketItems::from_response(br#"{"data":[
+            {"id":"set","gameRef":"/Lotus/Weapons/Prime","tags":["set"],"i18n":{"en":{"name":"Example Prime Set"}}},
+            {"id":"bp","gameRef":"/Lotus/Types/Recipes/Bp","i18n":{"en":{"name":"Example Prime Blueprint"}}},
+            {"id":"blade","gameRef":"/Lotus/Types/Recipes/Blade","i18n":{"en":{"name":"Example Prime Blade"}}},
+            {"id":"handle","gameRef":"/Lotus/Types/Recipes/Handle","i18n":{"en":{"name":"Example Prime Handle"}}}
+        ]}"#).unwrap());
+        let rows: Arc<[CollectionRow]> = ["/Lotus/Types/Recipes/Bp", "/Lotus/Types/Recipes/Blade"]
+            .into_iter()
+            .map(|id| CollectionRow {
+                id: id.into(),
+                quantity: 2,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+            .into();
+        let mut state = SellingState {
+            items: Some(items),
+            status: Listings::Available,
+            ..Default::default()
+        };
+        Arc::make_mut(&mut state.set_details).insert(
+            "set".into(),
+            Ok(bundle(&[("bp", 1), ("blade", 1), ("handle", 1)])),
+        );
+        let set_row = |slice: &SellingSlice| {
+            slice
+                .rows
+                .iter()
+                .find(|r| r.listing_id == "set")
+                .map(|r| (r.set, r.item.quantity))
+                .unwrap()
+        };
+        let verified = derive(&mut state, &rows, Some(&catalog), None, true);
+        assert_eq!(set_row(&verified), (SetEvidence::Incomplete, 0));
+        let handle = verified
+            .rows
+            .iter()
+            .find(|r| r.listing_id == "set")
+            .unwrap()
+            .set_components
+            .iter()
+            .find(|c| c.item_id == "handle")
+            .unwrap();
+        assert_eq!(handle.owned, 0);
+        // `selling_rows` only builds sets on a full read, so exercise the guard directly.
+        let items = state.items.clone().unwrap();
+        let listings: Vec<_> = rows
+            .iter()
+            .map(|row| items.holding_listing(&row.id, row.max_rank))
+            .collect();
+        let partial = set_rows(
+            &Inputs {
+                rows: &rows,
+                catalog: Some(&catalog),
+                prices: None,
+                verified: false,
+                saved_at: None,
+            },
+            &items,
+            &listings,
+            &state.set_details,
+            false,
+        );
+        let partial = partial.iter().find(|r| r.listing_id == "set").unwrap();
+        assert_eq!(
+            (partial.set, partial.item.quantity),
+            (SetEvidence::Insufficient, 0)
         );
     }
 
@@ -1227,7 +1322,7 @@ mod tests {
                 .find(|r| r.listing_id == "set")
                 .unwrap()
                 .set,
-            SetEvidence::Insufficient
+            SetEvidence::Incomplete
         );
         let blueprint: Arc<[CollectionRow]> = vec![
             row("/Lotus/Types/Recipes/Bp"),
