@@ -51,11 +51,22 @@ impl MarketTransport for Transport {
             .unwrap();
         let body = match (request.method, path) {
             (Method::Get, "/v2/items") => {
-                r#"{"data":[
-                    {"id":"fixture-part","slug":"braton_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","i18n":{"en":{"name":"Braton Prime Blueprint"}}},
-                    {"id":"fixture-paris","slug":"paris_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/ParisPrimeBlueprint","i18n":{"en":{"name":"Paris Prime Blueprint"}}},
-                    {"id":"fixture-mod","slug":"creeping_bullseye","gameRef":"/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol","maxRank":5,"i18n":{"en":{"name":"Creeping Bullseye"}}}
-                ]}"#
+                // Forty fillers between "Creeping" and "Paris" make a list longer than its popup.
+                let fillers: String = (0..40)
+                    .map(|n| {
+                        format!(
+                            r#",{{"id":"filler-{n:02}","slug":"filler_item_{n:02}","gameRef":"/Lotus/Fixture/Filler{n:02}","i18n":{{"en":{{"name":"Filler Item {n:02}"}}}}}}"#
+                        )
+                    })
+                    .collect();
+                let body = format!(
+                    r#"{{"data":[
+                    {{"id":"fixture-part","slug":"braton_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","i18n":{{"en":{{"name":"Braton Prime Blueprint"}}}}}},
+                    {{"id":"fixture-paris","slug":"paris_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/ParisPrimeBlueprint","i18n":{{"en":{{"name":"Paris Prime Blueprint"}}}}}},
+                    {{"id":"fixture-mod","slug":"creeping_bullseye","gameRef":"/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol","maxRank":5,"i18n":{{"en":{{"name":"Creeping Bullseye"}}}}}}{fillers}
+                ]}}"#
+                );
+                Box::leak(body.into_boxed_str())
             }
             (Method::Get, "/v2/me") => "{}",
             (Method::Get, "/v2/orders/my") => r#"{"data":[]}"#,
@@ -712,5 +723,98 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
     press(ui, Key::Backtab);
     type_text(ui, "5");
     assert!(ui.get_public_listings_quantity().contains('5'));
+    ui.hide().unwrap();
+}
+
+/// The vertical extent of a control, as `(top, bottom)`.
+fn span(ui: &MainWindow, label: &str) -> (f32, f32) {
+    let item = element(ui, label);
+    let top = item.absolute_position().y;
+    (top, top + item.size().height)
+}
+
+/// Whether the row is drawn inside the suggestion list's own viewport.
+#[track_caller]
+fn row_in_view(ui: &MainWindow, name: &str) -> bool {
+    let (list_top, list_bottom) = span(ui, "Item suggestions");
+    // Rows the viewport clips away are not reported at all.
+    if !exists(ui, &format!("Choose {name}")) {
+        return false;
+    }
+    let (top, bottom) = span(ui, &format!("Choose {name}"));
+    top >= list_top - 0.5 && bottom <= list_bottom + 0.5
+}
+
+#[test]
+fn the_item_dropdown_opens_on_focus_scrolls_and_follows_the_arrow_keys() {
+    if !super::in_subprocess(
+        "market_composer::the_item_dropdown_opens_on_focus_scrolls_and_follows_the_arrow_keys",
+    ) {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Buy listings for {BRATON}"));
+    wait(&world.shell, || book_arrived(&world));
+    assert!(
+        !exists(ui, "Item suggestions"),
+        "closed until the field is used"
+    );
+
+    // Focusing the field with nothing typed lists the table, far more than eight rows.
+    ui.set_public_listings_item_text("".into());
+    click(ui, "Order item");
+    let count = ui.get_public_listings_item_suggestions().row_count();
+    assert_eq!(count, 43, "every fixture item is listed");
+    snapshot(ui, "composer-dropdown-1280.png");
+
+    // The list is capped at about eight rows and the rest is reached by the wheel.
+    let (top, bottom) = span(ui, "Item suggestions");
+    assert!(
+        (100.0..=230.0).contains(&(bottom - top)),
+        "capped height {}",
+        bottom - top
+    );
+    assert!(row_in_view(ui, BRATON));
+    assert!(!row_in_view(ui, PARIS), "the last row starts out of view");
+    let list = element(ui, "Item suggestions");
+    let position = list.absolute_position();
+    let at = slint::LogicalPosition::new(position.x + 40.0, position.y + 40.0);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: at });
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: at,
+        delta_x: 0.0,
+        delta_y: -10_000.0,
+    });
+    assert!(row_in_view(ui, PARIS), "scrolling reaches the last item");
+    assert!(!row_in_view(ui, BRATON));
+
+    // Escape closes the list; Down reopens it at the first row and keeps the highlight in view.
+    press(ui, Key::Escape);
+    assert!(!exists(ui, "Item suggestions"));
+    assert!(ui.get_public_listings_open(), "Escape closed only the list");
+    press(ui, Key::DownArrow);
+    assert!(exists(ui, "Item suggestions"));
+    assert!(row_in_view(ui, BRATON));
+    for _ in 0..12 {
+        press(ui, Key::DownArrow);
+    }
+    // Index 12 is "Filler Item 10", past the eight rows that fit.
+    assert!(
+        row_in_view(ui, "Filler Item 10"),
+        "highlight scrolled into view"
+    );
+    assert!(!row_in_view(ui, BRATON));
+    for _ in 0..12 {
+        press(ui, Key::UpArrow);
+    }
+    assert!(row_in_view(ui, BRATON), "and back up again");
+    for _ in 0..12 {
+        press(ui, Key::DownArrow);
+    }
+    press(ui, Key::Return);
+    assert_eq!(ui.get_public_listings_item_text(), "Filler Item 10");
+    assert!(!exists(ui, "Item suggestions"));
     ui.hide().unwrap();
 }

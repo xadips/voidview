@@ -1,9 +1,9 @@
 import { PublicListingCard } from "data.slint";
-import { KeyboardScroll, Label, Rule, Stamp } from "components.slint";
+import { KeyboardScroll, Label, Rule, Stamp, VerticalScrollBar } from "components.slint";
 import { NavIcon } from "rail.slint";
 import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
-import { ComboBox, LineEdit } from "std-widgets.slint";
+import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 
 component ListingTool inherits Stamp {
     in property <string> description;
@@ -33,6 +33,61 @@ component Choice inherits Stamp {
     accessible-checkable: true;
     accessible-checked: root.chosen;
     background: root.chosen ? root.chosen-background : Tokens.raised;
+}
+
+// The item-name dropdown: a scrollable list of up to a hundred rows that keeps the highlighted
+// row in view. The caller caps its height; the list scrolls by wheel, scrollbar and arrow keys.
+component SuggestionList inherits Rectangle {
+    in property <[string]> names;
+    in property <int> index;
+    out property <length> viewport-height: scroller.height;
+    out property <length> content-height: scroller.content-height;
+    callback chosen(int);
+    property <length> row-height: 28px;
+    property <bool> overflow: scroller.content-height > scroller.height;
+
+    background: Tokens.well;
+    border-width: 1px;
+    border-color: Tokens.rule-control;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Item suggestions";
+
+    changed index => {
+        let top = root.index * root.row-height;
+        let bottom = top + root.row-height;
+        let view = scroller.height;
+        if top < -scroller.content-y {
+            scroller.content-y = -top;
+        } else if bottom > -scroller.content-y + view {
+            scroller.content-y = -(bottom - view);
+        }
+    }
+
+    scroller := ScrollView {
+        x: 1px; y: 1px;
+        width: parent.width - 2px - (root.overflow ? 12px : 0px);
+        height: parent.height - 2px;
+        content-width: self.visible-width;
+        vertical-scrollbar-policy: always-off;
+        VerticalLayout {
+            for name[row] in root.names: Rectangle {
+                height: root.row-height;
+                background: row == root.index ? Tokens.rule-bright : transparent;
+                accessible-role: list-item;
+                accessible-label: "Choose " + name;
+                accessible-action-default => { root.chosen(row); }
+                TouchArea { clicked => { root.chosen(row); } }
+                Label { x: 8px; width: parent.width - 16px; height: parent.height; text: name; elide: true; v-align: center; }
+            }
+        }
+    }
+    if root.overflow: VerticalScrollBar {
+        x: parent.width - self.width - 1px;
+        y: 1px;
+        height: parent.height - 2px;
+        content-height: scroller.content-height;
+        content-y <=> scroller.content-y;
+    }
 }
 
 export component MarketListingsPanel inherits Rectangle {
@@ -91,6 +146,12 @@ export component MarketListingsPanel inherits Rectangle {
     property <bool> wide: root.popup-width >= 800px;
     property <length> composer-width: 340px;
 
+    function open-suggestions(typed: string) {
+        root.suggest-open = true;
+        root.suggest-index = 0;
+        root.item-edited(typed);
+    }
+
     // The clipboard is reachable only through a text input's copy.
     function copy-text(text: string) {
         clip.text = text;
@@ -112,6 +173,11 @@ export component MarketListingsPanel inherits Rectangle {
     changed buying => { root.scroll-revision += 1; }
 
     TouchArea { enabled: root.open; scroll-event(_) => { return accept; } }
+    // A click on bare background closes the dropdown; controls above it still get their clicks.
+    if root.open && root.suggest-open: TouchArea {
+        clicked => { root.suggest-open = false; }
+        scroll-event(_) => { return accept; }
+    }
     clip := TextInput { visible: false; width: 0px; height: 0px; }
     keyboard := FocusScope {
         width: parent.width;
@@ -120,6 +186,10 @@ export component MarketListingsPanel inherits Rectangle {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
+            if !root.suggest-open && item-field.has-focus && event.text == Key.DownArrow {
+                root.open-suggestions(item-field.text);
+                return accept;
+            }
             if root.suggest-open && item-field.has-focus && root.item-suggestions.length > 0 {
                 if event.text == Key.DownArrow {
                     root.suggest-index = min(root.suggest-index + 1, root.item-suggestions.length - 1);
@@ -391,13 +461,14 @@ export component MarketListingsPanel inherits Rectangle {
                                 placeholder-text: "Select item";
                                 accessible-label: "Order item";
                                 enabled: !root.order-pending;
-                                edited(value) => {
-                                    root.suggest-open = true;
-                                    root.suggest-index = 0;
-                                    root.item-edited(value);
-                                }
+                                edited(value) => { root.open-suggestions(value); }
                                 changed has-focus => {
-                                    if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                    if self.has-focus {
+                                        composer-scroll.reveal(self.absolute-position.y, self.height);
+                                        root.open-suggestions(self.text);
+                                    } else {
+                                        root.suggest-open = false;
+                                    }
                                 }
                                 }
                             }
@@ -493,33 +564,19 @@ export component MarketListingsPanel inherits Rectangle {
                                 accessible-label: self.text;
                             }
                         }
-
-                        if root.suggest-open && root.item-suggestions.length > 0: Rectangle {
-                            x: Tokens.step;
-                            y: item-field.absolute-position.y - content.absolute-position.y + item-field.height + 2px;
-                            width: parent.width - 2 * Tokens.step;
-                            height: root.item-suggestions.length * 28px + 2px;
-                            background: Tokens.well;
-                            border-width: 1px;
-                            border-color: Tokens.rule-control;
-                            accessible-role: AccessibleRole.list;
-                            accessible-label: "Item suggestions";
-                            VerticalLayout {
-                                padding: 1px;
-                                for name[index] in root.item-suggestions: Rectangle {
-                                    height: 28px;
-                                    background: index == root.suggest-index ? Tokens.rule-bright : transparent;
-                                    accessible-role: list-item;
-                                    accessible-label: "Choose " + name;
-                                    accessible-action-default => { root.suggest-open = false; root.item-chosen(index); }
-                                    TouchArea {
-                                        clicked => { root.suggest-open = false; root.item-chosen(index); }
-                                    }
-                                    Label { x: 8px; width: parent.width - 16px; height: parent.height; text: name; elide: true; v-align: center; }
-                                }
-                            }
-                        }
                     }
+                }
+
+                // Outside the composer's scroll area, so the list may overlay what lies below.
+                if root.suggest-open && root.item-suggestions.length > 0: SuggestionList {
+                    property <length> field-bottom: item-field.absolute-position.y - composer-area.absolute-position.y + item-field.height + 2px;
+                    x: Tokens.step;
+                    y: self.field-bottom;
+                    width: parent.width - 2 * Tokens.step;
+                    height: min(root.item-suggestions.length * 28px + 2px, min(8 * 28px + 2px, max(58px, composer-area.height - self.field-bottom - 4px)));
+                    names: root.item-suggestions;
+                    index: root.suggest-index;
+                    chosen(index) => { root.suggest-open = false; root.item-chosen(index); }
                 }
             }
         }

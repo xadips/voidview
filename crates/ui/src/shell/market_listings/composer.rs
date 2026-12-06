@@ -17,7 +17,7 @@ use crate::MainWindow;
 use crate::shell::State;
 use crate::shell::selling::{PublishIssue, check_publish, market_failure_text, publish_intent};
 
-const SUGGESTIONS: usize = 8;
+const SUGGESTIONS: usize = 100;
 
 /// The composer's own state; the inspected item itself lives in the `Inspection`.
 #[derive(Default)]
@@ -585,29 +585,35 @@ fn entry_hint(price: &str, quantity: &str) -> String {
     }
 }
 
-/// Up to eight items whose names contain every word typed, names that start with the first word
-/// before the rest.
+/// Up to [`SUGGESTIONS`] items whose names contain every word typed, names that start with the
+/// first word before the rest. Nothing typed lists the first items of the table.
 fn suggest(options: &[MarketItemOption], typed: &str) -> Vec<MarketItemOption> {
     let words: Vec<String> = typed.split_whitespace().map(str::to_lowercase).collect();
     if words.is_empty() {
-        return Vec::new();
+        return options.iter().take(SUGGESTIONS).cloned().collect();
     }
-    let mut matches: Vec<(bool, &MarketItemOption)> = options
-        .iter()
-        .filter_map(|option| {
-            let name = option.name.to_lowercase();
-            words
-                .iter()
-                .all(|word| name.contains(word.as_str()))
-                .then(|| (!name.starts_with(words[0].as_str()), option))
-        })
-        .collect();
-    // Stable: the table is already sorted by name inside each group.
-    matches.sort_by_key(|(later, _)| *later);
-    matches
+    // The table is already sorted by name; keep that order inside each group and stop as soon
+    // as the prefix group alone fills the list.
+    let (mut prefixed, mut later) = (Vec::new(), Vec::new());
+    for option in options {
+        let name = option.name.to_lowercase();
+        if !words.iter().all(|word| name.contains(word.as_str())) {
+            continue;
+        }
+        if name.starts_with(words[0].as_str()) {
+            prefixed.push(option);
+            if prefixed.len() == SUGGESTIONS {
+                break;
+            }
+        } else if later.len() < SUGGESTIONS {
+            later.push(option);
+        }
+    }
+    prefixed
         .into_iter()
+        .chain(later)
         .take(SUGGESTIONS)
-        .map(|(_, option)| option.clone())
+        .cloned()
         .collect()
 }
 
@@ -785,7 +791,7 @@ mod tests {
     }
 
     #[test]
-    fn suggestions_match_every_word_prefer_prefixes_and_stop_at_eight() {
+    fn suggestions_match_every_word_prefer_prefixes_and_stop_at_the_cap() {
         let options = vec![
             option("Arcane Fury"),
             option("Braton Prime Barrel"),
@@ -807,10 +813,20 @@ mod tests {
             ]
         );
         assert_eq!(names("prime blue"), ["Braton Prime Blueprint"]);
-        assert!(names("   ").is_empty());
+        assert_eq!(names("   ").len(), 4, "nothing typed lists the table");
         assert!(names("zzz").is_empty());
-        let many: Vec<_> = (0..20).map(|n| option(&format!("Item {n:02}"))).collect();
+        let many: Vec<_> = (0..200).map(|n| option(&format!("Item {n:03}"))).collect();
         assert_eq!(suggest(&many, "item").len(), SUGGESTIONS);
+        assert_eq!(suggest(&many, "").len(), SUGGESTIONS);
+        assert_eq!(suggest(&many, "").first().unwrap().name, "Item 000");
+        // Prefix matches fill the list first even when substring matches come earlier.
+        let mut mixed: Vec<_> = (0..150)
+            .map(|n| option(&format!("A item {n:03}")))
+            .collect();
+        mixed.extend((0..150).map(|n| option(&format!("Item {n:03}"))));
+        let found = suggest(&mixed, "item");
+        assert_eq!(found.len(), SUGGESTIONS);
+        assert_eq!(found[0].name, "Item 000");
     }
 
     #[test]
