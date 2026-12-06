@@ -510,31 +510,45 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
             .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
         ui.window().take_snapshot().unwrap();
     };
-    type_into(ui, "Order platinum", "");
+    // Editing happens in the row: the price field takes focus with its value selected.
+    let editing = ui.get_market_orders().row_data(0).unwrap();
+    let row = ElementHandle::find_by_accessible_label(
+        ui,
+        &format!("{}, {}", editing.name, editing.detail),
+    )
+    .next()
+    .unwrap();
     let price = ElementHandle::find_by_accessible_label(ui, "Order platinum")
         .next()
         .unwrap();
-    assert!(price.absolute_position().y + price.size().height <= 518.0);
+    let quantity = ElementHandle::find_by_accessible_label(ui, "Order quantity")
+        .next()
+        .unwrap();
+    let row_bottom = row.absolute_position().y + row.size().height;
+    for field in [&price, &quantity] {
+        assert!(field.absolute_position().y + field.size().height <= row_bottom);
+        assert!(field.absolute_position().y + field.size().height <= 518.0);
+    }
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: "3".into() });
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text: "3".into() });
-    assert!(ui.get_market_order_price().contains('3'));
-    key(Key::Tab);
-    let quantity = ElementHandle::find_by_accessible_label(ui, "Order quantity")
+    assert_eq!(ui.get_market_order_price().as_str(), "3");
+    let update = ElementHandle::find_by_accessible_label(ui, "Update Braton Prime Blueprint")
         .next()
         .unwrap();
-    assert!(quantity.absolute_position().y + quantity.size().height <= 518.0);
-    key(Key::Tab); // Update
-    key(Key::Tab); // Remove; Lower to owned is disabled.
-    let remove = ElementHandle::find_by_accessible_label(ui, "Remove")
-        .next()
-        .unwrap();
-    assert!(remove.absolute_position().y + remove.size().height <= 518.0);
+    assert!(update.absolute_position().y + update.size().height <= 518.0);
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Cancel editing Braton Prime Blueprint")
+            .next()
+            .is_some()
+    );
     ui.set_market_order_price("37".into());
     ui.set_market_order_quantity("2".into());
-    key(Key::Return);
+    type_into(ui, "Remove Braton Prime Blueprint", "");
+    ui.window().take_snapshot().unwrap();
     assert!(ui.get_market_confirm_remove());
+    key(Key::Tab); // Confirm remove
     let confirm = ElementHandle::find_by_accessible_label(ui, "Confirm remove")
         .next()
         .unwrap();
@@ -575,7 +589,12 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
             .next()
             .is_some()
     );
-    key(Key::Return); // Focus returns to Remove after cancelling.
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Confirm remove")
+            .next()
+            .is_none()
+    );
+    key(Key::Return); // Focus returns to the row's Remove after cancelling.
     assert!(ui.get_market_confirm_remove());
     assert!(
         ElementHandle::find_by_accessible_label(ui, &prompt)
@@ -664,6 +683,25 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
         "summary: {}, result: {}",
         ui.get_market_summary(),
         ui.get_market_result()
+    );
+    // A successful inline update leaves edit mode.
+    ui.invoke_market_select_order("000000000000000000000001".into());
+    assert_eq!(ui.get_market_order_mode(), 1);
+    let writes_before_update = fixture.lock().unwrap().writes.len();
+    ui.invoke_market_action(ui::MarketAction::UpdateOrder);
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(
+        fixture.lock().unwrap().writes.len(),
+        writes_before_update + 1,
+        "result: {}",
+        ui.get_market_result()
+    );
+    assert_eq!(ui.get_market_order_mode(), 0);
+    assert!(ui.get_market_selected_order().is_empty());
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Order platinum")
+            .next()
+            .is_none()
     );
     ui.invoke_market_select_listing(1);
     ui.invoke_market_select_order("000000000000000000000001".into());

@@ -352,35 +352,25 @@ export component MarketPage inherits Rectangle {
                     if root.order-search != "": OrderChip { text: "Clear search"; clicked => { root.order-search = ""; root.order-query(true); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                for row in root.orders: MarketOrderRow {
+                for row in root.orders: order-row := MarketOrderRow {
                     order: row; compact: root.compact; busy: root.busy;
                     listings-open: root.listings-open; compare-selected: root.listings-return == row.id;
                     focus-id: root.order-focus-id; focus-revision: root.order-focus-revision;
+                    editing: root.selected-order == row.id && root.order-mode == 1;
+                    edit-price <=> root.order-price; edit-quantity <=> root.order-quantity;
                     row-action(action, value) => { root.row-action(action, value); }
                     compare(id) => { root.listings-return = id; root.compare-listings(id); }
+                    save-edit => { root.action(MarketAction.update-order); }
+                    cancel-edit => { root.action(MarketAction.cancel-remove); }
                     focused(y, height) => { scroll.reveal(y, height); }
                     focus-delivered => { root.order-focus-id = ""; }
 
-                    if root.selected-order == row.id: VerticalLayout {
+                    if root.selected-order == row.id && (root.order-mode != 1 || root.confirm-remove): VerticalLayout {
                         vertical-stretch: 0; alignment: start;
                         spacing: Tokens.tight;
                         if root.confirm-remove: Label {
                             text: "Remove published " + row.name + "? The order lists " + row.quantity + " units.";
                             tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text;
-                        }
-                        if root.order-mode == 1 && !root.confirm-remove: HorizontalLayout {
-                            spacing: Tokens.tight;
-                            VerticalLayout {
-                                spacing: 3px;
-                                Label { text: "Price (platinum per trade)"; font-size: ReadingType.label-size; }
-                                MarketField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.order-price; input-type: InputType.number; accessible-label: "Order platinum"; enabled: row.can-edit && !root.busy; }
-                            }
-                            VerticalLayout {
-                                spacing: 3px;
-                                Label { text: "Quantity"; font-size: ReadingType.label-size; }
-                                MarketField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.order-quantity; input-type: InputType.number; accessible-label: "Order quantity"; enabled: row.can-edit && !root.busy; }
-                            }
-                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "UPDATE"; enabled: row.can-edit && !root.busy; clicked => { root.action(MarketAction.update-order); } }
                         }
                         if root.order-mode == 2 && !root.confirm-remove: Label {
                             text: row.quantity + " listed · " + row.owned; tint: Tokens.gold; wrap: true;
@@ -407,7 +397,15 @@ export component MarketPage inherits Rectangle {
                                 text: row.quantity == row.lot ? "Close final lot" : "Confirm sold";
                                 enabled: row.can-sold; clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
                             }
-                            MarketButton { focused(y, height) => { scroll.reveal(y, height); } text: "Cancel"; clicked => { let confirming = root.confirm-remove; root.action(MarketAction.cancel-remove); if confirming { remove-button.focus-control(); } } }
+                            MarketButton {
+                                focused(y, height) => { scroll.reveal(y, height); } text: "Cancel";
+                                clicked => {
+                                    let confirming = root.confirm-remove;
+                                    let editing = root.order-mode == 1;
+                                    root.action(MarketAction.cancel-remove);
+                                    if confirming && editing { order-row.focus-remove(); } else if confirming { remove-button.focus-control(); }
+                                }
+                            }
                             Rectangle { horizontal-stretch: 1; }
                         }
                     }

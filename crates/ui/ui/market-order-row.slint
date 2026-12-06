@@ -26,6 +26,50 @@ export component OrderIconButton inherits Stamp {
     }
 }
 
+// The fluent LineEdit is at least 160px wide, too wide for the row's price column.
+component OrderField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> autofocus;
+    callback accepted();
+    callback focused(length, length);
+    min-width: 40px;
+    height: 28px;
+    horizontal-stretch: 1;
+    background: Tokens.well;
+    border-width: 1px;
+    border-color: input.has-focus ? Tokens.gold : Tokens.rule-control;
+    clip: true;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-set-value(value) => { if root.enabled { root.text = value; } }
+    forward-focus: input;
+    init => {
+        if root.autofocus {
+            input.focus();
+            input.select-all();
+        }
+    }
+    input := TextInput {
+        changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
+        x: 6px; width: parent.width - 12px; height: parent.height;
+        text <=> root.text;
+        color: root.enabled ? Tokens.platinum : Tokens.platinum-dim;
+        font-family: ReadingType.sans;
+        font-size: ReadingType.body-size;
+        font-weight: 700;
+        vertical-alignment: center;
+        input-type: InputType.number;
+        single-line: true;
+        enabled: root.enabled;
+        accessible-role: none;
+        accepted => { root.accepted(); }
+    }
+}
+
 component OrderItem inherits HorizontalLayout {
     in property <MarketOrderCard> order;
     spacing: 8px;
@@ -72,15 +116,26 @@ component OrderVisibility inherits OrderIconButton {
 
 component OrderQuantity inherits VerticalLayout {
     in property <MarketOrderCard> order;
+    in property <bool> editing;
+    in property <bool> busy;
+    in-out property <string> edit-quantity;
+    callback save();
+    callback focused(length, length);
     width: 110px;
     alignment: center;
     spacing: 2px;
-    Label { text: root.order.quantity + (root.order.buy ? " wanted" : " listed"); font-weight: 700; elide: true; }
+    if !root.editing: Label { text: root.order.quantity + (root.order.buy ? " wanted" : " listed"); font-weight: 700; elide: true; }
+    if root.editing: OrderField {
+        text <=> root.edit-quantity; label: "Order quantity";
+        enabled: root.order.can-edit && !root.busy;
+        accepted => { root.save(); }
+        focused(y, height) => { root.focused(y, height); }
+    }
     Label {
         text: root.order.owned; font-size: Tokens.size-small;
         tint: root.order.shortage ? Tokens.gold : Tokens.platinum-dim; elide: true;
     }
-    if root.order.add-hint != "": Label {
+    if !root.editing && root.order.add-hint != "": Label {
         text: root.order.add-hint; font-size: Tokens.size-small;
         tint: Tokens.platinum-dim; wrap: true;
         accessible-role: text; accessible-label: self.text;
@@ -105,8 +160,11 @@ component OrderPrices inherits HorizontalLayout {
     in property <bool> listings-open;
     in property <bool> from-compare;
     in property <bool> busy;
+    in property <bool> editing;
+    in-out property <string> edit-price;
     callback action(MarketRowAction);
     callback compare();
+    callback save();
     callback focused(length, length);
     spacing: 8px;
     horizontal-stretch: 0;
@@ -114,13 +172,24 @@ component OrderPrices inherits HorizontalLayout {
     VerticalLayout {
         width: root.compact ? 60px : 92px; spacing: 2px; alignment: center;
         if root.compact: Label { text: "Your price"; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
-        PlatinumPrice { value: root.order.unit-price; description: "Your price"; }
-        if root.order.lot-price != "": Label { text: root.order.lot-price; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
+        if !root.editing: PlatinumPrice { value: root.order.unit-price; description: "Your price"; }
+        if !root.editing && root.order.lot-price != "": Label { text: root.order.lot-price; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
+        if root.editing: HorizontalLayout {
+            spacing: 4px;
+            Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; }
+            OrderField {
+                text <=> root.edit-price; label: "Order platinum"; autofocus: true;
+                enabled: root.order.can-edit && !root.busy;
+                accepted => { root.save(); }
+                focused(y, height) => { root.focused(y, height); }
+            }
+        }
+        if root.editing && root.order.lot > 1: Label { text: "per " + root.order.lot; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
     }
     OrderIconButton {
         description: root.order.match-label;
         icon: "M 15 4 L 7 12 L 15 20";
-        enabled: root.order.can-match && !root.busy;
+        enabled: root.order.can-match && !root.busy && !root.editing;
         icon-color: Tokens.gold;
         cross-axis-self-alignment: center;
         clicked => { root.action(MarketRowAction.match-price); }
@@ -159,33 +228,47 @@ component OrderPrices inherits HorizontalLayout {
 component OrderActions inherits HorizontalLayout {
     in property <MarketOrderCard> order;
     in property <bool> busy;
+    in property <bool> editing;
     in property <int> focus-request;
+    in property <int> remove-focus;
+    changed remove-focus => { remove.focus-control(); }
     callback focus-delivered();
     callback action(MarketRowAction);
+    callback save();
+    callback cancel();
     callback focused(length, length);
     spacing: 4px;
     alignment: end;
     width: 166px;
-    if root.order.shortage: OrderIconButton {
+    if root.order.shortage && !root.editing: OrderIconButton {
         description: "Review stock shortage for " + root.order.name;
         enabled: !root.busy; icon: "M 12 2 L 23 21 H 1 Z M 12 8 V 14 M 12 17 V 18"; icon-color: Tokens.gold;
         clicked => { root.action(MarketRowAction.repair); }
         focused(y, height) => { root.focused(y, height); }
     }
     editor := OrderIconButton {
-        description: "Edit " + root.order.name;
+        description: (root.editing ? "Update " : "Edit ") + root.order.name;
         enabled: !root.busy && root.order.can-edit;
-        icon: "M 5 15 L 16 4 L 20 8 L 9 19 L 3 21 Z M 14 6 L 18 10";
-        clicked => { root.action(MarketRowAction.edit); }
+        icon: root.editing ? "M 4 12 L 9 17 L 21 5" : "M 5 15 L 16 4 L 20 8 L 9 19 L 3 21 Z M 14 6 L 18 10";
+        icon-color: root.editing ? Tokens.gold : Tokens.platinum;
+        clicked => {
+            if root.editing { root.save(); } else { root.action(MarketRowAction.edit); }
+        }
         focused(y, height) => { root.focused(y, height); }
     }
-    if !root.order.buy: OrderIconButton {
+    if root.editing: OrderIconButton {
+        description: "Cancel editing " + root.order.name;
+        icon: "M 6 6 L 18 18 M 18 6 L 6 18";
+        clicked => { root.cancel(); }
+        focused(y, height) => { root.focused(y, height); }
+    }
+    if !root.order.buy && !root.editing: OrderIconButton {
         description: "Add one lot to " + root.order.name;
         enabled: root.order.can-add; icon: "M 12 4 V 20 M 4 12 H 20"; icon-color: #84b5f0;
         clicked => { root.action(MarketRowAction.add); }
         focused(y, height) => { root.focused(y, height); }
     }
-    if !root.order.buy: OrderIconButton {
+    if !root.order.buy && !root.editing: OrderIconButton {
         description: "Record one lot sold of " + root.order.name;
         enabled: root.order.can-sold; icon: "M 4 12 L 9 17 L 21 5"; icon-color: #84c59c;
         clicked => { root.action(MarketRowAction.sold); }
@@ -220,10 +303,17 @@ export component MarketOrderRow inherits Rectangle {
     in property <bool> compare-selected;
     in property <string> focus-id;
     in property <int> focus-revision;
+    in property <bool> editing;
+    in-out property <string> edit-price;
+    in-out property <string> edit-quantity;
+    property <int> remove-focus;
     callback row-action(MarketRowAction, MarketOrderCard);
     callback focus-delivered();
     callback compare(string);
+    callback save-edit();
+    callback cancel-edit();
     callback focused(length, length);
+    public function focus-remove() { root.remove-focus += 1; }
 
     vertical-stretch: 0;
     background: Tokens.raised;
@@ -240,16 +330,25 @@ export component MarketOrderRow inherits Rectangle {
                 clicked => { root.row-action(MarketRowAction.visibility, root.order); }
                 focused(y, height) => { root.focused(y, height); }
             }
-            OrderQuantity { order: root.order; }
+            OrderQuantity {
+                order: root.order; editing: root.editing; busy: root.busy; edit-quantity <=> root.edit-quantity;
+                save => { root.save-edit(); }
+                focused(y, height) => { root.focused(y, height); }
+            }
             OrderPrices {
                 order: root.order; compact: false; listings-open: root.listings-open; from-compare: root.compare-selected; busy: root.busy;
+                editing: root.editing; edit-price <=> root.edit-price;
                 action(action) => { root.row-action(action, root.order); }
                 compare => { root.compare(root.order.id); }
+                save => { root.save-edit(); }
                 focused(y, height) => { root.focused(y, height); }
             }
             OrderActions {
                 order: root.order; busy: root.busy; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
+                editing: root.editing; remove-focus: root.remove-focus;
                 action(action) => { root.row-action(action, root.order); }
+                save => { root.save-edit(); }
+                cancel => { root.cancel-edit(); }
                 focus-delivered => { root.focus-delivered(); }
                 focused(y, height) => { root.focused(y, height); }
             }
@@ -259,7 +358,11 @@ export component MarketOrderRow inherits Rectangle {
             HorizontalLayout {
                 spacing: 10px;
                 OrderItem { order: root.order; }
-                OrderQuantity { order: root.order; }
+                OrderQuantity {
+                    order: root.order; editing: root.editing; busy: root.busy; edit-quantity <=> root.edit-quantity;
+                    save => { root.save-edit(); }
+                    focused(y, height) => { root.focused(y, height); }
+                }
                 OrderVisibility {
                     order: root.order; enabled: !root.busy; cross-axis-self-alignment: center;
                     clicked => { root.row-action(MarketRowAction.visibility, root.order); }
@@ -271,13 +374,18 @@ export component MarketOrderRow inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 OrderPrices {
                     order: root.order; compact: true; listings-open: root.listings-open; from-compare: root.compare-selected; busy: root.busy;
+                    editing: root.editing; edit-price <=> root.edit-price;
                     action(action) => { root.row-action(action, root.order); }
                     compare => { root.compare(root.order.id); }
+                    save => { root.save-edit(); }
                     focused(y, height) => { root.focused(y, height); }
                 }
                 OrderActions {
                     order: root.order; busy: root.busy; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
+                    editing: root.editing; remove-focus: root.remove-focus;
                     action(action) => { root.row-action(action, root.order); }
+                    save => { root.save-edit(); }
+                    cancel => { root.cancel-edit(); }
                     focus-delivered => { root.focus-delivered(); }
                     focused(y, height) => { root.focused(y, height); }
                 }

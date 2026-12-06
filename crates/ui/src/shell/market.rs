@@ -26,6 +26,7 @@ pub(super) struct MarketUiState {
     affected_order: String,
     focus_after: Option<(String, usize)>,
     reveal_order: bool,
+    updating_row: Option<usize>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -79,10 +80,18 @@ impl State {
         };
         if outcome.is_final() {
             market.pending = None;
+            let updating_row = market.updating_row.take();
             if matches!(outcome, Outcome::Done) && market.editor == EditorMode::Sold {
                 market.editor = EditorMode::Closed;
                 market.sold_preview = None;
                 market.selected_order.clear();
+            } else if matches!(outcome, Outcome::Done)
+                && market.editor == EditorMode::Edit
+                && let Some(index) = updating_row
+            {
+                market.editor = EditorMode::Closed;
+                let id = std::mem::take(&mut market.selected_order);
+                market.focus_after = Some((id, index));
             }
             market.signing_out = false;
         }
@@ -373,7 +382,15 @@ impl State {
         let intent = match action {
             MarketAction::RefreshOrders => Some(MarketIntent::RefreshOrders),
             MarketAction::UpdateOrder if lot.is_some() => {
-                Self::update_order_intent(&ui, lot, id, &mut state)
+                let row = ui
+                    .get_market_orders()
+                    .iter()
+                    .position(|row| row.id.as_str() == id);
+                let intent = Self::update_order_intent(&ui, lot, id, &mut state);
+                if intent.is_some() {
+                    state.updating_row = row;
+                }
+                intent
             }
             MarketAction::LowerOrder if order.is_some_and(market_orders::can_lower) => {
                 Some(MarketIntent::SetOrderQuantity { order_id: id })
@@ -562,7 +579,14 @@ impl State {
                 return;
             }
             MarketRowAction::Remove => {
-                self.market_select_editor(ui, &id, EditorMode::Repair, false);
+                let editing = {
+                    let state = self.market.borrow();
+                    state.selected_order == id && state.editor == EditorMode::Edit
+                };
+                // Keep the inline draft so cancelling the removal returns to it.
+                if !editing {
+                    self.market_select_editor(ui, &id, EditorMode::Repair, false);
+                }
                 if self.market.borrow().selected_order == id {
                     self.market_action(MarketAction::RemoveOrder);
                 }
