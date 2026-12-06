@@ -4,7 +4,7 @@ A Warframe companion for Linux and Windows. Track your collection, plan your nex
 
 [Install](#install) · [Get started](#get-started) · [Contributing](#contributing)
 
-![Voidview's Collection showing portraits of Ash, Atlas, Banshee and their Prime variants](assets/screenshots/collection.webp)
+![Voidview's Collection showing owned Warframes and their portraits](assets/screenshots/collection.webp)
 
 ## Features
 
@@ -14,8 +14,8 @@ A Warframe companion for Linux and Windows. Track your collection, plan your nex
 - With **Timers and trading**, follow Fissures and Arbitrations, compare prices and manage warframe.market orders.
 
 <p align="center">
-  <img src="assets/screenshots/foundry.webp" alt="Voidview Foundry showing component recipes for Ash, Ash Prime and Atlas" width="49%">
-  <img src="assets/screenshots/relics.webp" alt="Voidview relic browser showing relics and their rewards" width="49%">
+  <img src="assets/screenshots/foundry.webp" alt="Voidview Foundry showing primary weapon recipes and saved material quantities" width="49%">
+  <img src="assets/screenshots/relics.webp" alt="Voidview relic browser showing owned relics, observed counts and their rewards" width="49%">
 </p>
 
 ## Install
