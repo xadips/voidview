@@ -664,23 +664,23 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
         book_arrived(&world) && ui.get_public_listings_price() != ""
     });
 
-    // Wide: the composer sits to the right of the listings.
-    let title = element(ui, BRATON).absolute_position();
+    // Wide: the composer sits to the left of the listings.
+    let title = element(ui, "Show sell listings").absolute_position();
     let wide = element(ui, "Order item").absolute_position();
     assert!(
-        wide.x > title.x + 300.0,
+        wide.x + 300.0 < title.x,
         "side by side: {wide:?} vs {title:?}"
     );
 
     ui.window().set_size(PhysicalSize::new(760, 700));
-    let title = element(ui, BRATON).absolute_position();
+    let title = element(ui, "Show sell listings").absolute_position();
     let narrow = element(ui, "Order item").absolute_position();
     assert!(
-        narrow.y > title.y + 100.0,
+        narrow.y + 100.0 < title.y,
         "stacked: {narrow:?} vs {title:?}"
     );
     assert!(
-        narrow.x < title.x + 100.0,
+        (narrow.x - title.x).abs() < 100.0,
         "stacked: {narrow:?} vs {title:?}"
     );
     snapshot(ui, "composer-stacked-760.png");
@@ -694,21 +694,17 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
     assert!(inside_dialog(ui, "Order item"));
     ui.window().set_size(PhysicalSize::new(760, 700));
 
-    // Tab from Back walks through the listings and the composer; the last control wraps to Back.
-    assert!(ringed(ui, "‹ Back"));
-    let mut reached = false;
-    for _ in 0..40 {
-        press(ui, Key::Tab);
-        if ringed(ui, "Hidden") {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab reaches the composer's visibility toggle");
-    // Item, price and quantity follow, then Post: Space on it posts the order.
-    for _ in 0..4 {
+    // The dialog opens on the composer's first control; Tab walks the composer, then the listings.
+    assert!(ringed(ui, "Want to Sell"));
+    for _ in 0..3 {
         press(ui, Key::Tab);
     }
+    assert!(ringed(ui, "Hidden"), "Tab reaches the visibility toggle");
+    // Item, its list button, price and quantity follow, then Post: Space on it posts the order.
+    for _ in 0..5 {
+        press(ui, Key::Tab);
+    }
+    assert!(ringed(ui, "Post order"));
     assert!(world.requests.writes.lock().unwrap().is_empty());
     press(ui, " ");
     wait(&world.shell, || {
@@ -717,11 +713,23 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
     });
     assert_eq!(world.requests.writes.lock().unwrap().len(), 1);
     press(ui, Key::Tab);
-    assert!(ringed(ui, "‹ Back"), "Tab wraps from Post to Back");
-    // Shift+Tab goes back to Post, then the quantity field.
+    assert!(
+        ringed(ui, "‹ Back"),
+        "Tab leaves the composer for the listings"
+    );
+    // The last listing control wraps back to the composer; Shift+Tab from it goes to Back.
+    let mut wrapped = false;
+    for _ in 0..40 {
+        press(ui, Key::Tab);
+        if ringed(ui, "Want to Sell") {
+            wrapped = true;
+            break;
+        }
+    }
+    assert!(wrapped, "Tab wraps from the listings to the composer");
     press(ui, Key::Backtab);
-    press(ui, Key::Backtab);
-    type_text(ui, "5");
+    assert!(ringed(ui, "‹ Back"));
+    retype(ui, "Order quantity", "5");
     assert!(ui.get_public_listings_quantity().contains('5'));
     ui.hide().unwrap();
 }
@@ -790,6 +798,23 @@ fn the_item_dropdown_opens_on_focus_scrolls_and_follows_the_arrow_keys() {
     assert!(row_in_view(ui, PARIS), "scrolling reaches the last item");
     assert!(!row_in_view(ui, BRATON));
 
+    // The chevron toggles the list even while the field keeps focus.
+    click(ui, "Show item suggestions");
+    assert!(
+        !exists(ui, "Item suggestions"),
+        "chevron closes the open list"
+    );
+    click(ui, "Show item suggestions");
+    assert!(exists(ui, "Item suggestions"), "chevron reopens it");
+    assert!(
+        !ringed(ui, "Show item suggestions"),
+        "no ring after a click"
+    );
+    click(ui, "Show item suggestions");
+    assert!(!exists(ui, "Item suggestions"));
+    click(ui, "Show item suggestions");
+    assert!(exists(ui, "Item suggestions"));
+
     // Escape closes the list; Down reopens it at the first row and keeps the highlight in view.
     press(ui, Key::Escape);
     assert!(!exists(ui, "Item suggestions"));
@@ -816,5 +841,67 @@ fn the_item_dropdown_opens_on_focus_scrolls_and_follows_the_arrow_keys() {
     press(ui, Key::Return);
     assert_eq!(ui.get_public_listings_item_text(), "Filler Item 10");
     assert!(!exists(ui, "Item suggestions"));
+    ui.hide().unwrap();
+}
+
+#[test]
+fn pointer_focus_and_hover_draw_no_gold_ring_but_tab_focus_does() {
+    if !super::in_subprocess(
+        "market_composer::pointer_focus_and_hover_draw_no_gold_ring_but_tab_focus_does",
+    ) {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Buy listings for {BRATON}"));
+    wait(&world.shell, || book_arrived(&world));
+    let controls = [
+        "Want to Buy",
+        "Hidden",
+        "Show item suggestions",
+        "Refresh listings",
+        "Show buy listings",
+        "Post order",
+    ];
+    // Keyboard focus on open: the ring.
+    assert!(ringed(ui, "Want to Sell"));
+    // Tab after a click shows the ring on the next control.
+    click(ui, "Want to Buy");
+    press(ui, Key::Tab);
+    assert!(ringed(ui, "Hidden") || ringed(ui, "Visible"));
+    // Pointer clicks and hovers: no ring on the control or the composer's scroll area.
+    for label in controls {
+        let item = element(ui, label);
+        let size = item.size();
+        let mut at = item.absolute_position();
+        at.x += size.width / 2.0;
+        at.y += size.height / 2.0;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position: at });
+        assert!(!ringed(ui, label), "{label} hovered");
+        click(ui, label);
+        assert!(!ringed(ui, label), "{label} clicked");
+        assert!(
+            !ringed(
+                ui,
+                "Place order form. Use arrow keys, Page Up, Page Down, Home and End to scroll"
+            ),
+            "composer area after {label}"
+        );
+        press(ui, Key::Escape);
+        if !ui.get_public_listings_open() {
+            click(ui, &format!("Buy listings for {BRATON}"));
+        }
+    }
+    for label in ["Order item", "Order price", "Order quantity"] {
+        click(ui, label);
+        assert!(
+            !ringed(
+                ui,
+                "Place order form. Use arrow keys, Page Up, Page Down, Home and End to scroll"
+            ),
+            "composer area after clicking {label}"
+        );
+    }
     ui.hide().unwrap();
 }

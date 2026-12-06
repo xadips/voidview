@@ -73,7 +73,7 @@ export component KeyboardScroll inherits Rectangle {
     }
     changed reset-revision => { scroller.content-y = 0px; }
     vertical-stretch: 1;
-    border-width: focus.has-focus && !focus.pointer-focus ? 2px : 0px;
+    border-width: focus.self-focus && !focus.pointer-focus ? 2px : 0px;
     border-color: Tokens.gold;
     accessible-role: list;
     accessible-label: root.label + ". Use arrow keys, Page Up, Page Down, Home and End to scroll";
@@ -83,6 +83,10 @@ export component KeyboardScroll inherits Rectangle {
         focus-on-click: false;
         // Pointer input retains keyboard scrolling without drawing the keyboard ring.
         property <bool> pointer-focus;
+        // The list itself holds focus, not a control inside it: only that draws the ring.
+        property <bool> self-focus;
+        focus-gained(_) => { self.self-focus = true; }
+        focus-lost(_) => { self.self-focus = false; }
         changed has-focus => { if !self.has-focus { self.pointer-focus = false; } }
         key-pressed(event) => {
             self.pointer-focus = false;
@@ -355,14 +359,17 @@ export component Stamp inherits Rectangle {
     in property <length> text-size: ReadingType.label-size;
     in property <length> text-tracking: 0px;
     property <string> pressed-key;
+    // A pointer click moves focus without drawing the keyboard ring.
+    property <bool> pointer-focused;
+    property <bool> ring: scope.has-focus && !root.pointer-focused;
     callback clicked;
     out property <bool> has-focus: scope.has-focus;
     public function focus-control() { scope.focus(); }
     height: 32px;
     min-width: 120px;
     preferred-width: label.preferred-width + 2 * Tokens.step;
-    border-width: scope.has-focus ? root.hair * 2 : root.hair;
-    border-color: scope.has-focus ? Tokens.gold : root.quiet ? (area.has-hover ? Tokens.rule-control : transparent) : Tokens.rule-control;
+    border-width: root.ring ? root.hair * 2 : root.hair;
+    border-color: root.ring ? Tokens.gold : root.quiet ? (area.has-hover ? Tokens.rule-control : transparent) : Tokens.rule-control;
     background: root.quiet ? (area.has-hover && root.enabled ? Tokens.raised : transparent) : (area.has-hover && root.enabled ? Tokens.platinum : Tokens.raised);
     opacity: root.enabled ? 1 : 0.45;
     accessible-role: button;
@@ -376,8 +383,9 @@ export component Stamp inherits Rectangle {
     forward-focus: scope;
     scope := FocusScope {
         enabled: root.enabled;
-        changed has-focus => { if !self.has-focus { root.pressed-key = ""; } }
+        changed has-focus => { if !self.has-focus { root.pressed-key = ""; root.pointer-focused = false; } }
         key-pressed(event) => {
+            root.pointer-focused = false;
             if event.text == Key.Return || event.text == " " {
                 if !event.repeat && root.pressed-key == "" { root.pressed-key = event.text; }
                 return accept;
@@ -397,6 +405,7 @@ export component Stamp inherits Rectangle {
         area := TouchArea {
             enabled: root.enabled;
             clicked => {
+                root.pointer-focused = true;
                 scope.focus();
                 root.clicked();
             }
