@@ -229,11 +229,25 @@ export struct SellingCard {
     accessible-detail: string,
 }
 
+// The composer's total line, split around the platinum icons: "amount" then icon, "detail" then icon, "tail".
+export struct PriceLine {
+    amount: string,
+    detail: string,
+    tail: string,
+}
+
 export struct PublicListingCard {
+    // Full strings for accessible labels and tooltips; the cells show the parts below.
     unit: string,
     trade: string,
     stock: string,
     presence: string,
+    // 0 offline or other, 1 online, 2 in game; colours the status column.
+    presence-status: int,
+    unit-value: string,
+    lot-value: string,
+    lot-count: string,
+    stock-count: string,
     // The trader's plain in-game name, empty when it cannot be shown or whispered. The name is held
     // in memory in the book and in the UI's listing rows for display; it is never persisted, logged
     // or put in errors; BookOrder's Debug redacts it.

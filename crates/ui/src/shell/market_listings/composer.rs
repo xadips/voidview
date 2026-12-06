@@ -13,9 +13,9 @@ use runtime::{BackendError, IntentError, IntentId, Outcome, Slices};
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use super::Inspection;
-use crate::MainWindow;
 use crate::shell::State;
 use crate::shell::selling::{PublishIssue, check_publish, market_failure_text, publish_intent};
+use crate::{MainWindow, PriceLine};
 
 const SUGGESTIONS: usize = 100;
 
@@ -315,21 +315,36 @@ impl State {
         let quantity =
             crate::market::positive(&ui.get_public_listings_quantity(), MAX_ORDER_QUANTITY);
         let (can_post, message) = self.validate(ui, slices, &composer, key, (price, quantity));
-        ui.set_public_listings_total(
-            match (price, quantity) {
-                (Some(price), Some(quantity)) => {
-                    let lots = quantity / lot;
-                    let total = u64::from(price) * u64::from(lots);
-                    if lot > 1 {
-                        format!("Total: {total}p ({lots} lots × {price}p, {quantity} units)")
-                    } else {
-                        format!("Total: {total}p ({quantity} × {price}p)")
-                    }
+        // The full line is for the accessible label; the parts put a platinum icon after each amount.
+        let (total, line) = match (price, quantity) {
+            (Some(price), Some(quantity)) => {
+                let lots = quantity / lot;
+                let total = u64::from(price) * u64::from(lots);
+                let amount = format!("Total: {total} ");
+                if lot > 1 {
+                    (
+                        format!("Total: {total}p ({lots} lots × {price}p, {quantity} units)"),
+                        PriceLine {
+                            amount: amount.into(),
+                            detail: format!(" ({lots} lots × {price} ").into(),
+                            tail: format!(", {quantity} units)").into(),
+                        },
+                    )
+                } else {
+                    (
+                        format!("Total: {total}p ({quantity} × {price}p)"),
+                        PriceLine {
+                            amount: amount.into(),
+                            detail: format!(" ({quantity} × {price} ").into(),
+                            tail: ")".into(),
+                        },
+                    )
                 }
-                _ => String::new(),
             }
-            .into(),
-        );
+            _ => (String::new(), PriceLine::default()),
+        };
+        ui.set_public_listings_total(total.into());
+        ui.set_public_listings_total_line(line);
         ui.set_public_listings_can_post(can_post);
         ui.set_public_listings_order_message(message.into());
         ui.set_public_listings_order_pending(composer.pending.is_some());

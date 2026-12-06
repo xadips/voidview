@@ -133,7 +133,7 @@ impl State {
                     offer.platinum,
                     offer.lot,
                     offer.stock,
-                    offer.presence,
+                    offer.status,
                     offer.trader.as_deref(),
                 ));
             }
@@ -171,7 +171,7 @@ struct Offer {
     platinum: u32,
     lot: u32,
     stock: u32,
-    presence: &'static str,
+    status: OnlineStatus,
     /// The trader's plain name, held here only to draw the row and compose a copied whisper.
     trader: Option<String>,
 }
@@ -209,10 +209,7 @@ fn visible_offers(slices: &runtime::Slices, inspection: &Inspection) -> [Vec<Off
                 platinum: offer.quote.platinum,
                 lot: offer.quote.per_trade,
                 stock: offer.quote.stock,
-                presence: match offer.status {
-                    OnlineStatus::Online => "Online",
-                    OnlineStatus::InGame => "In game",
-                },
+                status: offer.status,
                 trader: offer.trader.clone(),
             })
             .collect()
@@ -223,31 +220,45 @@ fn model_changed(model: &ModelRc<PublicListingCard>, rows: &[PublicListingCard])
     model.row_count() != rows.len() || model.iter().zip(rows).any(|(old, new)| old != *new)
 }
 
+/// The presence code `market-listings.slint` colours the status column by.
+fn presence_code(status: OnlineStatus) -> i32 {
+    match status {
+        OnlineStatus::Online => 1,
+        OnlineStatus::InGame => 2,
+    }
+}
+
 fn listing_card(
     platinum: u32,
     lot: u32,
     stock: u32,
-    presence: &str,
+    status: OnlineStatus,
     trader: Option<&str>,
 ) -> PublicListingCard {
-    let unit = if platinum.is_multiple_of(lot) {
-        format!("{}p / unit", platinum / lot)
+    let unit_value = if platinum.is_multiple_of(lot) {
+        (platinum / lot).to_string()
     } else {
         let approx = if (u64::from(platinum) * 100).is_multiple_of(u64::from(lot)) {
             ""
         } else {
             "≈"
         };
-        format!(
-            "{approx}{:.2}p / unit",
-            f64::from(platinum) / f64::from(lot)
-        )
+        format!("{approx}{:.2}", f64::from(platinum) / f64::from(lot))
+    };
+    let presence = match status {
+        OnlineStatus::Online => "Online",
+        OnlineStatus::InGame => "In game",
     };
     PublicListingCard {
-        unit: unit.into(),
+        unit: format!("{unit_value}p / unit").into(),
+        unit_value: unit_value.into(),
         trade: format!("{platinum}p / {lot}").into(),
+        lot_value: platinum.to_string().into(),
+        lot_count: lot.to_string().into(),
         stock: format!("{stock} in stock").into(),
+        stock_count: stock.to_string().into(),
         presence: presence.into(),
+        presence_status: presence_code(status),
         trader: trader.unwrap_or_default().into(),
     }
 }

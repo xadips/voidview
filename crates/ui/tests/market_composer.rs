@@ -184,6 +184,15 @@ fn retype(ui: &MainWindow, label: &str, text: &str) {
 }
 
 /// Whether the control draws the gold keyboard focus ring.
+/// The focus ring's colour: gold, except on the gold Post order button, where it is platinum.
+fn ring_colour(label: &str) -> [u8; 3] {
+    if label == "Post order" {
+        [232, 235, 239]
+    } else {
+        [216, 176, 74]
+    }
+}
+
 fn ringed(ui: &MainWindow, label: &str) -> bool {
     ui.window().take_snapshot().unwrap();
     let Some(item) = ElementHandle::find_by_accessible_label(ui, label).next() else {
@@ -195,7 +204,7 @@ fn ringed(ui: &MainWindow, label: &str) -> bool {
     let x = (position.x + size.width / 2.0) as usize;
     let y = position.y as usize + 1;
     let offset = (y * image.width() as usize + x) * 4;
-    image.as_bytes()[offset..offset + 3] == [216, 176, 74]
+    image.as_bytes()[offset..offset + 3] == ring_colour(label)
 }
 
 /// Whether the control is drawn entirely inside the open dialog.

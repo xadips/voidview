@@ -1,4 +1,4 @@
-import { PublicListingCard } from "data.slint";
+import { PriceLine, PublicListingCard } from "data.slint";
 import { KeyboardScroll, Label, Rule, Stamp, VerticalScrollBar } from "components.slint";
 import { NavIcon } from "rail.slint";
 import { ReadingType } from "reading-type.slint";
@@ -118,6 +118,7 @@ export component MarketListingsPanel inherits Rectangle {
     in property <string> price-placeholder: "e.g. 120";
     in-out property <string> quantity;
     in property <string> total;
+    in property <PriceLine> total-line;
     in property <string> order-message;
     in property <string> order-result;
     in property <bool> can-post;
@@ -151,6 +152,20 @@ export component MarketListingsPanel inherits Rectangle {
         root.suggest-index = 0;
         root.item-edited(typed);
     }
+
+    // Every row and the header share these widths, so the columns line up whatever each row's text.
+    // Each fits the natural width of the longest common value at the body size, measured at 14px:
+    // unit "≈1666.67" with icon 81px, lot "10000 / 6" 82px, stock "9999" 34px, heading "STOCK" 40px,
+    // "In game" 52px. At 900px the row has 436px, so the trader column gets its 96px minimum and
+    // grows toward 160px with the spacer when there is room; the spacer keeps status right-aligned.
+    property <length> unit-width: 82px;
+    property <length> trade-width: 83px;
+    property <length> stock-width: 40px;
+    property <length> trader-min: 96px;
+    property <length> trader-max: 160px;
+    property <length> presence-width: 53px;
+    property <length> column-gap: 6px;
+    property <color> in-game-tint: #7fc98f;
 
     // The clipboard is reachable only through a text input's copy.
     function copy-text(text: string) {
@@ -296,12 +311,14 @@ export component MarketListingsPanel inherits Rectangle {
                                 Choice {
                                     label: "Visible";
                                     chosen: root.order-visible;
+                                    chosen-background: #2c4a35;
                                     enabled: !root.order-pending;
                                     clicked => { root.order-visible = true; root.fields-edited(); }
                                 }
                                 Choice {
                                     label: "Hidden";
                                     chosen: !root.order-visible;
+                                    chosen-background: #4a3f24;
                                     enabled: !root.order-pending;
                                     clicked => { root.order-visible = false; root.fields-edited(); }
                                 }
@@ -400,22 +417,47 @@ export component MarketListingsPanel inherits Rectangle {
                                     }
                                 }
                             }
-                            if root.total != "": Label {
-                                text: root.total;
-                                tint: Tokens.platinum;
-                                wrap: true;
+                            // The full line is the accessible label; the parts put a platinum icon after each amount.
+                            if root.total != "": Rectangle {
+                                height: 20px;
                                 accessible-role: text;
-                                accessible-label: self.text;
+                                accessible-label: root.total;
+                                HorizontalLayout {
+                                    Label { text: root.total-line.amount; tint: Tokens.platinum; v-align: center; horizontal-stretch: 0; }
+                                    if root.total-line.amount != "": Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; horizontal-stretch: 0; }
+                                    Label { text: root.total-line.detail; tint: Tokens.platinum; v-align: center; elide: true; horizontal-stretch: 0; }
+                                    if root.total-line.detail != "": Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; horizontal-stretch: 0; }
+                                    Label { text: root.total-line.tail; tint: Tokens.platinum; v-align: center; elide: true; horizontal-stretch: 0; }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
                             }
                             Rectangle { vertical-stretch: 1; min-height: 0px; }
-                            post := Stamp {
-                                text: root.order-pending ? "Posting…" : "Post order";
-                                accessible-label: "Post order";
-                                enabled: root.can-post && !root.order-pending;
-                                background: root.order-buy ? #24504c : #5c273d;
-                                clicked => { root.post(); }
-                                changed has-focus => {
-                                    if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                            Rectangle {
+                                min-width: 120px;
+                                height: 32px;
+                                post := Stamp {
+                                    width: parent.width; height: parent.height;
+                                    text: "";
+                                    accessible-label: "Post order";
+                                    enabled: root.can-post && !root.order-pending;
+                                    background: self.enabled ? Tokens.gold : Tokens.raised;
+                                    border-color: self.has-focus ? Tokens.platinum : Tokens.rule-control;
+                                    opacity: 1;
+                                    clicked => { root.post(); }
+                                    changed has-focus => {
+                                        if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                    }
+                                }
+                                Label {
+                                    width: parent.width; height: parent.height;
+                                    text: root.order-pending ? "Posting…" : "Post order";
+                                    font-family: ReadingType.sans;
+                                    font-size: ReadingType.label-size;
+                                    font-weight: 700;
+                                    tint: post.enabled ? Tokens.on-accent : Tokens.platinum-deep;
+                                    h-align: center;
+                                    v-align: center;
+                                    accessible-role: none;
                                 }
                             }
                             if root.order-message != "": Label {
@@ -538,6 +580,46 @@ export component MarketListingsPanel inherits Rectangle {
                     accessible-role: text;
                     accessible-label: self.text;
                 }
+                // Column headings use the row widths. The list's scrollbar gutter (12px) plus the rows'
+                // right padding (4px) is the header's right padding, so status and copy line up.
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 16px; spacing: root.column-gap;
+                    height: 22px;
+                    header-unit := Label {
+                        text: "PER UNIT"; width: root.unit-width; elide: true; v-align: center;
+                        font-size: Tokens.size-register; letter-spacing: 0.6px; tint: Tokens.platinum-dim;
+                        accessible-role: none;
+                    }
+                    header-lot := Label {
+                        text: "LOT"; width: root.trade-width; elide: true; v-align: center;
+                        font-size: Tokens.size-register; letter-spacing: 0.6px; tint: Tokens.platinum-dim;
+                        accessible-role: none;
+                    }
+                    header-stock := Label {
+                        text: "STOCK"; width: root.stock-width; elide: true; v-align: center;
+                        font-size: Tokens.size-register; letter-spacing: 0.6px; tint: Tokens.platinum-dim;
+                        accessible-role: none;
+                    }
+                    header-trader := Rectangle {
+                        min-width: root.trader-min;
+                        max-width: root.trader-max;
+                        preferred-width: root.trader-min;
+                        horizontal-stretch: 1;
+                        Label {
+                            width: parent.width; height: parent.height;
+                            text: "TRADER"; elide: true; v-align: center;
+                            font-size: Tokens.size-register; letter-spacing: 0.6px; tint: Tokens.platinum-dim;
+                            accessible-role: none;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    header-status := Label {
+                        text: "STATUS"; width: root.presence-width; elide: true; v-align: center; h-align: right;
+                        font-size: Tokens.size-register; letter-spacing: 0.6px; tint: Tokens.platinum-dim;
+                        accessible-role: none;
+                    }
+                    Rectangle { width: 34px; }
+                }
                 list := KeyboardScroll {
                     label: root.buying ? "Buy listings" : "Sell listings";
                     reset-revision: root.scroll-revision;
@@ -551,21 +633,60 @@ export component MarketListingsPanel inherits Rectangle {
                             accessible-role: list-item;
                             accessible-label: row.unit + " · " + row.trade + " · " + row.stock + " · " + row.presence;
                             HorizontalLayout {
-                                padding-left: 8px; padding-right: 4px; spacing: 8px;
-                                Label { text: row.unit; font-weight: 700; v-align: center; min-width: 92px; horizontal-stretch: 1; }
-                                Label { text: row.trade; tint: Tokens.platinum-dim; v-align: center; min-width: 56px; horizontal-stretch: 1; }
-                                Label { text: row.stock; tint: Tokens.platinum-dim; v-align: center; min-width: 74px; horizontal-stretch: 1; }
-                                Label {
-                                    text: row.trader == "" ? "—" : row.trader;
-                                    tint: row.trader == "" ? Tokens.platinum-deep : Tokens.platinum;
-                                    elide: true;
-                                    v-align: center;
-                                    min-width: 0px;
-                                    horizontal-stretch: 2;
-                                    accessible-role: text;
-                                    accessible-label: "Trader " + (row.trader == "" ? "unavailable" : row.trader);
+                                padding-left: 8px; padding-right: 4px; spacing: root.column-gap;
+                                unit-cell := HorizontalLayout {
+                                    width: root.unit-width;
+                                    spacing: 4px;
+                                    Label { text: row.unit-value; font-weight: 700; v-align: center; elide: true; horizontal-stretch: 0; }
+                                    Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; horizontal-stretch: 0; }
+                                    Rectangle { horizontal-stretch: 1; }
                                 }
-                                Label { text: row.presence; tint: Tokens.platinum-dim; v-align: center; h-align: right; min-width: 52px; }
+                                trade-cell := HorizontalLayout {
+                                    width: root.trade-width;
+                                    spacing: 4px;
+                                    Label { text: row.lot-value; tint: Tokens.platinum-dim; v-align: center; elide: true; horizontal-stretch: 0; }
+                                    Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; horizontal-stretch: 0; }
+                                    Label { text: "/ " + row.lot-count; tint: Tokens.platinum-dim; v-align: center; elide: true; horizontal-stretch: 0; }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
+                                stock-cell := Label {
+                                    text: row.stock-count;
+                                    tint: Tokens.platinum-dim;
+                                    v-align: center;
+                                    elide: true;
+                                    width: root.stock-width;
+                                }
+                                trader-cell := Rectangle {
+                                    min-width: root.trader-min;
+                                    max-width: root.trader-max;
+                                    preferred-width: root.trader-min;
+                                    horizontal-stretch: 1;
+                                    Label {
+                                        width: parent.width; height: parent.height;
+                                        text: row.trader == "" ? "—" : row.trader;
+                                        tint: row.trader == "" ? Tokens.platinum-deep : Tokens.platinum;
+                                        elide: true;
+                                        v-align: center;
+                                        accessible-role: text;
+                                        accessible-label: "Trader " + (row.trader == "" ? "unavailable" : row.trader);
+                                    }
+                                    TouchArea { }
+                                    Tooltip {
+                                        Rectangle {
+                                            background: Tokens.well; border-width: 1px; border-color: Tokens.rule-control;
+                                            HorizontalLayout { padding: 8px; Label { text: row.trader == "" ? "No trader name" : row.trader; } }
+                                        }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                presence-cell := Label {
+                                    text: row.presence;
+                                    tint: row.presence-status == 2 ? root.in-game-tint : row.presence-status == 1 ? Tokens.timer-accent : Tokens.platinum-deep;
+                                    v-align: center;
+                                    h-align: right;
+                                    elide: true;
+                                    width: root.presence-width;
+                                }
                                 Rectangle {
                                     width: 34px;
                                     ListingTool {

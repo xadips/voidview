@@ -1,5 +1,5 @@
 import { MarketListingsPanel } from "market-listings.slint";
-import { PublicListingCard } from "data.slint";
+import { PublicListingCard, PriceLine } from "data.slint";
 export { PublicListingCard } from "data.slint";
 import { MarketRowAction, MarketAction, MarketPresence, OwnershipFilter, EquippedFilter, MasterySelection, MasteryAction } from "data.slint";
 export { MarketRowAction, MarketAction, MarketPresence, OwnershipFilter, EquippedFilter, MasterySelection, MasteryAction } from "data.slint";
@@ -414,6 +414,7 @@ export component MainWindow inherits Window {
     in property <string> public-listings-price-placeholder: "e.g. 120";
     in-out property <string> public-listings-quantity;
     in property <string> public-listings-total;
+    in property <PriceLine> public-listings-total-line;
     in property <string> public-listings-order-message;
     in property <string> public-listings-order-result;
     in property <bool> public-listings-can-post;
@@ -1285,6 +1286,7 @@ export component MainWindow inherits Window {
         price-placeholder: root.public-listings-price-placeholder;
         quantity <=> root.public-listings-quantity;
         total: root.public-listings-total;
+        total-line: root.public-listings-total-line;
         order-message: root.public-listings-order-message;
         order-result: root.public-listings-order-result;
         can-post: root.public-listings-can-post;
