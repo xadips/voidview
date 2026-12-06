@@ -187,7 +187,10 @@ fn measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
         )
         .unwrap();
         let mut fake = recognize::fake::FakeEngine::new();
+        // Row rereads of the scripted centre read also reach the engine; an empty answer
+        // never replaces a line.
         fake.script()
+            .set_default(Ok(empty.clone()))
             .push(Ok(empty.clone()))
             .push(Ok(selected_output.clone().unwrap()))
             .push(Ok(empty.clone()));
@@ -212,7 +215,10 @@ fn measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
         )
         .unwrap();
         let mut fake = recognize::fake::FakeEngine::new();
+        // Row rereads of the scripted centre read also reach the engine; an empty answer
+        // never replaces a line.
         fake.script()
+            .set_default(Ok(empty.clone()))
             .push(Ok(empty.clone()))
             .push(Ok(selected_output.clone().unwrap()))
             .push(Ok(empty.clone()));
@@ -378,5 +384,115 @@ fn slot_rank_uses_only_the_center_card_pips() {
                 .unwrap();
         assert_eq!(observation.rank, expected);
         assert_eq!(engine.script().requests().len(), 1);
+    }
+}
+
+fn ether_daggers_frame(name: &str) -> (Vec<u8>, u32, u32) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/riven-cycle");
+    let data =
+        corpus_test_data::decode_png(&std::fs::read(root.join(format!("{name}.png"))).unwrap())
+            .unwrap();
+    (data.rgba().unwrap().to_vec(), data.width, data.height)
+}
+
+#[test]
+fn split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card() {
+    let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
+        return;
+    };
+    let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
+    let mut engine = chosen.factory.create().unwrap();
+    let read = |engine: &mut dyn recognize::OcrEngine, name: &str| {
+        let (pixels, width, height) = ether_daggers_frame(name);
+        let frame = ImageView::new(
+            width,
+            height,
+            width as usize * 4,
+            PixelFormat::Rgba8,
+            &pixels,
+        )
+        .unwrap();
+        riven::read_screen_unless(engine, frame, Interface::Full, || false)
+            .unwrap()
+            .expect(name)
+    };
+
+    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-argipha-single") else {
+        panic!("a lone selected card is a current card");
+    };
+    assert!(card.complete);
+    for row in [
+        "+135.8%",
+        "x1.7 Damage to Grineer",
+        "x0.71 Damage to Infested",
+    ] {
+        assert!(card.text.contains(row), "{row} in {:?}", card.text);
+    }
+
+    // The "gg" descenders of "Exi-" and the ornaments beside "Finisher Damage" used to break the
+    // row accounting although every printed row was read.
+    let riven::Screen::Comparison(pair) = read(&mut *engine, "ether-daggers-exi-comparison") else {
+        panic!("a card beside another is a comparison");
+    };
+    assert!(pair.new_complete);
+    for row in ["+80.7%", "+81.8%", "+112.1%"] {
+        assert!(pair.new.contains(row), "{row} in {:?}", pair.new);
+    }
+    assert!(pair.new.contains("Finisher"));
+
+    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-exi-single-a") else {
+        panic!("a lone selected card is a current card");
+    };
+    assert!(card.complete);
+    for row in ["+80.7%", "+81.8%", "+112.1%", "ignido"] {
+        assert!(card.text.contains(row), "{row} in {:?}", card.text);
+    }
+
+    // In this capture OCR never reads the "ignido" title row and puts a stray "1" before the
+    // first stat. The ornament reread cannot invent the missing row, so the card stays
+    // incomplete and no roll shape may be graded from it.
+    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-exi-single-b") else {
+        panic!("a lone selected card is a current card");
+    };
+    assert!(
+        !card.complete,
+        "a card with a missing printed row must stay incomplete: {:?}",
+        card.text
+    );
+    assert!(!card.text.contains("ignido"));
+}
+
+#[test]
+fn deleting_any_read_line_keeps_the_card_incomplete_after_band_merging() {
+    let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
+        return;
+    };
+    let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
+    let mut engine = chosen.factory.create().unwrap();
+    for name in ["ether-daggers-exi-single-a", "ether-daggers-exi-comparison"] {
+        let (pixels, width, height) = ether_daggers_frame(name);
+        let frame = ImageView::new(
+            width,
+            height,
+            width as usize * 4,
+            PixelFormat::Rgba8,
+            &pixels,
+        )
+        .unwrap();
+        let observation =
+            riven::observe_slot_unless(&mut *engine, frame, Interface::Full, 1, || false)
+                .unwrap()
+                .unwrap();
+        assert!(observation.complete, "{name}");
+        let crop = frame.crop(observation.region).unwrap();
+        assert!(riven::complete_card(&crop, &observation.output, 1));
+        for missing in 0..observation.output.lines.len() {
+            let mut output = observation.output.clone();
+            output.lines.remove(missing);
+            assert!(
+                !riven::complete_card(&crop, &output, 1),
+                "{name}: deleting line {missing} must not leave a complete card"
+            );
+        }
     }
 }

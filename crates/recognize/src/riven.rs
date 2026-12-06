@@ -1,6 +1,9 @@
 //! OCR for Full-interface Riven cycle screens calibrated at 2560x1440. A comparison requires two
 //! readable stat blocks; other layouts and aspect ratios remain unsupported until measured.
 
+#[path = "riven_rereads.rs"]
+mod rereads;
+
 use crate::{Charset, ImageView, Interface, Layout, OcrEngine, OcrError, OcrRequest, PixelRect};
 
 /// Text as OCR read it. The left and right sides are the old and new rolls, regardless of which
@@ -239,12 +242,21 @@ pub fn observe_slot_unless(
     if cancelled() {
         return Ok(None);
     }
-    let _ = retry_uncertain_continuations(engine, &crop, &mut output, slot, &cancelled);
+    let mut retries_work =
+        retry_uncertain_continuations(engine, &crop, &mut output, slot, &cancelled).is_ok();
     if cancelled() {
         return Ok(None);
     }
     if stat_block(&output.text()) {
-        let _ = retry_border_artifacts(engine, &crop, &mut output, slot, &cancelled);
+        retries_work &=
+            retry_border_artifacts(engine, &crop, &mut output, slot, &cancelled).is_ok();
+    }
+    if cancelled() {
+        return Ok(None);
+    }
+    // An engine error in an optional retry ends the optional retries for this slot.
+    if retries_work {
+        let _ = rereads::retry_ornaments_and_floor(engine, &crop, &mut output, slot, &cancelled);
     }
     if cancelled() {
         return Ok(None);
@@ -724,6 +736,9 @@ pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usiz
         {
             groups.push((start + a as u32, start + i as u32));
         }
+    }
+    if !rereads::merge_descender_slivers(&mut groups, lines.len(), scale) {
+        return false;
     }
     groups.len() == lines.len()
         && groups.iter().zip(lines).all(|(&(top, bottom), line)| {
