@@ -88,7 +88,7 @@ pub fn select_with(
 fn apply_to_slint(renderer: Renderer) -> Result<(), String> {
     let selector = slint::BackendSelector::new()
         .backend_name("winit".into())
-        .with_winit_custom_application_handler(crate::wheel::WheelInput)
+        .with_winit_custom_application_handler(crate::wheel::WheelInput::default())
         .renderer_name(renderer.slint_name().into());
     let selector = match renderer {
         // Fails fast, before the platform is set, when no GPU-backed adapter exists.
