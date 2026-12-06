@@ -300,14 +300,11 @@ fn independently_locked_new_survives_focus_change_and_old_recovers() {
             self.inner.recognize(request)
         }
     }
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(inner) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
     let mut engine = Selective {
-        inner: chosen.factory.create().unwrap(),
+        inner,
         reject_width: 380,
         calls: 0,
     };
@@ -504,14 +501,11 @@ fn old_lock_survives_ambiguous_comparison_then_new_focus() {
             self.inner.recognize(request)
         }
     }
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(inner) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
     let mut engine = Selective {
-        inner: chosen.factory.create().unwrap(),
+        inner,
         empty_widths: vec![420],
         empty_all: false,
     };

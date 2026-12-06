@@ -1,6 +1,7 @@
 //! Same-frame optional evidence for the Riven preview identity and class.
 
 use super::Preview;
+use crate::ocr_text::JoinedText;
 use recognize::riven_preview;
 use riven::RivenExport;
 
@@ -26,12 +27,7 @@ pub(super) fn recover_verified_wrapped_title(
     {
         return None;
     }
-    let title = first
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let title = first.words.joined_text();
     if !title.ends_with('-')
         || !crate::riven_overlay::exact_weapon_prefix(data, &title)
         || !side_agrees(data, &title, side)
@@ -66,14 +62,7 @@ pub(super) fn recover_verified_wrapped_title(
     let mut result = format!("{} {suffix}", weapon.name);
     for line in &output.lines[title_rows..] {
         result.push('\n');
-        result.push_str(
-            &line
-                .words
-                .iter()
-                .map(|word| word.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-        );
+        result.push_str(&line.words.joined_text());
     }
     Some(result)
 }
@@ -109,12 +98,7 @@ pub(super) fn discard_weak_inline_affix(
     {
         return false;
     }
-    let observed = title
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let observed = title.words.joined_text();
     if !preview_weapon_prefix(data, &observed, side)
         .is_some_and(|(_, resolved, _)| std::ptr::eq(resolved, weapon))
     {
@@ -133,12 +117,7 @@ pub(super) fn recover_ambiguous_title(
     side: &riven_preview::SideLabels,
 ) -> Option<String> {
     let first = output.lines.first()?;
-    let title = first
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let title = first.words.joined_text();
     let data = export.filter(|data| data.is_usable())?;
     if !side_agrees(data, &title, side)
         || (title_rows == 1
@@ -194,14 +173,7 @@ pub(super) fn recover_ambiguous_title(
     }
     for line in &output.lines[title_rows..] {
         result.push('\n');
-        result.push_str(
-            &line
-                .words
-                .iter()
-                .map(|word| word.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-        );
+        result.push_str(&line.words.joined_text());
     }
     Some(result)
 }
@@ -217,13 +189,7 @@ pub(super) fn recover_corroborated_title(
 ) -> Option<String> {
     let data = export.filter(|data| data.is_usable())?;
     let weapon = exact_side_weapon(data, side)?;
-    let line_text = |line: &recognize::OcrLine| {
-        line.words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+    let line_text = |line: &recognize::OcrLine| line.words.joined_text();
     let (index, title) = output
         .lines
         .iter()
@@ -275,12 +241,7 @@ pub(super) fn recover_separate_affix(
     let data = export.filter(|data| data.is_usable())?;
     let class = card_type(side)?;
     for (index, line) in output.lines.iter().enumerate() {
-        let title = line
-            .words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let title = line.words.joined_text();
         let Some((_, weapon, _)) = preview_weapon_prefix(data, &title, side) else {
             continue;
         };
@@ -298,12 +259,7 @@ pub(super) fn recover_separate_affix(
         let Some(next) = output.lines.get(index + 1) else {
             continue;
         };
-        let suffix = next
-            .words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let suffix = next.words.joined_text();
         if !known_affix_with_class(data, &suffix, &weapon.category, Some(class))
             || !riven_preview::corroborated_title_covers_body(image, located, output, index, 2)
         {
@@ -312,14 +268,7 @@ pub(super) fn recover_separate_affix(
         let mut result = format!("{} {}", weapon.name, suffix);
         for body in &output.lines[index + 2..] {
             result.push('\n');
-            result.push_str(
-                &body
-                    .words
-                    .iter()
-                    .map(|word| word.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
+            result.push_str(&body.words.joined_text());
         }
         return Some(result);
     }
@@ -336,12 +285,7 @@ pub(super) fn split_joined_ocr_title(
     let Some((data, line)) = export.zip(output.lines.first_mut()) else {
         return;
     };
-    let title = line
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let title = line.words.joined_text();
     let boundaries = joined_title_boundaries(data, &title, side);
     let mut offset = 0;
     for word in &mut line.words {

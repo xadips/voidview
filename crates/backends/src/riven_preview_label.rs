@@ -1,5 +1,6 @@
 //! Resolve one-character OCR errors only against a unique exported stat name.
 
+use crate::ocr_text::JoinedText;
 use std::collections::BTreeSet;
 
 use recognize::OcrLine;
@@ -51,12 +52,7 @@ fn repair(line: &mut OcrLine, data: &RivenExport) {
     {
         return;
     }
-    let text = line
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let text = line.words.joined_text();
     if repair_damage_with_icon(line, &text, data) {
         return;
     }
@@ -157,11 +153,7 @@ pub(super) fn unresolved_inline_damage(
         return None;
     }
     signed_percent(&number.text)?;
-    let raw = words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let raw = words.joined_text();
     let label = raw.get(raw.chars().next()?.len_utf8()..)?.trim_start();
     if known_label(data, &raw)
         || known_label(data, label) && !cycle::has_unread_stat(&format!("{} {raw}", number.text))

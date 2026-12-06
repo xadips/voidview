@@ -21,7 +21,7 @@ impl RivenCache {
     }
 
     pub(super) fn promote_previous_choice(&mut self, image: &ImageView<'_>, occupied: [bool; 3]) {
-        let old_slot = if occupied[0] { 0 } else { 1 };
+        let [old_slot, _] = comparison_slots(occupied);
         let Some(seen) = super::cycle_fingerprint::CardInk::measure(image, old_slot) else {
             return;
         };
@@ -45,7 +45,7 @@ impl RivenCache {
         {
             return false;
         }
-        let slots = if occupied[0] { [0, 1] } else { [1, 2] };
+        let slots = comparison_slots(occupied);
         slots.into_iter().enumerate().all(|(index, slot)| {
             self.comparison_locks[index]
                 .as_ref()
@@ -93,7 +93,7 @@ impl RivenCache {
             && prior.identity == ComparisonIdentity::ConsistentOrUnknown
             && !same_slot_conflict(&prior.screen, screen, export, catalog)
         {
-            let slots = if occupied[0] { [0, 1] } else { [1, 2] };
+            let slots = comparison_slots(occupied);
             let texts = [&cards.old, &cards.new];
             let complete = [cards.old_complete, cards.new_complete];
             let shown = [prior.best.old_complete, prior.best.new_complete];
@@ -169,7 +169,7 @@ impl RivenCache {
             self.comparison_locks = [None, None];
             return;
         }
-        let slots = if occupied[0] { [0, 1] } else { [1, 2] };
+        let slots = comparison_slots(occupied);
         for (index, slot) in slots.into_iter().enumerate() {
             let ink = super::cycle_fingerprint::CardInk::measure(image, slot);
             let mut matches_lock =
@@ -255,20 +255,8 @@ impl RivenCache {
 
     fn promoted_selected(&self, image: &ImageView<'_>) -> Option<recognize::riven::Current> {
         if recognize::riven::selected_geometry(image, Interface::Full) {
-            self.retained_selected
-                .as_ref()
-                .and_then(|(old, old_ink, saved_new)| {
-                    let selected = super::cycle_fingerprint::CardInk::measure(image, 1)?;
-                    let old_match = old_ink.same_comparison_card(&selected);
-                    let new_match = saved_new
-                        .as_ref()
-                        .is_some_and(|(_, ink)| ink.same_comparison_card(&selected));
-                    match (old_match, new_match) {
-                        (true, false) => Some(old.clone()),
-                        (false, true) => saved_new.as_ref().map(|(card, _)| card.clone()),
-                        _ => None,
-                    }
-                })
+            let selected = super::cycle_fingerprint::CardInk::measure(image, 1)?;
+            self.previous_choice(&selected).map(|(card, _)| card)
         } else {
             None
         }
@@ -435,7 +423,7 @@ pub(super) fn read_cycle_comparison_rows(
     catalog: Option<&Arc<warframe_acquisition::CatalogIndex>>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Option<(recognize::riven::Screen, [bool; 3])>, recognize::OcrError> {
-    let (old_slot, new_slot) = if occupied[0] { (0, 1) } else { (1, 2) };
+    let [old_slot, new_slot] = comparison_slots(occupied);
     let old = read_cycle_slot_rows(
         sessions, engine, image, old_slot, export, catalog, cancelled,
     );
@@ -1163,4 +1151,9 @@ mod comparison_evidence_tests {
             Some(&export)
         ));
     }
+}
+
+/// The old and new card slots of a comparison, given which of the three slots are occupied.
+pub(super) fn comparison_slots(occupied: [bool; 3]) -> [usize; 2] {
+    if occupied[0] { [0, 1] } else { [1, 2] }
 }

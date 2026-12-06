@@ -1,4 +1,5 @@
 use super::*;
+use crate::ocr_text::{JoinedText, line_text};
 
 /// Apply the same evidence checks to a measured cycle slot. All retry rectangles stay inside
 /// that slot, and its independent cycle coverage remains authoritative.
@@ -212,14 +213,6 @@ fn cycle_title_bands(
     Some(output)
 }
 
-fn line_text(line: &recognize::OcrLine) -> String {
-    line.words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 // A border glyph can be recognized with high confidence even though the row is otherwise
 // correct. Only a clipped reread that independently preserves the exact printed value and
 // exported label can remove the additional glyph.
@@ -426,18 +419,8 @@ fn retry_cycle_wrapped_stat(
         }
         let first = &output.lines[i];
         let next = &output.lines[i + 1];
-        let first_text = first
-            .words
-            .iter()
-            .map(|w| w.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        let next_text = next
-            .words
-            .iter()
-            .map(|w| w.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let first_text = first.words.joined_text();
+        let next_text = next.words.joined_text();
         let Some((number, label)) = first_text.split_once('%') else {
             continue;
         };
@@ -575,18 +558,8 @@ fn accept_wrapped_stat(
     {
         return false;
     }
-    let fresh_first = a
-        .words
-        .iter()
-        .map(|w| w.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let fresh_next = b
-        .words
-        .iter()
-        .map(|w| w.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let fresh_first = a.words.joined_text();
+    let fresh_next = b.words.joined_text();
     let (Some((old_num, old_label)), Some((new_num, new_label))) =
         (first.split_once('%'), fresh_first.split_once('%'))
     else {

@@ -1,16 +1,17 @@
 //! The live worldstate source: DE's `worldState.php` over HTTPS.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomicwrites::{AtomicFile, OverwriteBehavior};
 use runtime::worldstate::{
     CachedWorldstate, PendingWorldstate, Timing, WorldstateAttempt, WorldstateBackend,
 };
 use serde::{Deserialize, Serialize};
 use warframe_worldstate::{Client, FetchError, MAX_BODY_BYTES, Worldstate};
+
+/// A cached generation is the validated body plus a small metadata allowance.
+const GENERATION_LIMIT: u64 = (MAX_BODY_BYTES + 1024) as u64;
 
 #[derive(Serialize, Deserialize)]
 struct Generation {
@@ -81,7 +82,7 @@ impl LiveWorldstate {
         }) else {
             return;
         };
-        if bytes.len() > MAX_BODY_BYTES + 1024 {
+        if bytes.len() as u64 > GENERATION_LIMIT {
             return;
         }
         let Some(_lock) = cache_lock(directory) else {
@@ -90,11 +91,7 @@ impl LiveWorldstate {
         if generation_order(directory).is_some_and(|previous| previous >= attempt.order) {
             return;
         }
-        let _ = AtomicFile::new(
-            directory.join("generation.json"),
-            OverwriteBehavior::AllowOverwrite,
-        )
-        .write(|file| file.write_all(&bytes).and_then(|()| file.sync_all()));
+        let _ = crate::regular_file::write_atomic(&directory.join("generation.json"), &bytes);
     }
 
     fn save_failure(&self, attempt: WorldstateAttempt) {
@@ -112,11 +109,7 @@ impl LiveWorldstate {
         if read_failure(directory).is_some_and(|previous| previous.order >= attempt.order) {
             return;
         }
-        let _ = AtomicFile::new(
-            directory.join("failure.json"),
-            OverwriteBehavior::AllowOverwrite,
-        )
-        .write(|file| file.write_all(&bytes).and_then(|()| file.sync_all()));
+        let _ = crate::regular_file::write_atomic(&directory.join("failure.json"), &bytes);
     }
 }
 
@@ -157,22 +150,16 @@ struct GenerationOrder {
 }
 
 fn generation_order(directory: &Path) -> Option<u64> {
-    let file = crate::regular_file::open(&directory.join("generation.json"))?;
-    if file.metadata().ok()?.len() > (MAX_BODY_BYTES + 1024) as u64 {
-        return None;
-    }
-    serde_json::from_reader::<_, GenerationOrder>(file.take((MAX_BODY_BYTES + 1024) as u64))
-        .ok()
-        .map(|generation| generation.attempt_order)
+    crate::regular_file::read_json::<GenerationOrder>(
+        &directory.join("generation.json"),
+        GENERATION_LIMIT,
+    )
+    .map(|generation| generation.attempt_order)
 }
 
 fn read_generation(directory: &Path) -> Option<(Worldstate, i64, WorldstateAttempt)> {
-    let file = crate::regular_file::open(&directory.join("generation.json"))?;
-    if file.metadata().ok()?.len() > (MAX_BODY_BYTES + 1024) as u64 {
-        return None;
-    }
     let generation: Generation =
-        serde_json::from_reader(file.take((MAX_BODY_BYTES + 1024) as u64)).ok()?;
+        crate::regular_file::read_json(&directory.join("generation.json"), GENERATION_LIMIT)?;
     if generation.fetched_at_ms < 0 {
         return None;
     }
@@ -191,11 +178,7 @@ fn read_generation(directory: &Path) -> Option<(Worldstate, i64, WorldstateAttem
 }
 
 fn read_failure(directory: &Path) -> Option<WorldstateAttempt> {
-    let file = crate::regular_file::open(&directory.join("failure.json"))?;
-    if file.metadata().ok()?.len() > 1024 {
-        return None;
-    }
-    let failure: Failure = serde_json::from_reader(file.take(1024)).ok()?;
+    let failure: Failure = crate::regular_file::read_json(&directory.join("failure.json"), 1024)?;
     Some(WorldstateAttempt {
         started_ms: failure.attempt_ms,
         order: failure.attempt_order,

@@ -141,7 +141,36 @@ impl LiveItemData {
     /// `catalog_dir` holds the catalogue and relic catalogue generations; `prices_dir` the parsed
     /// price table.
     pub fn new(catalog_dir: impl Into<PathBuf>, prices_dir: impl Into<PathBuf>) -> Self {
-        let catalog_dir = catalog_dir.into();
+        Self::with_parts(
+            catalog_dir.into(),
+            prices_dir.into(),
+            WfcdCatalogHttp::new().map_or_else(
+                |_| Arc::new(Unavailable) as Arc<dyn CatalogSource + Send + Sync>,
+                |http| Arc::new(http),
+            ),
+            WfcdRelicCatalogHttp::new().map_or_else(
+                |_| Arc::new(Unavailable) as Arc<dyn RelicCatalogSource + Send + Sync>,
+                |http| Arc::new(http),
+            ),
+            RelicsRunHttp::new().map_or_else(
+                || Arc::new(Unavailable) as Arc<dyn CollectionPriceSource + Send + Sync>,
+                |http| Arc::new(http),
+            ),
+            WarframeMarketHttp::new().map_or_else(
+                || Arc::new(Unavailable) as Arc<dyn MarketPriceSource + Send + Sync>,
+                |http| Arc::new(http),
+            ),
+        )
+    }
+
+    fn with_parts(
+        catalog_dir: PathBuf,
+        prices_dir: PathBuf,
+        catalog_source: Arc<dyn CatalogSource + Send + Sync>,
+        relic_source: Arc<dyn RelicCatalogSource + Send + Sync>,
+        dump_source: Arc<dyn CollectionPriceSource + Send + Sync>,
+        market: Arc<dyn MarketPriceSource + Send + Sync>,
+    ) -> Self {
         Self {
             catalog: CatalogCache::new(catalog_dir.clone()),
             recipes: crate::crafting::RecipeSource::new(catalog_dir.clone()),
@@ -150,22 +179,10 @@ impl LiveItemData {
             freshness_dir: catalog_dir.clone(),
             relics: RelicCatalogCache::new(catalog_dir),
             prices: CollectionPriceCache::new(prices_dir),
-            catalog_source: WfcdCatalogHttp::new().map_or_else(
-                |_| Arc::new(Unavailable) as Arc<dyn CatalogSource + Send + Sync>,
-                |http| Arc::new(http),
-            ),
-            relic_source: WfcdRelicCatalogHttp::new().map_or_else(
-                |_| Arc::new(Unavailable) as Arc<dyn RelicCatalogSource + Send + Sync>,
-                |http| Arc::new(http),
-            ),
-            dump_source: RelicsRunHttp::new().map_or_else(
-                || Arc::new(Unavailable) as Arc<dyn CollectionPriceSource + Send + Sync>,
-                |http| Arc::new(http),
-            ),
-            market: WarframeMarketHttp::new().map_or_else(
-                || Arc::new(Unavailable) as Arc<dyn MarketPriceSource + Send + Sync>,
-                |http| Arc::new(http),
-            ),
+            catalog_source,
+            relic_source,
+            dump_source,
+            market,
             pacer: RequestPacer::new(),
             offline: false,
             clock: Arc::new(|| platform::unix_now().unwrap_or(0)),
@@ -175,14 +192,15 @@ impl LiveItemData {
     /// The caches with no way to the network: every fetch and lookup is unavailable at once. What
     /// is cached is still read; for a run that must stay offline (the CLI's `--offline`).
     pub fn offline(catalog_dir: impl Into<PathBuf>, prices_dir: impl Into<PathBuf>) -> Self {
-        let mut data = Self::new(catalog_dir, prices_dir).with_sources(
-            Unavailable,
-            Unavailable,
-            Unavailable,
-            Unavailable,
+        let mut data = Self::with_parts(
+            catalog_dir.into(),
+            prices_dir.into(),
+            Arc::new(Unavailable),
+            Arc::new(Unavailable),
+            Arc::new(Unavailable),
+            Arc::new(Unavailable),
         );
         data.offline = true;
-        data.recipes_enabled = true;
         data
     }
 

@@ -27,7 +27,7 @@ pub(super) fn refresh_comparison_snapshot(
     {
         return None;
     }
-    let (old_slot, new_slot) = if occupied[0] { (0, 1) } else { (1, 2) };
+    let [old_slot, new_slot] = comparison_slots(occupied);
     let old = recognize::riven::Current {
         text: cards.old.clone(),
         rank: (old_slot == 1).then_some(cards.rank).flatten(),

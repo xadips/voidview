@@ -9,13 +9,9 @@ mod tests {
 
     #[test]
     fn real_focus_switch_reacquires_both_rolls_and_grades_independently() {
-        let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-            assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+        let Some(mut engine) = crate::test_models::model() else {
             return;
         };
-        let chosen =
-            recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-        let mut engine = chosen.factory.create().unwrap();
         let export = super::super::super::tests::export();
         let mut cache = RivenCache::default();
         for (index, (bytes, occupied)) in [
@@ -98,13 +94,9 @@ mod tests {
 
     #[test]
     fn real_selected_card_border_retry_produces_grades() {
-        let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-            assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+        let Some(mut engine) = crate::test_models::model() else {
             return;
         };
-        let chosen =
-            recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-        let mut engine = chosen.factory.create().unwrap();
         let decoded = corpus_test_data::decode_png(include_bytes!(
             "../../recognize/tests/fixtures/riven-cycle/before2.png"
         ))

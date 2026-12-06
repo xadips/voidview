@@ -1,5 +1,6 @@
 //! Conservative second reads of uncertain values on one measured printed row.
 
+use crate::ocr_text::{JoinedText, compact, in_crop, line_text};
 use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::{RivenExport, Unit, cycle, stat_name};
 
@@ -221,21 +222,6 @@ fn apply_retry(
     }
 }
 
-fn line_text(line: &recognize::OcrLine) -> String {
-    line.words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn compact(text: &str) -> String {
-    text.chars()
-        .filter(|character| !character.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 // A weak detector fragment can overlap a confident wrapped suffix. Reread only
 // that measured ink band and discard the fragment only if the suffix agrees.
 fn retry_wrapped_title(
@@ -323,11 +309,7 @@ fn retry_candidate(line: &recognize::OcrLine, data: &RivenExport) -> Option<(Str
     {
         return None;
     }
-    let label = line.words[1..]
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let label = line.words[1..].joined_text();
     let known = data.classes.iter().any(|(class, bases)| {
         bases.iter().any(|(tag, base)| {
             tag.contains("FactionDamage")
@@ -398,11 +380,7 @@ fn accepted_token(
         return None;
     }
     let number = &line.words[0];
-    let actual_label = line.words[1..]
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let actual_label = line.words[1..].joined_text();
     if !actual_label.eq_ignore_ascii_case(label) {
         return None;
     }
@@ -428,17 +406,4 @@ fn accepted_token(
         return None;
     }
     Some((number.text.clone(), number.confidence))
-}
-
-fn in_crop(crop: recognize::PixelRect, bbox: recognize::PixelRect) -> bool {
-    bbox.width > 0
-        && bbox.height > 0
-        && bbox
-            .x
-            .checked_add(bbox.width)
-            .is_some_and(|right| right <= crop.width)
-        && bbox
-            .y
-            .checked_add(bbox.height)
-            .is_some_and(|bottom| bottom <= crop.height)
 }

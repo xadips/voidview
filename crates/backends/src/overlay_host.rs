@@ -1,5 +1,6 @@
 //! Runtime-owned host for reward and kiosk overlays.
 
+use crate::same_arc;
 use overlay::{
     BasketChip, ContentKind, CosmicText, Damage, DrawList, HideReason, KioskCell, KioskFrame,
     KioskMasteryStatus, KioskMotion, KioskView, OverlayCommand, OverlayContent, OverlaySurface,
@@ -100,7 +101,7 @@ impl OverlayHost {
     }
 
     /// Limit a reward-latency check to reward rendering.
-    #[cfg(feature = "live-checks")]
+    #[cfg(all(test, target_os = "linux", feature = "live-checks"))]
     pub fn reward_only(mut self) -> Self {
         self.show_kiosk = false;
         self
@@ -579,14 +580,6 @@ struct HostFrame<'a> {
     measure: &'a mut CosmicText,
     previous: &'a mut Option<DrawList>,
     reward_session: Option<u64>,
-}
-
-fn same_arc<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        (None, None) => true,
-        _ => false,
-    }
 }
 
 fn present_frame(

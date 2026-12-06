@@ -11,15 +11,7 @@ fn fixture(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     (decoded.width, decoded.height, decoded.rgba().unwrap())
 }
 
-fn model() -> Option<Box<dyn recognize::OcrEngine>> {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
-        return None;
-    };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    Some(chosen.factory.create().unwrap())
-}
+use crate::test_models::model;
 
 #[path = "riven_preview_text_replay_tests.rs"]
 mod text_replay_tests;

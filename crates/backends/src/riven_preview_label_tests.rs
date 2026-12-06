@@ -1,4 +1,5 @@
 use super::*;
+use crate::ocr_text::line_text as text;
 use recognize::{OcrWord, PixelRect};
 use riven::{Base, RivenClass, Unit};
 use std::collections::BTreeMap;
@@ -43,14 +44,6 @@ fn line(text: &str) -> OcrLine {
         bbox,
         confidence: 0.98,
     }
-}
-
-fn text(line: &OcrLine) -> String {
-    line.words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[test]

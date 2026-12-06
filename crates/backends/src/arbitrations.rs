@@ -1,10 +1,9 @@
 //! Bounded public Arbitration sources and retained validated generations.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomicwrites::{AtomicFile, OverwriteBehavior};
 use runtime::arbitrations::{self, ArbitrationBackend, ArbitrationSlice, Schedule, Tiers};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -76,8 +75,7 @@ impl LiveArbitrations {
         if bytes.len() > encoded_limit(limit) {
             return Err("encoded cache exceeds size limit".into());
         }
-        AtomicFile::new(self.cache.join(file), OverwriteBehavior::AllowOverwrite)
-            .write(|out| out.write_all(&bytes).and_then(|()| out.sync_all()))
+        crate::regular_file::write_atomic(&self.cache.join(file), &bytes)
             .map_err(|_| "cache write failed".into())
     }
 
@@ -138,12 +136,8 @@ fn read_generation(
     limit: usize,
     sources: &[&str],
 ) -> Option<Generation> {
-    let file = crate::regular_file::open(&directory.join(name))?;
-    if file.metadata().ok()?.len() > encoded_limit(limit) as u64 {
-        return None;
-    }
     let generation: Generation =
-        serde_json::from_reader(file.take(encoded_limit(limit) as u64)).ok()?;
+        crate::regular_file::read_json(&directory.join(name), encoded_limit(limit) as u64)?;
     if generation.body.len() > limit || !sources.contains(&generation.source.as_str()) {
         return None;
     }

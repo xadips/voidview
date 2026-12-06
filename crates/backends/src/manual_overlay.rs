@@ -131,11 +131,7 @@ impl RivenCache {
     }
 
     pub(super) fn set_sheet(&mut self, sheet: Option<Arc<Sheet>>) {
-        self.sheet_dirty |= match (&self.sheet, &sheet) {
-            (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
-            (None, None) => false,
-            _ => true,
-        };
+        self.sheet_dirty |= !crate::same_arc(&self.sheet, &sheet);
         self.sheet = sheet;
     }
 

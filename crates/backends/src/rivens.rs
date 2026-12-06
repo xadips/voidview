@@ -272,20 +272,21 @@ pub struct LiveRivenData {
 impl LiveRivenData {
     /// Serves the real servers, caching under `directory`.
     pub fn new(directory: impl Into<PathBuf>) -> Self {
+        Self::with_http(directory.into(), Http::new())
+    }
+
+    fn with_http(directory: PathBuf, http: Option<Http>) -> Self {
         Self {
-            directory: directory.into(),
+            directory,
             endpoints: Endpoints::default(),
-            http: Http::new(),
+            http,
             clock: Arc::new(|| platform::unix_now().unwrap_or(0)),
         }
     }
 
     /// Only the cache: no fetch ever leaves the process. For a run that must stay offline.
     pub fn offline(directory: impl Into<PathBuf>) -> Self {
-        Self {
-            http: None,
-            ..Self::new(directory)
-        }
+        Self::with_http(directory.into(), None)
     }
 
     /// The same cache over other servers; for tests, which only talk to loopback.

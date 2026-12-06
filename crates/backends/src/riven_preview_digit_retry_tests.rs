@@ -1,16 +1,13 @@
 use super::*;
+use recognize::PixelRect;
 use riven::{Base, RivenClass, Unit};
 use std::collections::BTreeMap;
 
 #[test]
 fn native_row_retry_corrects_and_rejects_conflicting_digits() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let decoded = corpus_test_data::decode_png(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/dual-zoren-scrubbed.png"
     ))

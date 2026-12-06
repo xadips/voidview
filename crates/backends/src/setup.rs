@@ -43,6 +43,13 @@ fn default_mastery_marks() -> bool {
     Preferences::default().mastery_marks
 }
 
+fn store_error<E: std::error::Error + Send + Sync + 'static>(error: E) -> BackendError {
+    BackendError::Store(BackendIssue::with_source(
+        format!("setup file: {error}"),
+        error,
+    ))
+}
+
 impl SetupFile {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
@@ -125,18 +132,10 @@ impl AccessBackend for SetupFile {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => {
-                return Err(BackendError::Store(BackendIssue::with_source(
-                    format!("setup file: {error}"),
-                    error,
-                )));
+                return Err(store_error(error));
             }
         };
-        let document: SetupDocument = serde_json::from_slice(&bytes).map_err(|error| {
-            BackendError::Store(BackendIssue::with_source(
-                format!("setup file: {error}"),
-                error,
-            ))
-        })?;
+        let document: SetupDocument = serde_json::from_slice(&bytes).map_err(store_error)?;
         Ok(Some(PersistedSetup {
             mode: document.access_mode,
             preferences: Preferences {
@@ -160,17 +159,7 @@ impl AccessBackend for SetupFile {
             kiosk_overlay: setup.preferences.kiosk_overlay,
             relic_overlay: setup.preferences.relic_overlay,
         })
-        .map_err(|error| {
-            BackendError::Store(BackendIssue::with_source(
-                format!("setup file: {error}"),
-                error,
-            ))
-        })?;
-        self.write_atomically(&bytes).map_err(|error| {
-            BackendError::Store(BackendIssue::with_source(
-                format!("setup file: {error}"),
-                error,
-            ))
-        })
+        .map_err(store_error)?;
+        self.write_atomically(&bytes).map_err(store_error)
     }
 }

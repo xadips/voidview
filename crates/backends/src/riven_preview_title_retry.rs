@@ -1,5 +1,6 @@
 //! Bounded same-frame reread of a missing title, backed by measured body rows.
 use super::identity;
+use crate::ocr_text::JoinedText;
 use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::RivenExport;
 
@@ -54,12 +55,7 @@ pub(super) fn repair_unless(
     {
         return Some(output);
     }
-    let title = line
-        .words
-        .iter()
-        .map(|w| w.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let title = line.words.joined_text();
     if !identity::side_agrees(data, &title, side)
         || (side.fits_in.is_some() && identity::exact_side_weapon(data, side).is_none())
     {

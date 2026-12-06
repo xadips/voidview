@@ -2,13 +2,9 @@ use super::*;
 
 #[test]
 fn ambassador_wrapped_title_fragment_is_reread_and_roll_is_graded() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let decoded = corpus_test_data::decode_png(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/ambassador.png"
     ))

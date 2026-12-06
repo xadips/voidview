@@ -1,8 +1,7 @@
 //! Bounded reread of a malformed signed numeric token, constrained by roll data.
 use super::identity;
-use recognize::{
-    Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, PixelRect, riven_preview,
-};
+use crate::ocr_text::{JoinedText, in_crop};
+use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::{RivenExport, cycle, formula};
 use std::collections::BTreeSet;
 
@@ -74,19 +73,6 @@ fn consistent(observed: &str, fresh: &str) -> bool {
 pub(super) fn contains_candidate(text: &str) -> bool {
     text.lines()
         .any(|line| line.split_whitespace().next().is_some_and(malformed))
-}
-
-fn in_crop(crop: PixelRect, rect: PixelRect) -> bool {
-    rect.width > 0
-        && rect.height > 0
-        && rect
-            .x
-            .checked_add(rect.width)
-            .is_some_and(|x| x <= crop.width)
-        && rect
-            .y
-            .checked_add(rect.height)
-            .is_some_and(|y| y <= crop.height)
 }
 
 fn eligible(output: &OcrOutput, data: &RivenExport, class: riven::RivenClass, rank: u8) -> bool {
@@ -195,11 +181,7 @@ pub(super) fn repair_unless(
         {
             return Some(output);
         }
-        let label = line.words[1..]
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let label = line.words[1..].joined_text();
         if super::super::riven_overlay::stat_base(data, class, &label).is_none() {
             return Some(output);
         }

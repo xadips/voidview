@@ -1,10 +1,9 @@
 //! Market backend for keyring credentials, blocking HTTP and the presence socket.
 //! If the keyring is unavailable, credentials remain in a visible in-memory fallback.
 
-use atomicwrites::{AtomicFile, OverwriteBehavior};
 use std::fmt;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,24 +28,35 @@ const KEYRING_FAILED: &str = "The OS keyring did not answer";
 /// service's own internals and is never carried.
 struct KeyringSecrets(KeyringStore);
 
+fn keyring_failed<E>(_: E) -> SecretError {
+    SecretError(KEYRING_FAILED.to_owned())
+}
+
+fn open_keyring_with(
+    open: impl FnOnce() -> Option<KeyringStore>,
+) -> Result<Box<dyn SecretStore>, SecretError> {
+    ensure_keyring_installed()?;
+    open()
+        .map(|store| Box::new(KeyringSecrets(store)) as Box<dyn SecretStore>)
+        .ok_or_else(|| SecretError(KEYRING_UNUSABLE.to_owned()))
+}
+
 impl SecretStore for KeyringSecrets {
     fn load(&self) -> Result<Option<Secret>, SecretError> {
         self.0
             .load()
             .map(|held| held.map(|token| Secret::new(token.expose())))
-            .map_err(|_| SecretError(KEYRING_FAILED.to_owned()))
+            .map_err(keyring_failed)
     }
 
     fn store(&self, secret: &Secret) -> Result<(), SecretError> {
         self.0
             .store(&MarketToken::new(secret.expose().to_owned()))
-            .map_err(|_| SecretError(KEYRING_FAILED.to_owned()))
+            .map_err(keyring_failed)
     }
 
     fn clear(&self) -> Result<(), SecretError> {
-        self.0
-            .clear()
-            .map_err(|_| SecretError(KEYRING_FAILED.to_owned()))
+        self.0.clear().map_err(keyring_failed)
     }
 
     fn backing(&self) -> SecretBacking {
@@ -69,19 +79,13 @@ fn ensure_keyring_installed() -> Result<(), SecretError> {
 
 /// keyring-core has no implicit store, so the platform one is installed here, once per process.
 fn open_keyring() -> Result<Box<dyn SecretStore>, SecretError> {
-    ensure_keyring_installed()?;
     // Probed by reading: a locked collection accepts an entry and then answers nothing.
-    KeyringStore::available()
-        .map(|store| Box::new(KeyringSecrets(store)) as Box<dyn SecretStore>)
-        .ok_or_else(|| SecretError(KEYRING_UNUSABLE.to_owned()))
+    open_keyring_with(KeyringStore::available)
 }
 
 /// Do not probe by reading the token when the user only asked to delete it.
 fn reopen_keyring_for_clear() -> Result<Box<dyn SecretStore>, SecretError> {
-    ensure_keyring_installed()?;
-    KeyringStore::for_clear()
-        .map(|store| Box::new(KeyringSecrets(store)) as Box<dyn SecretStore>)
-        .ok_or_else(|| SecretError(KEYRING_UNUSABLE.to_owned()))
+    open_keyring_with(KeyringStore::for_clear)
 }
 
 struct SocketLink(StatusLink);
@@ -238,7 +242,7 @@ const PUBLIC_SET_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const PUBLIC_SET_MAX_BYTES: u64 = 512 * 1024;
 
 fn cached_set(dir: &Path, slug: &str) -> Option<Vec<u8>> {
-    let file = fs::File::open(dir.join(format!("{slug}.json"))).ok()?;
+    let file = crate::regular_file::open(&dir.join(format!("{slug}.json")))?;
     let metadata = file.metadata().ok()?;
     if metadata.len() > PUBLIC_SET_MAX_BYTES
         || metadata.modified().ok()?.elapsed().ok()? > PUBLIC_SET_MAX_AGE
@@ -254,11 +258,7 @@ fn cached_set(dir: &Path, slug: &str) -> Option<Vec<u8>> {
 
 fn store_set(dir: &Path, slug: &str, body: &[u8]) {
     if fs::create_dir_all(dir).is_ok() {
-        let file = AtomicFile::new(
-            dir.join(format!("{slug}.json")),
-            OverwriteBehavior::AllowOverwrite,
-        );
-        let _ = file.write(|out| out.write_all(body).and_then(|_| out.sync_all()));
+        let _ = crate::regular_file::write_atomic(&dir.join(format!("{slug}.json")), body);
     }
 }
 
@@ -351,5 +351,24 @@ mod cache_tests {
         )
         .unwrap();
         assert!(market.load_public_set("example_set").is_none());
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod cached_set_tests {
+    use super::*;
+
+    #[test]
+    fn a_fifo_in_place_of_a_cached_set_is_ignored_without_blocking() {
+        let dir = tempfile::tempdir().unwrap();
+        rustix::fs::mkfifoat(
+            rustix::fs::CWD,
+            dir.path().join("set.json"),
+            rustix::fs::Mode::RUSR,
+        )
+        .unwrap();
+        assert!(cached_set(dir.path(), "set").is_none());
+        std::fs::write(dir.path().join("plain.json"), b"{}").unwrap();
+        assert_eq!(cached_set(dir.path(), "plain").as_deref(), Some(&b"{}"[..]));
     }
 }

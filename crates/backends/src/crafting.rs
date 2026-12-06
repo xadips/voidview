@@ -1,11 +1,9 @@
 //! Bounded public recipe export and its last validated cache.
 
 use std::fs;
-use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use atomicwrites::{AtomicFile, OverwriteBehavior};
 use runtime::collection::CraftCatalogRead;
 use runtime::{BackendError, CancelToken};
 use serde::{Deserialize, Serialize};
@@ -36,10 +34,11 @@ pub(crate) struct RecipeSource {
 
 impl RecipeSource {
     pub(crate) fn new(directory: PathBuf) -> Self {
+        let endpoints = crate::rivens::Endpoints::default();
         Self {
             directory,
-            index: "https://origin.warframe.com/PublicExport/index_en.txt.lzma".to_owned(),
-            manifest: "https://content.warframe.com/PublicExport/Manifest/".to_owned(),
+            index: endpoints.index,
+            manifest: endpoints.manifest,
             http: Http::export_only(),
         }
     }
@@ -49,11 +48,7 @@ impl RecipeSource {
     }
 
     pub(crate) fn cached(&self) -> Option<CraftCatalogRead> {
-        let file = crate::regular_file::open(&self.cache_path())?;
-        if file.metadata().ok()?.len() > CACHE_MAX_BYTES {
-            return None;
-        }
-        let cache: CacheFile = serde_json::from_reader(file.take(CACHE_MAX_BYTES)).ok()?;
+        let cache: CacheFile = crate::regular_file::read_json(&self.cache_path(), CACHE_MAX_BYTES)?;
         if cache.version != CACHE_VERSION
             || riven::manifest_name(&cache.manifest, RECIPE_EXPORT).as_deref()
                 != Some(cache.manifest.as_str())
@@ -116,9 +111,7 @@ impl RecipeSource {
         };
         if let Ok(bytes) = serde_json::to_vec(&cache) {
             let saved = fs::create_dir_all(&self.directory).is_ok()
-                && AtomicFile::new(self.cache_path(), OverwriteBehavior::AllowOverwrite)
-                    .write(|file| file.write_all(&bytes).and_then(|()| file.sync_all()))
-                    .is_ok();
+                && crate::regular_file::write_atomic(&self.cache_path(), &bytes).is_ok();
             if !saved {
                 tracing::warn!("the recipe cache could not be written");
             }

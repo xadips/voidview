@@ -5,6 +5,7 @@
 
 use super::cycle_fingerprint::CardInk;
 use super::*;
+use crate::ocr_text::line_text;
 use recognize::riven::RowBand;
 
 #[path = "riven_cycle_rows_view.rs"]
@@ -72,14 +73,6 @@ pub(super) enum Refresh {
     /// The layout changed or a read contradicted a locked row: read the card afresh.
     Replace,
     Cancelled,
-}
-
-pub(super) fn line_text(line: &recognize::OcrLine) -> String {
-    line.words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn signed(text: &str) -> bool {

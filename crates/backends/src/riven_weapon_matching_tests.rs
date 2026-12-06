@@ -211,13 +211,9 @@ fn side_labels_require_header_confidence_and_stop_on_cancellation() {
 
 #[test]
 fn pinned_native_weapon_labels_and_bounded_multiplier_retry() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let decode = |bytes| corpus_test_data::decode_png(bytes).unwrap();
     let decoded = decode(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/verglas.png"

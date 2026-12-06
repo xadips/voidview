@@ -1,4 +1,5 @@
 use super::*;
+use crate::ocr_text::compact;
 
 // Join explanatory lines to the preceding stat while preserving the signed rows that follow.
 // Only the known condition for that stat can support a complete, graded preview.
@@ -50,12 +51,6 @@ fn normalize_export_name(line: String, export: Option<&RivenExport>) -> String {
         return line;
     }
     let stat = stats.remove(0);
-    let compact = |s: &str| {
-        s.chars()
-            .filter(|c| !c.is_whitespace())
-            .flat_map(char::to_lowercase)
-            .collect::<String>()
-    };
     let key = compact(&stat.name);
     let names: BTreeSet<String> = data
         .classes

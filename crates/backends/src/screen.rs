@@ -29,6 +29,14 @@ struct Session {
 }
 
 impl Session {
+    fn new(backend: Box<dyn CaptureBackend>, source: Box<dyn GameWindowSource>) -> Self {
+        Self {
+            backend,
+            source,
+            window: None,
+        }
+    }
+
     fn window(&mut self) -> Result<GameWindow, CaptureError> {
         if let Some(window) = &self.window {
             return Ok(window.clone());
@@ -125,11 +133,7 @@ impl Screen {
     /// A screen over `backend` and `source`; for tests and for platforms with their own
     /// backends.
     pub fn new(backend: Box<dyn CaptureBackend>, source: Box<dyn GameWindowSource>) -> Self {
-        Self::from_link(Link::Connected(Session {
-            backend,
-            source,
-            window: None,
-        }))
+        Self::from_link(Link::Connected(Session::new(backend, source)))
     }
 
     /// The Wayland backend (`ext-image-copy-capture`, Hyprland placement), connected on the first
@@ -502,20 +506,18 @@ fn connect_x11() -> Result<Session, CaptureError> {
     } else {
         x11::X11Source::connect()?
     };
-    Ok(Session {
-        backend: Box::new(source.capture_backend()),
-        source: Box::new(source),
-        window: None,
-    })
+    Ok(Session::new(
+        Box::new(source.capture_backend()),
+        Box::new(source),
+    ))
 }
 
 #[cfg(windows)]
 fn connect_windows() -> Result<Session, CaptureError> {
-    Ok(Session {
-        backend: Box::new(capture_windows::WindowsCapture::new()),
-        source: Box::new(capture_windows::Win32WindowSource::new()),
-        window: None,
-    })
+    Ok(Session::new(
+        Box::new(capture_windows::WindowsCapture::new()),
+        Box::new(capture_windows::Win32WindowSource::new()),
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -533,11 +535,7 @@ fn connect_sway() -> Result<Session, CaptureError> {
             ..Options::default()
         })
         .with_unplaced_window_pixels();
-    Ok(Session {
-        backend: Box::new(backend),
-        source: Box::new(source),
-        window: None,
-    })
+    Ok(Session::new(Box::new(backend), Box::new(source)))
 }
 
 #[cfg(target_os = "linux")]
@@ -565,11 +563,7 @@ fn connect_wayland_with(
             ..Options::default()
         })
         .with_permission_hint(move || enforced);
-    Ok(Session {
-        backend: Box::new(backend),
-        source: Box::new(source),
-        window: None,
-    })
+    Ok(Session::new(Box::new(backend), Box::new(source)))
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -669,13 +663,16 @@ mod tests {
         }
     }
 
-    /// A fake backend that records which window each capture was for.
-    struct Recording {
+    /// A fake backend whose captures run through `capture`, which gets the inner fake.
+    struct Hooked<F> {
         inner: FakeBackend,
-        seen: Arc<Mutex<Vec<WindowHandle>>>,
+        capture: F,
     }
 
-    impl CaptureBackend for Recording {
+    impl<F> CaptureBackend for Hooked<F>
+    where
+        F: FnMut(&mut FakeBackend, &GameWindow, Duration) -> Result<Frame, CaptureError> + Send,
+    {
         fn kind(&self) -> BackendKind {
             self.inner.kind()
         }
@@ -689,8 +686,7 @@ mod tests {
             window: &GameWindow,
             timeout: Duration,
         ) -> Result<Frame, CaptureError> {
-            self.seen.lock().unwrap().push(window.handle.clone());
-            self.inner.capture(window, timeout)
+            (self.capture)(&mut self.inner, window, timeout)
         }
 
         fn release(&mut self) {
@@ -734,9 +730,15 @@ mod tests {
             let seen = Arc::new(Mutex::new(Vec::new()));
             let finds = Arc::new(AtomicU32::new(0));
             let screen = Screen::new(
-                Box::new(Recording {
+                Box::new(Hooked {
                     inner: backend,
-                    seen: Arc::clone(&seen),
+                    capture: {
+                        let seen = Arc::clone(&seen);
+                        move |inner: &mut FakeBackend, window: &GameWindow, timeout| {
+                            seen.lock().unwrap().push(window.handle.clone());
+                            inner.capture(window, timeout)
+                        }
+                    },
                 }),
                 Box::new(CountingSource {
                     inner: source,
@@ -779,43 +781,24 @@ mod tests {
 
     #[test]
     fn a_cancelled_grab_waiting_for_the_capture_lock_never_captures() {
-        struct Blocking {
-            inner: FakeBackend,
-            entered: mpsc::Sender<()>,
-            resume: Option<mpsc::Receiver<()>>,
-        }
-        impl CaptureBackend for Blocking {
-            fn kind(&self) -> BackendKind {
-                self.inner.kind()
-            }
-            fn status(&self) -> CaptureStatus {
-                self.inner.status()
-            }
-            fn capture(
-                &mut self,
-                window: &GameWindow,
-                timeout: Duration,
-            ) -> Result<Frame, CaptureError> {
-                if let Some(resume) = self.resume.take() {
-                    self.entered.send(()).unwrap();
-                    resume.recv().unwrap();
-                }
-                self.inner.capture(window, timeout)
-            }
-            fn release(&mut self) {
-                self.inner.release();
-            }
-        }
         let mut backend = FakeBackend::new();
         backend.push_frame(pattern_frame(geometry(), 0, 1));
         let counters = backend.counters();
         let (entered, entered_rx) = mpsc::channel();
         let (resume, resume_rx) = mpsc::channel();
         let screen = Arc::new(Screen::new(
-            Box::new(Blocking {
+            Box::new(Hooked {
                 inner: backend,
-                entered,
-                resume: Some(resume_rx),
+                capture: {
+                    let mut resume = Some(resume_rx);
+                    move |inner: &mut FakeBackend, window: &GameWindow, timeout| {
+                        if let Some(resume) = resume.take() {
+                            entered.send(()).unwrap();
+                            resume.recv().unwrap();
+                        }
+                        inner.capture(window, timeout)
+                    }
+                },
             }),
             Box::new(FakeWindowSource::fixed(window(1))),
         ));
@@ -840,30 +823,6 @@ mod tests {
 
     #[test]
     fn cancellation_after_a_failed_capture_prevents_retries() {
-        struct CancelOnCapture {
-            inner: FakeBackend,
-            cancel: Arc<AtomicBool>,
-        }
-        impl CaptureBackend for CancelOnCapture {
-            fn kind(&self) -> BackendKind {
-                self.inner.kind()
-            }
-            fn status(&self) -> CaptureStatus {
-                self.inner.status()
-            }
-            fn capture(
-                &mut self,
-                window: &GameWindow,
-                timeout: Duration,
-            ) -> Result<Frame, CaptureError> {
-                let result = self.inner.capture(window, timeout);
-                self.cancel.store(true, Ordering::SeqCst);
-                result
-            }
-            fn release(&mut self) {
-                self.inner.release();
-            }
-        }
         for error in [resized(), mismatch()] {
             let mut backend = FakeBackend::new();
             backend.push_error(error);
@@ -871,9 +830,16 @@ mod tests {
             let counters = backend.counters();
             let cancel = Arc::new(AtomicBool::new(false));
             let screen = Screen::new(
-                Box::new(CancelOnCapture {
+                Box::new(Hooked {
                     inner: backend,
-                    cancel: Arc::clone(&cancel),
+                    capture: {
+                        let cancel = Arc::clone(&cancel);
+                        move |inner: &mut FakeBackend, window: &GameWindow, timeout| {
+                            let result = inner.capture(window, timeout);
+                            cancel.store(true, Ordering::SeqCst);
+                            result
+                        }
+                    },
                 }),
                 Box::new(FakeWindowSource::fixed(window(1))),
             );
@@ -1008,11 +974,10 @@ mod tests {
         fn reconnect() -> Result<Session, CaptureError> {
             let mut backend = FakeBackend::new();
             backend.push_frame(pattern_frame(geometry().with_x11_window(2, None), 0, 2));
-            Ok(Session {
-                backend: Box::new(backend),
-                source: Box::new(FakeWindowSource::fixed(x11_window(2))),
-                window: None,
-            })
+            Ok(Session::new(
+                Box::new(backend),
+                Box::new(FakeWindowSource::fixed(x11_window(2))),
+            ))
         }
 
         let old_geometry = geometry().with_x11_window(1, None);
@@ -1065,11 +1030,10 @@ mod tests {
             }
             let mut backend = FakeBackend::new();
             backend.push_frame(pattern_frame(geometry(), 0, 5));
-            Ok(Session {
-                backend: Box::new(backend),
-                source: Box::new(FakeWindowSource::fixed(window(1))),
-                window: None,
-            })
+            Ok(Session::new(
+                Box::new(backend),
+                Box::new(FakeWindowSource::fixed(window(1))),
+            ))
         })));
         screen.release();
         screen.interface();

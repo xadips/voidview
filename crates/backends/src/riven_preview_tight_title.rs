@@ -1,6 +1,7 @@
 //! Reread an uncertain preview title using the visible text's tighter bounds.
 
 use super::identity;
+use crate::ocr_text::JoinedText;
 use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::RivenExport;
 
@@ -26,13 +27,7 @@ pub(super) fn repair_unless(
     let mut observed_title = output
         .lines
         .first()
-        .map(|line| {
-            line.words
-                .iter()
-                .map(|word| word.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
+        .map(|line| line.words.joined_text())
         .unwrap_or_default();
     for boundary in identity::joined_title_boundaries(data, &observed_title, side)
         .into_iter()
@@ -136,12 +131,7 @@ pub(super) fn repair_unless(
 }
 
 fn join_title_lines(lines: &mut [recognize::OcrLine]) -> Option<String> {
-    let mut title = lines[0]
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let mut title = lines[0].words.joined_text();
     if let Some(continuation) = lines.get_mut(1) {
         let [word] = continuation.words.as_mut_slice() else {
             return None;
@@ -264,16 +254,8 @@ fn conflicts_with_observed(
     // A confident previously read title fragment constrains the new affix. For a wrapped
     // title the first physical row contains only its leading portion.
     if let Some(first) = output.lines.first()
-        && let Some((_, _, original_count)) = identity::preview_weapon_prefix(
-            data,
-            &first
-                .words
-                .iter()
-                .map(|w| w.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-            side,
-        )
+        && let Some((_, _, original_count)) =
+            identity::preview_weapon_prefix(data, &first.words.joined_text(), side)
     {
         let observed = first
             .words

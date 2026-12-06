@@ -187,13 +187,9 @@ fn unresolved_title_retries_and_can_be_corrected_on_the_same_card() {
 
 #[test]
 fn native_preview_text_reaches_projection_with_all_signed_stats() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let percent = Base {
         value: 0.01,
         unit: Unit::Percent,
@@ -271,13 +267,9 @@ fn native_preview_text_reaches_projection_with_all_signed_stats() {
 
 #[test]
 fn native_colored_damage_icon_reaches_preview_projection() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let fixture = include_bytes!("../../recognize/tests/fixtures/riven-preview/laetum.png");
     let decoded = corpus_test_data::decode_png(fixture).unwrap();
     let rgba = decoded.rgba().unwrap();
@@ -457,13 +449,9 @@ fn supported_fire_rate_qualifier_preserves_verified_grade_and_shape() {
 
 #[test]
 fn uncertain_wrapped_suffix_keeps_verified_body_grades_and_weapon() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let fixture = include_bytes!("../../recognize/tests/fixtures/riven-preview/dual-ichor.png");
     let decoded = corpus_test_data::decode_png(fixture).unwrap();
     let rgba = decoded.rgba().unwrap();
@@ -691,13 +679,9 @@ fn uncertain_wrapped_suffix_keeps_verified_body_grades_and_weapon() {
 
 #[test]
 fn native_inline_qualifier_keeps_all_boar_stats_and_verdict() {
-    let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
-        assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
+    let Some(mut engine) = crate::test_models::model() else {
         return;
     };
-    let chosen =
-        recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
-    let mut engine = chosen.factory.create().unwrap();
     let decoded = corpus_test_data::decode_png(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/boar.png"
     ))

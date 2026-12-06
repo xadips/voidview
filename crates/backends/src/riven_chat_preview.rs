@@ -3,6 +3,7 @@
 //! The detector owns pixel identity and the caller owns its fingerprint. This module only
 //! projects one observation; it does not merge readings from different cards.
 
+use crate::ocr_text::JoinedText;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -264,11 +265,7 @@ impl Cache {
     }
 
     pub(crate) fn set_sheet(&mut self, sheet: Option<Arc<riven::Sheet>>) {
-        self.sheet_dirty |= match (&self.sheet, &sheet) {
-            (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
-            (None, None) => false,
-            _ => true,
-        };
+        self.sheet_dirty |= !crate::same_arc(&self.sheet, &sheet);
         self.sheet = sheet;
     }
 
@@ -688,24 +685,12 @@ fn recover_side_title(
     let data = export.filter(|data| data.is_usable())?;
     exact_side_weapon(data, side)?;
     let alternate = output.lines.get(1)?;
-    let read = alternate
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let read = alternate.words.joined_text();
     if !super::riven_overlay::exact_weapon_prefix(data, &read) || !side_agrees(data, &read, side) {
         return None;
     }
     let (_, weapon, count) = super::riven_overlay::identify_weapon_prefix(data, &read)?;
-    let first = output
-        .lines
-        .first()?
-        .words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let first = output.lines.first()?.words.joined_text();
     if let Some((_, first_weapon)) = super::riven_overlay::identified_weapon(data, &first)
         && (first_weapon.category != weapon.category
             || super::riven_overlay::weapon_family(data, first_weapon)
@@ -732,14 +717,7 @@ fn recover_side_title(
     let mut result = weapon.name.clone();
     for line in &output.lines[title_rows..] {
         result.push('\n');
-        result.push_str(
-            &line
-                .words
-                .iter()
-                .map(|word| word.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-        );
+        result.push_str(&line.words.joined_text());
     }
     Some(result)
 }

@@ -7,6 +7,7 @@ mod crafting;
 mod dataset_freshness;
 mod kiosk_poller;
 pub mod market;
+mod ocr_text;
 #[cfg(any(target_os = "linux", windows))]
 pub mod overlay_host;
 mod regular_file;
@@ -19,6 +20,10 @@ pub mod rivens;
 pub mod screen;
 pub mod setup;
 mod storage_lease;
+#[cfg(test)]
+mod test_fixtures;
+#[cfg(test)]
+mod test_models;
 pub mod worldstate;
 
 use std::ffi::OsString;
@@ -63,6 +68,15 @@ pub use recognize::locations::MODELS_ENV;
 /// Resolve the OCR model location for the active profile.
 pub fn ocr_locations(paths: &Paths) -> recognize::choice::Locations {
     recognize::locations::ocr_locations(&paths.models_dir())
+}
+
+/// Whether both are absent or both point at the same allocation.
+pub(crate) fn same_arc<T>(left: &Option<Arc<T>>, right: &Option<Arc<T>>) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -172,11 +186,11 @@ impl Options {
         if private_window {
             return Screen::private_window();
         }
-        let _ = private_window;
         Screen::production()
     }
 
     /// The worldstate backend without a cache path, for callers that do not use `build`.
+    #[cfg(test)]
     pub fn worldstate_backend(&self) -> Arc<dyn WorldstateBackend> {
         self.worldstate_backend_at(None)
     }
@@ -381,16 +395,15 @@ pub fn build(paths: &Paths, options: &Options) -> Result<Backends, BuildError> {
     #[cfg(target_os = "linux")]
     let setup = setup.with_portal(options.desktop_portal.clone());
     let monitor_config = monitor_config(options.home.clone());
-    let reward_screen = Arc::new(
-        options
-            .screen(false)
-            .with_ee_cfg(ee_cfg_resolver(monitor_config.clone())),
-    );
-    let kiosk_screen = Arc::new(
-        options
-            .screen(false)
-            .with_ee_cfg(ee_cfg_resolver(monitor_config.clone())),
-    );
+    let screen = || {
+        Arc::new(
+            options
+                .screen(false)
+                .with_ee_cfg(ee_cfg_resolver(monitor_config.clone())),
+        )
+    };
+    let reward_screen = screen();
+    let kiosk_screen = screen();
     Ok(Backends {
         access: Arc::new(setup),
         inventory: Arc::new(inventory),

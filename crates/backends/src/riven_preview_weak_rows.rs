@@ -1,5 +1,6 @@
 //! Independently reread a weak signed row without inferring its printed number.
 
+use crate::ocr_text::{compact, line_text};
 use std::collections::BTreeSet;
 
 use super::label;
@@ -121,14 +122,6 @@ pub(super) fn accept(
     true
 }
 
-fn line_text(line: &OcrLine) -> String {
-    line.words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn parsed(text: &str) -> Option<(PrintedStat, String)> {
     if !text.starts_with(['+', '-', 'x', 'X']) || text.lines().count() != 1 {
         return None;
@@ -142,13 +135,6 @@ fn parsed(text: &str) -> Option<(PrintedStat, String)> {
     };
     let prefix = text.strip_suffix(&stat.name)?.trim().to_owned();
     Some((stat, prefix))
-}
-
-fn compact(name: &str) -> String {
-    name.chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 fn known_unique(data: &RivenExport, stat: &PrintedStat) -> bool {
