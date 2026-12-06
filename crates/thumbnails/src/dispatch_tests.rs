@@ -1,4 +1,5 @@
 use super::*;
+use crate::record::persist;
 use std::net::TcpListener;
 
 fn url(name: &str) -> String {
@@ -96,6 +97,8 @@ fn visible_request_promotes_prefetch_and_precedes_other_queued_work() {
             wake: None,
             cache_lock: Arc::new(Mutex::new(CacheBudget::default())),
             cache_init: OnceLock::new(),
+            directory: PathBuf::new(),
+            retry_after: Mutex::new(None),
             stopped_hook: Mutex::new(None),
             before_persist_hook: Mutex::new(None),
         }),

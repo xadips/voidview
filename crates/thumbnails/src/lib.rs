@@ -5,21 +5,18 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    fs::{self, File},
-    io::{self, Cursor, Read, Write},
+    fs::{self},
+    io::{Cursor, Read},
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, OnceLock, Weak,
         mpsc::{self, Receiver, SyncSender, TryRecvError},
     },
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
-use atomicwrites::{AtomicFile, OverwriteBehavior};
-use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use image::{ImageReader, imageops::FilterType};
-use sha2::{Digest, Sha256};
 
 /// Must match the canonical directory used by `CollectionRow::image_url()`.
 pub const ARTWORK_BASE_URL: &str =
@@ -35,12 +32,6 @@ const MAX_SOURCE_SIDE: u32 = 4096;
 const FETCH_BUDGET: Duration = Duration::from_secs(15);
 // Blocking reqwest applies this to each read; the monotonic budget below limits their sum.
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
-const CACHE_BUDGET: u64 = 512 * 1024 * 1024;
-const CACHE_RESCAN_WRITES: usize = 128;
-const CACHE_MAGIC: &[u8; 8] = b"VVTHMB01";
-const CACHE_COMPRESSED_MAGIC: &[u8; 8] = b"VVTHMB02";
-const CACHE_HEADER: usize = 8 + 4 + 4 + 32;
-const MAX_CACHE: u64 = CACHE_HEADER as u64 + THUMBNAIL_SIDE as u64 * THUMBNAIL_SIDE as u64 * 4;
 
 /// A ready-to-display, unpremultiplied RGBA8 image, with tightly packed rows.
 #[derive(Debug, PartialEq, Eq)]
@@ -221,6 +212,9 @@ struct Shared {
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
     cache_lock: Arc<Mutex<CacheBudget>>,
     cache_init: OnceLock<()>,
+    directory: PathBuf,
+    /// Longest `Retry-After` the server sent since the last `take_retry_after`.
+    retry_after: Mutex<Option<Duration>>,
     #[cfg(test)]
     stopped_hook: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
     #[cfg(test)]
@@ -381,6 +375,8 @@ impl Loader {
             wake,
             cache_lock: cache_lock(&directory),
             cache_init: OnceLock::new(),
+            directory: directory.clone(),
+            retry_after: Mutex::new(None),
             #[cfg(test)]
             stopped_hook: Mutex::new(None),
             #[cfg(test)]
@@ -433,6 +429,28 @@ impl Loader {
     /// Queue a speculative request behind visible requests. Foreground requests promote it.
     pub fn prefetch(&self, url: &str) -> Result<Ticket, Error> {
         self.enqueue(url, false)
+    }
+
+    /// Whether a record for this URL is already on disk. Cheap: it does not read or decode.
+    pub fn is_cached(&self, url: &str) -> bool {
+        validate_url(url).is_ok()
+            && fs::symlink_metadata(cache_path(&self.shared.directory, url)).is_ok_and(|meta| {
+                meta.file_type().is_file()
+                    && (CACHE_HEADER as u64 + 4..=MAX_CACHE).contains(&meta.len())
+            })
+    }
+
+    /// Whether any foreground request is queued or in flight.
+    pub fn foreground_busy(&self) -> bool {
+        self.shared
+            .state
+            .lock()
+            .is_ok_and(|state| state.pending.values().any(|job| job.foreground))
+    }
+
+    /// The `Retry-After` the server sent with a 429 or 503 since the last call, if any.
+    pub fn take_retry_after(&self) -> Option<Duration> {
+        self.shared.retry_after.lock().ok()?.take()
     }
 
     fn enqueue(&self, url: &str, foreground: bool) -> Result<Ticket, Error> {
@@ -594,209 +612,6 @@ fn validate_url(url: &str) -> Result<&str, Error> {
     Ok(name)
 }
 
-fn cache_path(directory: &Path, url: &str) -> PathBuf {
-    let digest = Sha256::digest(url.as_bytes());
-    directory.join(format!("v1-{digest:x}.rgba"))
-}
-
-fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::new();
-    reader
-        .take(limit + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Error::Network)?;
-    if bytes.len() as u64 > limit {
-        return Err(Error::TooLarge);
-    }
-    Ok(bytes)
-}
-
-fn read_cache(path: &Path) -> Option<Thumbnail> {
-    if !fs::symlink_metadata(path).ok()?.file_type().is_file() {
-        return None;
-    }
-    let bytes = read_limited(File::open(path).ok()?, MAX_CACHE).ok()?;
-    if bytes.len() < CACHE_HEADER {
-        return None;
-    }
-    let width = u32::from_le_bytes(bytes[8..12].try_into().ok()?);
-    let height = u32::from_le_bytes(bytes[12..16].try_into().ok()?);
-    if width == 0 || height == 0 || width > THUMBNAIL_SIDE || height > THUMBNAIL_SIDE {
-        return None;
-    }
-    let expected = width as usize * height as usize * 4;
-    let payload = &bytes[CACHE_HEADER..];
-    let rgba = if &bytes[..8] == CACHE_MAGIC {
-        payload.to_vec()
-    } else if &bytes[..8] == CACHE_COMPRESSED_MAGIC {
-        let mut decoder = ZlibDecoder::new(payload);
-        let rgba = read_limited(&mut decoder, expected as u64).ok()?;
-        if decoder.total_in() != payload.len() as u64 {
-            return None;
-        }
-        rgba
-    } else {
-        return None;
-    };
-    if rgba.len() != expected || cache_digest(width, height, &rgba).as_slice() != &bytes[16..48] {
-        return None;
-    }
-    Some(Thumbnail {
-        width,
-        height,
-        rgba,
-    })
-}
-
-fn cache_digest(width: u32, height: u32, rgba: &[u8]) -> sha2::digest::Output<Sha256> {
-    let mut hash = Sha256::new();
-    hash.update(width.to_le_bytes());
-    hash.update(height.to_le_bytes());
-    hash.update(rgba);
-    hash.finalize()
-}
-
-fn persist(path: &Path, thumbnail: &Thumbnail) -> io::Result<u64> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| std::io::Error::other("no cache directory"))?;
-    fs::create_dir_all(parent)?;
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
-    encoder.write_all(&thumbnail.rgba)?;
-    let compressed = encoder.finish()?;
-    let (magic, payload) = if compressed.len() < thumbnail.rgba.len() {
-        (CACHE_COMPRESSED_MAGIC, compressed.as_slice())
-    } else {
-        (CACHE_MAGIC, thumbnail.rgba.as_slice())
-    };
-    AtomicFile::new(path, OverwriteBehavior::AllowOverwrite)
-        .write(|file| {
-            file.write_all(magic)?;
-            file.write_all(&thumbnail.width.to_le_bytes())?;
-            file.write_all(&thumbnail.height.to_le_bytes())?;
-            file.write_all(&cache_digest(
-                thumbnail.width,
-                thumbnail.height,
-                &thumbnail.rgba,
-            ))?;
-            file.write_all(payload)?;
-            file.sync_all()
-        })
-        .map_err(io::Error::other)?;
-    Ok(CACHE_HEADER as u64 + payload.len() as u64)
-}
-
-// Only this exact namespace belongs to the thumbnail cache. Do not follow symlinks.
-fn owned_cache_name(name: &std::ffi::OsStr) -> bool {
-    let Some(name) = name.to_str() else {
-        return false;
-    };
-    let Some(hash) = name
-        .strip_prefix("v1-")
-        .and_then(|s| s.strip_suffix(".rgba"))
-    else {
-        return false;
-    };
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-#[derive(Default)]
-struct CacheBudget {
-    directory_modified: Option<SystemTime>,
-    bytes: u64,
-    writes: usize,
-}
-
-impl CacheBudget {
-    fn reconcile(&mut self, directory: &Path, budget: u64, protected: Option<&Path>) {
-        let bytes = evict(directory, budget, protected);
-        self.directory_modified = bytes.and_then(|_| directory_modified(directory));
-        self.bytes = bytes.unwrap_or_default();
-        self.writes = 0;
-    }
-
-    fn write(
-        &mut self,
-        directory: &Path,
-        path: &Path,
-        image: &Thumbnail,
-        budget: u64,
-    ) -> io::Result<()> {
-        // Appending a new entry allows accounting for exactly the bytes that persist writes.
-        // Overwrites and changes to the directory may have invalidated the previous total.
-        let unchanged = self.directory_modified.is_some()
-            && self.directory_modified == directory_modified(directory);
-        let new_entry =
-            fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
-        let written = persist(path, image)?;
-        self.bytes = self.bytes.saturating_add(written);
-        self.writes += 1;
-
-        // Directory mtimes may be coarse and do not track in-place file edits. Recheck
-        // periodically as well, and always take a fresh inventory before evicting.
-        if !unchanged || !new_entry || self.bytes > budget || self.writes >= CACHE_RESCAN_WRITES {
-            self.reconcile(directory, budget, Some(path));
-        } else {
-            self.directory_modified = directory_modified(directory);
-        }
-        Ok(())
-    }
-}
-
-fn directory_modified(directory: &Path) -> Option<SystemTime> {
-    fs::metadata(directory).ok()?.modified().ok()
-}
-
-fn evict(directory: &Path, budget: u64, protected: Option<&Path>) -> Option<u64> {
-    let entries = fs::read_dir(directory).ok()?;
-    let mut files = Vec::new();
-    let mut total = 0u64;
-    let mut complete = true;
-    for entry in entries {
-        let Ok(entry) = entry else {
-            complete = false;
-            continue;
-        };
-        if !owned_cache_name(&entry.file_name()) {
-            continue;
-        }
-        let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
-            complete = false;
-            continue;
-        };
-        if !metadata.file_type().is_file() {
-            continue;
-        }
-        // A valid cache record must contain at least one RGBA pixel and fit the card size.
-        // Remove impossible records before accounting: a recent oversized corrupt file must
-        // never cause older, valid thumbnails to be evicted.
-        if !(CACHE_HEADER as u64 + 4..=MAX_CACHE).contains(&metadata.len()) {
-            let _ = fs::remove_file(entry.path());
-            continue;
-        }
-        total = total.saturating_add(metadata.len());
-        files.push((metadata.modified().ok(), entry.path(), metadata.len()));
-    }
-    if total > budget {
-        files.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        for (_, path, size) in files {
-            if total <= budget {
-                break;
-            }
-            if protected == Some(path.as_path()) {
-                continue;
-            }
-            if fs::remove_file(path).is_ok() {
-                total = total.saturating_sub(size);
-            }
-        }
-    }
-    complete.then_some(total)
-}
-
 fn request_target(name: &str, override_base: Option<&str>) -> Result<reqwest::Url, Error> {
     let mut target = reqwest::Url::parse(override_base.unwrap_or(ARTWORK_BASE_URL))
         .map_err(|_| Error::Network)?;
@@ -837,7 +652,19 @@ fn load(
         return Err(Error::Network);
     }
     if !response.status().is_success() {
-        return Err(Error::HttpStatus(response.status().as_u16()));
+        let status = response.status().as_u16();
+        if matches!(status, 429 | 503)
+            && let Some(wait) = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok())
+            && let Ok(mut retry) = shared.retry_after.lock()
+        {
+            let wait = Duration::from_secs(wait);
+            *retry = Some(retry.map_or(wait, |old| old.max(wait)));
+        }
+        return Err(Error::HttpStatus(status));
     }
     if response
         .content_length()
@@ -889,12 +716,22 @@ fn load(
     Ok(thumbnail)
 }
 
+mod archive;
+mod record;
+pub use archive::{Archive, ArchiveConfig, ArchiveProgress, ArchiveStatus};
+use record::{CACHE_BUDGET, CACHE_HEADER, CacheBudget, MAX_CACHE, cache_path, read_cache};
+
 #[cfg(test)]
 mod dispatch_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::record::{
+        CACHE_COMPRESSED_MAGIC, CACHE_MAGIC, CACHE_PNG_MAGIC, CACHE_RESCAN_WRITES, cache_digest,
+        directory_modified, evict, persist,
+    };
     use super::*;
+    use std::{fs::File, io::Write, time::SystemTime};
     use std::{
         io::{BufRead, BufReader},
         net::{TcpListener, TcpStream},
@@ -977,7 +814,7 @@ mod tests {
         };
         persist(&path, &image).unwrap();
         let bytes = fs::read(&path).unwrap();
-        assert_eq!(&bytes[..8], CACHE_COMPRESSED_MAGIC);
+        assert_eq!(&bytes[..8], CACHE_PNG_MAGIC);
         assert!(bytes.len() < image.rgba.len() / 10);
         assert_eq!(read_cache(&path).unwrap(), image);
 
@@ -1002,6 +839,52 @@ mod tests {
     }
 
     #[test]
+    fn zlib_v2_records_written_by_earlier_releases_remain_readable() {
+        use flate2::{Compression, write::ZlibEncoder};
+        let dir = tempfile::tempdir().unwrap();
+        let path = cache_path(dir.path(), &url("zlib.png"));
+        let rgba: Vec<u8> = (0..64 * 32 * 4).map(|i| (i % 251) as u8).collect();
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(&rgba).unwrap();
+        let mut record = CACHE_COMPRESSED_MAGIC.to_vec();
+        record.extend(64u32.to_le_bytes());
+        record.extend(32u32.to_le_bytes());
+        record.extend(cache_digest(64, 32, &rgba));
+        record.extend(encoder.finish().unwrap());
+        fs::write(&path, record).unwrap();
+        let image = read_cache(&path).unwrap();
+        assert_eq!((image.width, image.height), (64, 32));
+        assert_eq!(image.rgba, rgba);
+    }
+
+    #[test]
+    fn png_records_are_much_smaller_than_zlib_for_photographic_art() {
+        // Smooth gradients with noise resemble game artwork better than flat colour.
+        let rgba: Vec<u8> = (0..192 * 192)
+            .flat_map(|i| {
+                let (x, y) = (i % 192, i / 192);
+                [
+                    (x * 255 / 191) as u8,
+                    (y * 255 / 191) as u8,
+                    ((x + y) / 2) as u8,
+                    255,
+                ]
+            })
+            .collect();
+        let image = Thumbnail {
+            width: 192,
+            height: 192,
+            rgba,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = cache_path(dir.path(), &url("gradient.png"));
+        let size = persist(&path, &image).unwrap();
+        assert_eq!(&fs::read(&path).unwrap()[..8], CACHE_PNG_MAGIC);
+        assert!(size < image.rgba.len() as u64 / 4, "{size}");
+        assert_eq!(read_cache(&path).unwrap(), image);
+    }
+
+    #[test]
     fn legacy_and_incompressible_records_remain_readable_and_share_eviction() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = cache_path(dir.path(), &url("legacy.png"));
@@ -1011,7 +894,7 @@ mod tests {
             height: 1,
             rgba: vec![12, 34, 56, 255],
         };
-        // The zlib header costs more than four pixels, so preserve raw v1 format.
+        // PNG costs more than four pixels, so preserve raw v1 format.
         persist(&legacy, &raw).unwrap();
         assert_eq!(&fs::read(&legacy).unwrap()[..8], CACHE_MAGIC);
         assert_eq!(read_cache(&legacy).unwrap(), raw);
@@ -1021,7 +904,7 @@ mod tests {
             rgba: vec![7; 192 * 192 * 4],
         };
         persist(&compact, &image).unwrap();
-        assert_eq!(&fs::read(&compact).unwrap()[..8], CACHE_COMPRESSED_MAGIC);
+        assert_eq!(&fs::read(&compact).unwrap()[..8], CACHE_PNG_MAGIC);
         File::options()
             .write(true)
             .open(&legacy)
@@ -1224,6 +1107,8 @@ mod tests {
                 wake: None,
                 cache_lock: Arc::new(Mutex::new(CacheBudget::default())),
                 cache_init: OnceLock::new(),
+                directory: PathBuf::new(),
+                retry_after: Mutex::new(None),
                 stopped_hook: Mutex::new(None),
                 #[cfg(test)]
                 before_persist_hook: Mutex::new(None),
