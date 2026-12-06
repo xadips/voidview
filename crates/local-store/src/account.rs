@@ -170,8 +170,8 @@ impl SqliteStore {
             let mut statement = transaction.prepare(
                 "INSERT INTO inventory \
                  (item_id, name, category, quantity, mastered, image_name, rank, max_rank, \
-                 equipped) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 equipped, tradable_copies) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
             for entry in snapshot.entries() {
                 let category = encode_category(entry.item.category)?;
@@ -185,6 +185,7 @@ impl SqliteStore {
                     entry.rank,
                     entry.max_rank,
                     entry.equipped,
+                    entry.tradable_copies,
                 ])?;
             }
         }

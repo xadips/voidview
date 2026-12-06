@@ -28,6 +28,12 @@ pub struct InventoryEntry {
     /// zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equipped: Option<u32>,
+    /// Copies that can change hands as they are: no affinity, Forma, Reactor or Catalyst, other
+    /// installed feature, modular part or focus lens. `Some` only for unique gear, where copies
+    /// differ; `None` for stackable holdings (no per-copy restriction) and for rows saved before
+    /// the app counted, which selling treats as unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tradable_copies: Option<u32>,
 }
 
 impl InventoryEntry {
@@ -39,6 +45,7 @@ impl InventoryEntry {
             rank: None,
             max_rank: None,
             equipped: None,
+            tradable_copies: None,
         }
     }
 
@@ -55,6 +62,11 @@ impl InventoryEntry {
 
     pub fn with_equipped(mut self, equipped: Option<u32>) -> Self {
         self.equipped = equipped;
+        self
+    }
+
+    pub fn with_tradable_copies(mut self, tradable_copies: Option<u32>) -> Self {
+        self.tradable_copies = tradable_copies;
         self
     }
 

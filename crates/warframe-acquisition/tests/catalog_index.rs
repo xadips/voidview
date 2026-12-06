@@ -1036,3 +1036,28 @@ fn checklist_exceptions_and_upgrade_families_require_catalogue_type_and_path() {
     // Checklist exceptions do not change the catalogue used by trading or Foundry.
     assert_eq!(catalog.resolve("/Lotus/Types/Friendly/Pets/CreaturePets/CreaturePetParts/Deimos/InfestedCritterMutagenA").unwrap().category(), Some(Category::Companion));
 }
+
+#[test]
+fn companion_native_precepts_are_told_from_family_wide_ones() {
+    let index = CatalogIndex::from_wfcd_json(
+        br#"[
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Charm","name":"Charm","category":"Mods","type":"Companion Mod","compatName":"Smeeta Kavat"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Investigator","name":"Investigator","category":"Mods","type":"Companion Mod","compatName":"Helios"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Maul","name":"Maul","category":"Mods","type":"Companion Mod","compatName":"Claws"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Regen","name":"Primed Regen","category":"Mods","type":"Companion Mod","compatName":"SENTINEL"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Bond","name":"Bond","category":"Mods","type":"Companion Mod","compatName":"COMPANION"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Ambush","name":"Ambush","category":"Mods","type":"Warframe Mod","compatName":"Specific"},
+        {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Plain","name":"Plain","category":"Mods","type":"Companion Mod"}
+    ]"#,
+    )
+    .unwrap();
+    let native = |path: &str| {
+        index
+            .resolve(&format!("/Lotus/Upgrades/Mods/Sentinel/{path}"))
+            .unwrap()
+            .companion_native_precept()
+    };
+    assert!(native("Charm") && native("Investigator"));
+    assert!(!native("Maul") && !native("Regen") && !native("Bond"));
+    assert!(!native("Ambush") && !native("Plain"));
+}

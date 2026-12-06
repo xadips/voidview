@@ -1249,3 +1249,98 @@ fn riven_coverage_requires_both_valid_sections_and_retains_observations() {
     assert_eq!(clipped.rows().len(), 10_000);
     assert!(!clipped.complete());
 }
+
+fn tradable(snapshot: &warframe_domain::InventorySnapshot, id: &str) -> Option<u32> {
+    snapshot
+        .entries()
+        .iter()
+        .find(|entry| entry.item.id.as_str() == id)
+        .unwrap_or_else(|| panic!("no entry for {id}"))
+        .tradable_copies
+}
+
+#[test]
+fn gear_counts_only_the_copies_still_as_issued() {
+    const SHADE: &str = "/Lotus/Types/Sentinels/SentinelTypes/PrismaShade";
+    const BURST_LASER: &str = "/Lotus/Types/Sentinels/SentinelWeapons/PrismaBurstLaser";
+    const SHEDU: &str = "/Lotus/Weapons/Tenno/Rifle/Shedu";
+    const SUNIKA: &str = "/Lotus/Types/Game/KubrowPet/SunikaKubrowPetPowerSuit";
+    let mut payload: serde_json::Value = serde_json::from_slice(&complete_payload()).unwrap();
+    payload["Sentinels"] = serde_json::json!([
+        {"ItemType": SHADE, "XP": 0},
+        {"ItemType": SHADE, "XP": 1200},
+        {"ItemType": SHADE, "Polarized": 1, "XP": 0},
+        {"ItemType": SHADE, "Features": 1},
+        {"ItemType": SHADE, "Features": 2},
+        {"ItemType": SHADE},
+    ]);
+    payload["SentinelWeapons"] = serde_json::json!([{"ItemType": BURST_LASER, "XP": 0}]);
+    payload["LongGuns"] = serde_json::json!([
+        {"ItemType": SHEDU, "ModularParts": ["/Lotus/Weapons/Part"]},
+        {"ItemType": SHEDU, "ModularParts": []},
+        {"ItemType": SHEDU, "FocusLens": "/Lotus/Upgrades/Focus/Lens"},
+    ]);
+    payload["KubrowPets"] = serde_json::json!([{"ItemType": SUNIKA}]);
+    payload["Suits"] = serde_json::json!([{"ItemType": "/Lotus/Powersuits/Excalibur/Excalibur"}]);
+
+    let snapshot = decode_value(&payload);
+
+    let shade = snapshot
+        .entries()
+        .iter()
+        .find(|entry| entry.item.id.as_str() == SHADE)
+        .unwrap();
+    assert_eq!((shade.quantity, shade.tradable_copies), (6, Some(2)));
+    assert_eq!(
+        tradable(&snapshot, SHEDU),
+        Some(1),
+        "an empty parts list is no parts; a lens or parts is not tradable"
+    );
+    assert_eq!(tradable(&snapshot, BURST_LASER), Some(1));
+    assert_eq!(
+        tradable(&snapshot, SUNIKA),
+        Some(0),
+        "a live companion is never tradable as it is"
+    );
+    assert_eq!(
+        tradable(&snapshot, "/Lotus/Powersuits/Excalibur/Excalibur"),
+        Some(1)
+    );
+    // Stackable holdings have no per-copy restriction.
+    assert_eq!(
+        tradable(&snapshot, "/Lotus/Types/Items/MiscItems/ArgonCrystal"),
+        None
+    );
+}
+
+#[test]
+fn only_counted_riven_stacks_are_veiled_and_a_rolled_copy_never_is() {
+    const RIVEN: &str = "/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare";
+    let rolled = serde_json::json!({"compat": "/x", "lvl": 2, "buffs": [{"Tag": "T", "Value": 1}]})
+        .to_string();
+    let mut payload: serde_json::Value = serde_json::from_slice(&complete_payload()).unwrap();
+    payload["Upgrades"] = serde_json::json!([
+        {"ItemType": RIVEN, "UpgradeFingerprint": rolled},
+        {"ItemType": RIVEN, "UpgradeFingerprint": "{\"buffs\":[{\"Tag\":\"T\",\"Value\":1}]}"},
+    ]);
+    // Only rolled copies: they share the path with the veiled listing but none is veiled.
+    let snapshot = decode_value(&payload);
+    assert_eq!(snapshot_quantity(&snapshot, RIVEN), 1);
+    assert_eq!(tradable(&snapshot, RIVEN), Some(0));
+    assert_eq!(tradable(&snapshot, &format!("{RIVEN}#2")), None);
+
+    // A veiled stack beside them keeps its own count.
+    payload["RawUpgrades"] = serde_json::json!([{"ItemType": RIVEN, "ItemCount": 2}]);
+    let snapshot = decode_value(&payload);
+    assert_eq!(snapshot_quantity(&snapshot, RIVEN), 3);
+    assert_eq!(tradable(&snapshot, RIVEN), Some(2));
+}
+
+fn snapshot_quantity(snapshot: &warframe_domain::InventorySnapshot, id: &str) -> u32 {
+    snapshot
+        .entries()
+        .iter()
+        .find(|entry| entry.item.id.as_str() == id)
+        .unwrap_or_else(|| panic!("no entry for {id}"))
+        .quantity
+}

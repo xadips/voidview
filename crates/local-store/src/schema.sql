@@ -9,7 +9,8 @@ CREATE TABLE inventory (
     image_name TEXT,
     rank INTEGER CHECK (rank IS NULL OR rank >= 0),
     max_rank INTEGER CHECK (max_rank IS NULL OR max_rank >= 0),
-    equipped INTEGER CHECK (equipped IS NULL OR equipped >= 0)
+    equipped INTEGER CHECK (equipped IS NULL OR equipped >= 0),
+    tradable_copies INTEGER CHECK (tradable_copies IS NULL OR tradable_copies >= 0)
 );
 
 CREATE TABLE snapshot_audit (

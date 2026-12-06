@@ -321,6 +321,46 @@ fn an_equipped_count_survives_a_reopen_and_unknown_stays_unknown() {
 }
 
 #[test]
+fn a_tradable_copy_count_survives_a_reopen_and_unknown_stays_unknown() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("store.sqlite3");
+    let mut store = SqliteStore::open(&path).unwrap();
+    store
+        .replace_collection(
+            &snapshot(vec![
+                entry(
+                    "prisma_shade",
+                    "Prisma Shade",
+                    Category::Companion,
+                    6,
+                    false,
+                )
+                .with_tradable_copies(Some(2)),
+                entry("worn", "Worn", Category::Weapon, 1, false).with_tradable_copies(Some(0)),
+                entry("serration", "Serration", Category::Mod, 3, false),
+            ]),
+            &SnapshotMeta::fake("build").unwrap(),
+        )
+        .unwrap();
+    drop(store);
+
+    let collection = SqliteStore::open(&path).unwrap().load_collection().unwrap();
+    let tradable: Vec<_> = collection
+        .entries()
+        .map(|entry| (entry.item.id.as_str().to_owned(), entry.tradable_copies))
+        .collect();
+
+    assert_eq!(
+        tradable,
+        vec![
+            ("prisma_shade".to_owned(), Some(2)),
+            ("serration".to_owned(), None),
+            ("worn".to_owned(), Some(0)),
+        ]
+    );
+}
+
+#[test]
 fn saved_rivens_are_atomic_ordered_and_keep_complete_over_partial() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("inventory.sqlite");

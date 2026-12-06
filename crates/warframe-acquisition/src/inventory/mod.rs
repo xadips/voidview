@@ -1,4 +1,5 @@
 mod decode;
+mod gear_copy;
 mod model;
 mod rank_caps;
 mod snapshot;

@@ -3,19 +3,24 @@ mod catalog_relics;
 
 mod artwork;
 mod checklist;
+mod companion;
 mod equipment;
 mod reward;
+mod validation;
 mod wiki;
 
 pub use checklist::ChecklistClassification;
 pub use equipment::{EquipmentGroup, PrimaryWeaponSubtype};
+
+use companion::Incidental;
+use validation::{validated_image_name, validated_name};
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use warframe_domain::{
-    CatalogItem, Category, DomainError, InventoryEntry, ItemId, is_catalog_path, is_image_file_name,
+    CatalogItem, Category, DomainError, InventoryEntry, ItemId, is_catalog_path,
 };
 
 use crate::catalog_inventory::{
@@ -33,6 +38,10 @@ pub struct CatalogMetadata {
     fusion_limit: Option<u32>,
     image_name: Option<String>,
     ducats: u32,
+    /// The catalogue's own `type`, for the few decisions that need it (`"Companion Mod"`).
+    item_type: Incidental<String>,
+    /// The companion a mod is for, as the catalogue spells it (`"Sentinel"`, `"Helios"`).
+    compat_name: Incidental<Option<String>>,
 }
 
 impl CatalogMetadata {
@@ -51,7 +60,21 @@ impl CatalogMetadata {
             fusion_limit: believable_fusion_limit(item.fusion_limit),
             image_name: validated_image_name(item.image_name.as_deref())?,
             ducats: item.ducats.unwrap_or(0),
+            item_type: Incidental(item.item_type.clone()),
+            compat_name: Incidental(
+                item.compat_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned),
+            ),
         })
+    }
+
+    /// A companion mod that only fits one specific companion model, such as Charm for the Smeeta
+    /// Kavat or Investigator for Helios. Family-wide precepts and ordinary mods are not.
+    pub fn companion_native_precept(&self) -> bool {
+        companion::is_native_precept(&self.item_type.0, self.compat_name.0.as_deref())
     }
 
     pub fn name(&self) -> &str {
@@ -313,6 +336,8 @@ impl CatalogIndex {
                     fusion_limit: None,
                     image_name: validated_image_name(component.image_name.as_deref())?,
                     ducats: component.ducats.unwrap_or(0),
+                    item_type: Incidental(String::new()),
+                    compat_name: Incidental(None),
                 };
                 index.insert(&component.unique_name, metadata.clone(), true)?;
                 index.classified_paths.insert(component.unique_name.clone());
@@ -726,6 +751,13 @@ pub(crate) struct WfcdItem {
     /// The mod's own rank ceiling. Not `masterable` equipment's level cap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fusion_limit: Option<u32>,
+    /// Which companion a `Companion Mod` is made for.
+    #[serde(
+        default,
+        deserialize_with = "optional_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    compat_name: Option<String>,
 }
 
 fn optional_string<'de, D: serde::Deserializer<'de>>(
@@ -850,37 +882,6 @@ fn component_order(name: &str) -> usize {
 
 fn is_prime_parent(name: &str) -> bool {
     name.ends_with(" Prime") || name.contains(" Prime ")
-}
-
-fn validated_name(name: &str) -> Result<String, CatalogError> {
-    // Strip the game's inline icon tag from shard names.
-    let trimmed = name
-        .strip_prefix('<')
-        .and_then(|rest| rest.split_once('>'))
-        .map_or(name, |(_, rest)| rest)
-        .trim();
-    if trimmed.is_empty() || trimmed.len() > 256 {
-        return Err(CatalogError::InvalidMetadata);
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn validated_image_name(image_name: Option<&str>) -> Result<Option<String>, CatalogError> {
-    Ok(image_name.and_then(|value| {
-        let value = value.trim();
-        is_image_file_name(value, 256).then(|| base_shard_art(value))
-    }))
-}
-
-/// Resolve Tauforged shard glow filenames to their base shard art.
-fn base_shard_art(image_name: &str) -> String {
-    if image_name.starts_with("ArchonShard")
-        && image_name.ends_with("Glow.png")
-        && image_name.contains("Mythic")
-    {
-        return image_name.replace("Mythic", "").replace("Glow", "");
-    }
-    image_name.to_owned()
 }
 
 fn valid_unique_name(path: &str) -> bool {

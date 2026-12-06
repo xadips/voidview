@@ -12,7 +12,9 @@ use warframe_domain::{
     CatalogItem, Category, Collection, DomainError, InventoryEntry, InventorySnapshot, ItemId,
 };
 
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
+/// The last schema this crate migrates forward: it only lacks `inventory.tradable_copies`.
+const PREVIOUS_SCHEMA_VERSION: i64 = 6;
 const SCHEMA_SQL: &str = include_str!("schema.sql");
 
 /// Snapshot time represented as ordered Unix seconds.
@@ -224,9 +226,11 @@ impl SqliteStore {
         connection.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         // Schema 6 is the first this crate reads: no shipped build wrote an older one, so an
-        // older or newer database is refused untouched rather than migrated.
+        // older or newer database is refused untouched rather than migrated. Schema 6 gains one
+        // nullable column, and its rows read back as unknown.
         match version {
             0 => initialize_schema(&mut connection)?,
+            PREVIOUS_SCHEMA_VERSION => migrate_previous_schema(&mut connection)?,
             SCHEMA_VERSION => validate_schema(&connection)?,
             other => return Err(StoreError::UnsupportedSchemaVersion(other)),
         }
@@ -247,7 +251,7 @@ impl SqliteStore {
     pub fn load_collection(&self) -> Result<Collection, StoreError> {
         let mut statement = self.connection.prepare(
             "SELECT item_id, name, category, quantity, mastered, image_name, rank, max_rank, \
-             equipped FROM inventory ORDER BY item_id",
+             equipped, tradable_copies FROM inventory ORDER BY item_id",
         )?;
         let rows = statement.query_map([], |row| {
             Ok((
@@ -260,13 +264,25 @@ impl SqliteStore {
                 row.get::<_, Value>(6)?,
                 row.get::<_, Value>(7)?,
                 row.get::<_, Value>(8)?,
+                row.get::<_, Value>(9)?,
             ))
         })?;
         let raw_entries = rows.collect::<Result<Vec<_>, _>>()?;
         let entries = raw_entries
             .into_iter()
             .map(
-                |(id, name, category, quantity, mastered, image_name, rank, max_rank, equipped)| {
+                |(
+                    id,
+                    name,
+                    category,
+                    quantity,
+                    mastered,
+                    image_name,
+                    rank,
+                    max_rank,
+                    equipped,
+                    tradable_copies,
+                )| {
                     let id = expect_text(id, "<unknown>", "item_id")?;
                     let name = expect_text(name, &id, "name")?;
                     let category = expect_text(category, &id, "category")?;
@@ -276,6 +292,8 @@ impl SqliteStore {
                     let rank = expect_optional_u32(rank, &id, "rank")?;
                     let max_rank = expect_optional_u32(max_rank, &id, "max_rank")?;
                     let equipped = expect_optional_u32(equipped, &id, "equipped")?;
+                    let tradable_copies =
+                        expect_optional_u32(tradable_copies, &id, "tradable_copies")?;
                     let category = decode_category(&id, category)?;
                     let quantity = u32::try_from(quantity)
                         .map_err(|error| corrupt_row(&id, "quantity", error))?;
@@ -302,7 +320,8 @@ impl SqliteStore {
                     };
                     let entry = InventoryEntry::new(item, quantity)
                         .with_mastered(mastered)
-                        .with_equipped(equipped);
+                        .with_equipped(equipped)
+                        .with_tradable_copies(tradable_copies);
                     Ok(match rank {
                         Some(rank) => entry.with_rank(rank, max_rank),
                         None => entry,
@@ -338,6 +357,18 @@ impl SqliteStore {
             row.get(2)?,
         )?))
     }
+}
+
+fn migrate_previous_schema(connection: &mut Connection) -> Result<(), StoreError> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE inventory ADD COLUMN \
+         tradable_copies INTEGER CHECK (tradable_copies IS NULL OR tradable_copies >= 0)",
+    )?;
+    validate_schema(&transaction)?;
+    transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    transaction.commit()?;
+    Ok(())
 }
 
 fn initialize_schema(connection: &mut Connection) -> Result<(), StoreError> {
@@ -383,6 +414,7 @@ fn validate_schema(connection: &Connection) -> Result<(), StoreError> {
             ("rank", "INTEGER", false, 0),
             ("max_rank", "INTEGER", false, 0),
             ("equipped", "INTEGER", false, 0),
+            ("tradable_copies", "INTEGER", false, 0),
         ],
     )?;
     validate_table(
@@ -902,7 +934,7 @@ mod tests {
 
     #[test]
     fn older_and_newer_databases_are_refused_untouched() {
-        for version in [1, 2, 3, 4, 5, 7] {
+        for version in [1, 2, 3, 4, 5, 8] {
             let (_directory, path) = database_with(&format!(
                 "CREATE TABLE inventory (wrong TEXT); PRAGMA user_version = {version};"
             ));
@@ -915,6 +947,28 @@ mod tests {
             );
             assert_eq!(std::fs::read(&path).unwrap(), before, "{version}");
         }
+    }
+
+    #[test]
+    fn schema_six_database_migrates_and_its_rows_read_back_as_unknown() {
+        let legacy = SCHEMA_SQL.replace(
+            ",\n    tradable_copies INTEGER CHECK (tradable_copies IS NULL OR tradable_copies >= 0)",
+            "",
+        );
+        assert_ne!(legacy, SCHEMA_SQL);
+        let (_directory, path) = database_with(&format!(
+            "{legacy}\nINSERT INTO inventory (item_id, name, category, quantity, mastered) \
+             VALUES ('/Lotus/Types/Sentinels/Shade', 'Shade', 'companion', 2, 0);\n\
+             PRAGMA user_version = {PREVIOUS_SCHEMA_VERSION};"
+        ));
+
+        let store = SqliteStore::open(&path).unwrap();
+        let collection = store.load_collection().unwrap();
+        let entry = collection.entries().next().unwrap();
+        assert_eq!((entry.quantity, entry.tradable_copies), (2, None));
+        drop(store);
+        // Opened again at the current version, the migrated table is the canonical one.
+        SqliteStore::open(&path).unwrap();
     }
 
     #[test]

@@ -120,7 +120,7 @@ fn moving_relic_tables_survive_fresh_load_and_old_projection_rebuild() {
         rebuilt.index().relic_tables(PATH)[0].rewards[0].name,
         "Test Prime Blueprint"
     );
-    assert_eq!(&fs::read(projection).unwrap()[..8], b"VVCAT003");
+    assert_eq!(&fs::read(projection).unwrap()[..8], b"VVCAT004");
 }
 
 #[test]

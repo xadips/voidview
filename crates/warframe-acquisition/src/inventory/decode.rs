@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use warframe_domain::{CatalogItem, Category, InventoryEntry, InventorySnapshot, ItemId};
 
+use super::gear_copy::copy_is_unaltered;
 use super::model::{
     ChecklistCoverage, FoundryEvidence, MasteryFacts, MasteryProgress, RawEntry, RawInventory,
     RawXpEntry, RivenHoldings, mastery_threshold, riven_holdings, validate_item_type,
@@ -82,6 +83,8 @@ struct AccumulatedEntry {
     fusion_limit: Option<u32>,
     image_name: Option<String>,
     equipped: Option<u32>,
+    /// Unique gear only: copies with no affinity, Forma, Reactor, feature, modular part or lens.
+    tradable: Option<u32>,
 }
 
 impl SnapshotDecoder for InventoryJsonDecoder<'_> {
@@ -233,6 +236,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.suits.rows),
             Category::Frame,
+            false,
             self.catalog,
             report,
         );
@@ -240,6 +244,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.long_guns.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -247,6 +252,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.pistols.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -254,6 +260,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.melee.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -261,6 +268,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.sentinels),
             Category::Companion,
+            false,
             self.catalog,
             report,
         );
@@ -320,6 +328,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.space_suits),
             Category::Frame,
+            false,
             self.catalog,
             report,
         );
@@ -327,6 +336,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.space_melee.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -334,6 +344,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.space_guns.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -341,6 +352,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.sentinel_weapons.rows),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -348,6 +360,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.kubrow_pets),
             Category::Companion,
+            true,
             self.catalog,
             report,
         );
@@ -355,6 +368,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.operator_amps),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -362,12 +376,14 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.mech_suits),
             Category::Frame,
+            false,
             self.catalog,
             report,
         );
         add_upgrade_section(
             entries,
             std::mem::take(&mut raw.raw_upgrades.rows),
+            true,
             self.catalog,
             report,
         );
@@ -376,6 +392,7 @@ impl InventoryJsonDecoder<'_> {
         add_upgrade_section(
             entries,
             std::mem::take(&mut raw.upgrades.rows),
+            false,
             self.catalog,
             report,
         );
@@ -391,6 +408,7 @@ impl InventoryJsonDecoder<'_> {
             entries,
             std::mem::take(&mut raw.crew_ship_weapons),
             Category::Weapon,
+            false,
             self.catalog,
             report,
         );
@@ -473,7 +491,8 @@ fn build_entry(path: String, accumulated: AccumulatedEntry) -> Option<InventoryE
     let entry = InventoryEntry::new(item, quantity)
         .with_mastered(accumulated.mastered)
         // A path slot and an id slot can both land on a stack that holds a single copy.
-        .with_equipped(accumulated.equipped.map(|count| count.min(quantity)));
+        .with_equipped(accumulated.equipped.map(|count| count.min(quantity)))
+        .with_tradable_copies(accumulated.tradable.map(|count| count.min(quantity)));
     Some(match accumulated.rank {
         Some(rank) => entry.with_rank(rank, accumulated.fusion_limit),
         None => entry,
@@ -638,10 +657,12 @@ fn add_misc_section(
     }
 }
 
-/// Classify upgrade paths, defaulting unresolved entries to mods.
+/// Classify upgrade paths, defaulting unresolved entries to mods. `stacked` marks `RawUpgrades`,
+/// whose rows are counted stacks; `Upgrades` rows are single copies that carry a fingerprint.
 fn add_upgrade_section(
     output: &mut BTreeMap<String, AccumulatedEntry>,
     rows: Vec<serde_json::Value>,
+    stacked: bool,
     catalog: Option<&CatalogIndex>,
     report: &mut DecodeReport,
 ) {
@@ -654,12 +675,30 @@ fn add_upgrade_section(
         } else {
             Category::Mod
         };
+        // Rivens share one path whether veiled or rolled, and only a veiled copy matches the
+        // market's "veiled" listing. The veiled ones are the counted `RawUpgrades` stacks; a
+        // single `Upgrades` copy with a fingerprint has a challenge or rolled stats of its own.
+        let veiled = item.item_type.starts_with(RIVEN_PATH_PREFIX).then(|| {
+            if stacked {
+                u32::try_from(item.item_count.unwrap_or(1).max(0)).unwrap_or(u32::MAX)
+            } else {
+                0
+            }
+        });
+        let path = item.item_type.clone();
         match fused_rank(item.upgrade_fingerprint.as_deref()) {
             0 => add_stackable_item(output, item, category, 1, catalog, report),
             rank => add_ranked_copy(output, item.item_type, category, rank, catalog),
         }
+        if let Some(veiled) = veiled
+            && let Some(entry) = output.get_mut(&path)
+        {
+            entry.tradable = Some(entry.tradable.unwrap_or(0).saturating_add(veiled));
+        }
     }
 }
+
+const RIVEN_PATH_PREFIX: &str = "/Lotus/Upgrades/Mods/Randomized/";
 
 /// Read a fused rank from the fingerprint's nested JSON; missing `lvl` means rank zero.
 fn fused_rank(fingerprint: Option<&str>) -> u32 {
@@ -686,21 +725,28 @@ fn add_ranked_copy(
     entry.quantity = entry.quantity.saturating_add(1);
 }
 
+/// `never_tradable` is for live companions, which no listing sells as they are.
 fn add_unique_section(
     output: &mut BTreeMap<String, AccumulatedEntry>,
     rows: Vec<serde_json::Value>,
     category: Category,
+    never_tradable: bool,
     catalog: Option<&CatalogIndex>,
     report: &mut DecodeReport,
 ) {
     for row in rows {
-        let Some(item) = parse_entry(row, report) else {
+        let Some(item) = parse_entry(row.clone(), report) else {
             continue;
         };
+        let clean = u32::from(!never_tradable && copy_is_unaltered(&row));
         let path = item.item_type;
         let resolved = accumulated_entry(&path, category, catalog);
         let entry = output.entry(path).or_insert(resolved);
+        // Stacked items that already share this path are plain copies and stay tradable.
+        let stacked = u32::try_from(entry.quantity.max(0)).unwrap_or(u32::MAX);
+        let held = entry.tradable.unwrap_or(stacked);
         entry.quantity = entry.quantity.saturating_add(1);
+        entry.tradable = Some(held.saturating_add(clean));
     }
 }
 
@@ -808,6 +854,7 @@ fn accumulated_entry(
             .and_then(|catalog| catalog.artwork_name(path))
             .map(str::to_owned),
         equipped: None,
+        tradable: None,
     }
 }
 

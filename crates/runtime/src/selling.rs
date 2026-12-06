@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use warframe_acquisition::{CatalogIndex, PriceTable};
+use warframe_domain::Category;
 use warframe_market::{MarketError, MarketItems, MarketSet};
 
 use crate::collection::{CollectionRow, query};
@@ -715,12 +716,29 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
     if (inputs.verified || inputs.saved_at.is_some())
         && let Some(items) = &state.items
     {
+        // What can actually change hands, before the duplicate index and every other filter.
+        let offered: Arc<[CollectionRow]> = inputs
+            .rows
+            .iter()
+            .map(|row| offered_row(row, inputs.catalog))
+            .collect();
+        let inputs = &Inputs {
+            rows: &offered,
+            catalog: inputs.catalog,
+            prices: inputs.prices,
+            verified: inputs.verified,
+            saved_at: inputs.saved_at,
+        };
         // Build the duplicate index over all holdings before any rank, price, or equipment filter.
         let duplicates = query::duplicate_flags(inputs.rows);
         let listings: Vec<_> = inputs
             .rows
             .iter()
-            .map(|row| items.holding_listing(&row.id))
+            .map(|row| {
+                (row.quantity > 0)
+                    .then(|| items.holding_listing(&row.id))
+                    .flatten()
+            })
             .collect();
         for (i, (row, listing)) in inputs.rows.iter().zip(&listings).enumerate() {
             if row.quantity == 0 || (state.query.duplicates_only && !duplicates[i]) {
@@ -729,14 +747,25 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             let Some(listing) = listing else {
                 continue;
             };
-            rows.push(selling_row(
+            let mut row = selling_row(
                 row,
                 items,
                 listing,
                 inputs.prices,
                 SetEvidence::None,
                 Arc::from([]),
-            ));
+            );
+            // A holding the catalogue cannot name carries a path-derived label; the public
+            // listing's own name is the better one.
+            if inputs
+                .catalog
+                .is_some_and(|catalog| catalog.resolve(row.item.catalog_path()).is_none())
+                && listing.subtype.is_none()
+                && let Some(name) = items.name(listing.item_id)
+            {
+                row.item.name = name.to_owned();
+            }
+            rows.push(row);
         }
         let sets = set_rows(
             inputs,
@@ -778,6 +807,48 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
         });
     }
     rows
+}
+
+/// A holding as the selling view may offer it: quantity is what can be sold as it is, and zero
+/// means nothing of it can be.
+fn offered_row(row: &CollectionRow, catalog: Option<&Arc<CatalogIndex>>) -> CollectionRow {
+    let mut offered = row.clone();
+    let path = row.catalog_path();
+    let gear = matches!(
+        row.category,
+        Some(Category::Frame | Category::Weapon | Category::Companion | Category::Vehicle)
+    );
+    let hidden = if path.contains("/SentinelWeapons/") {
+        // A companion's weapon trades with its companion.
+        true
+    } else if gear {
+        // Live companions never sell through a listing that shares their path (an imprint), and
+        // a gear holding with no per-copy count is a saved read that never checked its copies.
+        row.tradable_copies.is_none()
+    } else if row.category == Some(Category::Mod) {
+        companion_native_precept(path, catalog)
+    } else {
+        false
+    };
+    if hidden {
+        offered.quantity = 0;
+    } else if let Some(tradable) = row.tradable_copies {
+        offered.quantity = row.quantity.min(tradable);
+    }
+    offered.equipped = offered.equipped.map(|n| n.min(offered.quantity));
+    offered
+}
+
+/// A precept made for one companion model is not offered. The catalogue names the companion; a
+/// precept path it does not know is hidden as well, since it cannot be shown to be general.
+fn companion_native_precept(path: &str, catalog: Option<&Arc<CatalogIndex>>) -> bool {
+    match catalog.and_then(|catalog| catalog.resolve(path)) {
+        Some(metadata) => metadata.companion_native_precept(),
+        None => {
+            path.starts_with("/Lotus/Types/Sentinels/SentinelPrecepts/")
+                || path.contains("PetPrecept")
+        }
+    }
 }
 
 pub(crate) fn public_books(
@@ -1354,5 +1425,169 @@ mod tests {
                 .set,
             SetEvidence::Complete(1)
         );
+    }
+
+    fn eligibility_items() -> Arc<MarketItems> {
+        Arc::new(MarketItems::from_response(br#"{"data":[
+            {"id":"shade","gameRef":"/Lotus/Types/Sentinels/SentinelTypes/PrismaShade","i18n":{"en":{"name":"Prisma Shade"}}},
+            {"id":"laser","gameRef":"/Lotus/Types/Sentinels/SentinelWeapons/PrismaBurstLaser","i18n":{"en":{"name":"Prisma Burst Laser"}}},
+            {"id":"imprint","gameRef":"/Lotus/Types/Game/KubrowPet/SunikaPowerSuit","i18n":{"en":{"name":"Sunika Kubrow Imprint"}}},
+            {"id":"charm","gameRef":"/Lotus/Upgrades/Mods/Sentinel/Charm","maxRank":3,"i18n":{"en":{"name":"Charm"}}},
+            {"id":"maul","gameRef":"/Lotus/Upgrades/Mods/Sentinel/Maul","maxRank":3,"i18n":{"en":{"name":"Maul"}}},
+            {"id":"regen","gameRef":"/Lotus/Upgrades/Mods/Sentinel/Regen","maxRank":3,"i18n":{"en":{"name":"Primed Regen"}}},
+            {"id":"scan","gameRef":"/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures","maxRank":3,"i18n":{"en":{"name":"Scan Aquatic Lifeforms"}}},
+            {"id":"veiled","gameRef":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare","i18n":{"en":{"name":"Rifle Riven Mod (Veiled)"}}}
+        ]}"#).unwrap())
+    }
+
+    fn eligibility_catalog() -> Arc<CatalogIndex> {
+        Arc::new(CatalogIndex::from_wfcd_json(br#"[
+            {"uniqueName":"/Lotus/Types/Sentinels/SentinelTypes/PrismaShade","name":"Prisma Shade","type":"Sentinel","category":"Sentinels"},
+            {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Charm","name":"Charm","category":"Mods","type":"Companion Mod","compatName":"Smeeta Kavat"},
+            {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Maul","name":"Maul","category":"Mods","type":"Companion Mod","compatName":"Claws"},
+            {"uniqueName":"/Lotus/Upgrades/Mods/Sentinel/Regen","name":"Primed Regen","category":"Mods","type":"Companion Mod","compatName":"Sentinel"}
+        ]"#).unwrap())
+    }
+
+    fn held(id: &str, category: Category, quantity: u32, tradable: Option<u32>) -> CollectionRow {
+        CollectionRow {
+            id: id.into(),
+            name: id.rsplit('/').next().unwrap().into(),
+            quantity,
+            category: Some(category),
+            tradable_copies: tradable,
+            ..Default::default()
+        }
+    }
+
+    fn offered_ids(rows: Vec<CollectionRow>, query: SellingQuery) -> Vec<(String, u32)> {
+        let rows: Arc<[CollectionRow]> = rows.into();
+        let catalog = eligibility_catalog();
+        let mut state = SellingState {
+            status: Listings::Available,
+            items: Some(eligibility_items()),
+            query,
+            ..Default::default()
+        };
+        derive(&mut state, &rows, Some(&catalog), None, true)
+            .rows
+            .iter()
+            .map(|row| (row.listing_id.clone(), row.item.quantity))
+            .collect()
+    }
+
+    const SHADE: &str = "/Lotus/Types/Sentinels/SentinelTypes/PrismaShade";
+
+    #[test]
+    fn only_untouched_gear_copies_are_offered_at_the_clean_quantity() {
+        let rows = |tradable| vec![held(SHADE, Category::Companion, 3, tradable)];
+        assert_eq!(
+            offered_ids(rows(Some(2)), SellingQuery::default()),
+            [("shade".to_owned(), 2)]
+        );
+        // Every copy altered, or a saved read that never counted: nothing to offer.
+        assert!(offered_ids(rows(Some(0)), SellingQuery::default()).is_empty());
+        assert!(offered_ids(rows(None), SellingQuery::default()).is_empty());
+    }
+
+    #[test]
+    fn duplicates_and_equipped_filters_use_the_offered_quantity() {
+        let mut shade = held(SHADE, Category::Companion, 3, Some(1));
+        shade.equipped = Some(2);
+        let duplicates = SellingQuery {
+            duplicates_only: true,
+            ..SellingQuery::default()
+        };
+        // Three held but one sellable: not a duplicate.
+        assert!(offered_ids(vec![shade.clone()], duplicates.clone()).is_empty());
+        shade.tradable_copies = Some(2);
+        shade.equipped = Some(2);
+        // Two sellable copies and both counted as in use: no spare copy remains.
+        assert!(offered_ids(vec![shade.clone()], duplicates).is_empty());
+        let unequipped = SellingQuery {
+            equipped: Equipped::Unequipped,
+            ..SellingQuery::default()
+        };
+        assert!(offered_ids(vec![shade], unequipped).is_empty());
+    }
+
+    #[test]
+    fn companion_weapons_and_live_pets_are_never_offered() {
+        let rows = vec![
+            held(
+                "/Lotus/Types/Sentinels/SentinelWeapons/PrismaBurstLaser",
+                Category::Weapon,
+                1,
+                Some(1),
+            ),
+            held(
+                "/Lotus/Types/Game/KubrowPet/SunikaPowerSuit",
+                Category::Companion,
+                1,
+                Some(0),
+            ),
+            held(
+                "/Lotus/Types/Game/KubrowPet/SunikaPowerSuit",
+                Category::Companion,
+                1,
+                None,
+            ),
+        ];
+        assert!(offered_ids(rows, SellingQuery::default()).is_empty());
+    }
+
+    #[test]
+    fn companion_native_precepts_are_hidden_and_general_ones_stay() {
+        let precept = |id: &str| held(id, Category::Mod, 1, None);
+        let rows = vec![
+            precept("/Lotus/Upgrades/Mods/Sentinel/Charm"),
+            precept("/Lotus/Upgrades/Mods/Sentinel/Maul"),
+            precept("/Lotus/Upgrades/Mods/Sentinel/Regen"),
+            // Not in the catalogue, and a precept path: hidden.
+            precept("/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures"),
+        ];
+        assert_eq!(
+            offered_ids(rows, SellingQuery::default()),
+            [("maul".to_owned(), 1), ("regen".to_owned(), 1)]
+        );
+    }
+
+    #[test]
+    fn a_rolled_riven_never_offers_the_veiled_listing() {
+        const RIVEN: &str = "/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare";
+        // One rolled copy and no veiled stack, as the decoder reports it.
+        let rolled = held(RIVEN, Category::Mod, 1, Some(0));
+        assert!(offered_ids(vec![rolled], SellingQuery::default()).is_empty());
+        let veiled = held(RIVEN, Category::Mod, 3, Some(2));
+        assert_eq!(
+            offered_ids(vec![veiled], SellingQuery::default()),
+            [("veiled".to_owned(), 2)]
+        );
+    }
+
+    #[test]
+    fn a_holding_the_catalogue_cannot_name_shows_the_market_name() {
+        let rows: Arc<[CollectionRow]> = vec![
+            // The catalogue knows this one, so its own name stands.
+            held(SHADE, Category::Companion, 1, Some(1)),
+            // Unknown to the catalogue, so only a path-derived label exists.
+            held(
+                "/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare",
+                Category::Mod,
+                1,
+                Some(1),
+            ),
+        ]
+        .into();
+        let catalog = eligibility_catalog();
+        let mut state = SellingState {
+            status: Listings::Available,
+            items: Some(eligibility_items()),
+            ..Default::default()
+        };
+        let slice = derive(&mut state, &rows, Some(&catalog), None, true);
+        let mut names: Vec<_> = slice.rows.iter().map(|r| r.item.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["PrismaShade", "Rifle Riven Mod (Veiled)"]);
     }
 }

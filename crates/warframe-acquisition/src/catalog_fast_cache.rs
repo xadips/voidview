@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::catalog::WfcdItem;
 
 // Bump the magic whenever WfcdItem, WfcdComponent, or their interpretation changes.
-const MAGIC: &[u8; 8] = b"VVCAT003";
+const MAGIC: &[u8; 8] = b"VVCAT004";
 const FILE_NAME: &str = "catalog-projection.bin";
 const HEADER_LEN: usize = 8 + 32 + 8 + 8 + 32;
 const MAX_PAYLOAD: usize = 64 * 1024 * 1024;

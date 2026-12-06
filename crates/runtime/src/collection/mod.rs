@@ -141,6 +141,10 @@ pub struct CollectionRow {
     pub image_name: Option<String>,
     /// Copies installed in a build, when the read counted them. Never treated as zero.
     pub equipped: Option<u32>,
+    /// Gear copies that are still as issued (no affinity, Forma, Reactor, feature, modular part or
+    /// lens), the only ones that can be sold. `None` for stackable holdings, and for rows saved
+    /// before the app counted.
+    pub tradable_copies: Option<u32>,
     /// Baro Ki'Teer's price from the catalogue; present at quantity 0 too, because it describes
     /// the item rather than a sale.
     pub ducats: Option<u32>,
@@ -188,6 +192,7 @@ impl From<&InventoryEntry> for CollectionRow {
             max_rank: entry.max_rank,
             image_name: entry.item.image_name.clone(),
             equipped: entry.equipped,
+            tradable_copies: entry.tradable_copies,
             ..Self::default()
         }
     }
