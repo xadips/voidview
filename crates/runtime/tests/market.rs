@@ -14,10 +14,10 @@ fn mastery_quotes_use_shared_public_catalogue_and_keep_parts_and_sets_separate()
     use runtime::selling::SellingIntent;
     let mut h = world().unlinked().build();
     h.net.script("GET /v2/items", ok(ITEMS));
-    let part_route = format!("GET /v2/orders/itemId/{BRATON_ID}");
-    let set_route = format!("GET /v2/orders/itemId/{SET_ID}");
-    let release = h.net.script_held(&part_route, ok(r#"{"data":[{"itemId":"54a73e65e779893a797fff33","type":"sell","platinum":7,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"ingame"}}]}"#));
-    h.net.script(&set_route, ok(r#"{"data":[{"itemId":"54a73e65e779893a797ffef1","type":"sell","platinum":100,"quantity":1,"visible":true,"user":{"status":"online"}}]}"#));
+    let part_route = format!("GET /v2/orders/itemId/{BRATON_ID}/top");
+    let set_route = format!("GET /v2/orders/itemId/{SET_ID}/top");
+    let release = h.net.script_held(&part_route, ok(r#"{"data":{"sell":[{"itemId":"54a73e65e779893a797fff33","type":"sell","platinum":7,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"ingame"}}],"buy":[]}}"#));
+    h.net.script(&set_route, ok(r#"{"data":{"sell":[{"itemId":"54a73e65e779893a797ffef1","type":"sell","platinum":100,"quantity":1,"visible":true,"user":{"status":"online"}}],"buy":[]}}"#));
     let part = QuoteKey {
         path: BRATON_PATH.into(),
         kind: QuoteKind::Part,
@@ -71,8 +71,8 @@ fn public_book_is_published_and_failed_refresh_keeps_the_previous_book() {
     use runtime::selling::SellingIntent;
     let mut h = world().unlinked().build();
     h.net.script("GET /v2/items", ok(ITEMS));
-    let route = format!("GET /v2/orders/itemId/{BRATON_ID}");
-    h.net.script(&route, ok(r#"{"data":[{"id":"seller","type":"sell","platinum":7,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},{"id":"buyer","type":"buy","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}}]}"#));
+    let route = format!("GET /v2/orders/itemId/{BRATON_ID}/top");
+    h.net.script(&route, ok(r#"{"data":{"sell":[{"id":"seller","type":"sell","platinum":7,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}],"buy":[{"id":"buyer","type":"buy","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}}]}}"#));
     h.net.script(&route, Err(MarketError::Unreachable));
     let key = BookKey {
         item_id: BRATON_ID.into(),
@@ -133,10 +133,10 @@ fn hiding_a_mastery_recipe_cancels_remaining_quote_requests() {
     use runtime::selling::SellingIntent;
     let mut h = world().unlinked().build();
     h.net.script("GET /v2/items", ok(ITEMS));
-    let part_route = format!("GET /v2/orders/itemId/{BRATON_ID}");
-    let set_route = format!("GET /v2/orders/itemId/{SET_ID}");
-    let release = h.net.script_held(&part_route, ok(r#"{"data":[{"type":"sell","platinum":7,"quantity":1,"visible":true,"user":{"status":"online"}}]}"#));
-    h.net.script(&set_route, ok(r#"{"data":[{"type":"sell","platinum":100,"quantity":1,"visible":true,"user":{"status":"online"}}]}"#));
+    let part_route = format!("GET /v2/orders/itemId/{BRATON_ID}/top");
+    let set_route = format!("GET /v2/orders/itemId/{SET_ID}/top");
+    let release = h.net.script_held(&part_route, ok(r#"{"data":{"sell":[{"type":"sell","platinum":7,"quantity":1,"visible":true,"user":{"status":"online"}}],"buy":[]}}"#));
+    h.net.script(&set_route, ok(r#"{"data":{"sell":[{"type":"sell","platinum":100,"quantity":1,"visible":true,"user":{"status":"online"}}],"buy":[]}}"#));
     let part = QuoteKey {
         path: BRATON_PATH.into(),
         kind: QuoteKind::Part,
@@ -339,8 +339,8 @@ fn matching_checks_current_book_and_patches_only_the_price() {
     let mut order = sell("000000000000000000000001", BRATON_ID, 1);
     order.platinum = 9;
     h.load(&[order]);
-    let route = format!("GET /v2/orders/itemId/{BRATON_ID}");
-    h.net.script(&route, ok(r#"{"data":[{"id":"000000000000000000000001","type":"sell","platinum":2,"quantity":1,"visible":true,"user":{"status":"online"}},{"id":"competitor","type":"sell","platinum":7,"quantity":1,"visible":true,"user":{"status":"online"}}]}"#));
+    let route = format!("GET /v2/orders/itemId/{BRATON_ID}/top");
+    h.net.script(&route, ok(r#"{"data":{"sell":[{"id":"000000000000000000000001","type":"sell","platinum":2,"quantity":1,"visible":true,"user":{"status":"online"}},{"id":"competitor","type":"sell","platinum":7,"quantity":1,"visible":true,"user":{"status":"online"}}],"buy":[]}}"#));
     let key = BookKey {
         item_id: BRATON_ID.into(),
         rank: None,

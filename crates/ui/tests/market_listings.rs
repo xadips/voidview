@@ -40,18 +40,12 @@ impl MarketTransport for Transport {
             (Method::Get, "/v2/orders/my") => {
                 r#"{"data":[{"id":"fixture-own","itemId":"fixture-part","type":"sell","platinum":9,"quantity":1,"perTrade":1,"visible":true}]}"#
             }
-            (Method::Get, "/v2/orders/itemId/fixture-part") => {
+            (Method::Get, "/v2/orders/itemId/fixture-part/top") => {
                 assert!(request.token.is_none());
                 if self.0.books.fetch_add(1, Ordering::SeqCst) == 1 {
                     return Err(MarketError::Unreachable);
                 }
-                r#"{"data":[
-                    {"id":"fixture-own","type":"sell","platinum":9,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},
-                    {"id":"fixture-seller","type":"sell","platinum":14,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"ingame"}},
-                    {"id":"fixture-offline","type":"sell","platinum":1,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"offline"}},
-                    {"id":"fixture-hidden","type":"sell","platinum":1,"quantity":2,"perTrade":1,"visible":false,"user":{"status":"online"}},
-                    {"id":"fixture-buyer","type":"buy","platinum":5,"quantity":4,"perTrade":2,"visible":true,"user":{"status":"online"}}
-                ]}"#
+                r#"{"data":{"sell":[{"id":"fixture-own","type":"sell","platinum":9,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},{"id":"fixture-seller","type":"sell","platinum":14,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"ingame"}},{"id":"fixture-offline","type":"sell","platinum":1,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"offline"}},{"id":"fixture-hidden","type":"sell","platinum":1,"quantity":2,"perTrade":1,"visible":false,"user":{"status":"online"}}],"buy":[{"id":"fixture-buyer","type":"buy","platinum":5,"quantity":4,"perTrade":2,"visible":true,"user":{"status":"online"}}]}}"#
             }
             (Method::Get, _) => return Err(MarketError::Unreachable),
             _ => {
@@ -213,13 +207,8 @@ impl MarketTransport for ColumnsTransport {
             }
             (Method::Get, "/v2/me") => "{}",
             (Method::Get, "/v2/orders/my") => r#"{"data":[]}"#,
-            (Method::Get, "/v2/orders/itemId/fixture-part") => {
-                r#"{"data":[
-                    {"id":"s1","type":"sell","platinum":12,"quantity":6,"perTrade":1,"visible":true,"user":{"status":"ingame","ingameName":"Fixture_Seller"}},
-                    {"id":"s2","type":"sell","platinum":14,"quantity":42,"perTrade":3,"visible":true,"user":{"status":"online","ingameName":"bechee8"}},
-                    {"id":"s3","type":"sell","platinum":1000,"quantity":1002,"perTrade":6,"visible":true,"user":{"status":"ingame","ingameName":"Fixture.Third"}},
-                    {"id":"s4","type":"sell","platinum":14,"quantity":3,"perTrade":3,"visible":true,"user":{"status":"ingame","ingameName":"Fixture_Long_Trader_Name_Of_Forty_Chars1"}}
-                ]}"#
+            (Method::Get, "/v2/orders/itemId/fixture-part/top") => {
+                r#"{"data":{"sell":[{"id":"s1","type":"sell","platinum":12,"quantity":6,"perTrade":1,"visible":true,"user":{"status":"ingame","ingameName":"Fixture_Seller"}},{"id":"s2","type":"sell","platinum":14,"quantity":42,"perTrade":3,"visible":true,"user":{"status":"online","ingameName":"bechee8"}},{"id":"s3","type":"sell","platinum":1000,"quantity":1002,"perTrade":6,"visible":true,"user":{"status":"ingame","ingameName":"Fixture.Third"}},{"id":"s4","type":"sell","platinum":14,"quantity":3,"perTrade":3,"visible":true,"user":{"status":"ingame","ingameName":"Fixture_Long_Trader_Name_Of_Forty_Chars1"}}],"buy":[]}}"#
             }
             _ => return Err(MarketError::Unreachable),
         };

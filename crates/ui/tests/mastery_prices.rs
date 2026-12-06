@@ -42,7 +42,7 @@ impl MarketTransport for Transport {
             if !*open {
                 return Err(MarketError::Unreachable);
             }
-            r#"{"data":[{"type":"sell","platinum":7,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"ingame"}}]}"#.to_string()
+            r#"{"data":{"sell":[{"type":"sell","platinum":7,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"ingame"}}],"buy":[]}}"#.to_string()
         };
         Ok(MarketResponse {
             status: 200,
@@ -144,7 +144,7 @@ fn visible_and_expanded_prices_preserve_models_and_withdraw() {
             .lock()
             .unwrap()
             .iter()
-            .any(|path| path.ends_with("/part-0"))
+            .any(|path| path.ends_with("/part-0/top"))
     });
     assert!(prices.row_data(0).unwrap().label.contains("Checking"));
     *trace.gate.0.lock().unwrap() = true;
@@ -190,7 +190,7 @@ fn visible_and_expanded_prices_preserve_models_and_withdraw() {
             .lock()
             .unwrap()
             .iter()
-            .any(|path| path.ends_with("/part-11"))
+            .any(|path| path.ends_with("/part-11/top"))
     );
     ui.window().dispatch_event(WindowEvent::PointerScrolled {
         position: slint::LogicalPosition::new(750.0, 450.0),
@@ -203,7 +203,7 @@ fn visible_and_expanded_prices_preserve_models_and_withdraw() {
             .lock()
             .unwrap()
             .iter()
-            .any(|path| path.ends_with("/part-11"))
+            .any(|path| path.ends_with("/part-11/top"))
     });
     until(&|| {
         shell

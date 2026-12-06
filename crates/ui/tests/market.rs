@@ -84,10 +84,20 @@ impl MarketTransport for Transport {
                 }
             }
             (Method::Get, "/v2/items") => (200, ITEMS.into()),
-            (Method::Get, "/v2/orders/itemId/54a73e65e779893a797fff33") => {
+            (Method::Get, "/v2/orders/itemId/54a73e65e779893a797fff33/top") => {
                 assert!(request.token.is_none());
                 state.books += 1;
-                (200, json!({ "data": state.public_orders }).to_string())
+                let side = |kind: &str| -> Vec<&Value> {
+                    state
+                        .public_orders
+                        .iter()
+                        .filter(|order| order["type"] == kind)
+                        .collect()
+                };
+                (
+                    200,
+                    json!({ "data": { "sell": side("sell"), "buy": side("buy") } }).to_string(),
+                )
             }
             (Method::Get, "/v2/orders/my") => {
                 if state.fail_next_read {

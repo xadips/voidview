@@ -51,24 +51,24 @@ impl MarketTransport for Transport {
             (Method::Get, "/v2/orders/my") => {
                 r#"{"data":[{"id":"own-sell","itemId":"fixture-braton","type":"sell","platinum":25,"quantity":1,"perTrade":1,"visible":true}]}"#.to_owned()
             }
-            (Method::Get, book) if book.starts_with("/v2/orders/itemId/") => {
+            (Method::Get, book) if book.starts_with("/v2/orders/itemId/") && book.ends_with("/top") => {
                 self.0
                     .books
                     .lock()
                     .unwrap()
-                    .push(book.rsplit('/').next().unwrap().to_owned());
+                    .push(book.rsplit('/').nth(1).unwrap().to_owned());
                 for _ in 0..2000 {
                     if !self.0.hold_books.load(Ordering::SeqCst) {
                         break;
                     }
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                let ask = if book.ends_with("braton") { 19 } else { 3 };
+                let ask = if book.ends_with("braton/top") { 19 } else { 3 };
                 format!(
-                    r#"{{"data":[
+                    r#"{{"data":{{"sell":[
                         {{"id":"own-sell","type":"sell","platinum":25,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online"}}}},
                         {{"id":"competitor","type":"sell","platinum":{ask},"quantity":2,"perTrade":1,"visible":true,"user":{{"status":"ingame"}}}}
-                    ]}}"#
+                    ],"buy":[]}}}}"#
                 )
             }
             _ => return Err(MarketError::Unreachable),

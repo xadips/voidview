@@ -42,9 +42,11 @@ impl MarketTransport for Transport {
             }
             (Method::Get, "/v2/me") => "{}",
             (Method::Get, "/v2/orders/my") => r#"{"data":[]}"#,
-            (Method::Get, "/v2/orders/itemId/55a46a58e77989027c23b89c") => {
-                r#"{"data":[{"id":"s1","type":"sell","platinum":20,"quantity":1,"perTrade":1,"visible":true,"rank":0,"user":{"status":"online","ingameName":"Fixture_Seller"}},
-                    {"id":"s5","type":"sell","platinum":50,"quantity":1,"perTrade":1,"visible":true,"rank":5,"user":{"status":"online","ingameName":"Fixture_Maxed"}}]}"#
+            (Method::Get, "/v2/orders/itemId/55a46a58e77989027c23b89c/top?rank=0") => {
+                r#"{"data":{"sell":[{"id":"s1","type":"sell","platinum":20,"quantity":1,"perTrade":1,"visible":true,"rank":0,"user":{"status":"online","ingameName":"Fixture_Seller"}}],"buy":[]}}"#
+            }
+            (Method::Get, "/v2/orders/itemId/55a46a58e77989027c23b89c/top?rank=5") => {
+                r#"{"data":{"sell":[{"id":"s5","type":"sell","platinum":50,"quantity":1,"perTrade":1,"visible":true,"rank":5,"user":{"status":"online","ingameName":"Fixture_Maxed"}}],"buy":[]}}"#
             }
             (Method::Post, "/v2/order") => {
                 self.0

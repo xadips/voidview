@@ -58,12 +58,12 @@ impl MarketTransport for Transport {
                         .into_bytes(),
                 });
             }
-            (Method::Get, "/v2/orders/itemId/fixture-part" | "/v2/orders/itemId/fixture-paris") => {
+            (
+                Method::Get,
+                "/v2/orders/itemId/fixture-part/top" | "/v2/orders/itemId/fixture-paris/top",
+            ) => {
                 assert!(request.token.is_none());
-                r#"{"data":[
-                    {"id":"fixture-seller","type":"sell","platinum":14,"quantity":6,"perTrade":1,"visible":true,"user":{"status":"ingame"}},
-                    {"id":"fixture-buyer","type":"buy","platinum":5,"quantity":4,"perTrade":1,"visible":true,"user":{"status":"online"}}
-                ]}"#
+                r#"{"data":{"sell":[{"id":"fixture-seller","type":"sell","platinum":14,"quantity":6,"perTrade":1,"visible":true,"user":{"status":"ingame"}}],"buy":[{"id":"fixture-buyer","type":"buy","platinum":5,"quantity":4,"perTrade":1,"visible":true,"user":{"status":"online"}}]}}"#
             }
             (Method::Post, "/v2/order") => {
                 assert!(request.token.is_some());

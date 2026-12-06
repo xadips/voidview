@@ -1,4 +1,9 @@
-//! Anonymous, full-list online order books.
+//! Anonymous top-of-book online order books.
+//!
+//! One request to `/orders/itemId/{id}/top` returns at most five online orders per side, ranked by
+//! platinum per trade, already filtered to the listing's rank and subtype by the API. Both sides
+//! are still filtered and re-sorted per unit here, so for bulk lots the cheapest per-unit ask can
+//! sit outside the five the API returns.
 //!
 //! The only owner detail kept is the public in-game name, and only when it is a plain name safe to
 //! put in a `/w` whisper. The name is held in memory in the book and in the UI's listing rows for
@@ -7,7 +12,8 @@ use serde::Deserialize;
 
 use crate::{API_V2, Listing, MarketError, MarketRequest, MarketTransport, Method};
 
-pub const MAX_QUOTES_BYTES: usize = 4 * 1024 * 1024;
+/// Ten orders fit in a few tens of KiB; anything larger is not a top-orders answer.
+pub const MAX_QUOTES_BYTES: usize = 256 * 1024;
 
 /// The actual cheapest lot, not a rounded per-unit estimate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -85,7 +91,13 @@ impl OrderBook {
 
 #[derive(Deserialize)]
 struct Response {
-    data: Vec<Order>,
+    data: Sides,
+}
+
+#[derive(Deserialize)]
+struct Sides {
+    sell: Vec<Order>,
+    buy: Vec<Order>,
 }
 
 #[derive(Deserialize)]
@@ -114,7 +126,7 @@ struct User {
     ingame_name: Option<String>,
 }
 
-/// Fetch both sides in one anonymous request using the API PC default scope.
+/// Fetch the top orders of both sides in one anonymous request using the API PC default scope.
 pub fn public_order_book(
     transport: &dyn MarketTransport,
     listing: &Listing<'_>,
@@ -128,9 +140,34 @@ pub fn public_order_book(
     {
         return Err(MarketError::Malformed);
     }
+    let mut url = format!("{API_V2}/orders/itemId/{id}/top");
+    let mut separator = '?';
+    if let Some(rank) = listing.rank {
+        url.push_str(&format!("{separator}rank={rank}"));
+        separator = '&';
+    }
+    if let Some(subtype) = listing.subtype {
+        if subtype.is_empty()
+            || subtype.len() > 32
+            || !subtype
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b' '))
+        {
+            return Err(MarketError::Malformed);
+        }
+        url.push(separator);
+        url.push_str("subtype=");
+        for b in subtype.bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_') {
+                url.push(char::from(b));
+            } else {
+                url.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
     let response = transport.send(MarketRequest {
         method: Method::Get,
-        url: format!("{API_V2}/orders/itemId/{id}"),
+        url,
         token: None,
         body: None,
     })?;
@@ -146,60 +183,63 @@ pub fn public_order_book(
 fn parse(body: &[u8], listing: &Listing<'_>) -> Result<OrderBook, MarketError> {
     let response: Response = serde_json::from_slice(body).map_err(|_| MarketError::Malformed)?;
     let mut book = OrderBook::default();
-    for order in response.data {
-        let per_trade = order.per_trade.unwrap_or(1);
-        if order
-            .item_id
-            .as_deref()
-            .is_some_and(|id| id != listing.item_id)
-            || !matches!(order.kind.as_str(), "sell" | "buy")
-            || !order.visible
-            || !order
-                .user
-                .as_ref()
-                .is_some_and(|user| matches!(user.status.as_str(), "online" | "ingame"))
-            || order.rank != listing.rank
-            || order.subtype.as_deref() != listing.subtype
-            || order.charges.is_some()
-            || order.amber_stars.is_some()
-            || order.cyan_stars.is_some()
-            || order.platinum == 0
-            || order.platinum > crate::MAX_ORDER_PLATINUM
-            || order.quantity == 0
-            || order.quantity > crate::MAX_ORDER_QUANTITY
-            || per_trade == 0
-            || per_trade > 6
-            || order.quantity % per_trade != 0
-            || (listing.per_trade.is_some() && order.per_trade.is_none())
-            || (listing.per_trade.is_none() && per_trade != 1)
-        {
-            continue;
-        }
-        let quote = LiveQuote {
-            platinum: order.platinum,
-            per_trade,
-            stock: order.quantity,
-        };
-        let status = match order.user.as_ref().map(|user| user.status.as_str()) {
-            Some("online") => OnlineStatus::Online,
-            Some("ingame") => OnlineStatus::InGame,
-            _ => continue,
-        };
-        let row = BookOrder {
-            id: order.id,
-            quote,
-            status,
-            trader: order
-                .user
-                .as_ref()
-                .and_then(|user| user.ingame_name.as_deref())
-                .and_then(plain_trader_name)
-                .map(str::to_owned),
-        };
-        if order.kind == "sell" {
-            book.sells.push(row);
-        } else {
-            book.buys.push(row);
+    let sides = [("sell", response.data.sell), ("buy", response.data.buy)];
+    for (side, orders) in sides {
+        for order in orders {
+            let per_trade = order.per_trade.unwrap_or(1);
+            if order
+                .item_id
+                .as_deref()
+                .is_some_and(|id| id != listing.item_id)
+                || order.kind != side
+                || !order.visible
+                || !order
+                    .user
+                    .as_ref()
+                    .is_some_and(|user| matches!(user.status.as_str(), "online" | "ingame"))
+                || order.rank != listing.rank
+                || order.subtype.as_deref() != listing.subtype
+                || order.charges.is_some()
+                || order.amber_stars.is_some()
+                || order.cyan_stars.is_some()
+                || order.platinum == 0
+                || order.platinum > crate::MAX_ORDER_PLATINUM
+                || order.quantity == 0
+                || order.quantity > crate::MAX_ORDER_QUANTITY
+                || per_trade == 0
+                || per_trade > 6
+                || order.quantity % per_trade != 0
+                || (listing.per_trade.is_some() && order.per_trade.is_none())
+                || (listing.per_trade.is_none() && per_trade != 1)
+            {
+                continue;
+            }
+            let quote = LiveQuote {
+                platinum: order.platinum,
+                per_trade,
+                stock: order.quantity,
+            };
+            let status = match order.user.as_ref().map(|user| user.status.as_str()) {
+                Some("online") => OnlineStatus::Online,
+                Some("ingame") => OnlineStatus::InGame,
+                _ => continue,
+            };
+            let row = BookOrder {
+                id: order.id,
+                quote,
+                status,
+                trader: order
+                    .user
+                    .as_ref()
+                    .and_then(|user| user.ingame_name.as_deref())
+                    .and_then(plain_trader_name)
+                    .map(str::to_owned),
+            };
+            if order.kind == "sell" {
+                book.sells.push(row);
+            } else {
+                book.buys.push(row);
+            }
         }
     }
     let compare = |a: &BookOrder, b: &BookOrder| {
@@ -242,7 +282,11 @@ mod tests {
             requests: Mutex::new(Vec::new()),
         }
     }
-    /// The cheapest eligible online sell from the full item list, `None` when there is none.
+    /// A top-orders body from the comma-separated order objects of each side.
+    fn top(sell: &str, buy: &str) -> String {
+        format!(r#"{{"apiVersion":"0.1","data":{{"sell":[{sell}],"buy":[{buy}]}},"error":null}}"#)
+    }
+    /// The cheapest eligible online sell from the top orders, `None` when there is none.
     fn lowest_online_sell(
         transport: &dyn MarketTransport,
         listing: &Listing<'_>,
@@ -261,19 +305,18 @@ mod tests {
         }
     }
     #[test]
-    fn cheapest_per_unit_is_selected_from_full_visible_online_list() {
-        let t = transport(
-            r#"{"data":[
+    fn cheapest_per_unit_is_selected_from_visible_online_top_orders() {
+        let t = transport(&top(
+            r#"
           {"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"offline"}},
-          {"type":"buy","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}},
           {"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":false,"user":{"status":"online"}},
           {"type":"sell","platinum":2,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},
           {"type":"sell","platinum":7,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"ingame"}},
           {"type":"sell","platinum":7,"quantity":12,"perTrade":6,"visible":true,"user":{"status":"online","ingameName":"Fixture.Seller_1"}},
           {"type":"sell","platinum":1,"quantity":5,"perTrade":6,"visible":true,"user":{"status":"online"}},
-          {"type":"sell","itemId":"wrong","platinum":1,"quantity":6,"perTrade":6,"visible":true,"user":{"status":"online"}}
-        ]}"#,
-        );
+          {"type":"sell","itemId":"wrong","platinum":1,"quantity":6,"perTrade":6,"visible":true,"user":{"status":"online"}}"#,
+            r#"{"type":"buy","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}}"#,
+        ));
         assert_eq!(
             lowest_online_sell(&t, &listing()),
             Ok(Some(LiveQuote {
@@ -284,24 +327,41 @@ mod tests {
         );
         let requests = t.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
-        assert_eq!(requests[0].url, format!("{API_V2}/orders/itemId/part-id"));
+        assert_eq!(
+            requests[0].url,
+            format!("{API_V2}/orders/itemId/part-id/top")
+        );
         assert!(requests[0].token.is_none());
         assert!(requests[0].body.is_none());
     }
     #[test]
+    fn sell_side_in_per_trade_order_is_resorted_per_unit() {
+        // `/top` ranks by price per trade: 4 for 1 precedes the 6-for-3 lot (2 each).
+        let t = transport(&top(
+            r#"{"id":"single","type":"sell","platinum":4,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},
+          {"id":"lot","type":"sell","platinum":6,"quantity":3,"perTrade":3,"visible":true,"user":{"status":"online"}}"#,
+            r#"{"id":"b1","type":"buy","platinum":9,"quantity":2,"perTrade":2,"visible":true,"user":{"status":"online"}},
+          {"id":"b2","type":"buy","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}"#,
+        ));
+        let book = public_order_book(&t, &listing()).unwrap();
+        assert_eq!(book.sells[0].id.as_deref(), Some("lot"));
+        assert_eq!(book.sells[1].id.as_deref(), Some("single"));
+        assert_eq!(book.buys[0].id.as_deref(), Some("b2"));
+        assert_eq!(book.buys[1].id.as_deref(), Some("b1"));
+    }
+    #[test]
     fn book_sorts_both_sides_by_unit_and_excludes_own_orders() {
-        let t = transport(
-            r#"{"data":[
-          {"id":"own","type":"buy","platinum":10,"quantity":6,"perTrade":2,"visible":true,"user":{"status":"online"}},
-          {"id":"buyer","type":"buy","platinum":8,"quantity":6,"perTrade":2,"visible":true,"user":{"status":"ingame"}},
-          {"id":"seller","type":"sell","platinum":7,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"online"}},
+        let t = transport(&top(
+            r#"{"id":"seller","type":"sell","platinum":7,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"online"}},
           {"id":"other","type":"sell","platinum":3,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},
-          {"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}
-        ]}"#,
-        );
+          {"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}"#,
+            r#"{"id":"own","type":"buy","platinum":10,"quantity":6,"perTrade":2,"visible":true,"user":{"status":"online"}},
+          {"id":"buyer","type":"buy","platinum":8,"quantity":6,"perTrade":2,"visible":true,"user":{"status":"ingame"}}"#,
+        ));
         let book = public_order_book(&t, &listing()).unwrap();
         assert_eq!(book.sells[0].id, None);
         assert_eq!(book.sells[1].id.as_deref(), Some("seller"));
+        assert_eq!(book.sells[2].id.as_deref(), Some("other"));
         assert_eq!(book.buys[0].id.as_deref(), Some("own"));
         assert_eq!(book.buys[1].status, OnlineStatus::InGame);
         let compared = book.excluding(&["own".into()]);
@@ -311,32 +371,112 @@ mod tests {
     }
     #[test]
     fn unsupported_dimensions_and_missing_seller_never_create_a_quote() {
-        let t = transport(
-            r#"{"data":[
-          {"type":"sell","platinum":1,"quantity":1,"visible":true,"rank":0,"user":{"status":"online"}},
+        let t = transport(&top(
+            r#"{"type":"sell","platinum":1,"quantity":1,"visible":true,"rank":0,"user":{"status":"online"}},
           {"type":"sell","platinum":1,"quantity":1,"visible":true,"subtype":"blueprint","user":{"status":"online"}},
           {"type":"sell","platinum":1,"quantity":1,"visible":true,"charges":1,"user":{"status":"online"}},
-          {"type":"sell","platinum":1,"quantity":1,"visible":true,"user":null}
-        ]}"#,
-        );
+          {"type":"sell","platinum":1,"quantity":1,"visible":true,"amberStars":1,"user":{"status":"online"}},
+          {"type":"sell","platinum":1,"quantity":1,"visible":true,"cyanStars":1,"user":{"status":"online"}},
+          {"type":"buy","platinum":1,"quantity":1,"visible":true,"user":{"status":"online"}},
+          {"type":"sell","platinum":1,"quantity":1,"visible":true,"user":null}"#,
+            "",
+        ));
         let mut item = listing();
         item.per_trade = None;
         assert_eq!(lowest_online_sell(&t, &item), Ok(None));
     }
     #[test]
+    fn a_side_never_takes_orders_of_the_other_kind() {
+        let t = transport(&top(
+            r#"{"type":"buy","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}"#,
+            r#"{"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}"#,
+        ));
+        assert_eq!(public_order_book(&t, &listing()), Ok(OrderBook::default()));
+    }
+    #[test]
+    fn rank_and_encoded_subtype_are_sent_in_the_query() {
+        let mut item = listing();
+        item.rank = Some(10);
+        let t = transport(&top("", ""));
+        public_order_book(&t, &item).unwrap();
+        item.rank = None;
+        item.subtype = Some("radiant");
+        public_order_book(&t, &item).unwrap();
+        item.rank = Some(0);
+        item.subtype = Some("fanged fortuna");
+        public_order_book(&t, &item).unwrap();
+        let urls: Vec<_> = t
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.url.clone())
+            .collect();
+        let base = format!("{API_V2}/orders/itemId/part-id/top");
+        assert_eq!(
+            urls,
+            [
+                format!("{base}?rank=10"),
+                format!("{base}?subtype=radiant"),
+                format!("{base}?rank=0&subtype=fanged%20fortuna"),
+            ]
+        );
+    }
+    #[test]
+    fn unsafe_subtypes_are_refused_without_a_request() {
+        let t = transport(&top("", ""));
+        let mut item = listing();
+        let long = "a".repeat(33);
+        for bad in [
+            "",
+            "a&rank=1",
+            "a/b",
+            "a#b",
+            "ü",
+            "a\nb",
+            "a%20b",
+            long.as_str(),
+        ] {
+            item.subtype = Some(bad);
+            assert_eq!(public_order_book(&t, &item), Err(MarketError::Malformed));
+        }
+        assert!(t.requests.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn empty_sides_give_an_empty_book() {
+        let t = transport(&top("", ""));
+        assert_eq!(public_order_book(&t, &listing()), Ok(OrderBook::default()));
+        assert_eq!(lowest_online_sell(&t, &listing()), Ok(None));
+        let t = transport(&top(
+            "",
+            r#"{"type":"buy","platinum":3,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}"#,
+        ));
+        let book = public_order_book(&t, &listing()).unwrap();
+        assert!(book.sells.is_empty());
+        assert_eq!(book.buys.len(), 1);
+    }
+    #[test]
+    fn legacy_array_body_is_malformed() {
+        let t = transport(
+            r#"{"data":[{"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}}]}"#,
+        );
+        assert_eq!(
+            public_order_book(&t, &listing()),
+            Err(MarketError::Malformed)
+        );
+    }
+    #[test]
     fn only_plain_trader_names_are_kept_and_never_debug_printed() {
         let long = "a".repeat(41);
-        let body = format!(
-            r#"{{"data":[
-          {{"id":"a","type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Fixture-Trader_9.x"}}}},
+        let sells = format!(
+            r#"{{"id":"a","type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Fixture-Trader_9.x"}}}},
           {{"id":"b","type":"sell","platinum":2,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Bad Name"}}}},
           {{"id":"c","type":"sell","platinum":3,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"{long}"}}}},
           {{"id":"d","type":"sell","platinum":4,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":""}}}},
-          {{"id":"e","type":"sell","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Ünïcode"}}}},
-          {{"id":"f","type":"buy","platinum":6,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"ingame"}}}}
-        ]}}"#
+          {{"id":"e","type":"sell","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Ünïcode"}}}}"#
         );
-        let book = public_order_book(&transport(&body), &listing()).unwrap();
+        let buys = r#"{"id":"f","type":"buy","platinum":6,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}}"#;
+        let book = public_order_book(&transport(&top(&sells, buys)), &listing()).unwrap();
         let names: Vec<_> = book.sells.iter().map(|o| o.trader.as_deref()).collect();
         assert_eq!(names, [Some("Fixture-Trader_9.x"), None, None, None, None]);
         assert_eq!(book.buys[0].trader, None);
@@ -350,15 +490,26 @@ mod tests {
             lowest_online_sell(&transport("{}"), &listing()),
             Err(MarketError::Malformed)
         );
-        let mut t = transport("{}");
-        t.status = 429;
+        for (status, expected) in [
+            (429, MarketError::RateLimited),
+            (400, MarketError::Rejected),
+            (404, MarketError::Rejected),
+            (503, MarketError::Unreachable),
+        ] {
+            let mut t = transport(&top("", ""));
+            t.status = status;
+            assert_eq!(lowest_online_sell(&t, &listing()), Err(expected));
+        }
+        let mut oversize = transport(&top("", ""));
+        oversize.body = vec![b' '; MAX_QUOTES_BYTES + 1];
         assert_eq!(
-            lowest_online_sell(&t, &listing()),
-            Err(MarketError::RateLimited)
+            lowest_online_sell(&oversize, &listing()),
+            Err(MarketError::Malformed)
         );
+        let t = transport(&top("", ""));
         let mut item = listing();
         item.item_id = "../unsafe";
         assert_eq!(lowest_online_sell(&t, &item), Err(MarketError::Malformed));
-        assert_eq!(t.requests.lock().unwrap().len(), 1);
+        assert!(t.requests.lock().unwrap().is_empty());
     }
 }
