@@ -45,6 +45,11 @@ impl CatalogIndex {
             .and_then(Option::as_deref)
     }
 
+    /// Validated artwork names of components with one unambiguous image, for pre-fetching.
+    pub fn component_artwork_names(&self) -> impl Iterator<Item = &str> {
+        self.component_art.values().filter_map(Option::as_deref)
+    }
+
     pub fn artwork_name(&self, unique_name: &str) -> Option<&str> {
         self.resolve(unique_name)
             .and_then(CatalogMetadata::image_name)
@@ -53,5 +58,28 @@ impl CatalogIndex {
                     .get(unique_name)
                     .and_then(Option::as_deref)
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_artwork_names_skip_ambiguous_and_unsafe_images() {
+        let index = CatalogIndex::from_wfcd_json(
+            br#"[
+              {"uniqueName":"/Lotus/A","name":"A","type":"Warframe","category":"Warframes","masterable":true,"components":[
+                {"uniqueName":"/Lotus/Types/Recipes/AHelmetComponent","name":"Neuroptics","imageName":"a-neuro.png"},
+                {"uniqueName":"/Lotus/Types/Recipes/SharedComponent","name":"Shared","imageName":"one.png"},
+                {"uniqueName":"/Lotus/Types/Recipes/BadComponent","name":"Bad","imageName":"../x.png"}]},
+              {"uniqueName":"/Lotus/B","name":"B","type":"Warframe","category":"Warframes","masterable":true,"components":[
+                {"uniqueName":"/Lotus/Types/Recipes/SharedComponent","name":"Shared","imageName":"two.png"}]}
+            ]"#,
+        )
+        .unwrap();
+        let mut names: Vec<_> = index.component_artwork_names().collect();
+        names.sort_unstable();
+        assert_eq!(names, ["a-neuro.png"]);
     }
 }
