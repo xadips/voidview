@@ -340,6 +340,22 @@ impl<'a> NewSellOrder<'a> {
     }
 }
 
+/// A buy order to publish: what the composer form collects.
+///
+/// Unlike a sell, nothing here is derived from a collection row; the caller (the runtime) checks
+/// the contextual fields against the item table before this is built, and the body carries them
+/// exactly when they are `Some`. `visible` is always sent explicitly, as for a sell.
+#[derive(Clone, Copy, Debug)]
+pub struct NewBuyOrder<'a> {
+    pub item_id: &'a str,
+    pub platinum: u32,
+    pub quantity: u32,
+    pub visible: bool,
+    pub rank: Option<u32>,
+    pub subtype: Option<&'a str>,
+    pub per_trade: Option<u32>,
+}
+
 /// Publish a sell listing.
 ///
 /// The four base fields go to every item. Each contextual field goes in exactly when it is
@@ -349,6 +365,38 @@ pub fn create_order(
     transport: &dyn MarketTransport,
     token: &MarketToken,
     order: NewSellOrder<'_>,
+) -> Result<MarketToken, MarketError> {
+    post_order(
+        transport,
+        token,
+        OrderKind::Sell,
+        NewBuyOrder {
+            item_id: order.item_id,
+            platinum: order.platinum,
+            quantity: order.quantity,
+            visible: order.visible,
+            rank: order.rank,
+            subtype: order.subtype,
+            per_trade: order.per_trade,
+        },
+    )
+}
+
+/// Publish a buy order, with the same validation, contextual fields and outcome mapping as
+/// [`create_order`].
+pub fn create_buy_order(
+    transport: &dyn MarketTransport,
+    token: &MarketToken,
+    order: NewBuyOrder<'_>,
+) -> Result<MarketToken, MarketError> {
+    post_order(transport, token, OrderKind::Buy, order)
+}
+
+fn post_order(
+    transport: &dyn MarketTransport,
+    token: &MarketToken,
+    kind: OrderKind,
+    order: NewBuyOrder<'_>,
 ) -> Result<MarketToken, MarketError> {
     if order.item_id.is_empty()
         || order.item_id.contains(['"', '\\'])
@@ -379,7 +427,10 @@ pub fn create_order(
     let body = Zeroizing::new(
         serde_json::to_vec(&Body {
             item_id: order.item_id,
-            kind: "sell",
+            kind: match kind {
+                OrderKind::Sell => "sell",
+                OrderKind::Buy => "buy",
+            },
             platinum: order.platinum,
             quantity: order.quantity,
             visible: order.visible,

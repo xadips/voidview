@@ -73,7 +73,8 @@ use warframe_market::{
 use warframe_status::Presence;
 
 pub use authorize::{
-    ITEM_NOT_LISTABLE, ITEM_NOT_OWNED, ITEMS_NOT_LOADED, NEEDS_FULL_ACCESS, NOT_LINKED, ORDER_BUSY,
+    BAD_ITEM, BAD_RANK, BAD_SUBTYPE, BAD_TRADE_SIZE, ITEM_NOT_LISTABLE, ITEM_NOT_ORDERABLE,
+    ITEM_NOT_OWNED, ITEMS_NOT_LOADED, NEEDS_FULL_ACCESS, NOT_LINKED, ORDER_BUSY,
     ORDER_EXCEEDS_HOLDING, ORDER_NOT_A_SELL, ORDER_NOT_HELD, ORDER_NOT_ON_A_ROW,
     ORDER_NOT_OVERSHOOT, OUT_OF_BOUNDS,
 };
@@ -137,6 +138,19 @@ pub enum OrderStatus {
     },
 }
 
+/// A buy order for any named item. `rank` is present exactly for ranked items, `subtype` exactly
+/// for items with subtypes (one of theirs), `per_trade` exactly for bulk-tradable ones.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuyOrderRequest {
+    pub item_id: String,
+    pub rank: Option<u32>,
+    pub subtype: Option<String>,
+    pub per_trade: Option<u32>,
+    pub platinum: u32,
+    pub quantity: u32,
+    pub visible: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrderRow {
     pub order_id: String,
@@ -185,6 +199,23 @@ pub struct ListableSet {
     pub components: Vec<(String, u32, u32)>,
 }
 
+/// One item the order composer can name: a compact projection of the item table, built once per
+/// table load.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarketItemOption {
+    pub item_id: String,
+    pub name: String,
+    /// A vetted public slug for the item's warframe.market page.
+    pub slug: Option<String>,
+    /// `Some` for ranked items: the highest rank an order may name.
+    pub max_rank: Option<u32>,
+    /// The subtypes an order must pick one of; empty when the item has none.
+    pub subtypes: Arc<[String]>,
+    /// `Some(1)` for bulk-tradable items, whose orders declare a per-trade size.
+    pub per_trade: Option<u32>,
+    pub is_set: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MarketSlice {
     pub link: LinkState,
@@ -208,6 +239,8 @@ pub struct MarketSlice {
     pub listable_sets: Arc<[ListableSet]>,
     /// Per collection row: units committed by set orders, or unknown.
     pub set_commitments: Arc<[(String, Option<u64>)]>,
+    /// Every item an order can be composed for, sorted by name; empty until the item table loads.
+    pub item_options: Arc<[MarketItemOption]>,
     pub presence: PresenceView,
 }
 
@@ -271,6 +304,10 @@ pub enum MarketIntent {
         quantity: u32,
         visible: bool,
     },
+    /// Posts a buy order for any named item. Needs a linked account only: nothing about a buy
+    /// depends on what is owned. `rank` is present exactly for ranked items, `subtype` exactly
+    /// for items with subtypes (one of theirs), `per_trade` exactly for bulk-tradable ones.
+    CreateBuyOrder(BuyOrderRequest),
     /// Lowers a listing to the held count.
     SetOrderQuantity {
         order_id: String,

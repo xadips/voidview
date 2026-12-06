@@ -315,6 +315,8 @@ fn selling_set_world() -> Harness {
 
 #[path = "market/account.rs"]
 mod account;
+#[path = "market/buy.rs"]
+mod buy;
 #[path = "market/http.rs"]
 mod http;
 #[path = "market/presence.rs"]

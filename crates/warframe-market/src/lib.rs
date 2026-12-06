@@ -32,19 +32,19 @@ pub use credential_store::{CredentialBacking, CredentialStore, KEYRING_ENTRY, KE
 pub use credential_store::{KeyringStore, install_platform_keyring};
 
 mod items;
-pub use items::{Listing, MAX_ITEMS_BYTES, MarketItems, MarketSet, SetMember};
+pub use items::{ItemShape, Listing, MAX_ITEMS_BYTES, MarketItems, MarketSet, SetMember};
 
 mod quotes;
 pub use quotes::{
     BookOrder, LiveQuote, MAX_QUOTES_BYTES, OnlineStatus, OrderBook, lowest_online_sell,
-    public_order_book,
+    plain_trader_name, public_order_book,
 };
 
 mod orders;
 pub use orders::{
-    MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MAX_ORDERS_BYTES, MarketOrder, NewSellOrder, OrderKind,
-    close_order, create_order, delete_order, list_mine, set_order_price, set_order_quantity,
-    set_order_visibility, update_order,
+    MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MAX_ORDERS_BYTES, MarketOrder, NewBuyOrder,
+    NewSellOrder, OrderKind, close_order, create_buy_order, create_order, delete_order, list_mine,
+    set_order_price, set_order_quantity, set_order_visibility, update_order,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

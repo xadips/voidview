@@ -52,6 +52,22 @@ pub const OUT_OF_BOUNDS: &str = "Price must be 1 to 900000 and the count 1 to 99
 /// Ownership-dependent writes are judged against inventory evidence only Full access provides.
 pub const NEEDS_FULL_ACCESS: &str = "ownership-dependent market changes require Full access";
 
+/// A buy named an item the loaded table does not know.
+pub const BAD_ITEM: &str = "That item is not in the loaded market item table";
+
+/// A buy needs star counts or charges this app never asks for.
+pub const ITEM_NOT_ORDERABLE: &str =
+    "That item needs details Voidview does not ask for; use warframe.market";
+
+/// A rank was missing, given for an unranked item, or above the item's maximum.
+pub const BAD_RANK: &str = "That rank does not fit the item";
+
+/// A subtype was missing, given for an item without subtypes, or not one of the item's own.
+pub const BAD_SUBTYPE: &str = "That variant does not fit the item";
+
+/// A per-trade size was missing for a bulk item, given for another, or not a whole lot of the count.
+pub const BAD_TRADE_SIZE: &str = "That lot size does not fit the item";
+
 /// The orders the runtime holds, reconciled.
 type Held = [ReconciledOrder];
 
@@ -131,3 +147,40 @@ pub(crate) fn authorize_sell<'a>(
     }
     Ok((listing, at_max))
 }
+
+/// A buy order's identity against the item table: the item must exist and be orderable, and each
+/// contextual field must be present exactly when the item has that dimension. Nothing is taken on
+/// the caller's word beyond the values themselves.
+pub(crate) fn authorize_buy(
+    items: &MarketItems,
+    item_id: &str,
+    rank: Option<u32>,
+    subtype: Option<&str>,
+    per_trade: Option<u32>,
+    quantity: u32,
+) -> Result<(), &'static str> {
+    let shape = items.shape(item_id).ok_or(BAD_ITEM)?;
+    if shape.star_counted {
+        return Err(ITEM_NOT_ORDERABLE);
+    }
+    match (shape.max_rank, rank) {
+        (None, None) => {}
+        (Some(max), Some(rank)) if rank <= max => {}
+        _ => return Err(BAD_RANK),
+    }
+    match (shape.subtypes.is_empty(), subtype) {
+        (true, None) => {}
+        (false, Some(subtype)) if shape.subtypes.iter().any(|own| own == subtype) => {}
+        _ => return Err(BAD_SUBTYPE),
+    }
+    match (shape.bulk_tradable, per_trade) {
+        (false, None) => {}
+        (true, Some(lot)) if (1..=MAX_PER_TRADE).contains(&lot) && quantity.is_multiple_of(lot) => {
+        }
+        _ => return Err(BAD_TRADE_SIZE),
+    }
+    Ok(())
+}
+
+/// The largest lot a public book accepts.
+const MAX_PER_TRADE: u32 = 6;

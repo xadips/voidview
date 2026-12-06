@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use warframe_market::{
     MarketError, MarketItems, MarketOrder, MarketRequest, MarketResponse, MarketSet, MarketToken,
-    MarketTransport, NewSellOrder, RequestControl, close_order, create_order, delete_order,
-    list_mine, set_order_price, set_order_quantity, set_order_visibility, update_order,
+    MarketTransport, NewBuyOrder, NewSellOrder, RequestControl, close_order, create_buy_order,
+    create_order, delete_order, list_mine, set_order_price, set_order_quantity,
+    set_order_visibility, update_order,
 };
 
 use super::{MarketBackend, PresenceConnector, PresenceLink};
@@ -173,6 +174,15 @@ pub(crate) enum Write {
         quantity: u32,
         visible: bool,
         items: Arc<MarketItems>,
+    },
+    CreateBuy {
+        item_id: String,
+        rank: Option<u32>,
+        subtype: Option<String>,
+        per_trade: Option<u32>,
+        platinum: u32,
+        quantity: u32,
+        visible: bool,
     },
     Create {
         row_id: String,
@@ -513,6 +523,27 @@ impl Work {
                     NewSellOrder::from_listing(listing, platinum, quantity, visible),
                 )
             }
+            Write::CreateBuy {
+                item_id,
+                rank,
+                subtype,
+                per_trade,
+                platinum,
+                quantity,
+                visible,
+            } => create_buy_order(
+                transport,
+                &token,
+                NewBuyOrder {
+                    item_id: &item_id,
+                    platinum,
+                    quantity,
+                    visible,
+                    rank,
+                    subtype: subtype.as_deref(),
+                    per_trade,
+                },
+            ),
             Write::Create {
                 row_id,
                 at_max,

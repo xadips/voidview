@@ -56,7 +56,8 @@ impl State {
     }
 
     pub(super) fn absorb_market_outcome(&self, id: IntentId, outcome: &Outcome) -> bool {
-        let inventory_handled = self.absorb_inventory_market_outcome(id, outcome);
+        let inventory_handled = self.absorb_inventory_market_outcome(id, outcome)
+            | self.absorb_composer_outcome(id, outcome);
         let mut market = self.market.borrow_mut();
         if market.pending != Some(id) {
             return inventory_handled;

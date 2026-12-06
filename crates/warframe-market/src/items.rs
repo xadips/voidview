@@ -101,6 +101,24 @@ pub struct Listing<'a> {
     pub per_trade: Option<u32>,
 }
 
+/// What the table says about one item's order dimensions: enough to build and check a buy order
+/// without a collection row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ItemShape<'a> {
+    pub name: &'a str,
+    /// A vetted public slug, as [`MarketItems::public_slug`].
+    pub slug: Option<&'a str>,
+    /// `Some` for every ranked item (mods and arcanes): the highest rank an order may name.
+    pub max_rank: Option<u32>,
+    pub subtypes: &'a [String],
+    /// Whether an order must declare a per-trade size.
+    pub bulk_tradable: bool,
+    /// Whether an order must declare socketed star counts or charges, which this app never asks
+    /// for.
+    pub star_counted: bool,
+    pub is_set: bool,
+}
+
 /// What an `itemId` means, for as many items as warframe.market publishes.
 #[derive(Clone, Debug, Default)]
 pub struct MarketItems {
@@ -568,6 +586,28 @@ impl MarketItems {
 
     pub fn name(&self, item_id: &str) -> Option<&str> {
         self.entries.get(item_id)?.name.as_deref()
+    }
+
+    /// The order dimensions of a named item. `None` for an unknown id or one with no name.
+    pub fn shape(&self, item_id: &str) -> Option<ItemShape<'_>> {
+        self.entries.get(item_id).and_then(|entry| {
+            Some(ItemShape {
+                name: entry.name.as_deref()?,
+                slug: self.public_slug(item_id),
+                max_rank: entry.max_rank,
+                subtypes: &entry.subtypes,
+                bulk_tradable: entry.bulk_tradable,
+                star_counted: entry.star_counted,
+                is_set: entry.is_set,
+            })
+        })
+    }
+
+    /// Every named item with its id and shape, in no particular order.
+    pub fn shapes(&self) -> impl Iterator<Item = (&str, ItemShape<'_>)> {
+        self.entries
+            .keys()
+            .filter_map(|id| Some((id.as_str(), self.shape(id)?)))
     }
 
     pub fn len(&self) -> usize {

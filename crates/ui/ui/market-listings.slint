@@ -3,6 +3,7 @@ import { KeyboardScroll, Label, Rule, Stamp } from "components.slint";
 import { NavIcon } from "rail.slint";
 import { ReadingType } from "reading-type.slint";
 import { Tokens } from "tokens.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
 
 component ListingTool inherits Stamp {
     in property <string> description;
@@ -19,6 +20,21 @@ component ListingTool inherits Stamp {
     }
 }
 
+// One choice of a pair: a text label that states which is chosen as well as colouring it.
+component Choice inherits Stamp {
+    in property <bool> chosen;
+    in property <color> chosen-background: Tokens.rule-bright;
+    min-width: 0px;
+    height: 30px;
+    text: (root.chosen ? "✓ " : "") + root.label;
+    in property <string> label;
+    accessible-label: root.label;
+    accessible-role: tab;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    background: root.chosen ? root.chosen-background : Tokens.raised;
+}
+
 export component MarketListingsPanel inherits Rectangle {
     in property <bool> open;
     in property <string> title;
@@ -32,11 +48,55 @@ export component MarketListingsPanel inherits Rectangle {
     in property <[PublicListingCard]> buy-rows;
     in property <string> sell-status;
     in property <string> buy-status;
+
+    // The order composer. The Rust shell owns every rule; this panel shows state and reports edits.
+    in property <bool> order-buy;
+    in-out property <bool> order-visible: true;
+    in-out property <string> item-text;
+    in property <[string]> item-suggestions;
+    in property <[string]> rank-options;
+    in-out property <int> rank-index;
+    in property <[string]> subtype-options;
+    in-out property <int> subtype-index;
+    in property <string> price-label: "Price per unit";
+    in-out property <string> price;
+    in property <string> price-placeholder: "e.g. 120";
+    in-out property <string> quantity;
+    in property <string> total;
+    in property <string> order-message;
+    in property <string> order-result;
+    in property <bool> can-post;
+    in property <bool> order-pending;
+
     callback close();
     callback refresh();
+    callback order-side(bool);
+    callback item-edited(string);
+    callback item-chosen(int);
+    callback rank-chosen(int);
+    callback subtype-chosen(int);
+    callback fields-edited();
+    callback post();
+    // Composes the whisper for a displayed row; called only when its Copy button is clicked.
+    callback whisper(bool, int) -> string;
+
     property <bool> buying;
     property <int> scroll-revision;
     property <string> feedback;
+    property <bool> suggest-open;
+    property <int> suggest-index;
+
+    // Two columns when the popup is wide enough for both, otherwise the composer stacks below.
+    property <length> popup-width: min(1100px, self.width - 48px);
+    property <bool> wide: root.popup-width >= 800px;
+    property <length> composer-width: 340px;
+
+    // The clipboard is reachable only through a text input's copy.
+    function copy-text(text: string) {
+        clip.text = text;
+        clip.select-all();
+        clip.copy();
+    }
 
     visible: root.open;
     background: #000000a6;
@@ -44,6 +104,7 @@ export component MarketListingsPanel inherits Rectangle {
         if root.open {
             root.buying = root.opening-buy;
             root.feedback = "";
+            root.suggest-open = false;
             root.scroll-revision += 1;
             back.focus-control();
         }
@@ -51,6 +112,7 @@ export component MarketListingsPanel inherits Rectangle {
     changed buying => { root.scroll-revision += 1; }
 
     TouchArea { enabled: root.open; scroll-event(_) => { return accept; } }
+    clip := TextInput { visible: false; width: 0px; height: 0px; }
     keyboard := FocusScope {
         width: parent.width;
         height: parent.height;
@@ -58,15 +120,39 @@ export component MarketListingsPanel inherits Rectangle {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
-            if event.text == Key.Escape { root.close(); return accept; }
-            if event.text == Key.Tab && list.has-focus { back.focus-control(); return accept; }
-            if event.text == Key.Backtab && back.has-focus { list.focus-list(); return accept; }
+            if root.suggest-open && item-field.has-focus && root.item-suggestions.length > 0 {
+                if event.text == Key.DownArrow {
+                    root.suggest-index = min(root.suggest-index + 1, root.item-suggestions.length - 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.suggest-index = max(root.suggest-index - 1, 0);
+                    return accept;
+                }
+                if event.text == Key.Return {
+                    root.suggest-open = false;
+                    root.item-chosen(root.suggest-index);
+                    return accept;
+                }
+            }
+            if event.text == Key.Escape {
+                if root.suggest-open { root.suggest-open = false; } else { root.close(); }
+                return accept;
+            }
+            if event.text == Key.Tab && (post.has-focus || (quantity-field.has-focus && !post.enabled)) {
+                back.focus-control();
+                return accept;
+            }
+            if event.text == Key.Backtab && back.has-focus {
+                if post.enabled { post.focus-control(); } else { quantity-field.focus(); }
+                return accept;
+            }
             return reject;
         }
 
-        Rectangle {
-            width: min(660px, parent.width - 48px);
-            height: min(590px, parent.height - 70px);
+        panel := Rectangle {
+            width: root.popup-width;
+            height: root.wide ? min(590px, parent.height - 70px) : parent.height - 40px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Tokens.touchstone;
@@ -74,9 +160,16 @@ export component MarketListingsPanel inherits Rectangle {
             border-color: Tokens.rule-bright;
             accessible-role: groupbox;
             accessible-label: "Public listings for " + root.title;
+            clip: true;
 
-            VerticalLayout {
-                padding: Tokens.course;
+            property <length> stacked-composer-height: min(440px, max(300px, self.height - 200px));
+
+            listings := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: root.wide ? panel.width - root.composer-width : panel.width;
+                height: root.wide ? panel.height : panel.height - panel.stacked-composer-height;
+                padding: root.wide ? Tokens.course : Tokens.step;
                 spacing: Tokens.tight;
 
                 HorizontalLayout {
@@ -150,6 +243,7 @@ export component MarketListingsPanel inherits Rectangle {
                 if root.feedback != "": Label {
                     text: root.feedback;
                     tint: Tokens.gold;
+                    wrap: true;
                     accessible-role: text;
                     accessible-label: self.text;
                 }
@@ -162,20 +256,267 @@ export component MarketListingsPanel inherits Rectangle {
                 list := KeyboardScroll {
                     label: root.buying ? "Buy listings" : "Sell listings";
                     reset-revision: root.scroll-revision;
+                    min-height: 80px;
                     VerticalLayout {
                         spacing: 4px;
                         padding-right: 12px;
-                        for row in (root.buying ? root.buy-rows : root.sell-rows): Rectangle {
+                        for row[row-index] in (root.buying ? root.buy-rows : root.sell-rows): Rectangle {
                             height: 36px;
                             background: Tokens.raised;
                             accessible-role: list-item;
                             accessible-label: row.unit + " · " + row.trade + " · " + row.stock + " · " + row.presence;
                             HorizontalLayout {
-                                padding-left: 8px; padding-right: 8px; spacing: 8px;
-                                Label { text: row.unit; font-weight: 700; v-align: center; horizontal-stretch: 1; }
-                                Label { text: row.trade; tint: Tokens.platinum-dim; v-align: center; horizontal-stretch: 1; }
-                                Label { text: row.stock; tint: Tokens.platinum-dim; v-align: center; horizontal-stretch: 1; }
-                                Label { text: row.presence; tint: Tokens.platinum-dim; v-align: center; h-align: right; }
+                                padding-left: 8px; padding-right: 4px; spacing: 8px;
+                                Label { text: row.unit; font-weight: 700; v-align: center; min-width: 92px; horizontal-stretch: 1; }
+                                Label { text: row.trade; tint: Tokens.platinum-dim; v-align: center; min-width: 56px; horizontal-stretch: 1; }
+                                Label { text: row.stock; tint: Tokens.platinum-dim; v-align: center; min-width: 74px; horizontal-stretch: 1; }
+                                Label {
+                                    text: row.trader == "" ? "—" : row.trader;
+                                    tint: row.trader == "" ? Tokens.platinum-deep : Tokens.platinum;
+                                    elide: true;
+                                    v-align: center;
+                                    min-width: 0px;
+                                    horizontal-stretch: 2;
+                                    accessible-role: text;
+                                    accessible-label: "Trader " + (row.trader == "" ? "unavailable" : row.trader);
+                                }
+                                Label { text: row.presence; tint: Tokens.platinum-dim; v-align: center; h-align: right; min-width: 52px; }
+                                Rectangle {
+                                    width: 34px;
+                                    ListingTool {
+                                        y: (parent.height - self.height) / 2;
+                                        height: 28px;
+                                        description: row.trader == "" ? "Copy whisper unavailable" : "Copy whisper to " + row.trader;
+                                        glyph: "M 8 8 H 20 V 20 H 8 Z M 4 16 V 4 H 16";
+                                        enabled: row.trader != "";
+                                        Tooltip {
+                                            Rectangle {
+                                                background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control;
+                                                HorizontalLayout { padding: 8px; Label { text: row.trader == "" ? "No whisper: trader name unavailable" : "Copy whisper to " + row.trader; } }
+                                            }
+                                        }
+                                        clicked => {
+                                            root.copy-text(root.whisper(root.buying, row-index));
+                                            root.feedback = "Copied whisper for " + row.trader;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            composer-area := Rectangle {
+                x: root.wide ? panel.width - root.composer-width : 0px;
+                y: root.wide ? 0px : panel.height - panel.stacked-composer-height;
+                width: root.wide ? root.composer-width : panel.width;
+                height: root.wide ? panel.height : panel.stacked-composer-height;
+                background: Tokens.plate;
+                accessible-role: groupbox;
+                accessible-label: "Place order";
+
+                Rectangle {
+                    x: 0px; y: 0px;
+                    width: root.wide ? 1px : parent.width;
+                    height: root.wide ? parent.height : 1px;
+                    background: Tokens.rule-bright;
+                }
+
+                composer-scroll := KeyboardScroll {
+                    x: root.wide ? 1px : 0px;
+                    y: root.wide ? 0px : 1px;
+                    width: parent.width - (root.wide ? 1px : 0px);
+                    height: parent.height - (root.wide ? 0px : 1px);
+                    label: "Place order form";
+                    reset-revision: root.scroll-revision;
+                    content := Rectangle {
+                        VerticalLayout {
+                            padding: Tokens.step;
+                            spacing: Tokens.step;
+
+                            Label {
+                                text: "Place order";
+                                font-family: ReadingType.sans;
+                                font-weight: 700;
+                                font-size: ReadingType.body-size * 1.2;
+                                accessible-role: text;
+                                accessible-label: self.text;
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Order type"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                HorizontalLayout {
+                                spacing: 0px;
+                                want-sell := Choice {
+                                    label: "Want to Sell";
+                                    chosen: !root.order-buy;
+                                    chosen-background: #5c273d;
+                                    enabled: !root.order-pending;
+                                    clicked => { root.buying = false; root.order-side(false); }
+                                }
+                                want-buy := Choice {
+                                    label: "Want to Buy";
+                                    chosen: root.order-buy;
+                                    chosen-background: #24504c;
+                                    enabled: !root.order-pending;
+                                    clicked => { root.buying = true; root.order-side(true); }
+                                }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Initial visibility"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                HorizontalLayout {
+                                spacing: 0px;
+                                Choice {
+                                    label: "Visible";
+                                    chosen: root.order-visible;
+                                    enabled: !root.order-pending;
+                                    clicked => { root.order-visible = true; root.fields-edited(); }
+                                }
+                                Choice {
+                                    label: "Hidden";
+                                    chosen: !root.order-visible;
+                                    enabled: !root.order-pending;
+                                    clicked => { root.order-visible = false; root.fields-edited(); }
+                                }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Item name"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                item-field := LineEdit {
+                                text <=> root.item-text;
+                                placeholder-text: "Select item";
+                                accessible-label: "Order item";
+                                enabled: !root.order-pending;
+                                edited(value) => {
+                                    root.suggest-open = true;
+                                    root.suggest-index = 0;
+                                    root.item-edited(value);
+                                }
+                                changed has-focus => {
+                                    if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                }
+                                }
+                            }
+                            if root.rank-options.length > 0: VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Rank"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                ComboBox {
+                                    model: root.rank-options;
+                                    current-index <=> root.rank-index;
+                                    accessible-label: "Order rank";
+                                    enabled: !root.order-pending;
+                                    selected(_) => { root.rank-chosen(self.current-index); }
+                                }
+                            }
+                            if root.subtype-options.length > 0: VerticalLayout {
+                                spacing: 3px;
+                                Label { text: "Variant"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                ComboBox {
+                                    model: root.subtype-options;
+                                    current-index <=> root.subtype-index;
+                                    accessible-label: "Order variant";
+                                    enabled: !root.order-pending;
+                                    selected(_) => { root.subtype-chosen(self.current-index); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: Tokens.tight;
+                                VerticalLayout {
+                                    spacing: 3px;
+                                    horizontal-stretch: 1;
+                                    Label { text: root.price-label; tint: Tokens.platinum-dim; accessible-role: none; wrap: true; }
+                                    price-field := LineEdit {
+                                        text <=> root.price;
+                                        placeholder-text: root.price-placeholder;
+                                        accessible-label: "Order price";
+                                        input-type: InputType.number;
+                                        min-width: 60px;
+                                        enabled: !root.order-pending;
+                                        edited(_) => { root.fields-edited(); }
+                                        changed has-focus => {
+                                            if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 3px;
+                                    horizontal-stretch: 1;
+                                    Label { text: "Quantity"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                    quantity-field := LineEdit {
+                                        text <=> root.quantity;
+                                        placeholder-text: "e.g. 3";
+                                        accessible-label: "Order quantity";
+                                        input-type: InputType.number;
+                                        min-width: 60px;
+                                        enabled: !root.order-pending;
+                                        edited(_) => { root.fields-edited(); }
+                                        changed has-focus => {
+                                            if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                        }
+                                    }
+                                }
+                            }
+                            if root.total != "": Label {
+                                text: root.total;
+                                tint: Tokens.platinum;
+                                wrap: true;
+                                accessible-role: text;
+                                accessible-label: self.text;
+                            }
+                            Rectangle { vertical-stretch: 1; min-height: 0px; }
+                            post := Stamp {
+                                text: root.order-pending ? "Posting…" : "Post order";
+                                accessible-label: "Post order";
+                                enabled: root.can-post && !root.order-pending;
+                                background: root.order-buy ? #24504c : #5c273d;
+                                clicked => { root.post(); }
+                                changed has-focus => {
+                                    if self.has-focus { composer-scroll.reveal(self.absolute-position.y, self.height); }
+                                }
+                            }
+                            if root.order-message != "": Label {
+                                text: root.order-message;
+                                tint: Tokens.platinum-dim;
+                                wrap: true;
+                                accessible-role: text;
+                                accessible-label: self.text;
+                            }
+                            if root.order-result != "": Label {
+                                text: root.order-result;
+                                tint: Tokens.gold;
+                                wrap: true;
+                                accessible-role: text;
+                                accessible-label: self.text;
+                            }
+                        }
+
+                        if root.suggest-open && root.item-suggestions.length > 0: Rectangle {
+                            x: Tokens.step;
+                            y: item-field.absolute-position.y - content.absolute-position.y + item-field.height + 2px;
+                            width: parent.width - 2 * Tokens.step;
+                            height: root.item-suggestions.length * 28px + 2px;
+                            background: Tokens.well;
+                            border-width: 1px;
+                            border-color: Tokens.rule-control;
+                            accessible-role: AccessibleRole.list;
+                            accessible-label: "Item suggestions";
+                            VerticalLayout {
+                                padding: 1px;
+                                for name[index] in root.item-suggestions: Rectangle {
+                                    height: 28px;
+                                    background: index == root.suggest-index ? Tokens.rule-bright : transparent;
+                                    accessible-role: list-item;
+                                    accessible-label: "Choose " + name;
+                                    accessible-action-default => { root.suggest-open = false; root.item-chosen(index); }
+                                    TouchArea {
+                                        clicked => { root.suggest-open = false; root.item-chosen(index); }
+                                    }
+                                    Label { x: 8px; width: parent.width - 16px; height: parent.height; text: name; elide: true; v-align: center; }
+                                }
                             }
                         }
                     }

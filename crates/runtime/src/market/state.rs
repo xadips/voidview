@@ -87,6 +87,10 @@ pub struct MarketState {
     pub(super) listable_details: Arc<[ListableRow]>,
     pub(super) listable_sets: Arc<[super::ListableSet]>,
     pub(super) set_commitments: Arc<[(String, Option<u64>)]>,
+    /// The composer's item list and the table it was built from, rebuilt only when a new table
+    /// arrives.
+    pub(super) item_options: Arc<[super::MarketItemOption]>,
+    options_source: Option<Arc<MarketItems>>,
     /// The slice last handed to the hub, so an unchanged one is not published again.
     pub(super) published: RefCell<Option<MarketSlice>>,
 }
@@ -122,6 +126,8 @@ impl Default for MarketState {
             listable_details: Arc::default(),
             listable_sets: Arc::default(),
             set_commitments: Arc::default(),
+            item_options: Arc::default(),
+            options_source: None,
             published: RefCell::new(None),
         }
     }
@@ -232,6 +238,7 @@ impl MarketState {
             listable_details: Arc::clone(&self.listable_details),
             listable_sets: Arc::clone(&self.listable_sets),
             set_commitments: Arc::clone(&self.set_commitments),
+            item_options: Arc::clone(&self.item_options),
             presence: PresenceView {
                 status: self.presence.committed,
                 wanted: self.presence.wanted,
@@ -398,6 +405,7 @@ impl MarketState {
         sets: &Arc<crate::selling::SetDetails>,
     ) {
         let items = self.shared.items();
+        self.refresh_item_options(items.as_ref());
         let inputs = Inputs {
             link: self.link,
             rows: evidence.then(|| Arc::clone(holdings.rows)),
@@ -496,6 +504,42 @@ impl MarketState {
         self.reconcile_sets(&inputs, rows, snapshot, sets, evidence);
         self.inputs = Some(inputs);
     }
+    /// Projects the item table once per table: the composer searches this list on every keystroke,
+    /// so it is neither rebuilt per frame nor per order refresh.
+    fn refresh_item_options(&mut self, items: Option<&Arc<MarketItems>>) {
+        let unchanged = match (&self.options_source, items) {
+            (None, None) => true,
+            (Some(built), Some(items)) => Arc::ptr_eq(built, items),
+            _ => false,
+        };
+        if unchanged {
+            return;
+        }
+        self.options_source = items.map(Arc::clone);
+        self.item_options = items.map_or_else(Arc::default, |items| {
+            let mut options: Vec<super::MarketItemOption> = items
+                .shapes()
+                .filter(|(_, shape)| !shape.star_counted)
+                .map(|(id, shape)| super::MarketItemOption {
+                    item_id: id.to_owned(),
+                    name: shape.name.to_owned(),
+                    slug: shape.slug.map(str::to_owned),
+                    max_rank: shape.max_rank,
+                    subtypes: shape.subtypes.into(),
+                    per_trade: shape.bulk_tradable.then_some(1),
+                    is_set: shape.is_set,
+                })
+                .collect();
+            options.sort_by(|a, b| {
+                a.name
+                    .to_lowercase()
+                    .cmp(&b.name.to_lowercase())
+                    .then_with(|| a.item_id.cmp(&b.item_id))
+            });
+            options.into()
+        });
+    }
+
     fn reconcile_sets(
         &mut self,
         inputs: &Inputs,

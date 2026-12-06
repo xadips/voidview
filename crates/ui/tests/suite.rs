@@ -11,6 +11,7 @@ mod foundry;
 mod freshness_popover;
 mod livecheck;
 mod market;
+mod market_composer;
 mod market_inventory;
 mod market_listings;
 mod mastery_helper;

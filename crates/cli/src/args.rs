@@ -254,6 +254,9 @@ pub enum Check {
     MarketOrders {
         #[arg(long)]
         item: Option<String>,
+        /// Check a buy order instead: one hidden 1 platinum buy order for --item, then remove it.
+        #[arg(long)]
+        buy: bool,
         #[command(flatten)]
         output: ResultArgs,
     },

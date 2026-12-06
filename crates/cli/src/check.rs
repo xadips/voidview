@@ -24,7 +24,7 @@ use backends::{Monitor, Options};
 pub const SCHEMA: u32 = 1;
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(10);
 const INVENTORY_TIMEOUT: Duration = Duration::from_secs(180);
-const MARKET_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const MARKET_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// What the test order is listed at: a price nobody pays, on an order nobody can see.
 pub const CREATE_PRICE: u32 = 99_999;
@@ -352,7 +352,12 @@ pub struct Flow {
 }
 
 impl Flow {
-    fn step(&mut self, name: &'static str, started: Instant, result: Result<(), &'static str>) {
+    pub(crate) fn step(
+        &mut self,
+        name: &'static str,
+        started: Instant,
+        result: Result<(), &'static str>,
+    ) {
         self.steps.push(StepReport {
             name,
             ok: result.is_ok(),
@@ -361,7 +366,7 @@ impl Flow {
         });
     }
 
-    fn end(mut self, outcome: Verdict, reason: Option<&'static str>) -> Self {
+    pub(crate) fn end(mut self, outcome: Verdict, reason: Option<&'static str>) -> Self {
         self.outcome = outcome;
         self.reason = reason;
         self
@@ -538,13 +543,13 @@ pub fn market_report(unix: u64, flow: &Flow) -> MarketReport {
 }
 
 /// The real thing: orders through the runtime.
-struct RuntimePort<'a> {
-    session: &'a mut Session,
-    timeout: Duration,
+pub(crate) struct RuntimePort<'a> {
+    pub(crate) session: &'a mut Session,
+    pub(crate) timeout: Duration,
 }
 
 impl RuntimePort<'_> {
-    fn intent(&mut self, intent: impl Into<runtime::Intent>) -> Result<(), Failure> {
+    pub(crate) fn intent(&mut self, intent: impl Into<runtime::Intent>) -> Result<(), Failure> {
         match self.session.run(intent, self.timeout, &mut ignore) {
             Some(Outcome::Done) => Ok(()),
             Some(Outcome::Failed(error)) => Err(Failure {

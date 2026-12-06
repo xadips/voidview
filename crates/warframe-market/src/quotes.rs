@@ -1,4 +1,8 @@
-//! Anonymous, full-list online order books. Order owners are never retained.
+//! Anonymous, full-list online order books.
+//!
+//! The only owner detail kept is the public in-game name, and only when it is a plain name safe to
+//! put in a `/w` whisper. The name is held in memory in the book and in the UI's listing rows for
+//! display; it is never persisted, logged or put in errors; `BookOrder`'s `Debug` redacts it.
 use serde::Deserialize;
 
 use crate::{API_V2, Listing, MarketError, MarketRequest, MarketTransport, Method};
@@ -13,12 +17,39 @@ pub struct LiveQuote {
     pub stock: u32,
 }
 
-/// A public order's lot terms and availability. No seller identity is retained.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// A public order's lot terms and availability, and the trader's public in-game name when it is a
+/// plain one.
+///
+/// `trader` is `Some` only for 1-40 ASCII letters, digits, `-`, `_` or `.`; anything else (or no
+/// name) is `None`. The name is held in memory in the book and in the UI's listing rows for
+/// display; it is never persisted, logged or put in errors; `Debug` redacts it.
+#[derive(Clone, Eq, PartialEq)]
 pub struct BookOrder {
     pub id: Option<String>,
     pub quote: LiveQuote,
     pub status: OnlineStatus,
+    pub trader: Option<String>,
+}
+
+impl std::fmt::Debug for BookOrder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BookOrder")
+            .field("id", &self.id)
+            .field("quote", &self.quote)
+            .field("status", &self.status)
+            .field("trader", &self.trader.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+/// A name that may be shown and put in a whisper: 1-40 ASCII letters, digits, `-`, `_` or `.`.
+pub fn plain_trader_name(name: &str) -> Option<&str> {
+    (!name.is_empty()
+        && name.len() <= 40
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')))
+    .then_some(name)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,8 +108,10 @@ struct Order {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct User {
     status: String,
+    ingame_name: Option<String>,
 }
 
 /// Fetch the full item list, because the market's top endpoint caps and sorts lots by
@@ -169,6 +202,12 @@ fn parse(body: &[u8], listing: &Listing<'_>) -> Result<OrderBook, MarketError> {
             id: order.id,
             quote,
             status,
+            trader: order
+                .user
+                .as_ref()
+                .and_then(|user| user.ingame_name.as_deref())
+                .and_then(plain_trader_name)
+                .map(str::to_owned),
         };
         if order.kind == "sell" {
             book.sells.push(row);
@@ -233,7 +272,7 @@ mod tests {
           {"type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":false,"user":{"status":"online"}},
           {"type":"sell","platinum":2,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"online"}},
           {"type":"sell","platinum":7,"quantity":6,"perTrade":3,"visible":true,"user":{"status":"ingame"}},
-          {"type":"sell","platinum":7,"quantity":12,"perTrade":6,"visible":true,"user":{"status":"online","ingameName":"not-retained"}},
+          {"type":"sell","platinum":7,"quantity":12,"perTrade":6,"visible":true,"user":{"status":"online","ingameName":"Fixture.Seller_1"}},
           {"type":"sell","platinum":1,"quantity":5,"perTrade":6,"visible":true,"user":{"status":"online"}},
           {"type":"sell","itemId":"wrong","platinum":1,"quantity":6,"perTrade":6,"visible":true,"user":{"status":"online"}}
         ]}"#,
@@ -286,6 +325,27 @@ mod tests {
         let mut item = listing();
         item.per_trade = None;
         assert_eq!(lowest_online_sell(&t, &item), Ok(None));
+    }
+    #[test]
+    fn only_plain_trader_names_are_kept_and_never_debug_printed() {
+        let long = "a".repeat(41);
+        let body = format!(
+            r#"{{"data":[
+          {{"id":"a","type":"sell","platinum":1,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Fixture-Trader_9.x"}}}},
+          {{"id":"b","type":"sell","platinum":2,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Bad Name"}}}},
+          {{"id":"c","type":"sell","platinum":3,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"{long}"}}}},
+          {{"id":"d","type":"sell","platinum":4,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":""}}}},
+          {{"id":"e","type":"sell","platinum":5,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"online","ingameName":"Ünïcode"}}}},
+          {{"id":"f","type":"buy","platinum":6,"quantity":1,"perTrade":1,"visible":true,"user":{{"status":"ingame"}}}}
+        ]}}"#
+        );
+        let book = public_order_book(&transport(&body), &listing()).unwrap();
+        let names: Vec<_> = book.sells.iter().map(|o| o.trader.as_deref()).collect();
+        assert_eq!(names, [Some("Fixture-Trader_9.x"), None, None, None, None]);
+        assert_eq!(book.buys[0].trader, None);
+        let printed = format!("{book:?}");
+        assert!(!printed.contains("Fixture-Trader_9.x"), "{printed}");
+        assert!(printed.contains("<redacted>"));
     }
     #[test]
     fn failed_or_malformed_requests_are_not_reported_as_no_sellers() {

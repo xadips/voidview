@@ -15,6 +15,8 @@ mod gamescope;
 mod help;
 mod kiosk_poller;
 #[cfg(feature = "live-checks")]
+mod market_buy_check;
+#[cfg(feature = "live-checks")]
 mod market_signin_check;
 mod overlay_wire;
 mod prompt;
@@ -151,9 +153,10 @@ fn run(
             check:
                 Check::MarketOrders {
                     item,
+                    buy,
                     output: ResultArgs { result },
                 },
-        } => check::market_orders(&paths, offline, item.as_deref(), result, timeout),
+        } => market_buy_check::dispatch(&paths, offline, (item.as_deref(), buy), result, timeout),
         #[cfg(feature = "live-checks")]
         RuntimeCommand::Check {
             check: Check::MarketSignin(ResultArgs { result }),

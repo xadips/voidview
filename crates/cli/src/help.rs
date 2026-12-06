@@ -160,7 +160,7 @@ The result contains fixed stage names, outcomes and timings, without account or 
 
 #[cfg(feature = "live-checks")]
 pub const MARKET_ORDERS: &str = "\
-voidview-cli check market-orders [--item NAME] [--result PATH]
+voidview-cli check market-orders [--item NAME] [--buy] [--result PATH]
 
 Live check of order writes, against your real warframe.market account. It creates ONE sell
 order for ONE copy of an item you hold, changes its price, and removes it. It asks for your
@@ -186,6 +186,12 @@ LIVE-CHECK STEPS
 
 The result file holds ok or failed and the duration per step. It holds no order ids, item ids,
 item names, prices of yours, tokens or emails.
+
+BUY VARIANT: check market-orders --buy --item NAME
+  Needs only a linked account (no Full mode, no saved inventory). It creates ONE hidden buy order
+  for ONE copy of the item you name (any item warframe.market lists, exact name; ranked items at
+  rank 0) at 1 platinum, then removes it. It asks before each of the two writes. The result file is
+  target/live-checks/market-orders-buy-<unix>.json with the same fields as above.
 ";
 
 #[cfg(feature = "live-checks")]

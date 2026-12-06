@@ -9,8 +9,8 @@ use super::{
     sign_in, verify_token,
 };
 use orders::{
-    PriceMatch, add_order_lot, close_order_lot, create_order, create_set_order, match_order_price,
-    remove_order, set_order_quantity, set_order_visibility, update_order,
+    PriceMatch, add_order_lot, close_order_lot, create_buy_order, create_order, create_set_order,
+    match_order_price, remove_order, set_order_quantity, set_order_visibility, update_order,
 };
 
 pub(crate) fn handle(
@@ -28,16 +28,12 @@ pub(crate) fn handle(
     let (books, sets) = public;
     let verified = holdings.verified;
     match intent {
-        MarketIntent::RefreshStatus => refresh_status(state, backend, id, ctx),
-        MarketIntent::SignIn { email, password } => {
-            sign_in_account(state, backend, id, ctx, email, password)
-        }
-        MarketIntent::LinkToken { token } => link_token(state, backend, id, ctx, token),
-        MarketIntent::SignOut => sign_out(state, backend, id, ctx),
-        MarketIntent::RefreshOrders => refresh_orders(state, backend, id, ctx),
-        MarketIntent::SetPresence { status, auto } => {
-            set_presence(state, backend, id, status, auto, ctx)
-        }
+        intent @ (MarketIntent::RefreshStatus
+        | MarketIntent::SignIn { .. }
+        | MarketIntent::LinkToken { .. }
+        | MarketIntent::SignOut
+        | MarketIntent::RefreshOrders
+        | MarketIntent::SetPresence { .. }) => account_intent(state, backend, id, intent, ctx),
         MarketIntent::MatchOrderPrice {
             order_id,
             old_platinum,
@@ -130,6 +126,7 @@ pub(crate) fn handle(
             (row_id, platinum, quantity, visible),
             ctx,
         ),
+        MarketIntent::CreateBuyOrder(order) => create_buy_order(state, backend, id, order, ctx),
         MarketIntent::CreateOrder {
             row_id,
             platinum,
@@ -144,6 +141,29 @@ pub(crate) fn handle(
             (row_id, platinum, quantity, visible),
             ctx,
         ),
+    }
+}
+
+/// Runs the intents that concern the account and its connection rather than a particular order.
+fn account_intent(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    intent: MarketIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match intent {
+        MarketIntent::RefreshStatus => refresh_status(state, backend, id, ctx),
+        MarketIntent::SignIn { email, password } => {
+            sign_in_account(state, backend, id, ctx, email, password)
+        }
+        MarketIntent::LinkToken { token } => link_token(state, backend, id, ctx, token),
+        MarketIntent::SignOut => sign_out(state, backend, id, ctx),
+        MarketIntent::RefreshOrders => refresh_orders(state, backend, id, ctx),
+        MarketIntent::SetPresence { status, auto } => {
+            set_presence(state, backend, id, status, auto, ctx)
+        }
+        _ => unreachable!("only account intents are routed here"),
     }
 }
 

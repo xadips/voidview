@@ -588,6 +588,7 @@ mod tests {
                             id: None,
                             quote,
                             status: warframe_market::OnlineStatus::Online,
+                            trader: None,
                         })
                         .collect(),
                     buys: vec![],

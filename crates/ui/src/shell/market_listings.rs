@@ -1,3 +1,7 @@
+mod composer;
+
+pub(super) use composer::Composer;
+
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -39,6 +43,18 @@ impl State {
     }
 
     fn open_public_listings(&self, ui: &MainWindow, inspection: Inspection) {
+        Self::publish_inspection_header(ui, &inspection);
+        ui.set_public_listings_buy(inspection.buy);
+        ui.set_public_listings_other_traders(inspection.own_order_ids.is_some());
+        self.begin_composer(ui, &inspection);
+        *self.public_listings.borrow_mut() = Some(inspection);
+        self.refresh_public_listings(ui, &self.slices.borrow(), platform::unix_now().unwrap_or(0));
+        ui.set_public_listings_open(true);
+        self.update_market_book_requests();
+    }
+
+    /// The title, variant and external link of the item being inspected.
+    fn publish_inspection_header(ui: &MainWindow, inspection: &Inspection) {
         let key = &inspection.key;
         let variant = [
             key.rank.map(|rank| format!("Rank {rank}")),
@@ -50,8 +66,6 @@ impl State {
         .join(" · ");
         ui.set_public_listings_title(inspection.name.clone().into());
         ui.set_public_listings_variant(variant.into());
-        ui.set_public_listings_buy(inspection.buy);
-        ui.set_public_listings_other_traders(inspection.own_order_ids.is_some());
         ui.set_public_listings_url(
             inspection
                 .slug
@@ -61,10 +75,6 @@ impl State {
                 })
                 .into(),
         );
-        *self.public_listings.borrow_mut() = Some(inspection);
-        self.refresh_public_listings(ui, &self.slices.borrow(), platform::unix_now().unwrap_or(0));
-        ui.set_public_listings_open(true);
-        self.update_market_book_requests();
     }
 
     pub(super) fn set_market_visible_books(&self, keys: Vec<BookKey>) {
@@ -74,7 +84,7 @@ impl State {
         }
     }
 
-    fn update_market_book_requests(&self) {
+    pub(super) fn update_market_book_requests(&self) {
         let open = self.public_listings.borrow();
         let visible = self.market_visible_books.borrow();
         let mut seen = std::collections::BTreeSet::new();
@@ -132,46 +142,24 @@ impl State {
                 .into(),
         );
         let book = row.and_then(|row| row.book.as_deref());
-        let own_ids: HashSet<&str> = if let Some(known_ids) = &inspection.own_order_ids {
-            slices
-                .market
-                .orders
-                .iter()
-                .map(|order| order.order_id.as_str())
-                .chain(known_ids.iter().map(String::as_str))
-                .collect()
-        } else {
-            HashSet::new()
-        };
+        let offers = visible_offers(slices, inspection);
 
-        let (sells, buys) = book.map_or_else(
-            || (Vec::new(), Vec::new()),
-            |book| {
-                let sells = book.sells.iter();
-                let buys = book.buys.iter();
-                let mut rows = [Vec::new(), Vec::new()];
-                for (dest, offers) in rows.iter_mut().zip([sells, buys]) {
-                    for offer in offers.filter(|offer| {
-                        inspection.own_order_ids.is_none()
-                            || offer.id.as_deref().is_some_and(|id| !own_ids.contains(id))
-                    }) {
-                        let quote = offer.quote;
-                        let presence = match offer.status {
-                            OnlineStatus::Online => "Online",
-                            OnlineStatus::InGame => "In game",
-                        };
-                        dest.push(listing_card(
-                            quote.platinum,
-                            quote.per_trade,
-                            quote.stock,
-                            presence,
-                        ));
-                    }
-                }
-                let [sells, buys] = rows;
-                (sells, buys)
-            },
-        );
+        let mut best = [None, None];
+        let mut rows = [Vec::new(), Vec::new()];
+        for (side, (dest, offers)) in rows.iter_mut().zip(&offers).enumerate() {
+            for offer in offers {
+                best[side].get_or_insert((offer.platinum, offer.lot));
+                dest.push(listing_card(
+                    offer.platinum,
+                    offer.lot,
+                    offer.stock,
+                    offer.presence,
+                    offer.trader.as_deref(),
+                ));
+            }
+        }
+        let [sells, buys] = rows;
+        self.note_book(book.is_some(), best);
         ui.set_public_listings_sell_status(
             if book.is_some() && sells.is_empty() {
                 "No eligible sell listings"
@@ -194,14 +182,74 @@ impl State {
         if model_changed(&ui.get_public_listings_buys(), &buys) {
             ui.set_public_listings_buys(ModelRc::new(VecModel::from(buys)));
         }
+        self.refresh_composer(ui, slices, inspection);
     }
+}
+
+/// One displayed listing, as the rows and the whisper callback both need it.
+struct Offer {
+    platinum: u32,
+    lot: u32,
+    stock: u32,
+    presence: &'static str,
+    /// The trader's plain name, held here only to draw the row and compose a copied whisper.
+    trader: Option<String>,
+}
+
+/// The listings shown for the open book, sells then buys, without the user's own orders when the
+/// popup excludes them. The rows and the whisper callback index into the same lists.
+fn visible_offers(slices: &runtime::Slices, inspection: &Inspection) -> [Vec<Offer>; 2] {
+    let row = slices
+        .selling
+        .public_books
+        .iter()
+        .find(|row| row.key == inspection.key);
+    let Some(book) = row.and_then(|row| row.book.as_deref()) else {
+        return [Vec::new(), Vec::new()];
+    };
+    let own_ids: HashSet<&str> = if let Some(known_ids) = &inspection.own_order_ids {
+        slices
+            .market
+            .orders
+            .iter()
+            .map(|order| order.order_id.as_str())
+            .chain(known_ids.iter().map(String::as_str))
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    [&book.sells, &book.buys].map(|offers| {
+        offers
+            .iter()
+            .filter(|offer| {
+                inspection.own_order_ids.is_none()
+                    || offer.id.as_deref().is_some_and(|id| !own_ids.contains(id))
+            })
+            .map(|offer| Offer {
+                platinum: offer.quote.platinum,
+                lot: offer.quote.per_trade,
+                stock: offer.quote.stock,
+                presence: match offer.status {
+                    OnlineStatus::Online => "Online",
+                    OnlineStatus::InGame => "In game",
+                },
+                trader: offer.trader.clone(),
+            })
+            .collect()
+    })
 }
 
 fn model_changed(model: &ModelRc<PublicListingCard>, rows: &[PublicListingCard]) -> bool {
     model.row_count() != rows.len() || model.iter().zip(rows).any(|(old, new)| old != *new)
 }
 
-fn listing_card(platinum: u32, lot: u32, stock: u32, presence: &str) -> PublicListingCard {
+fn listing_card(
+    platinum: u32,
+    lot: u32,
+    stock: u32,
+    presence: &str,
+    trader: Option<&str>,
+) -> PublicListingCard {
     let unit = if platinum.is_multiple_of(lot) {
         format!("{}p / unit", platinum / lot)
     } else {
@@ -220,10 +268,13 @@ fn listing_card(platinum: u32, lot: u32, stock: u32, presence: &str) -> PublicLi
         trade: format!("{platinum}p / {lot}").into(),
         stock: format!("{stock} in stock").into(),
         presence: presence.into(),
+        trader: trader.unwrap_or_default().into(),
     }
 }
 
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
+    composer::wire(ui, state);
+    wire_whisper(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_public_listings_inventory(move |id, buy| {
         let Some(state) = weak.upgrade() else { return };
@@ -323,5 +374,42 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                 .runtime
                 .dispatch(SellingIntent::RefreshPublicBook(inspection.key.clone()));
         }
+    });
+}
+
+/// Composes a row's whisper only when its Copy button asks for it.
+fn wire_whisper(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.on_public_listings_whisper(move |buying, index| {
+        let Some(state) = weak.upgrade() else {
+            return Default::default();
+        };
+        let inspection = state.public_listings.borrow();
+        let Some(inspection) = inspection.as_ref() else {
+            return Default::default();
+        };
+        let mut offers = visible_offers(&state.slices.borrow(), inspection);
+        let side = usize::from(buying);
+        let Some(offer) = usize::try_from(index)
+            .ok()
+            .and_then(|index| offers[side].get_mut(index))
+        else {
+            return Default::default();
+        };
+        offer
+            .trader
+            .as_deref()
+            .map(|trader| {
+                composer::whisper_message(
+                    trader,
+                    // A sell listing is a trader selling, so the message buys.
+                    side == 0,
+                    &inspection.name,
+                    (inspection.key.rank, inspection.key.subtype.as_deref()),
+                    (offer.lot, offer.platinum),
+                )
+            })
+            .unwrap_or_default()
+            .into()
     });
 }

@@ -425,6 +425,31 @@ export component MainWindow inherits Window {
     in property <[PublicListingCard]> public-listings-buys;
     in property <string> public-listings-sell-status;
     in property <string> public-listings-buy-status;
+    in property <bool> public-listings-order-buy;
+    in-out property <bool> public-listings-order-visible: true;
+    in-out property <string> public-listings-item-text;
+    in property <[string]> public-listings-item-suggestions;
+    in property <[string]> public-listings-rank-options;
+    in-out property <int> public-listings-rank-index;
+    in property <[string]> public-listings-subtype-options;
+    in-out property <int> public-listings-subtype-index;
+    in property <string> public-listings-price-label: "Price per unit";
+    in-out property <string> public-listings-price;
+    in property <string> public-listings-price-placeholder: "e.g. 120";
+    in-out property <string> public-listings-quantity;
+    in property <string> public-listings-total;
+    in property <string> public-listings-order-message;
+    in property <string> public-listings-order-result;
+    in property <bool> public-listings-can-post;
+    in property <bool> public-listings-order-pending;
+    callback public-listings-order-side(bool);
+    callback public-listings-item-edited(string);
+    callback public-listings-item-chosen(int);
+    callback public-listings-rank-chosen(int);
+    callback public-listings-subtype-chosen(int);
+    callback public-listings-fields-edited();
+    callback public-listings-post();
+    callback public-listings-whisper(bool, int) -> string;
     callback public-listings-inventory(string, bool);
     callback public-listings-compare(string);
     callback public-listings-close();
@@ -1292,8 +1317,33 @@ export component MainWindow inherits Window {
         opening-buy: root.public-listings-buy;
         sell-rows: root.public-listings-sells; buy-rows: root.public-listings-buys;
         sell-status: root.public-listings-sell-status; buy-status: root.public-listings-buy-status;
+        order-buy: root.public-listings-order-buy;
+        order-visible <=> root.public-listings-order-visible;
+        item-text <=> root.public-listings-item-text;
+        item-suggestions: root.public-listings-item-suggestions;
+        rank-options: root.public-listings-rank-options;
+        rank-index <=> root.public-listings-rank-index;
+        subtype-options: root.public-listings-subtype-options;
+        subtype-index <=> root.public-listings-subtype-index;
+        price-label: root.public-listings-price-label;
+        price <=> root.public-listings-price;
+        price-placeholder: root.public-listings-price-placeholder;
+        quantity <=> root.public-listings-quantity;
+        total: root.public-listings-total;
+        order-message: root.public-listings-order-message;
+        order-result: root.public-listings-order-result;
+        can-post: root.public-listings-can-post;
+        order-pending: root.public-listings-order-pending;
         close => { root.public-listings-close(); }
         refresh => { root.public-listings-refresh(); }
+        order-side(buy) => { root.public-listings-order-side(buy); }
+        item-edited(text) => { root.public-listings-item-edited(text); }
+        item-chosen(index) => { root.public-listings-item-chosen(index); }
+        rank-chosen(index) => { root.public-listings-rank-chosen(index); }
+        subtype-chosen(index) => { root.public-listings-subtype-chosen(index); }
+        fields-edited => { root.public-listings-fields-edited(); }
+        post => { root.public-listings-post(); }
+        whisper(buying, index) => { return root.public-listings-whisper(buying, index); }
     }
 
     if root.startup-loading: Rectangle {

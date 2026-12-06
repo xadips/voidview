@@ -1,5 +1,5 @@
 //! Admission and dispatch for market order operations.
-use super::super::OrderSide;
+use super::super::{BuyOrderRequest, OrderSide};
 use super::{
     Arc, Ctx, Holdings, ITEMS_NOT_LOADED, IntentId, MarketBackend, MarketError, MarketState,
     Outcome, StockEvidence, Write, authorize, available_stock, can_add_lot, refused, set_stock,
@@ -437,6 +437,46 @@ pub(super) fn create_order(
         quantity,
         visible,
         items,
+    };
+    start_write(state, backend, id, String::new(), write, ctx)
+}
+
+/// A buy depends on nothing owned, so it needs a linked account and nothing else; the item table
+/// vets the identity before any request exists.
+pub(super) fn create_buy_order(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    order: BuyOrderRequest,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if let Some(refusal) = write_gate(state, false, false, ctx) {
+        return refusal;
+    }
+    if let Err(reason) = authorize::check_bounds(order.platinum, order.quantity) {
+        return refused(reason);
+    }
+    let Some(items) = state.shared.items() else {
+        return refused(ITEMS_NOT_LOADED);
+    };
+    if let Err(reason) = authorize::authorize_buy(
+        &items,
+        &order.item_id,
+        order.rank,
+        order.subtype.as_deref(),
+        order.per_trade,
+        order.quantity,
+    ) {
+        return refused(reason);
+    }
+    let write = Write::CreateBuy {
+        item_id: order.item_id,
+        rank: order.rank,
+        subtype: order.subtype,
+        per_trade: order.per_trade,
+        platinum: order.platinum,
+        quantity: order.quantity,
+        visible: order.visible,
     };
     start_write(state, backend, id, String::new(), write, ctx)
 }

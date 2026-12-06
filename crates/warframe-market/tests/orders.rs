@@ -2,8 +2,8 @@ mod common;
 
 use common::{FakeTransport, ok, ok_with_token, status};
 use warframe_market::{
-    MarketError, MarketToken, Method, NewSellOrder, OrderKind, create_order, delete_order,
-    list_mine, set_order_quantity, update_order,
+    MarketError, MarketToken, Method, NewBuyOrder, NewSellOrder, OrderKind, create_buy_order,
+    create_order, delete_order, list_mine, set_order_quantity, update_order,
 };
 
 const FAKE_TOKEN: &str = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.";
@@ -547,4 +547,136 @@ fn listing_strings_are_json_escaped() {
     let body: serde_json::Value = serde_json::from_slice(seen[0].body.as_ref().unwrap()).unwrap();
     assert_eq!(body["itemId"], "item\nname");
     assert_eq!(body["subtype"], "variant\tname");
+}
+
+#[test]
+fn a_buy_order_posts_the_buy_type_with_its_contextual_fields() {
+    let transport = FakeTransport::new(vec![ok(r#"{"data":{}}"#), ok(r#"{"data":{}}"#)]);
+    create_buy_order(
+        &transport,
+        &token(),
+        NewBuyOrder {
+            item_id: "54a73e65e779893a797fff33",
+            platinum: 1,
+            quantity: 1,
+            visible: false,
+            rank: None,
+            subtype: None,
+            per_trade: None,
+        },
+    )
+    .expect("posted");
+    create_buy_order(
+        &transport,
+        &token(),
+        NewBuyOrder {
+            item_id: "relic",
+            platinum: 7,
+            quantity: 4,
+            visible: true,
+            rank: Some(5),
+            subtype: Some("radiant"),
+            per_trade: Some(1),
+        },
+    )
+    .expect("posted");
+    let seen = transport.seen();
+    assert_eq!(seen.len(), 2);
+    for request in &seen {
+        assert_eq!(request.method, Method::Post);
+        assert!(request.url.ends_with("/order"));
+        assert!(request.token.is_some());
+    }
+    let body = |i: usize| {
+        std::str::from_utf8(seen[i].body.as_ref().unwrap())
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        body(0),
+        r#"{"itemId":"54a73e65e779893a797fff33","type":"buy","platinum":1,"quantity":1,"visible":false}"#
+    );
+    assert_eq!(
+        body(1),
+        r#"{"itemId":"relic","type":"buy","platinum":7,"quantity":4,"visible":true,"rank":5,"subtype":"radiant","perTrade":1}"#
+    );
+}
+
+#[test]
+fn a_buy_outside_the_api_bounds_is_refused_without_asking() {
+    let plain = NewBuyOrder {
+        item_id: "item",
+        platinum: 5,
+        quantity: 1,
+        visible: true,
+        rank: None,
+        subtype: None,
+        per_trade: None,
+    };
+    for order in [
+        NewBuyOrder {
+            platinum: 0,
+            ..plain
+        },
+        NewBuyOrder {
+            platinum: 900_001,
+            ..plain
+        },
+        NewBuyOrder {
+            quantity: 0,
+            ..plain
+        },
+        NewBuyOrder {
+            quantity: 10_000,
+            ..plain
+        },
+        NewBuyOrder {
+            item_id: "",
+            ..plain
+        },
+        NewBuyOrder {
+            item_id: r#"a","type":"sell"#,
+            ..plain
+        },
+        NewBuyOrder {
+            subtype: Some(""),
+            ..plain
+        },
+        NewBuyOrder {
+            per_trade: Some(0),
+            ..plain
+        },
+    ] {
+        let transport = FakeTransport::new(vec![]);
+        assert_eq!(
+            create_buy_order(&transport, &token(), order).unwrap_err(),
+            MarketError::Rejected
+        );
+        assert!(transport.seen().is_empty());
+    }
+}
+
+#[test]
+fn a_buy_maps_statuses_like_a_sell() {
+    let order = NewBuyOrder {
+        item_id: "item",
+        platinum: 5,
+        quantity: 1,
+        visible: true,
+        rank: None,
+        subtype: None,
+        per_trade: None,
+    };
+    for (code, expected) in [
+        (401, MarketError::Unauthorized),
+        (422, MarketError::Rejected),
+        (429, MarketError::RateLimited),
+        (500, MarketError::Unreachable),
+    ] {
+        let transport = FakeTransport::new(vec![status(code)]);
+        assert_eq!(
+            create_buy_order(&transport, &token(), order).unwrap_err(),
+            expected
+        );
+    }
 }

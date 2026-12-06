@@ -235,6 +235,10 @@ export struct PublicListingCard {
     trade: string,
     stock: string,
     presence: string,
+    // The trader's plain in-game name, empty when it cannot be shown or whispered. The name is held
+    // in memory in the book and in the UI's listing rows for display; it is never persisted, logged
+    // or put in errors; BookOrder's Debug redacts it.
+    trader: string,
 }
 
 export struct MarketOrderCard {

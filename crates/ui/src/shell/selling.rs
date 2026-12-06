@@ -65,7 +65,7 @@ impl TradeSubmission {
     }
 }
 
-fn market_failure_text(error: &IntentError) -> String {
+pub(super) fn market_failure_text(error: &IntentError) -> String {
     match error {
         IntentError::Backend(BackendError::Market(error)) => {
             runtime::market::failure_message(*error).to_owned()
@@ -74,7 +74,7 @@ fn market_failure_text(error: &IntentError) -> String {
     }
 }
 
-fn publish_outcome_uncertain(error: &IntentError) -> bool {
+pub(super) fn publish_outcome_uncertain(error: &IntentError) -> bool {
     matches!(
         error,
         IntentError::Backend(BackendError::Market(
@@ -616,15 +616,16 @@ fn inventory_inputs<'a>(
     }
 }
 fn inventory_publish_limit(slices: &runtime::Slices, inventory: &InventoryState) -> (u32, u32) {
+    publish_limit(slices, inventory, &inventory.trade)
+}
+
+/// The lot size and the most units that can be listed for a collection row, rounded down to whole
+/// lots. Zero when the row is not verifiably listable.
+fn publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> (u32, u32) {
     use runtime::market::LinkState;
     use runtime::selling::SetEvidence;
 
-    let Some(row) = slices
-        .selling
-        .rows
-        .iter()
-        .find(|row| row.item.id == inventory.trade)
-    else {
+    let Some(row) = slices.selling.rows.iter().find(|row| row.item.id == row_id) else {
         return (1, 0);
     };
     let lot = row.listing_per_trade.unwrap_or(1).max(1);
@@ -651,6 +652,103 @@ fn inventory_publish_limit(slices: &runtime::Slices, inventory: &InventoryState)
         _ => 0,
     };
     (lot, allowed / lot * lot)
+}
+
+/// Why a sell's price and quantity cannot be published as typed.
+pub(super) enum PublishIssue {
+    Invalid,
+    Limit { allowed: u32, lot: u32 },
+    Adjusted(u32),
+}
+
+impl PublishIssue {
+    pub(super) fn message(&self) -> String {
+        match self {
+            Self::Invalid => "Enter a positive price and quantity within market limits.".into(),
+            Self::Limit { allowed, lot } => {
+                format!("Up to {allowed} verified units can be listed in lots of {lot}.")
+            }
+            Self::Adjusted(rounded) => {
+                format!("Adjusted to {rounded} units. Review the lot and publish again.")
+            }
+        }
+    }
+}
+
+/// Applies the lot rounding and the holding limit to a typed price and quantity. The Trade panel
+/// and the order composer publish through this one check.
+pub(super) fn check_publish(
+    (lot, allowed): (u32, u32),
+    price: Option<u32>,
+    quantity: Option<u32>,
+) -> Result<(u32, u32), PublishIssue> {
+    let (Some(platinum), Some(quantity)) = (price, quantity) else {
+        return Err(PublishIssue::Invalid);
+    };
+    let rounded = quantity / lot * lot;
+    if rounded == 0 || rounded > allowed {
+        return Err(PublishIssue::Limit { allowed, lot });
+    }
+    if rounded != quantity {
+        return Err(PublishIssue::Adjusted(rounded));
+    }
+    Ok((platinum, rounded))
+}
+
+/// The authorized create for a collection row: a set from its components, anything else as one
+/// listing. The runtime re-checks all of it.
+pub(super) fn publish_intent(
+    slices: &runtime::Slices,
+    row_id: String,
+    platinum: u32,
+    quantity: u32,
+    visible: bool,
+) -> MarketIntent {
+    if slices
+        .market
+        .listable_sets
+        .iter()
+        .any(|set| set.row_id == row_id)
+    {
+        MarketIntent::CreateSetOrder {
+            row_id,
+            platinum,
+            quantity,
+            visible,
+        }
+    } else {
+        MarketIntent::CreateOrder {
+            row_id,
+            platinum,
+            quantity,
+            visible,
+        }
+    }
+}
+
+impl State {
+    /// The lot size and holding limit for a row, or why the Trade panel's own gates refuse a
+    /// publish right now.
+    pub(super) fn sell_limit(
+        &self,
+        slices: &runtime::Slices,
+        row_id: &str,
+    ) -> Result<(u32, u32), &'static str> {
+        let inventory = self.inventory.borrow();
+        if inventory.needs_reconciliation {
+            return Err("Refresh account orders before posting another order.");
+        }
+        Ok(publish_limit(slices, &inventory, row_id))
+    }
+
+    /// After a publish whose outcome is unknown, no further order is created until the account's
+    /// orders have been read again.
+    pub(super) fn mark_publish_uncertain(&self) {
+        let mut inventory = self.inventory.borrow_mut();
+        inventory.needs_reconciliation = true;
+        inventory.orders_error =
+            Some("Refresh account orders to check whether the listing was created.".into());
+    }
 }
 
 fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> u32 {

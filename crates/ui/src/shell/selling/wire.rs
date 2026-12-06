@@ -412,30 +412,20 @@ fn wire_trade_submit(ui: &MainWindow, state: &Rc<State>) {
         {
             return;
         }
-        let (lot, allowed) = inventory_publish_limit(&state.slices.borrow(), &inventory);
+        let limit = inventory_publish_limit(&state.slices.borrow(), &inventory);
         let price = crate::market::positive(&ui.get_selling_trade_price(), MAX_ORDER_PLATINUM);
         let quantity =
             crate::market::positive(&ui.get_selling_trade_quantity(), MAX_ORDER_QUANTITY);
-        let (Some(platinum), Some(quantity)) = (price, quantity) else {
-            ui.set_selling_trade_validation(
-                "Enter a positive price and quantity within market limits.".into(),
-            );
-            return;
+        let (platinum, rounded) = match check_publish(limit, price, quantity) {
+            Ok(checked) => checked,
+            Err(issue) => {
+                if let PublishIssue::Adjusted(rounded) = &issue {
+                    ui.set_selling_trade_quantity(rounded.to_string().into());
+                }
+                ui.set_selling_trade_validation(issue.message().into());
+                return;
+            }
         };
-        let rounded = quantity / lot * lot;
-        if rounded == 0 || rounded > allowed {
-            ui.set_selling_trade_validation(
-                format!("Up to {allowed} verified units can be listed in lots of {lot}.").into(),
-            );
-            return;
-        }
-        if rounded != quantity {
-            ui.set_selling_trade_quantity(rounded.to_string().into());
-            ui.set_selling_trade_validation(
-                format!("Adjusted to {rounded} units. Review the lot and publish again.").into(),
-            );
-            return;
-        }
         ui.set_selling_trade_validation("".into());
         let row_id = inventory.trade.clone();
         let visible = ui.get_selling_trade_visible();
@@ -448,28 +438,7 @@ fn wire_trade_submit(ui: &MainWindow, state: &Rc<State>) {
             prior_orders: inventory.trade_orders.clone(),
         };
         drop(inventory);
-        let create_set = state
-            .slices
-            .borrow()
-            .market
-            .listable_sets
-            .iter()
-            .any(|set| set.row_id == row_id);
-        let intent = if create_set {
-            MarketIntent::CreateSetOrder {
-                row_id,
-                platinum,
-                quantity: rounded,
-                visible,
-            }
-        } else {
-            MarketIntent::CreateOrder {
-                row_id,
-                platinum,
-                quantity: rounded,
-                visible,
-            }
-        };
+        let intent = publish_intent(&state.slices.borrow(), row_id, platinum, rounded, visible);
         if let Some(id) = state.market_dispatch(intent, false) {
             state.inventory.borrow_mut().pending_trade = Some((id, submission));
             ui.set_selling_trade_pending(true);
