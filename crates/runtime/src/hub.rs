@@ -152,9 +152,26 @@ struct HubState {
     active: std::collections::HashSet<IntentId>,
 }
 
+impl HubState {
+    fn bump(&mut self, index: usize) {
+        self.epochs[index] = Epoch(self.epochs[index].0 + 1);
+    }
+}
+
 struct Subscriber {
     pending: AtomicBool,
     notify: Box<dyn Fn() + Send + Sync>,
+}
+
+impl Subscriber {
+    /// Calls the consumer unless a wake-up is already pending. A panicking callback is contained.
+    fn wake(&self) {
+        if !self.pending.swap(true, Ordering::SeqCst) {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                (self.notify)();
+            }));
+        }
+    }
 }
 
 pub(crate) struct Hub {
@@ -185,7 +202,7 @@ impl Hub {
             let mut state = lock(&self.state);
             for update in updates {
                 let index = update.id().index();
-                state.epochs[index] = Epoch(state.epochs[index].0 + 1);
+                state.bump(index);
                 update.apply(&mut state.slices);
                 any = true;
             }
@@ -209,7 +226,7 @@ impl Hub {
                 false
             } else {
                 let index = SliceId::OverlayScanStatus.index();
-                state.epochs[index] = Epoch(state.epochs[index].0 + 1);
+                state.bump(index);
                 state.slices.overlay_scan_status = Arc::new(result);
                 true
             }
@@ -281,11 +298,7 @@ impl Hub {
             subscribers.iter().filter_map(Weak::upgrade).collect()
         };
         for subscriber in live {
-            if !subscriber.pending.swap(true, Ordering::SeqCst) {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    (subscriber.notify)();
-                }));
-            }
+            subscriber.wake();
         }
     }
 }
@@ -327,11 +340,7 @@ impl Subscription {
     }
 
     fn wake(&self) {
-        if !self.subscriber.pending.swap(true, Ordering::SeqCst) {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                (self.subscriber.notify)();
-            }));
-        }
+        self.subscriber.wake();
     }
 }
 

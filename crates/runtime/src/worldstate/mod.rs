@@ -119,14 +119,14 @@ impl WorldstateAttempt {
         let clock = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |now| u64::try_from(now.as_nanos()).unwrap_or(u64::MAX));
-        let mut previous = LAST.load(Ordering::Relaxed);
-        let order = loop {
-            let next = clock.max(previous.saturating_add(1));
-            match LAST.compare_exchange_weak(previous, next, Ordering::Relaxed, Ordering::Relaxed) {
-                Ok(_) => break next,
-                Err(actual) => previous = actual,
-            }
-        };
+        let next = |previous: u64| clock.max(previous.saturating_add(1));
+        // The closure always answers, so the update cannot fail; both arms carry the prior value.
+        let previous = LAST
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |previous| {
+                Some(next(previous))
+            })
+            .unwrap_or_else(|actual| actual);
+        let order = next(previous);
         Self { started_ms, order }
     }
 }

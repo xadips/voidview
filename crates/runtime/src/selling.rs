@@ -463,6 +463,26 @@ fn priced(
     row
 }
 
+fn selling_row(
+    row: &CollectionRow,
+    items: &MarketItems,
+    listing: &warframe_market::Listing<'_>,
+    prices: Option<&Arc<PriceTable>>,
+    set: SetEvidence,
+    set_components: Arc<[SetComponent]>,
+) -> SellingRow {
+    SellingRow {
+        item: priced(row, items, listing, prices),
+        listing_id: listing.item_id.to_owned(),
+        listing_rank: listing.rank,
+        listing_subtype: listing.subtype.map(str::to_owned),
+        listing_per_trade: listing.per_trade,
+        listing_slug: items.public_slug(listing.item_id).map(str::to_owned),
+        set,
+        set_components,
+    }
+}
+
 fn set_rows(
     inputs: &Inputs<'_>,
     items: &MarketItems,
@@ -567,16 +587,14 @@ fn set_rows(
                 },
                 ..CollectionRow::default()
             };
-            Some(SellingRow {
-                item: priced(&base, items, &listing, inputs.prices),
-                listing_id: listing.item_id.to_owned(),
-                listing_rank: listing.rank,
-                listing_subtype: listing.subtype.map(str::to_owned),
-                listing_per_trade: listing.per_trade,
-                listing_slug: items.public_slug(listing.item_id).map(str::to_owned),
-                set: evidence,
-                set_components: components.into(),
-            })
+            Some(selling_row(
+                &base,
+                items,
+                &listing,
+                inputs.prices,
+                evidence,
+                components.into(),
+            ))
         })
         .collect()
 }
@@ -711,16 +729,14 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             let Some(listing) = listing else {
                 continue;
             };
-            rows.push(SellingRow {
-                item: priced(row, items, listing, inputs.prices),
-                listing_id: listing.item_id.to_owned(),
-                listing_rank: listing.rank,
-                listing_subtype: listing.subtype.map(str::to_owned),
-                listing_per_trade: listing.per_trade,
-                listing_slug: items.public_slug(listing.item_id).map(str::to_owned),
-                set: SetEvidence::None,
-                set_components: Arc::from([]),
-            });
+            rows.push(selling_row(
+                row,
+                items,
+                listing,
+                inputs.prices,
+                SetEvidence::None,
+                Arc::from([]),
+            ));
         }
         let sets = set_rows(
             inputs,

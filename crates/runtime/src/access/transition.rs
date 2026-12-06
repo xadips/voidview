@@ -200,6 +200,28 @@ fn save_setup(
     Outcome::Accepted
 }
 
+/// The `SetupFinished` event an upgrade reports: never a downgrade, never any capture cleanup.
+fn upgrade_finished(
+    id: IntentId,
+    setup: PersistedSetup,
+    mode_change: bool,
+    stopped: Vec<IntentId>,
+    joined: bool,
+    saved: Result<(), BackendError>,
+) -> core::Event {
+    core::Event::Access(Event::SetupFinished {
+        id,
+        setup,
+        downgrade: false,
+        mode_change,
+        stopped,
+        joined,
+        cleanup_attempted: false,
+        cleanup_failed: false,
+        saved,
+    })
+}
+
 /// An upgrade saves before retiring its old monitor. The same worker then joins it off-core.
 fn save_upgrade(
     state: &mut AccessState,
@@ -212,17 +234,7 @@ fn save_upgrade(
     let commands = ctx.command_sender();
     let backend = Arc::clone(backend);
     let failed = BackendError::Store("the setup worker failed unexpectedly".into());
-    let fallback = core::Event::Access(Event::SetupFinished {
-        id,
-        setup,
-        downgrade: false,
-        mode_change: false,
-        stopped: Vec::new(),
-        joined: true,
-        cleanup_attempted: false,
-        cleanup_failed: false,
-        saved: Err(failed.clone()),
-    });
+    let fallback = upgrade_finished(id, setup, false, Vec::new(), true, Err(failed.clone()));
     match ctx.spawn(
         "setup-upgrade",
         Capability::Network,
@@ -232,44 +244,14 @@ fn save_upgrade(
             let saved = panic::catch_unwind(AssertUnwindSafe(|| backend.save_setup(&setup)))
                 .unwrap_or(Err(failed.clone()));
             if let Err(error) = saved {
-                return core::Event::Access(Event::SetupFinished {
-                    id,
-                    setup,
-                    downgrade: false,
-                    mode_change: false,
-                    stopped: Vec::new(),
-                    joined: true,
-                    cleanup_attempted: false,
-                    cleanup_failed: false,
-                    saved: Err(error),
-                });
+                return upgrade_finished(id, setup, false, Vec::new(), true, Err(error));
             }
             if commands.send(core::Command::UpgradeSaved(id)).is_ok()
                 && let Ok(retiring) = receive.recv()
             {
-                return core::Event::Access(Event::SetupFinished {
-                    id,
-                    setup,
-                    downgrade: false,
-                    mode_change: true,
-                    stopped: retiring.join(),
-                    joined: true,
-                    cleanup_attempted: false,
-                    cleanup_failed: false,
-                    saved: Ok(()),
-                });
+                return upgrade_finished(id, setup, true, retiring.join(), true, Ok(()));
             }
-            core::Event::Access(Event::SetupFinished {
-                id,
-                setup,
-                downgrade: false,
-                mode_change: false,
-                stopped: Vec::new(),
-                joined: false,
-                cleanup_attempted: false,
-                cleanup_failed: false,
-                saved: Err(failed),
-            })
+            upgrade_finished(id, setup, false, Vec::new(), false, Err(failed))
         },
     ) {
         Ok(()) => {

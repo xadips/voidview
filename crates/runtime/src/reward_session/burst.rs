@@ -373,24 +373,17 @@ pub(crate) fn run(job: &Job, cancel: &CancelToken) -> Finished {
                 attempts,
             };
         }
-        nap(timing.interval, cancel);
+        cancel.sleep(timing.interval);
     };
     // Close the capture session when the burst ends, including during unwinding.
     drop(reader);
     finish(revision, attempts, first_read_started, outcome)
 }
 
-fn nap(total: Duration, cancel: &CancelToken) {
-    cancel.sleep(total);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn cards(names: &[&str]) -> Vec<ReadCard> {
-        names.iter().map(|n| ReadCard::certain(*n)).collect()
-    }
+    use crate::reward_session::cards;
 
     fn constraint(expected: Option<usize>, local: Option<&str>) -> Constraint {
         Constraint {

@@ -1,8 +1,9 @@
 //! Setup persistence, the transition gate and monitor generations, through the public API.
 //! Nothing here touches the real config directory, a display or a game process.
 
+use crate::probe::Probe;
 use crate::setup::setup;
-use crate::wait::{WAIT, wait_until};
+use crate::wait::wait_until;
 
 use std::collections::HashSet;
 use std::sync::atomic::AtomicU64;
@@ -16,50 +17,10 @@ use runtime::access::{
 use runtime::collection::CollectionIntent;
 use runtime::fake::FakeBackend;
 use runtime::{
-    BackendError, Backends, CancelToken, HealthSlice, HealthState, IntentError, IntentId,
-    MemoryFixKind, Observation, Outcome, Runtime, SliceId, Subscription,
+    BackendError, Backends, CancelToken, HealthSlice, HealthState, IntentError, MemoryFixKind,
+    Observation, Outcome, Runtime, SliceId,
 };
 use warframe_acquisition::MemoryAccess;
-
-struct Probe {
-    subscription: Subscription,
-    wakes: mpsc::Receiver<()>,
-    outcomes: Vec<(IntentId, Outcome)>,
-}
-
-impl Probe {
-    fn new(runtime: &Runtime) -> Self {
-        let (wake, wakes) = mpsc::channel();
-        let subscription = runtime.subscribe(move || {
-            let _ = wake.send(());
-        });
-        Self {
-            subscription,
-            wakes,
-            outcomes: Vec::new(),
-        }
-    }
-
-    fn pull(&mut self) {
-        self.wakes.recv_timeout(WAIT).expect("no wake-up");
-        let changes = self.subscription.changes();
-        self.outcomes.extend(changes.outcomes.iter().cloned());
-    }
-
-    fn finish(&mut self, id: IntentId) -> Outcome {
-        loop {
-            let done = self
-                .outcomes
-                .iter()
-                .find(|(i, o)| *i == id && o.is_final())
-                .map(|(_, o)| o.clone());
-            if let Some(outcome) = done {
-                return outcome;
-            }
-            self.pull();
-        }
-    }
-}
 
 /// Starts a runtime in `mode` and waits for the monitor that mode implies.
 fn started(mode: AccessMode) -> (Arc<FakeBackend>, Runtime, Probe) {

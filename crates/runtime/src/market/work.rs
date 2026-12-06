@@ -413,9 +413,13 @@ impl Work {
         if let Some(items) = self.shared.items() {
             return Ok(items);
         }
+        self.fetch_items()
+    }
+
+    /// Fetches the item table and keeps it. The caller holds the `fetching` lock.
+    fn fetch_items(&self) -> Result<Arc<MarketItems>, MarketError> {
         let items = Arc::new(MarketItems::fetch(&self.transport())?);
-        let mut held = lock(&self.shared.items);
-        *held = Some(Arc::clone(&items));
+        *lock(&self.shared.items) = Some(Arc::clone(&items));
         Ok(items)
     }
 
@@ -431,9 +435,7 @@ impl Work {
         if changed {
             return Ok(after.expect("changed implies a table"));
         }
-        let items = Arc::new(MarketItems::fetch(&self.transport())?);
-        *lock(&self.shared.items) = Some(Arc::clone(&items));
-        Ok(items)
+        self.fetch_items()
     }
 
     /// The account as `token` sees it. A refused credential is the account's own state, not a

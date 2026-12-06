@@ -15,6 +15,8 @@ pub mod worldstate;
 
 #[path = "common/lock.rs"]
 mod lock;
+#[path = "common/probe.rs"]
+mod probe;
 #[path = "common/session.rs"]
 mod session;
 #[path = "common/setup.rs"]

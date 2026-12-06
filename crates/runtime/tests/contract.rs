@@ -1,9 +1,9 @@
 //! The runtime contract, exercised through the public API with the fake backend.
 
+use crate::probe::Probe;
 use crate::setup::setup;
 use crate::wait::{WAIT, wait_until};
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -16,64 +16,10 @@ use runtime::collection::{
 use runtime::fake::FakeBackend;
 use runtime::market::MarketIntent;
 use runtime::{
-    BackendError, Backends, CancelToken, Capability, Changes, Epoch, FallbackSecrets, Intent,
-    IntentError, IntentId, Observation, Outcome, OverlayIntent, Runtime, Secret, SecretBacking,
-    SecretError, SecretStore, SliceId, StoreCallError, StoreThread, Subscription,
+    BackendError, Backends, CancelToken, Capability, Epoch, FallbackSecrets, Intent, IntentError,
+    IntentId, Observation, Outcome, OverlayIntent, Runtime, Secret, SecretBacking, SecretError,
+    SecretStore, SliceId, StoreCallError, StoreThread,
 };
-
-struct Probe {
-    subscription: Subscription,
-    wakes: mpsc::Receiver<()>,
-    seen: HashSet<SliceId>,
-    outcomes: Vec<(IntentId, Outcome)>,
-}
-
-impl Probe {
-    fn new(runtime: &Runtime) -> Self {
-        let (wake, wakes) = mpsc::channel();
-        let subscription = runtime.subscribe(move || {
-            let _ = wake.send(());
-        });
-        Self {
-            subscription,
-            wakes,
-            seen: HashSet::new(),
-            outcomes: Vec::new(),
-        }
-    }
-
-    fn pull(&mut self) -> Changes {
-        self.wakes.recv_timeout(WAIT).expect("no wake-up");
-        let changes = self.subscription.changes();
-        self.seen.extend(changes.changed());
-        self.outcomes.extend(changes.outcomes.iter().cloned());
-        changes
-    }
-
-    /// Pulls until every slice has been seen once.
-    fn initial(&mut self) {
-        while self.seen.len() < SliceId::ALL.len() {
-            self.pull();
-        }
-    }
-
-    fn outcomes_of(&self, id: IntentId) -> Vec<Outcome> {
-        self.outcomes
-            .iter()
-            .filter(|(i, _)| *i == id)
-            .map(|(_, o)| o.clone())
-            .collect()
-    }
-
-    fn finish(&mut self, id: IntentId) -> Outcome {
-        loop {
-            if let Some(outcome) = self.outcomes_of(id).into_iter().find(Outcome::is_final) {
-                return outcome;
-            }
-            self.pull();
-        }
-    }
-}
 
 fn start(fake: &Arc<FakeBackend>) -> Runtime {
     Runtime::start(fake.backends()).expect("core thread")

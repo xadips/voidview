@@ -30,7 +30,7 @@ use crate::core::{self, Ctx};
 use crate::hub::SliceUpdate;
 use crate::intent::{IntentError, IntentId, Outcome};
 use crate::model::{AcquisitionStageHealth, BackendError, BackendHealth, HealthSlice, HealthState};
-use crate::slices::MasteryInputs;
+use crate::slices::{MasteryInputs, same_arc};
 use crate::worker::{CancelToken, Capability};
 
 pub use item_data::{
@@ -291,14 +291,8 @@ pub struct OverlayData {
 
 impl PartialEq for OverlayData {
     fn eq(&self, other: &Self) -> bool {
-        fn same<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
-            match (a, b) {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (None, None) => true,
-                _ => false,
-            }
-        }
-        same(&self.catalog, &other.catalog) && same(&self.prices, &other.prices)
+        same_arc(self.catalog.as_ref(), other.catalog.as_ref())
+            && same_arc(self.prices.as_ref(), other.prices.as_ref())
     }
 }
 

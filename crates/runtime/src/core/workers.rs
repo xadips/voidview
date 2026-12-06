@@ -15,7 +15,7 @@ use crate::selling;
 use crate::worker::{Capability, WorkerId};
 use crate::worldstate;
 
-use super::{Command, Core, Ctx, Event};
+use super::{Command, Core, Ctx, Event, inventory_lost};
 
 impl Core {
     pub(super) fn start_overlay(&mut self, intent: Option<IntentId>, preview: bool) -> Outcome {
@@ -132,8 +132,7 @@ impl Core {
                 if let access::Event::MonitorExited { generation, .. } = &e
                     && self.access.monitor_is_live(*generation)
                 {
-                    selling::on_game_lost(&mut self.selling);
-                    self.collection.invalidate_inventory_reads();
+                    inventory_lost(&mut self.selling, &mut self.collection);
                     self.collection.on_game_lost(&mut ctx);
                 }
                 apply_policy = access::on_event(&mut self.access, e, &mut ctx);

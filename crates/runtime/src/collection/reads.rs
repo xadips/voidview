@@ -377,12 +377,7 @@ fn on_inventory_refreshed(
             if let (Some(held), Some(meta)) = (&read.rivens, &read.meta) {
                 let observed_at =
                     u64::try_from(meta.observed_at().unix_seconds()).unwrap_or_default();
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
-                    .unwrap_or_default();
-                let revision = now.max(state.saved_rivens_revision.saturating_add(1));
+                let revision = next_revision(state.saved_rivens_revision);
                 if let Some(saved) =
                     crate::rivens::SavedRivens::from_holdings(held, observed_at, revision)
                     && state
@@ -423,6 +418,16 @@ fn on_inventory_refreshed(
     }
 }
 
+/// A persistence revision: the wall clock in nanoseconds, but always past `previous`.
+fn next_revision(previous: u64) -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
+        .unwrap_or_default();
+    now.max(previous.saturating_add(1))
+}
+
 fn save_accepted_inventory(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
@@ -430,12 +435,7 @@ fn save_accepted_inventory(
     ctx: &mut Ctx<'_>,
 ) {
     if let (Some(snapshot), Some(meta)) = (read.pending_snapshot.take(), read.meta.clone()) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
-            .unwrap_or_default();
-        let revision = now.max(state.saved_collection_revision.saturating_add(1));
+        let revision = next_revision(state.saved_collection_revision);
         state.saved_collection_revision = revision;
         let facts = read.facts.clone();
         let worker = Arc::clone(backend);

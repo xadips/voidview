@@ -94,10 +94,7 @@ fn same_choices(left: &[ReadCard], right: &[ReadCard]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn cards(names: &[&str]) -> Vec<ReadCard> {
-        names.iter().map(|n| ReadCard::certain(*n)).collect()
-    }
+    use crate::reward_session::cards;
 
     #[test]
     fn observer_debounces_show_and_hide() {

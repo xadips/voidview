@@ -310,26 +310,32 @@ fn now(backend: &Arc<dyn InventoryBackend>) -> u64 {
 
 /// Whether a catalogue fetch time has passed the refresh age or is unknown.
 pub fn catalog_is_stale(stamp: Option<u64>, now: u64) -> bool {
-    stamp.is_none_or(|at| now.saturating_sub(at) >= CATALOG_MAX_AGE)
+    older(stamp, now, CATALOG_MAX_AGE)
 }
 
 /// Historical price dumps are published daily. Coverage dates describe the source data;
 /// the last successful fetch determines freshness.
 pub fn bulk_prices_are_stale(stamp: Option<u64>, now: u64) -> bool {
     const DAILY: u64 = 24 * 60 * 60;
-    stamp.is_none_or(|at| now.saturating_sub(at) >= DAILY)
+    older(stamp, now, DAILY)
+}
+
+/// Whether `stamp` is unknown or at least `max` seconds before `now`.
+fn older(stamp: Option<u64>, now: u64, max: u64) -> bool {
+    stamp.is_none_or(|at| now.saturating_sub(at) >= max)
 }
 
 fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
-    let older = |stamp: Option<u64>, max: u64| stamp.is_none_or(|t| now.saturating_sub(t) >= max);
     match kind {
         ItemKind::Catalog => catalog_is_stale(state.items.catalog_stamp, now),
         ItemKind::Relics => older(
             state.items.relics.as_ref().map(|r| r.fetched_unix),
+            now,
             RELIC_CATALOG_MAX_AGE,
         ),
         ItemKind::Recipes => older(
             state.items.recipes.as_ref().map(|r| r.fetched_unix),
+            now,
             CATALOG_MAX_AGE,
         ),
         ItemKind::Prices => state.items.prices.as_ref().is_none_or(|table| {
@@ -339,12 +345,12 @@ fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
             if table.needs_exact_refresh() {
                 let failed_upgrade =
                     attempt.filter(|at| state.items.dump_error.is_some() && Some(*at) >= success);
-                return older(failed_upgrade, LATE_DUMP_RETRY);
+                return older(failed_upgrade, now, LATE_DUMP_RETRY);
             }
             if dump_is_current(table.dump_date(), now) {
                 return bulk_prices_are_stale(success, now);
             }
-            older(success.max(attempt), LATE_DUMP_RETRY)
+            older(success.max(attempt), now, LATE_DUMP_RETRY)
         }),
     }
 }
@@ -414,12 +420,7 @@ pub(super) fn on_cached(
     {
         state.items.attempts.insert(kind, attempt.at_unix);
         let error = attempt.failed.then(|| PERSISTED_FAILURE.to_owned());
-        match kind {
-            ItemKind::Catalog => state.items.catalog_error = error,
-            ItemKind::Relics => state.items.relics_error = error,
-            ItemKind::Recipes => state.items.recipes_error = error,
-            ItemKind::Prices => state.items.dump_error = error,
-        }
+        *state.items.error_mut(kind) = error;
     }
     match cached.value {
         CachedValue::Catalog(Some(CatalogRead {
@@ -756,12 +757,7 @@ pub(super) fn on_panicked(
         state.items.inventory_catalog_refreshing = false;
     }
     state.items.refreshed.remove(&kind);
-    match kind {
-        ItemKind::Catalog => state.items.catalog_error = Some(message.clone()),
-        ItemKind::Relics => state.items.relics_error = Some(message.clone()),
-        ItemKind::Recipes => state.items.recipes_error = Some(message.clone()),
-        ItemKind::Prices => state.items.dump_error = Some(message.clone()),
-    }
+    *state.items.error_mut(kind) = Some(message.clone());
     update_health(state, now(backend), ctx);
     finish_kind(
         state,

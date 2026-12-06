@@ -2,9 +2,10 @@
 //! using a scripted backend without sockets.
 
 use crate::lock::lock;
-use crate::wait::{WAIT, wait_until};
+use crate::probe::Probe;
+use crate::wait::wait_until;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -15,63 +16,10 @@ use runtime::fake::FakeBackend;
 use runtime::worldstate::{
     NO_SOURCE, Timing, WorldstateBackend, WorldstateIntent, WorldstateSlice,
 };
-use runtime::{
-    BackendError, Backends, Changes, IntentError, IntentId, Outcome, Runtime, SliceId, Subscription,
-};
+use runtime::{BackendError, Backends, IntentError, IntentId, Outcome, Runtime, SliceId};
 use warframe_worldstate::{FetchError, Worldstate};
 
-struct Probe {
-    subscription: Subscription,
-    wakes: mpsc::Receiver<()>,
-    seen: HashSet<SliceId>,
-    outcomes: Vec<(IntentId, Outcome)>,
-}
-
 impl Probe {
-    fn new(runtime: &Runtime) -> Self {
-        let (wake, wakes) = mpsc::channel();
-        let subscription = runtime.subscribe(move || {
-            let _ = wake.send(());
-        });
-        Self {
-            subscription,
-            wakes,
-            seen: HashSet::new(),
-            outcomes: Vec::new(),
-        }
-    }
-
-    fn pull(&mut self) -> Changes {
-        self.wakes.recv_timeout(WAIT).expect("no wake-up");
-        let changes = self.subscription.changes();
-        self.seen.extend(changes.changed());
-        self.outcomes.extend(changes.outcomes.iter().cloned());
-        changes
-    }
-
-    fn initial(&mut self) {
-        while self.seen.len() < SliceId::ALL.len() {
-            self.pull();
-        }
-    }
-
-    fn outcomes_of(&self, id: IntentId) -> Vec<Outcome> {
-        self.outcomes
-            .iter()
-            .filter(|(i, _)| *i == id)
-            .map(|(_, o)| o.clone())
-            .collect()
-    }
-
-    fn finish(&mut self, id: IntentId) -> Outcome {
-        loop {
-            if let Some(outcome) = self.outcomes_of(id).into_iter().find(Outcome::is_final) {
-                return outcome;
-            }
-            self.pull();
-        }
-    }
-
     fn accepted(&mut self, id: IntentId) {
         while !self.outcomes_of(id).contains(&Outcome::Accepted) {
             self.pull();

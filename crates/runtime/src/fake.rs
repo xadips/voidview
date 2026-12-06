@@ -29,6 +29,21 @@ use crate::worker::CancelToken;
 
 use platform::lock;
 
+/// Polls every `millis` while `held` is true; cancelling ends the wait with an error.
+pub(crate) fn hold_while(
+    cancel: &CancelToken,
+    millis: u64,
+    mut held: impl FnMut() -> bool,
+) -> Result<(), BackendError> {
+    while held() {
+        if cancel.is_cancelled() {
+            return Err(BackendError::Cancelled);
+        }
+        thread::sleep(Duration::from_millis(millis));
+    }
+    Ok(())
+}
+
 /// What the fake's item data caches hold, fetches return and lookups answer.
 #[derive(Default)]
 struct FakeItemData {
@@ -513,13 +528,21 @@ impl FakeBackend {
             !self.items.panic_fetches.load(Ordering::SeqCst),
             "fake item fetch panic"
         );
-        while self.items.hold_fetches.load(Ordering::SeqCst) {
-            if cancel.is_cancelled() {
-                return Err(BackendError::Cancelled);
-            }
-            thread::sleep(Duration::from_millis(1));
-        }
-        Ok(())
+        hold_while(cancel, 1, || self.items.hold_fetches.load(Ordering::SeqCst))
+    }
+
+    /// Counts a fetch of `kind`, then answers with the scripted result or `missing`.
+    fn scripted_fetch<T: Clone>(
+        &self,
+        kind: ItemKind,
+        cancel: &CancelToken,
+        script: &Mutex<Option<Result<T, BackendError>>>,
+        missing: &'static str,
+    ) -> Result<T, BackendError> {
+        self.begin_fetch(kind, cancel)?;
+        lock(script)
+            .clone()
+            .unwrap_or_else(|| Err(BackendError::Unavailable(missing.into())))
     }
 }
 
@@ -537,10 +560,12 @@ impl ItemData for FakeBackend {
         _now: u64,
         cancel: &CancelToken,
     ) -> Result<CraftCatalogRead, BackendError> {
-        self.begin_fetch(ItemKind::Recipes, cancel)?;
-        lock(&self.items.recipes)
-            .clone()
-            .unwrap_or_else(|| Err(BackendError::Unavailable("fake recipe fetch".into())))
+        self.scripted_fetch(
+            ItemKind::Recipes,
+            cancel,
+            &self.items.recipes,
+            "fake recipe fetch",
+        )
     }
 
     fn now_unix(&self) -> u64 {
@@ -563,10 +588,12 @@ impl ItemData for FakeBackend {
     }
 
     fn fetch_catalog(&self, _now: u64, cancel: &CancelToken) -> Result<CatalogRead, BackendError> {
-        self.begin_fetch(ItemKind::Catalog, cancel)?;
-        lock(&self.items.catalog)
-            .clone()
-            .unwrap_or_else(|| Err(BackendError::Unavailable("fake catalogue fetch".into())))
+        self.scripted_fetch(
+            ItemKind::Catalog,
+            cancel,
+            &self.items.catalog,
+            "fake catalogue fetch",
+        )
     }
 
     fn fetch_relic_catalog(
@@ -574,10 +601,12 @@ impl ItemData for FakeBackend {
         _now: u64,
         cancel: &CancelToken,
     ) -> Result<RelicCatalogRead, BackendError> {
-        self.begin_fetch(ItemKind::Relics, cancel)?;
-        lock(&self.items.relics)
-            .clone()
-            .unwrap_or_else(|| Err(BackendError::Unavailable("fake relic fetch".into())))
+        self.scripted_fetch(
+            ItemKind::Relics,
+            cancel,
+            &self.items.relics,
+            "fake relic fetch",
+        )
     }
 
     fn fetch_price_dump(
@@ -585,10 +614,12 @@ impl ItemData for FakeBackend {
         _now: u64,
         cancel: &CancelToken,
     ) -> Result<PriceTable, BackendError> {
-        self.begin_fetch(ItemKind::Prices, cancel)?;
-        lock(&self.items.dump)
-            .clone()
-            .unwrap_or_else(|| Err(BackendError::Unavailable("fake dump fetch".into())))
+        self.scripted_fetch(
+            ItemKind::Prices,
+            cancel,
+            &self.items.dump,
+            "fake dump fetch",
+        )
     }
 
     fn save_prices(&self, table: &PriceTable) -> Result<(), BackendError> {
@@ -606,11 +637,9 @@ impl ItemData for FakeBackend {
             "fake price lookup panic"
         );
         lock(&self.items.asked).push(market_name.to_owned());
-        while lock(&self.items.hold_lookup).as_deref() == Some(market_name) {
-            if cancel.is_cancelled() {
-                return PriceLookup::Unavailable;
-            }
-            thread::sleep(Duration::from_millis(1));
+        let held = || lock(&self.items.hold_lookup).as_deref() == Some(market_name);
+        if hold_while(cancel, 1, held).is_err() {
+            return PriceLookup::Unavailable;
         }
         lock(&self.items.prices)
             .get(market_name)

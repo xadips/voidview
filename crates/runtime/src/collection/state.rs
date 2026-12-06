@@ -137,65 +137,54 @@ impl CollectionState {
             craft_catalog: self.items.recipes.clone(),
             relic_holdings: self
                 .live_inventory_verified()
-                .then(|| super::RelicHoldings {
-                    rows: self
-                        .rows
-                        .iter()
-                        .filter(|row| row.category == Some(super::Category::Relic))
-                        .cloned()
-                        .collect(),
-                    absence_known: self.checklist_live_facts.as_ref().is_some_and(|facts| {
-                        facts.checklist_absence_known(
-                            "/Lotus/Types/Game/Projections/",
-                            Some(super::Category::Relic),
-                            false,
-                        )
-                    }),
-                }),
+                .then(|| self.relic_holdings(self.checklist_live_facts.as_ref())),
             saved_relic_holdings: (self.verified()
                 && self.snapshot.is_some()
                 && (!self.live_read
                     || self.display_saved
                     || self.inventory == RefreshState::Failed))
-                .then(|| super::RelicHoldings {
-                    rows: self
-                        .rows
-                        .iter()
-                        .filter(|row| row.category == Some(super::Category::Relic))
-                        .cloned()
-                        .collect(),
-                    absence_known: self.saved_facts.as_ref().is_some_and(|facts| {
-                        facts.checklist_absence_known(
-                            "/Lotus/Types/Game/Projections/",
-                            Some(super::Category::Relic),
-                            false,
-                        )
-                    }),
-                }),
+                .then(|| self.relic_holdings(self.saved_facts.as_ref())),
             mastery_helper_holdings: self
                 .live_inventory_verified()
-                .then(|| {
-                    self.checklist_live_facts
-                        .as_ref()
-                        .map(|facts| super::MasteryHelperHoldings {
-                            rows: Arc::clone(&self.rows),
-                            facts: Arc::clone(facts),
-                        })
-                })
+                .then(|| self.mastery_helper_holdings(self.checklist_live_facts.as_ref()))
                 .flatten(),
-            saved_mastery_helper_holdings: self.saved_display_at().and_then(|_| {
-                self.saved_facts
-                    .as_ref()
-                    .map(|facts| super::MasteryHelperHoldings {
-                        rows: Arc::clone(&self.rows),
-                        facts: Arc::clone(facts),
-                    })
-            }),
+            saved_mastery_helper_holdings: self
+                .saved_display_at()
+                .and_then(|_| self.mastery_helper_holdings(self.saved_facts.as_ref())),
             overlay_data: OverlayData {
                 catalog: self.catalog.clone(),
                 prices: self.items.prices.clone(),
             },
         }
+    }
+
+    /// The relics held, and whether one absent from `facts` can be counted as zero.
+    fn relic_holdings(&self, facts: Option<&Arc<MasteryFacts>>) -> super::RelicHoldings {
+        super::RelicHoldings {
+            rows: self
+                .rows
+                .iter()
+                .filter(|row| row.category == Some(super::Category::Relic))
+                .cloned()
+                .collect(),
+            absence_known: facts.is_some_and(|facts| {
+                facts.checklist_absence_known(
+                    "/Lotus/Types/Game/Projections/",
+                    Some(super::Category::Relic),
+                    false,
+                )
+            }),
+        }
+    }
+
+    fn mastery_helper_holdings(
+        &self,
+        facts: Option<&Arc<MasteryFacts>>,
+    ) -> Option<super::MasteryHelperHoldings> {
+        facts.map(|facts| super::MasteryHelperHoldings {
+            rows: Arc::clone(&self.rows),
+            facts: Arc::clone(facts),
+        })
     }
 
     /// The slice to publish at startup, recorded so the first change is compared against it.

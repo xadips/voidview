@@ -2,8 +2,6 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Duration;
 
 use riven::{RivenExport, Sheet};
 
@@ -75,13 +73,7 @@ impl ScriptedRivenData {
     }
 
     fn wait(&self, cancel: &CancelToken) -> Result<(), BackendError> {
-        while self.hold.load(Ordering::SeqCst) {
-            if cancel.is_cancelled() {
-                return Err(BackendError::Cancelled);
-            }
-            thread::sleep(Duration::from_millis(2));
-        }
-        Ok(())
+        crate::fake::hold_while(cancel, 2, || self.hold.load(Ordering::SeqCst))
     }
 
     fn scripted<T>(

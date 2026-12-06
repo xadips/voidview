@@ -61,12 +61,7 @@ impl ItemDataState {
                     .filter(|date| !date.is_empty()),
             ),
         };
-        let error = match kind {
-            ItemKind::Catalog => &self.catalog_error,
-            ItemKind::Relics => &self.relics_error,
-            ItemKind::Recipes => &self.recipes_error,
-            ItemKind::Prices => &self.dump_error,
-        };
+        let error = self.error(kind);
         DatasetFreshness {
             available,
             attempt_unix: self.attempts.get(&kind).copied(),
@@ -80,6 +75,24 @@ impl ItemDataState {
                 .cloned(),
             refreshed: self.refreshed.contains(&kind),
             coverage,
+        }
+    }
+
+    fn error(&self, kind: ItemKind) -> &Option<String> {
+        match kind {
+            ItemKind::Catalog => &self.catalog_error,
+            ItemKind::Relics => &self.relics_error,
+            ItemKind::Recipes => &self.recipes_error,
+            ItemKind::Prices => &self.dump_error,
+        }
+    }
+
+    pub(in crate::collection) fn error_mut(&mut self, kind: ItemKind) -> &mut Option<String> {
+        match kind {
+            ItemKind::Catalog => &mut self.catalog_error,
+            ItemKind::Relics => &mut self.relics_error,
+            ItemKind::Recipes => &mut self.recipes_error,
+            ItemKind::Prices => &mut self.dump_error,
         }
     }
 

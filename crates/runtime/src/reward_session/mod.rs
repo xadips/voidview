@@ -146,6 +146,12 @@ impl ReadCard {
     }
 }
 
+/// Cards read with full confidence, for tests.
+#[cfg(test)]
+pub(crate) fn cards(names: &[&str]) -> Vec<ReadCard> {
+    names.iter().map(|n| ReadCard::certain(*n)).collect()
+}
+
 /// What one read asks for.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadRequest<'a> {

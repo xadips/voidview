@@ -556,10 +556,7 @@ pub(crate) fn on_policy(state: &mut RewardSessionState, policy: AccessPolicy, ct
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn read(names: &[&str]) -> Vec<ReadCard> {
-        names.iter().map(|n| ReadCard::certain(*n)).collect()
-    }
+    use crate::reward_session::cards as read;
 
     #[test]
     fn the_local_card_takes_the_log_as_its_source() {

@@ -6,7 +6,7 @@
 //! stop filtering the moment it disappears, so the effective filters are recomputed from the
 //! current policy and rows rather than remembered.
 
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 
 use warframe_domain::Category;
@@ -320,34 +320,18 @@ pub(crate) fn select(rows: &[CollectionRow], index: &RowIndex, filters: &Effecti
     let row = |i: u32| &rows[i as usize];
     match filters.sort {
         Sort::NameAsc => {}
-        Sort::QuantityDesc => matching.sort_unstable_by(|&a, &b| {
-            row(b)
-                .quantity
-                .cmp(&row(a).quantity)
-                .then_with(|| rank(a).cmp(&rank(b)))
-        }),
+        Sort::QuantityDesc => {
+            matching.sort_unstable_by_key(|&i| (Reverse(row(i).quantity), rank(i)))
+        }
         Sort::CategoryAsc => matching.sort_unstable_by(|&a, &b| {
             category_order(row(a), row(b)).then_with(|| rank(a).cmp(&rank(b)))
         }),
-        Sort::MasteryAsc => matching.sort_unstable_by(|&a, &b| {
-            row(a)
-                .mastery_order()
-                .cmp(&row(b).mastery_order())
-                .then_with(|| rank(a).cmp(&rank(b)))
-        }),
+        Sort::MasteryAsc => matching.sort_unstable_by_key(|&i| (row(i).mastery_order(), rank(i))),
         // An unpriced row sorts below a price of zero.
-        Sort::PlatinumDesc => matching.sort_unstable_by(|&a, &b| {
-            row(b)
-                .platinum
-                .cmp(&row(a).platinum)
-                .then_with(|| rank(a).cmp(&rank(b)))
-        }),
-        Sort::DucatsDesc => matching.sort_unstable_by(|&a, &b| {
-            row(b)
-                .ducats
-                .cmp(&row(a).ducats)
-                .then_with(|| rank(a).cmp(&rank(b)))
-        }),
+        Sort::PlatinumDesc => {
+            matching.sort_unstable_by_key(|&i| (Reverse(row(i).platinum), rank(i)))
+        }
+        Sort::DucatsDesc => matching.sort_unstable_by_key(|&i| (Reverse(row(i).ducats), rank(i))),
     }
     matching
 }

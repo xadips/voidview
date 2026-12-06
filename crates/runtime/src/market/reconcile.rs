@@ -306,7 +306,10 @@ mod tests {
         };
         let maxed = ceilingless(5);
         assert!(at_max_rank(&items, &maxed));
-        assert_eq!(listable_rows(&items, &[maxed.clone()]), [maxed.id]);
+        assert_eq!(
+            listable_rows(&items, std::slice::from_ref(&maxed)),
+            [maxed.id]
+        );
         // A copy part-way up has no listing, and the bare stack lists at rank zero.
         assert!(!at_max_rank(&items, &ceilingless(3)));
         assert!(listable_rows(&items, &[ceilingless(3)]).is_empty());

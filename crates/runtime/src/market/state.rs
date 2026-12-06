@@ -8,6 +8,8 @@ use super::{
     listable_rows, order_row, reconcile_orders,
 };
 
+use crate::slices::same_arc;
+
 #[derive(Default)]
 pub(super) struct PresenceState {
     pub(super) link: Option<Arc<dyn PresenceLink>>,
@@ -37,11 +39,7 @@ pub(super) struct Inputs {
 impl Inputs {
     pub(super) fn same(&self, other: &Self) -> bool {
         fn arcs<T: ?Sized>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
-            match (a, b) {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (None, None) => true,
-                _ => false,
-            }
+            same_arc(a.as_ref(), b.as_ref())
         }
         self.link == other.link
             && self.observed == other.observed

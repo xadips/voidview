@@ -29,6 +29,7 @@ pub use riven as data;
 use crate::hub::SliceUpdate;
 use crate::intent::IntentId;
 use crate::model::BackendError;
+use crate::slices::same_arc;
 use crate::worker::CancelToken;
 
 /// How old the export and the sheet may be before they are refetched.
@@ -288,6 +289,13 @@ impl<T> Held<T> {
         self.error = None;
     }
 
+    /// Installs data read from the cache without clearing an error that fetch already recorded.
+    fn install_keeping_error(&mut self, stamped: Stamped<T>) {
+        let error = self.error.take();
+        self.install(stamped);
+        self.error = error;
+    }
+
     fn stale(&self, now: u64) -> bool {
         self.fetched_unix
             .is_none_or(|fetched| now.saturating_sub(fetched) >= DATA_MAX_AGE)
@@ -333,14 +341,6 @@ pub(crate) struct RivensState {
     published: Option<RivensSlice>,
     /// The slice must be rebuilt: something other than the derived inputs changed.
     dirty: bool,
-}
-
-fn same<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        _ => false,
-    }
 }
 
 impl RivensState {
@@ -414,7 +414,7 @@ fn derive(
     let mut owned = Vec::new();
     let mut revealed = Vec::new();
     let mut unreadable = Vec::new();
-    let mut veiled: BTreeMap<Option<RivenClass>, u32> = BTreeMap::new();
+    let mut veiled = Arc::<[VeiledCount]>::default();
     let mut inventory_complete = holdings.is_some_and(|held| held.complete());
     if let Some(held) = holdings {
         let mut seen: HashMap<(&str, &str), u32> = HashMap::new();
@@ -436,19 +436,7 @@ fn derive(
                 }),
             }
         }
-        for (item_type, count) in held.veiled() {
-            if let Some(class) = riven::veiled_class(item_type) {
-                let total = veiled.entry(class).or_default();
-                if let Some(sum) = total.checked_add(*count) {
-                    *total = sum;
-                } else {
-                    *total = u32::MAX;
-                    inventory_complete = false;
-                }
-            } else {
-                inventory_complete = false;
-            }
-        }
+        (veiled, inventory_complete) = tally(held.veiled(), inventory_complete);
     }
     let weapons: BTreeSet<String> = owned.iter().map(OwnedRiven::weapon_label).collect();
     Derived {
@@ -459,13 +447,34 @@ fn derive(
         sheet: sheet.cloned(),
         owned,
         revealed: revealed.into(),
-        veiled: veiled
-            .into_iter()
-            .map(|(class, count)| VeiledCount { class, count })
-            .collect(),
+        veiled,
         unreadable: unreadable.into(),
         weapons: weapons.into_iter().collect(),
     }
+}
+
+/// Sums the veiled rivens per class. An unknown class, or a sum that saturates, makes the
+/// inventory incomplete.
+fn tally(veiled: &BTreeMap<String, u32>, mut complete: bool) -> (Arc<[VeiledCount]>, bool) {
+    let mut totals = BTreeMap::<Option<RivenClass>, u32>::new();
+    for (item_type, count) in veiled {
+        if let Some(class) = riven::veiled_class(item_type) {
+            let total = totals.entry(class).or_default();
+            if let Some(sum) = total.checked_add(*count) {
+                *total = sum;
+            } else {
+                *total = u32::MAX;
+                complete = false;
+            }
+        } else {
+            complete = false;
+        }
+    }
+    let counts = totals
+        .into_iter()
+        .map(|(class, count)| VeiledCount { class, count })
+        .collect();
+    (counts, complete)
 }
 
 fn derive_saved(
@@ -497,21 +506,7 @@ fn derive_saved(
             }),
         }
     }
-    let mut veiled = BTreeMap::<Option<RivenClass>, u32>::new();
-    let mut inventory_complete = held.complete;
-    for (item_type, count) in &held.veiled {
-        if let Some(class) = riven::veiled_class(item_type) {
-            let total = veiled.entry(class).or_default();
-            if let Some(sum) = total.checked_add(*count) {
-                *total = sum;
-            } else {
-                *total = u32::MAX;
-                inventory_complete = false;
-            }
-        } else {
-            inventory_complete = false;
-        }
-    }
+    let (veiled, inventory_complete) = tally(&held.veiled, held.complete);
     let weapons: BTreeSet<String> = owned.iter().map(OwnedRiven::weapon_label).collect();
     Derived {
         holdings: None,
@@ -520,10 +515,7 @@ fn derive_saved(
         sheet: sheet.cloned(),
         owned,
         revealed: revealed.into(),
-        veiled: veiled
-            .into_iter()
-            .map(|(class, count)| VeiledCount { class, count })
-            .collect(),
+        veiled,
         unreadable: unreadable.into(),
         weapons: weapons.into_iter().collect(),
         inventory_complete,
@@ -541,10 +533,10 @@ pub(crate) fn on_derived(
     let export = state.export.data.clone();
     let sheet = state.sheet.data.clone();
     let derived = &state.derived;
-    let inputs_changed = !same(derived.holdings.as_ref(), holdings)
-        || !same(derived.saved.as_ref(), saved)
-        || !same(derived.export.as_ref(), export.as_ref())
-        || !same(derived.sheet.as_ref(), sheet.as_ref());
+    let inputs_changed = !same_arc(derived.holdings.as_ref(), holdings)
+        || !same_arc(derived.saved.as_ref(), saved)
+        || !same_arc(derived.export.as_ref(), export.as_ref())
+        || !same_arc(derived.sheet.as_ref(), sheet.as_ref());
     if inputs_changed {
         state.derived = saved.map_or_else(
             || derive(holdings, export.as_ref(), sheet.as_ref()),

@@ -247,14 +247,10 @@ fn on_cached(
     }
     match cached.value {
         CachedValue::Export(Some(stamped)) if state.export.data.is_none() => {
-            let error = state.export.error.take();
-            state.export.install(stamped);
-            state.export.error = error;
+            state.export.install_keeping_error(stamped);
         }
         CachedValue::Sheet(Some(stamped)) if state.sheet.data.is_none() => {
-            let error = state.sheet.error.take();
-            state.sheet.install(stamped);
-            state.sheet.error = error;
+            state.sheet.install_keeping_error(stamped);
         }
         _ => {}
     }

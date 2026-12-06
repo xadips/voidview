@@ -172,11 +172,8 @@ impl Ctx<'_> {
         mode_change: bool,
         retire_capture: bool,
     ) -> crate::worker::Retiring {
-        self.workers.retire(|capability| {
-            !policy.allows(capability)
-                || (mode_change && capability == Capability::ProcessPresence)
-                || (retire_capture && capability == Capability::Capture)
-        })
+        self.workers
+            .retire(retains(policy, mode_change, retire_capture))
     }
 
     pub(crate) fn restore_retired(&mut self, retiring: crate::worker::Retiring) {
@@ -189,11 +186,8 @@ impl Ctx<'_> {
         mode_change: bool,
         retire_capture: bool,
     ) {
-        self.workers.cancel_retained(|capability| {
-            !policy.allows(capability)
-                || (mode_change && capability == Capability::ProcessPresence)
-                || (retire_capture && capability == Capability::Capture)
-        });
+        self.workers
+            .cancel_retained(retains(policy, mode_change, retire_capture));
     }
 
     /// Cancels and joins every worker of `capability`, whatever the policy says.
@@ -216,10 +210,6 @@ impl Ctx<'_> {
                 current && queued
             })
         }
-    }
-
-    pub fn running(&self, capability: Capability) -> usize {
-        self.workers.count(capability)
     }
 }
 
@@ -252,6 +242,27 @@ struct Core {
 }
 
 /// Market and Selling must use the same current-generation inventory evidence.
+/// Which workers a transition retires: those the policy no longer allows, the presence monitor on
+/// a mode change, and screen capture when it is being released.
+fn retains(
+    policy: AccessPolicy,
+    mode_change: bool,
+    retire_capture: bool,
+) -> impl FnMut(Capability) -> bool {
+    move |capability| {
+        !policy.allows(capability)
+            || (mode_change && capability == Capability::ProcessPresence)
+            || (retire_capture && capability == Capability::Capture)
+    }
+}
+
+/// The game stopped being a trustworthy source: sold-row evidence is lost and in-flight inventory
+/// reads are stale.
+fn inventory_lost(selling: &mut SellingState, collection: &mut CollectionState) {
+    selling::on_game_lost(selling);
+    collection.invalidate_inventory_reads();
+}
+
 fn market_holdings<'a>(collection: &'a CollectionState, selling: &SellingState) -> Holdings<'a> {
     let mut holdings = collection.holdings();
     holdings.verified = selling.inventory_verified(holdings.verified);

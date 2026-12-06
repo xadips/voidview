@@ -1,57 +1,66 @@
 //! Intent and monitor observation dispatch on the core thread.
 
+use std::sync::Arc;
+use std::time::Instant;
+
 use crate::access;
 use crate::collection;
+use crate::hub::SliceUpdate;
 use crate::intent::{Intent, IntentError, IntentId, Outcome};
 use crate::kiosk_poller;
 use crate::market;
 use crate::monitor;
+use crate::overlay::{
+    OverlayScanRequest, OverlayScanResult, OverlayScanStatus, RivenChatCue, RivenCycleCue,
+};
 use crate::reward_session;
 use crate::rivens;
 use crate::selling;
 use crate::worker::Capability;
 use crate::worldstate;
 
-use super::{Core, Ctx, Observation, market_holdings};
+use super::{Core, Ctx, Observation, inventory_lost, market_holdings};
+
+/// Advances the cycle cue's sequence and builds the update announcing it.
+fn riven_cycle_cue(sequence: &mut u64, observed_at: Option<Instant>) -> SliceUpdate {
+    *sequence = sequence.wrapping_add(1);
+    SliceUpdate::RivenCycle(Arc::new(RivenCycleCue {
+        sequence: *sequence,
+        observed_at,
+    }))
+}
+
+/// Advances the chat cue's sequence and builds the update announcing it.
+fn riven_chat_cue(sequence: &mut u64, observed_at: Option<Instant>) -> SliceUpdate {
+    *sequence = sequence.wrapping_add(1);
+    SliceUpdate::RivenChat(Arc::new(RivenChatCue {
+        sequence: *sequence,
+        observed_at,
+    }))
+}
 
 impl Core {
     pub(super) fn invalidate_overlay_scans(&mut self) {
         self.invalidate_screen_scan();
-        self.riven_chat_sequence = self.riven_chat_sequence.wrapping_add(1);
-        self.hub
-            .publish([crate::hub::SliceUpdate::RivenChat(std::sync::Arc::new(
-                crate::overlay::RivenChatCue {
-                    sequence: self.riven_chat_sequence,
-                    observed_at: None,
-                },
-            ))]);
-        self.riven_cycle_sequence = self.riven_cycle_sequence.wrapping_add(1);
-        self.hub
-            .publish([crate::hub::SliceUpdate::RivenCycle(std::sync::Arc::new(
-                crate::overlay::RivenCycleCue {
-                    sequence: self.riven_cycle_sequence,
-                    observed_at: None,
-                },
-            ))]);
+        let chat = riven_chat_cue(&mut self.riven_chat_sequence, None);
+        self.hub.publish([chat]);
+        let cycle = riven_cycle_cue(&mut self.riven_cycle_sequence, None);
+        self.hub.publish([cycle]);
     }
 
     fn invalidate_screen_scan(&mut self) {
         self.overlay_scan_sequence = self.overlay_scan_sequence.wrapping_add(1);
         self.hub.publish([
-            crate::hub::SliceUpdate::OverlayScan(std::sync::Arc::new(
-                crate::overlay::OverlayScanRequest {
-                    sequence: self.overlay_scan_sequence,
-                    generation: self.overlay_generation,
-                    requested_at: None,
-                },
-            )),
-            crate::hub::SliceUpdate::OverlayScanStatus(std::sync::Arc::new(
-                crate::overlay::OverlayScanResult {
-                    sequence: self.overlay_scan_sequence,
-                    generation: self.overlay_generation,
-                    status: crate::overlay::OverlayScanStatus::Idle,
-                },
-            )),
+            SliceUpdate::OverlayScan(Arc::new(OverlayScanRequest {
+                sequence: self.overlay_scan_sequence,
+                generation: self.overlay_generation,
+                requested_at: None,
+            })),
+            SliceUpdate::OverlayScanStatus(Arc::new(OverlayScanResult {
+                sequence: self.overlay_scan_sequence,
+                generation: self.overlay_generation,
+                status: OverlayScanStatus::Idle,
+            })),
         ]);
     }
 
@@ -71,13 +80,11 @@ impl Core {
         }
         self.overlay_scan_sequence = self.overlay_scan_sequence.wrapping_add(1);
         self.hub
-            .publish([crate::hub::SliceUpdate::OverlayScan(std::sync::Arc::new(
-                crate::overlay::OverlayScanRequest {
-                    sequence: self.overlay_scan_sequence,
-                    generation: self.overlay_generation,
-                    requested_at: Some(std::time::Instant::now()),
-                },
-            ))]);
+            .publish([SliceUpdate::OverlayScan(Arc::new(OverlayScanRequest {
+                sequence: self.overlay_scan_sequence,
+                generation: self.overlay_generation,
+                requested_at: Some(Instant::now()),
+            }))]);
         Outcome::Done
     }
 
@@ -169,8 +176,7 @@ impl Core {
                     kiosk_poller::prepare_retirement(&mut self.kiosk_poller, &mut ctx);
                 }
                 if recheck && self.access.memory_denied() && before.acquire_inventory {
-                    selling::on_game_lost(&mut self.selling);
-                    self.collection.invalidate_inventory_reads();
+                    inventory_lost(&mut self.selling, &mut self.collection);
                 }
                 outcome
             }
@@ -265,20 +271,17 @@ impl Core {
         match observation {
             Observation::GameProcess { running } => {
                 if !running {
-                    selling::on_game_lost(&mut self.selling);
-                    self.collection.invalidate_inventory_reads();
+                    inventory_lost(&mut self.selling, &mut self.collection);
                     self.collection.on_game_lost(&mut ctx);
                 }
                 access::on_game_process(&mut self.access, &backends.access, running, &mut ctx);
                 if running && self.access.memory_denied() && ctx.policy().acquire_inventory {
-                    selling::on_game_lost(&mut self.selling);
-                    self.collection.invalidate_inventory_reads();
+                    inventory_lost(&mut self.selling, &mut self.collection);
                 }
                 ctx.update_health(|h| collection::on_game_process(h, running));
             }
             Observation::GameReplaced => {
-                selling::on_game_lost(&mut self.selling);
-                self.collection.invalidate_inventory_reads();
+                inventory_lost(&mut self.selling, &mut self.collection);
                 self.collection.on_game_lost(&mut ctx);
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
@@ -307,27 +310,18 @@ impl Core {
             }
             Observation::RivenCycle { at } => {
                 if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 5_000 {
-                    self.riven_cycle_sequence = self.riven_cycle_sequence.wrapping_add(1);
-                    ctx.publish(crate::hub::SliceUpdate::RivenCycle(std::sync::Arc::new(
-                        crate::overlay::RivenCycleCue {
-                            sequence: self.riven_cycle_sequence,
-                            observed_at: Some(
-                                at.observed_at.unwrap_or_else(std::time::Instant::now),
-                            ),
-                        },
-                    )));
+                    ctx.publish(riven_cycle_cue(
+                        &mut self.riven_cycle_sequence,
+                        Some(at.observed_at.unwrap_or_else(Instant::now)),
+                    ));
                 }
             }
             Observation::RivenChatPreview { open, at } => {
                 if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 2_000 {
-                    self.riven_chat_sequence = self.riven_chat_sequence.wrapping_add(1);
-                    ctx.publish(crate::hub::SliceUpdate::RivenChat(std::sync::Arc::new(
-                        crate::overlay::RivenChatCue {
-                            sequence: self.riven_chat_sequence,
-                            observed_at: open
-                                .then(|| at.observed_at.unwrap_or_else(std::time::Instant::now)),
-                        },
-                    )));
+                    ctx.publish(riven_chat_cue(
+                        &mut self.riven_chat_sequence,
+                        open.then(|| at.observed_at.unwrap_or_else(Instant::now)),
+                    ));
                 }
             }
             Observation::Kiosk { event, at } => {
