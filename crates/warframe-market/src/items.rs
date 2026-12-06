@@ -304,7 +304,7 @@ impl MarketItems {
 
     /// Resolve a holding without confusing a set with its built item or selecting arbitrarily
     /// among multiple public identities. The row's rank must fit the public ceiling.
-    pub fn holding_listing(&self, id: &str, _max_rank: Option<u32>) -> Option<Listing<'_>> {
+    pub fn holding_listing(&self, id: &str) -> Option<Listing<'_>> {
         let (path, rank) = match id.split_once('#') {
             Some((path, rank)) => (path, Some(rank.parse::<u32>().ok()?)),
             None => (id, None),
@@ -451,7 +451,7 @@ impl MarketItems {
                 let path = item.game_ref.as_deref().ok_or(MarketError::Malformed)?;
                 if entry.is_set
                     || self
-                        .holding_listing(path, None)
+                        .holding_listing(path)
                         .is_none_or(|listing| listing.item_id != item.id)
                 {
                     return Err(MarketError::Malformed);
@@ -660,7 +660,7 @@ impl ItemEntry {
 }
 
 /// Largest accepted item-set response body.
-const MAX_SET_BYTES: usize = 512 * 1024;
+pub const MAX_SET_BYTES: usize = 512 * 1024;
 
 /// A relic refinement's two vocabularies: the metal tier the game suffixes onto the path, and the
 /// lowercase subtype the market publishes. These four pairs are the whole vocabulary in both

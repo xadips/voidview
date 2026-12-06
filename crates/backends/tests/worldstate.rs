@@ -1,68 +1,17 @@
 //! Live worldstate adapter against a loopback server.
+#[path = "../../runtime/tests/common/probe.rs"]
+pub mod probe;
 #[path = "../../runtime/tests/common/wait.rs"]
 pub mod wait;
 use backends::worldstate::LiveWorldstate;
+use probe::Probe;
 use runtime::fake::FakeBackend;
 use runtime::worldstate::{Timing, WorldstateBackend, WorldstateIntent, WorldstateSlice};
-use runtime::{Backends, Changes, IntentId, Outcome, Runtime, SliceId, Subscription};
-use std::collections::HashSet;
+use runtime::{Backends, Outcome, Runtime};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 use wait::{WAIT, wait_until};
 const FIXTURE: &[u8] = include_bytes!("../../warframe-worldstate/tests/fixtures/worldstate.json");
-
-struct Probe {
-    subscription: Subscription,
-    wakes: mpsc::Receiver<()>,
-    seen: HashSet<SliceId>,
-    outcomes: Vec<(IntentId, Outcome)>,
-}
-
-impl Probe {
-    fn new(runtime: &Runtime) -> Self {
-        let (wake, wakes) = mpsc::channel();
-        let subscription = runtime.subscribe(move || {
-            let _ = wake.send(());
-        });
-        Self {
-            subscription,
-            wakes,
-            seen: HashSet::new(),
-            outcomes: Vec::new(),
-        }
-    }
-
-    fn pull(&mut self) -> Changes {
-        self.wakes.recv_timeout(WAIT).expect("no wake-up");
-        let changes = self.subscription.changes();
-        self.seen.extend(changes.changed());
-        self.outcomes.extend(changes.outcomes.iter().cloned());
-        changes
-    }
-
-    fn initial(&mut self) {
-        while self.seen.len() < SliceId::ALL.len() {
-            self.pull();
-        }
-    }
-
-    fn outcomes_of(&self, id: IntentId) -> Vec<Outcome> {
-        self.outcomes
-            .iter()
-            .filter(|(i, _)| *i == id)
-            .map(|(_, o)| o.clone())
-            .collect()
-    }
-
-    fn finish(&mut self, id: IntentId) -> Outcome {
-        loop {
-            if let Some(outcome) = self.outcomes_of(id).into_iter().find(Outcome::is_final) {
-                return outcome;
-            }
-            self.pull();
-        }
-    }
-}
 
 fn slice(runtime: &Runtime) -> Arc<WorldstateSlice> {
     Arc::clone(&runtime.snapshot().slices.worldstate)

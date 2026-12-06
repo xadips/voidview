@@ -1,7 +1,7 @@
 //! Conservative second reads of uncertain values on one measured printed row.
 
 use crate::ocr_text::{JoinedText, compact, in_crop, line_text};
-use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
+use recognize::{ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::{RivenExport, Unit, cycle, stat_name};
 
 #[path = "riven_preview_label.rs"]
@@ -60,12 +60,7 @@ pub(super) fn repair_unless(
             continue;
         };
         attempts += 1;
-        let reread = engine.recognize_text(&OcrRequest {
-            image,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        });
+        let reread = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine));
         if cancelled() {
             return None;
         }
@@ -101,12 +96,7 @@ pub(super) fn repair_unless(
         if cancelled() {
             return None;
         }
-        let reread = engine.recognize_text(&OcrRequest {
-            image: scaled.view(),
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        });
+        let reread = engine.recognize_text(&OcrRequest::text(scaled.view(), Layout::SingleLine));
         if cancelled() {
             return None;
         }
@@ -165,12 +155,7 @@ fn retry_inline_damage_labels(
             return None;
         }
         attempts += 1;
-        let reread = engine.recognize_text(&OcrRequest {
-            image,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        });
+        let reread = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine));
         if cancelled() {
             return None;
         }
@@ -264,12 +249,7 @@ fn retry_wrapped_title(
     if cancelled() {
         return None;
     }
-    let reread = engine.recognize_text(&OcrRequest {
-        image,
-        layout: Layout::SingleLine,
-        charset: Charset::Any,
-        max_choices: 0,
-    });
+    let reread = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine));
     if cancelled() {
         return None;
     }

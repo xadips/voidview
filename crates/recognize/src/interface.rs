@@ -4,7 +4,7 @@
 //! the window height), **Legacy** (a fixed pixel size, whatever the window), and **Custom** (the
 //! size slider, 50 % to 100 % of Full). The reward screen scales about the window's centre, so one
 //! factor, [`Interface::ui_scale`], places it; the kiosk's Legacy layout is a different screen,
-//! not a scaled one (see [`crate::kiosk::geometry::Layout`]).
+//! not a scaled one (see [`hud_geometry::kiosk::Layout`]).
 //!
 //! [`Interface::from_ee_cfg`] reads `Flash.FlashDrawScaleMode` and `Flash.FlashDrawScale` from `EE.cfg`.
 //! When the setting is unavailable, [`search_reward`] estimates the scale from the thin bar

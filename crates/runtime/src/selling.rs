@@ -720,7 +720,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
         let listings: Vec<_> = inputs
             .rows
             .iter()
-            .map(|row| items.holding_listing(&row.id, row.max_rank))
+            .map(|row| items.holding_listing(&row.id))
             .collect();
         for (i, (row, listing)) in inputs.rows.iter().zip(&listings).enumerate() {
             if row.quantity == 0 || (state.query.duplicates_only && !duplicates[i]) {
@@ -1202,7 +1202,7 @@ mod tests {
         let items = state.items.clone().unwrap();
         let listings: Vec<_> = rows
             .iter()
-            .map(|row| items.holding_listing(&row.id, row.max_rank))
+            .map(|row| items.holding_listing(&row.id))
             .collect();
         let partial = set_rows(
             &Inputs {

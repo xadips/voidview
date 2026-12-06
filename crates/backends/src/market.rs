@@ -239,7 +239,7 @@ impl MarketBackend for LiveMarket {
 }
 
 const PUBLIC_SET_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-const PUBLIC_SET_MAX_BYTES: u64 = 512 * 1024;
+const PUBLIC_SET_MAX_BYTES: u64 = warframe_market::MAX_SET_BYTES as u64;
 
 fn cached_set(dir: &Path, slug: &str) -> Option<Vec<u8>> {
     let file = crate::regular_file::open(&dir.join(format!("{slug}.json")))?;

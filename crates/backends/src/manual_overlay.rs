@@ -45,7 +45,7 @@ fn card_fingerprint(image: &ImageView<'_>, occupied: [bool; 3]) -> Option<CardFi
         if occupied[slot] {
             // The measured text inset excludes the animated outer frame. Keep the title, body,
             // and footer in full; their vertical positions vary with card focus.
-            let scale = |n: u32| (u64::from(n) * u64::from(image.width()) / 2560) as u32;
+            let scale = |n: u32| hud_geometry::scale_2560(n, image.width());
             // Row-detection insets are narrower than some title/value glyphs, so retain a wider
             // margin of the card interior when fingerprinting actual text.
             let inset = scale([35, 40, 55][slot]);
@@ -63,7 +63,7 @@ fn card_fingerprint(image: &ImageView<'_>, occupied: [bool; 3]) -> Option<CardFi
             cards[slot] = Some(image.crop(rect).ok()?.pixel_hash(slot as u64));
         }
     }
-    let scale = |n: u32| (u64::from(n) * u64::from(image.width()) / 2560) as usize;
+    let scale = |n: u32| hud_geometry::scale_2560(n, image.width()) as usize;
     let bpp = image.format().bytes_per_pixel();
     let row = image.row(scale(1184) as u32);
     let mut rank = Vec::with_capacity(45);

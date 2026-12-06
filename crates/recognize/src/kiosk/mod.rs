@@ -1,7 +1,6 @@
 //! Ducat Kiosk grid and basket recognition. Geometry is engine-free for overlay reuse; the caller
 //! owns OCR engines, selects the interface layout, and may cache or parallelize each look.
 
-pub mod geometry;
 pub mod look;
 pub mod matching;
 pub mod ocr;

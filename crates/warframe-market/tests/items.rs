@@ -319,38 +319,20 @@ fn selling_requires_unambiguous_non_set_identity_and_exact_rank() {
       {"id":"amb1","gameRef":"/Lotus/Amb","i18n":{"en":{"name":"A"}}},
       {"id":"amb2","gameRef":"/Lotus/Amb","subtypes":["regular","atragraph"],"i18n":{"en":{"name":"B"}}}
     ]}"#).unwrap();
-    assert_eq!(
-        items.holding_listing("/Lotus/Pet", None).unwrap().item_id,
-        "pet"
-    );
+    assert_eq!(items.holding_listing("/Lotus/Pet").unwrap().item_id, "pet");
     assert_eq!(items.set_listing("/Lotus/Pet").unwrap().item_id, "set");
-    assert!(items.holding_listing("/Lotus/Amb", None).is_none());
+    assert!(items.holding_listing("/Lotus/Amb").is_none());
+    assert_eq!(items.holding_listing("/Lotus/Mod").unwrap().rank, Some(0));
     assert_eq!(
-        items.holding_listing("/Lotus/Mod", Some(10)).unwrap().rank,
-        Some(0)
-    );
-    assert_eq!(
-        items
-            .holding_listing("/Lotus/Mod#10", Some(10))
-            .unwrap()
-            .rank,
+        items.holding_listing("/Lotus/Mod#10").unwrap().rank,
         Some(10)
     );
+    assert_eq!(items.holding_listing("/Lotus/Mod#5").unwrap().rank, Some(5));
     assert_eq!(
-        items
-            .holding_listing("/Lotus/Mod#5", Some(10))
-            .unwrap()
-            .rank,
-        Some(5)
-    );
-    assert_eq!(
-        items
-            .holding_listing("/Lotus/Mod#10", Some(5))
-            .unwrap()
-            .rank,
+        items.holding_listing("/Lotus/Mod#10").unwrap().rank,
         Some(10)
     );
-    assert!(items.holding_listing("/Lotus/Mod#11", Some(10)).is_none());
+    assert!(items.holding_listing("/Lotus/Mod#11").is_none());
 }
 
 #[test]
@@ -389,7 +371,7 @@ fn nameless_siblings_do_not_become_selling_identities() {
     ]}"#,
     )
     .unwrap();
-    assert!(items.holding_listing("/Lotus/Foo", None).is_none());
+    assert!(items.holding_listing("/Lotus/Foo").is_none());
     assert!(items.set_listing("/Lotus/Set").is_none());
     assert_eq!(items.name("retired"), Some("Retired"));
     assert_eq!(items.catalog_path("retired"), None);
@@ -486,11 +468,8 @@ fn same_name_and_dimensions_do_not_identify_a_dump_quote() {
     ]}"#,
     )
     .unwrap();
-    assert!(!items.quote_identity_is_unique(&items.holding_listing("/Lotus/One", None).unwrap()));
-    assert!(
-        items
-            .quote_identity_is_unique(&items.holding_listing("/Lotus/Ranked#5", Some(10)).unwrap())
-    );
+    assert!(!items.quote_identity_is_unique(&items.holding_listing("/Lotus/One").unwrap()));
+    assert!(items.quote_identity_is_unique(&items.holding_listing("/Lotus/Ranked#5").unwrap()));
 }
 
 #[test]
@@ -502,7 +481,7 @@ fn malformed_ranked_relic_and_unmatched_quote_identity_are_rejected() {
     ]}"#).unwrap();
     assert!(
         items
-            .holding_listing("/Lotus/Types/Game/Projections/TestBronze", None)
+            .holding_listing("/Lotus/Types/Game/Projections/TestBronze")
             .is_none()
     );
     assert!(!items.quote_identity_is_unique(&Listing {

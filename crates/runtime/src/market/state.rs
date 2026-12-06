@@ -436,13 +436,11 @@ impl MarketState {
                 .collect();
             for row in &mut projected {
                 let mut exact = rows.iter().filter(|held| {
-                    items
-                        .holding_listing(&held.id, held.max_rank)
-                        .is_some_and(|listing| {
-                            listing.item_id == row.item_id
-                                && listing.rank == row.rank
-                                && listing.subtype == row.subtype.as_deref()
-                        })
+                    items.holding_listing(&held.id).is_some_and(|listing| {
+                        listing.item_id == row.item_id
+                            && listing.rank == row.rank
+                            && listing.subtype == row.subtype.as_deref()
+                    })
                 });
                 let held = exact.next();
                 if exact.next().is_none() {

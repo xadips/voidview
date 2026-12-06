@@ -1,7 +1,7 @@
 //! Bounded same-frame reread of a missing title, backed by measured body rows.
 use super::identity;
 use crate::ocr_text::JoinedText;
-use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
+use recognize::{ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::RivenExport;
 
 pub(super) fn repair_unless(
@@ -29,12 +29,7 @@ pub(super) fn repair_unless(
     let Ok(crop) = frame.crop(rect) else {
         return Some(output);
     };
-    let read = engine.recognize_text(&OcrRequest {
-        image: crop,
-        layout: Layout::SingleLine,
-        charset: Charset::Any,
-        max_choices: 0,
-    });
+    let read = engine.recognize_text(&OcrRequest::text(crop, Layout::SingleLine));
     if cancelled() {
         return None;
     }

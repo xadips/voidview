@@ -34,7 +34,7 @@ pub(crate) fn at_max_rank(items: &MarketItems, row: &CollectionRow) -> bool {
         return false;
     };
     items
-        .holding_listing(&row.id, None)
+        .holding_listing(&row.id)
         .and_then(|listing| items.row_of(listing.item_id, Some(rank), listing.subtype))
         .is_some_and(|ceiling_row| ceiling_row == row.id)
 }

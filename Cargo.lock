@@ -532,6 +532,7 @@ dependencies = [
  "corpus",
  "corpus-test-data",
  "httpdate",
+ "hud-geometry",
  "local-store",
  "lzma-rs",
  "mockito",

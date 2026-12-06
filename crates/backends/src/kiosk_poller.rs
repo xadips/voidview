@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use capture::{BufferRect, CaptureError, Frame};
+use hud_geometry::kiosk::Layout;
 use platform::paths::Paths;
 use recognize::choice::{self, KIOSK_WORKERS, Locations};
 use recognize::engine::EngineFactory;
 use recognize::interface::Interface;
-use recognize::kiosk::geometry::Layout;
 use recognize::kiosk::scroll::{FRAME_DELTA_MAX, MIN_PEAK_RATIO, estimate_dy, to_design_px_in};
 use recognize::kiosk::{
     Look, PersistentLook, ReadOptions, SlotCache, label_offset_with, row_profiles_for,
@@ -903,7 +903,7 @@ mod tests {
         let mut pixels = corpus("kiosk-calibration", "kiosk-open.png");
         // Synthetic opaque chips on the same kiosk pixels in both source kinds.
         let (right, top) =
-            recognize::kiosk::geometry::tile_anchor(pixels.width, pixels.height, 0, 0).unwrap();
+            hud_geometry::kiosk::tile_anchor(pixels.width, pixels.height, 0, 0).unwrap();
         let (left, top) = (right as u32 - 60, top as u32);
         for y in top..top + 20 {
             for x in left..left + 60 {

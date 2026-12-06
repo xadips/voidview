@@ -10,11 +10,11 @@
 //! integers here. This crate depends on neither the overlay nor the warframe domain: mastery is
 //! supplied by the caller as a closure.
 
-use super::geometry::{
-    PRICE_CHIP_W_1080, basket_chip_mask, grid_chip_mask, strip_mask_width_1080, total_chip_mask,
-};
 use super::ocr::{BasketRow, GridCell};
 use crate::image::{ImageError, ImageView, PixelFormat};
+use hud_geometry::kiosk::{
+    PRICE_CHIP_W_1080, basket_chip_mask, grid_chip_mask, strip_mask_width_1080, total_chip_mask,
+};
 
 /// Copies of a part the recipe takes (`uses`) and copies held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

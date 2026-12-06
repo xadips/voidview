@@ -867,7 +867,7 @@ fn fingerprint(image: &ImageView<'_>) -> Option<Vec<u8>> {
         }
     }
     // Rank sits below the OCR rectangles and must invalidate grades if it changes.
-    let scale = |n: u32| (u64::from(n) * u64::from(image.width()) / 2560) as usize;
+    let scale = |n: u32| hud_geometry::scale_2560(n, image.width()) as usize;
     let row = image.row(scale(1184) as u32);
     for i in 0..15 {
         let at = scale(if i < 8 {

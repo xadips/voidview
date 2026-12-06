@@ -32,7 +32,9 @@ pub use credential_store::{CredentialBacking, CredentialStore, KEYRING_ENTRY, KE
 pub use credential_store::{KeyringStore, install_platform_keyring};
 
 mod items;
-pub use items::{ItemShape, Listing, MAX_ITEMS_BYTES, MarketItems, MarketSet, SetMember};
+pub use items::{
+    ItemShape, Listing, MAX_ITEMS_BYTES, MAX_SET_BYTES, MarketItems, MarketSet, SetMember,
+};
 
 mod quotes;
 pub use quotes::{

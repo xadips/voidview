@@ -29,6 +29,7 @@ thiserror.workspace = true
 tracing = "0.1"
 warframe-worldstate = { path = "../warframe-worldstate", features = ["live"] }
 capture = { path = "../capture" }
+hud-geometry = { path = "../hud-geometry" }
 monitor = { path = "../monitor" }
 platform = { path = "../platform" }
 recognize = { path = "../recognize", default-features = false, features = ["rten"] }

@@ -6,8 +6,6 @@
 //! nothing, so a blank or foreign screen publishes no chip. The poller's refinements (frame to
 //! frame deltas, the fine ladder around a coarse phase, session and health) stay with it.
 
-use super::geometry::BASKET_ROWS;
-use super::geometry::Layout;
 use super::ocr::{
     BasketRow, GridCell, LookContext, ReadOptions, SlotCache, read_basket_row, read_basket_with,
     read_grid_cell, read_grid_with, tooltip_rect,
@@ -17,6 +15,8 @@ use super::scroll::{LocatedLabels, label_offset_with, row_profiles_for, to_desig
 use crate::candidates::CandidateSet;
 use crate::engine::{EngineFactory, OcrEngine, OcrError};
 use crate::image::ImageView;
+use hud_geometry::kiosk::BASKET_ROWS;
+use hud_geometry::kiosk::Layout;
 
 /// What one frame says.
 #[derive(Debug, Clone, PartialEq)]

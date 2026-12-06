@@ -293,12 +293,10 @@ fn reread_cycle_band(
     let rect = cycle_measured_row_rect(frame, area, old, slot)?;
     let image = frame.crop(rect).ok()?;
     let result = engine
-        .recognize_text(&recognize::OcrRequest {
+        .recognize_text(&recognize::OcrRequest::text(
             image,
-            layout: recognize::Layout::SingleLine,
-            charset: recognize::Charset::Any,
-            max_choices: 0,
-        })
+            recognize::Layout::SingleLine,
+        ))
         .ok()?;
     let [line] = result.lines.as_slice() else {
         return None;
@@ -330,7 +328,7 @@ fn cycle_measured_row_rect(
     line: &recognize::OcrLine,
     slot: usize,
 ) -> Option<recognize::PixelRect> {
-    let inset = (u64::from(frame.width()) * [40_u64, 50, 90][slot] / 2560) as u32;
+    let inset = hud_geometry::scale_2560([40, 50, 90][slot], frame.width());
     let crop = frame.crop(area).ok()?;
     let bpp = frame.format().bytes_per_pixel();
     if bpp < 3 || line.bbox.height == 0 || area.width <= inset * 2 {
@@ -473,12 +471,10 @@ fn retry_cycle_wrapped_stat(
             return None;
         }
         attempts += 1;
-        let reread = engine.recognize_text(&recognize::OcrRequest {
+        let reread = engine.recognize_text(&recognize::OcrRequest::text(
             image,
-            layout: recognize::Layout::Block,
-            charset: recognize::Charset::Any,
-            max_choices: 0,
-        });
+            recognize::Layout::Block,
+        ));
         if cancelled() {
             return None;
         }

@@ -1,65 +1,28 @@
 //! Setup persistence, the transition gate and monitor generations, through the public API.
 //! Nothing here touches the real config directory, a display or a game process.
 
+#[path = "../../runtime/tests/common/probe.rs"]
+pub mod probe;
 #[path = "../../runtime/tests/common/setup.rs"]
 pub mod setup;
 #[path = "../../runtime/tests/common/wait.rs"]
 pub mod wait;
+use probe::Probe;
 use setup::setup;
-use wait::{WAIT, wait_until};
+use wait::wait_until;
 
 use backends::setup::SetupFile;
 
 use std::fs;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::thread;
 
 use runtime::access::{AccessBackend, AccessIntent, AccessMode, PersistedSetup, Preferences};
 use runtime::fake::FakeBackend;
-use runtime::{BackendError, Backends, HealthState, IntentId, Outcome, Runtime, Subscription};
+use runtime::{BackendError, Backends, HealthState, Outcome, Runtime};
 use tempfile::tempdir;
 #[cfg(target_os = "linux")]
 use warframe_acquisition::MemoryAccess;
-
-struct Probe {
-    subscription: Subscription,
-    wakes: mpsc::Receiver<()>,
-    outcomes: Vec<(IntentId, Outcome)>,
-}
-
-impl Probe {
-    fn new(runtime: &Runtime) -> Self {
-        let (wake, wakes) = mpsc::channel();
-        let subscription = runtime.subscribe(move || {
-            let _ = wake.send(());
-        });
-        Self {
-            subscription,
-            wakes,
-            outcomes: Vec::new(),
-        }
-    }
-
-    fn pull(&mut self) {
-        self.wakes.recv_timeout(WAIT).expect("no wake-up");
-        let changes = self.subscription.changes();
-        self.outcomes.extend(changes.outcomes.iter().cloned());
-    }
-
-    fn finish(&mut self, id: IntentId) -> Outcome {
-        loop {
-            let done = self
-                .outcomes
-                .iter()
-                .find(|(i, o)| *i == id && o.is_final())
-                .map(|(_, o)| o.clone());
-            if let Some(outcome) = done {
-                return outcome;
-            }
-            self.pull();
-        }
-    }
-}
 
 fn set_mode(runtime: &Runtime, probe: &mut Probe, mode: AccessMode) -> Outcome {
     let id = runtime.dispatch(AccessIntent::SetAccessMode(mode));

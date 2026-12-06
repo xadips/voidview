@@ -93,14 +93,8 @@ fn probability_rarities(table: &RelicDropTable) -> Vec<Rarity> {
 }
 
 fn validated_image(name: &str) -> Option<String> {
-    (!name.is_empty()
-        && name != "."
-        && name != ".."
-        && name.len() <= 256
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b' ')))
-    .then(|| name.to_owned())
+    (name != "." && name != ".." && warframe_domain::is_image_file_name(name, 256))
+        .then(|| name.to_owned())
 }
 
 pub(super) fn table_evidence(table: &RelicDropTable) -> Vec<Evidence> {

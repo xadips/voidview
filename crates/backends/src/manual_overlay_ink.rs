@@ -3,15 +3,14 @@ use super::*;
 // Missing calibrated ink only bypasses the changed-frame cooldown. OCR still decides whether
 // a screen is supported; this measurement is never used to prove loss or authorize a grade.
 pub(super) fn card_may_have_ink(image: &ImageView<'_>) -> bool {
-    let bpp = match image.format() {
-        PixelFormat::Rgb8 => 3,
-        PixelFormat::Rgba8 => 4,
-        PixelFormat::Gray8 => return true,
-    };
+    if image.format() == PixelFormat::Gray8 {
+        return true;
+    }
+    let bpp = image.format().bytes_per_pixel();
     if recognize::riven::regions(image.width(), image.height(), Interface::Full).is_none() {
         return true;
     }
-    let scale = |n: u32| (u64::from(n) * u64::from(image.width()) / 2560) as usize;
+    let scale = |n: u32| hud_geometry::scale_2560(n, image.width()) as usize;
     let step = scale(4).max(1);
     for y in (scale(845)..scale(1100)).step_by(step) {
         let row = image.row(y as u32);

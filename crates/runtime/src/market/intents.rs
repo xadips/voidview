@@ -357,17 +357,15 @@ pub(super) fn set_commitment(
     observed_at: Option<i64>,
 ) -> Option<u64> {
     let observed_at = observed_at?;
-    let listing = items.holding_listing(&row.id, row.max_rank)?;
+    let listing = items.holding_listing(&row.id)?;
     if rows
         .iter()
         .filter(|other| {
-            items
-                .holding_listing(&other.id, other.max_rank)
-                .is_some_and(|candidate| {
-                    candidate.item_id == listing.item_id
-                        && candidate.rank == listing.rank
-                        && candidate.subtype == listing.subtype
-                })
+            items.holding_listing(&other.id).is_some_and(|candidate| {
+                candidate.item_id == listing.item_id
+                    && candidate.rank == listing.rank
+                    && candidate.subtype == listing.subtype
+            })
         })
         .count()
         != 1

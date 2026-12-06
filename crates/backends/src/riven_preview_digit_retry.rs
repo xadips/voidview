@@ -1,7 +1,7 @@
 //! Bounded reread of a malformed signed numeric token, constrained by roll data.
 use super::identity;
 use crate::ocr_text::{JoinedText, in_crop};
-use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
+use recognize::{ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::{RivenExport, cycle, formula};
 use std::collections::BTreeSet;
 
@@ -191,12 +191,7 @@ pub(super) fn repair_unless(
         let Ok(image) = frame.crop(rect) else {
             return Some(output);
         };
-        let read = engine.recognize_text(&OcrRequest {
-            image,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        });
+        let read = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine));
         if cancelled() {
             return None;
         }

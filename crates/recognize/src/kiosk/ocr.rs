@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 
-use super::geometry::{BASKET_ROWS, Layout};
 use super::matching::{best_match, score_of, shortlist};
 use super::prep::{FrameLuma, gray_floor};
 use crate::candidates::{CandidateSet, Rescore, engine_pick};
@@ -11,6 +10,7 @@ use crate::engine::{Layout as TextLayout, OcrEngine, OcrError, OcrRequest};
 use crate::image::prep::{CropPrep, PreparedCrop, prepare_gray_view, prepare_view};
 use crate::image::{ImageView, PixelRect};
 use crate::interface::Interface;
+use hud_geometry::kiosk::{BASKET_ROWS, Layout};
 
 /// Below this a slot's read is treated as absent rather than published as a guess; same floor as
 /// the reward reader.
@@ -1045,7 +1045,7 @@ mod tests {
                 .join(file);
             let mut frame = super::super::testing::decode_png(&std::fs::read(path).unwrap());
             let layout =
-                crate::kiosk::geometry::Layout::new(Interface::Full, frame.width, frame.height)
+                hud_geometry::kiosk::Layout::new(Interface::Full, frame.width, frame.height)
                     .unwrap();
             assert_eq!(tooltip_rect(&frame.view(), &layout), None, "{file}");
 
@@ -1093,8 +1093,7 @@ mod tests {
         let title = original.crop(76, 321, 190, 68);
         frame.paste(&title, 705, 321);
         let layout =
-            crate::kiosk::geometry::Layout::new(Interface::Full, frame.width, frame.height)
-                .unwrap();
+            hud_geometry::kiosk::Layout::new(Interface::Full, frame.width, frame.height).unwrap();
         let panel = tooltip_rect(&frame.view(), &layout).expect("the panel has three borders");
         assert!(panel.x <= 700 && panel.x + panel.width >= 1118);
         let mut engine = FakeEngine::always(Ok(text_output("Tiberon Prime Barrel")));
@@ -1136,8 +1135,7 @@ mod tests {
         };
         mask_published_chips(&mut frame.rgba, frame.width, frame.height, &published, 0).unwrap();
         let layout =
-            crate::kiosk::geometry::Layout::new(Interface::Full, frame.width, frame.height)
-                .unwrap();
+            hud_geometry::kiosk::Layout::new(Interface::Full, frame.width, frame.height).unwrap();
         let panel = tooltip_rect(&frame.view(), &layout).expect("panel survives the chip mask");
         assert!(
             panel.y + panel.height >= 611,
@@ -1167,8 +1165,7 @@ mod tests {
         let title = original.crop(76, 321, 190, 68);
         frame.paste(&title, 906, 543);
         let layout =
-            crate::kiosk::geometry::Layout::new(Interface::Full, frame.width, frame.height)
-                .unwrap();
+            hud_geometry::kiosk::Layout::new(Interface::Full, frame.width, frame.height).unwrap();
         let panel = tooltip_rect(&frame.view(), &layout).expect("a bordered panel");
         assert!(
             panel.y + panel.height <= 501,
@@ -1202,7 +1199,7 @@ mod tests {
     #[test]
     fn basket_requires_game_ducat_digits_even_if_a_tooltip_says_an_item_name() {
         let mut frame = corpus_frame("kiosk-quantity.png");
-        let layout = crate::kiosk::geometry::Layout::new(
+        let layout = hud_geometry::kiosk::Layout::new(
             crate::interface::Interface::Full,
             frame.width,
             frame.height,
@@ -1292,12 +1289,12 @@ mod tests {
 
     mod production_reader {
         use super::*;
-        use crate::kiosk::geometry::{grid_strip, label_anchors};
         use crate::kiosk::scroll::{label_offset, row_profiles, to_design_px};
         use crate::kiosk::testing::Reader;
         use crate::kiosk::view::{
             BasketChip, CellChip, KioskMastery, KioskView, MasteryStatus, mask_published_chips,
         };
+        use hud_geometry::kiosk::{grid_strip, label_anchors};
 
         fn open() -> TestFrame {
             corpus_frame("kiosk-open.png")

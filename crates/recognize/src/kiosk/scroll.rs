@@ -7,10 +7,10 @@
 //! Normalized cross-correlation supplies confidence; the shift limit stays below half the 222-row
 //! pitch to avoid matching the next row, and ambiguous peaks are rejected.
 
-#[cfg(test)]
-use super::geometry::GRID_STRIP_H_1080;
 use super::prep::gray_floor;
 use crate::image::{ImageView, PixelRect};
+#[cfg(test)]
+use hud_geometry::kiosk::GRID_STRIP_H_1080;
 
 /// Maximum shift per look; 180 leaves headroom over a 60 ms, ~120 px flick but stays below half
 /// the 222 px row pitch.
@@ -274,7 +274,7 @@ pub fn row_profiles(frame: &ImageView<'_>, x: u32, y: u32, w: u32, h: u32) -> Ve
 }
 
 /// Profile the selected layout, retrying narrower panes when a tooltip masks its strip.
-pub fn row_profiles_for(frame: &ImageView<'_>, layout: &super::geometry::Layout) -> Vec<f32> {
+pub fn row_profiles_for(frame: &ImageView<'_>, layout: &hud_geometry::kiosk::Layout) -> Vec<f32> {
     let PixelRect {
         x,
         y,
@@ -366,8 +366,8 @@ fn holds_any_text_class(luma: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kiosk::geometry::{grid_strip, label_anchors};
     use crate::kiosk::testing::{TestFrame, corpus_frame, strip_frame};
+    use hud_geometry::kiosk::{grid_strip, label_anchors};
 
     /// A strip with label-like structure at 1080p scale: bands every 222 rows over a textured
     /// floor, like the real pane. Each band's two text lines carry their own noise-like
@@ -707,7 +707,7 @@ mod tests {
             height: h,
         } = grid_strip(frame.width, frame.height);
         let layout =
-            super::super::geometry::Layout::new(crate::Interface::Full, frame.width, frame.height)
+            hud_geometry::kiosk::Layout::new(crate::Interface::Full, frame.width, frame.height)
                 .unwrap();
         let original = row_profiles_for(&frame.view(), &layout);
         let at = label_anchors(original.len());
@@ -759,7 +759,7 @@ mod tests {
             height: h,
         } = grid_strip(frame.width, frame.height);
         let layout =
-            super::super::geometry::Layout::new(crate::Interface::Full, frame.width, frame.height)
+            hud_geometry::kiosk::Layout::new(crate::Interface::Full, frame.width, frame.height)
                 .unwrap();
         let original = row_profiles_for(&frame.view(), &layout);
         let at = label_anchors(original.len());

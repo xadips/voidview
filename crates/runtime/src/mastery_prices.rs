@@ -158,7 +158,7 @@ impl State {
         let keys: Vec<_> = keys
             .into_iter()
             .filter(|key| {
-                key.path.starts_with("/Lotus/") && key.path.len() <= 512 && seen.insert(key.clone())
+                warframe_domain::is_catalog_path(&key.path, 512) && seen.insert(key.clone())
             })
             .take(MAX_VISIBLE)
             .collect();
@@ -541,7 +541,7 @@ fn resolve<'a>(
 ) -> Option<warframe_market::Listing<'a>> {
     let listing = match key.kind {
         QuoteKind::Set => items.set_listing(&key.path),
-        QuoteKind::Part => items.holding_listing(&key.path, None).or_else(|| {
+        QuoteKind::Part => items.holding_listing(&key.path).or_else(|| {
             if items.contains_path(&key.path) {
                 return None;
             }
@@ -559,7 +559,7 @@ fn resolve<'a>(
             if recipe.parent != other_recipe.parent || slot.path != other_slot.path {
                 return None;
             }
-            items.holding_listing(&alternate, None)
+            items.holding_listing(&alternate)
         }),
     }?;
     items.quote_identity_is_unique(&listing).then_some(listing)

@@ -2,7 +2,7 @@
 
 use super::identity;
 use crate::ocr_text::JoinedText;
-use recognize::{Charset, ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
+use recognize::{ImageView, Layout, OcrEngine, OcrOutput, OcrRequest, riven_preview};
 use riven::RivenExport;
 
 pub(super) fn repair_unless(
@@ -166,12 +166,7 @@ fn read_title_bands(
         let Ok(image) = frame.crop(rect) else {
             return Some(None);
         };
-        let read = engine.recognize_text(&OcrRequest {
-            image,
-            layout: Layout::SingleLine,
-            charset: Charset::Any,
-            max_choices: 0,
-        });
+        let read = engine.recognize_text(&OcrRequest::text(image, Layout::SingleLine));
         if cancelled() {
             return None;
         }
