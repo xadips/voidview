@@ -3,6 +3,7 @@ use crate::harness::{click, element, press, wait};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use i_slint_backend_testing::ElementHandle;
 use runtime::Runtime;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
@@ -258,12 +259,7 @@ fn public_listing_columns_line_up_across_rows() {
     if !super::in_subprocess("market_listings::public_listing_columns_line_up_across_rows") {
         return;
     }
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let fake = FakeBackend::new()
         .with_setup(PersistedSetup {
             mode: AccessMode::Full,

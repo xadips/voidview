@@ -21,6 +21,7 @@ pub fn set_headless_platform(threading: bool) {
     .unwrap();
 }
 
+#[track_caller]
 /// Pumps the shell until `done` holds, failing after ten seconds.
 pub fn wait(shell: &Shell, done: impl Fn() -> bool) {
     let start = Instant::now();

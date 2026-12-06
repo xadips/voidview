@@ -1,16 +1,16 @@
 //! The inventory card and the order composer must agree on how many copies can be listed.
 
+use crate::harness;
+use crate::harness::{click, press, wait};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
 use runtime::Runtime;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
 use runtime::fake::FakeBackend;
 use runtime::market::MarketBackend;
 use serde_json::Value;
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::platform::Key;
 use slint::{ComponentHandle, Model, PhysicalSize};
 use ui::MainWindow;
 use ui::shell::{Shell, ShellOptions};
@@ -65,48 +65,6 @@ impl MarketTransport for Transport {
     }
 }
 
-#[track_caller]
-fn wait(shell: &Shell, done: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        shell.pump();
-        if done() {
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-fn click(ui: &MainWindow, label: &str) {
-    ui.window().take_snapshot().unwrap();
-    let item = ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap_or_else(|| panic!("missing {label}"));
-    let mut position = item.absolute_position();
-    let size = item.size();
-    position.x += size.width / 2.0;
-    position.y += size.height / 2.0;
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    ui.window().dispatch_event(WindowEvent::PointerPressed {
-        position,
-        button: PointerEventButton::Left,
-    });
-    ui.window().dispatch_event(WindowEvent::PointerReleased {
-        position,
-        button: PointerEventButton::Left,
-    });
-}
-
-fn press(ui: &MainWindow, key: impl Into<slint::SharedString>) {
-    let text = key.into();
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
-}
-
 /// Replaces what a text field holds with `text`, through the keyboard.
 fn retype(ui: &MainWindow, label: &str, text: &str) {
     click(ui, label);
@@ -121,12 +79,7 @@ fn retype(ui: &MainWindow, label: &str, text: &str) {
 
 /// A linked account with no orders and the given holdings on the Market page.
 fn world(rows: Vec<CollectionRow>) -> Shell {
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
+    harness::set_headless_platform(false);
     let requests = Arc::new(Requests::default());
     let fake = Arc::new(
         FakeBackend::new()
