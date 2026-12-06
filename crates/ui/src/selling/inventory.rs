@@ -212,10 +212,6 @@ pub(crate) fn favorite_key(row: &SellingRow) -> String {
     }
 }
 
-pub(crate) fn matches_order(key: &BookKey, order: &OrderRow) -> bool {
-    order.item_id == key.item_id && order.rank == key.rank && order.subtype == key.subtype
-}
-
 pub(crate) fn build<'a>(
     inputs: Inputs<'a>,
     filters: Filters,

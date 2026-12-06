@@ -129,21 +129,18 @@ component InventoryCard inherits Rectangle {
     in property <bool> currency-art-available;
     in property <bool> listings-open;
     in property <string> listings-return;
-    in property <string> trade-id;
     in property <int> focus-revision;
     in property <int> focus-action;
     callback action-focus(int, bool);
-    private property <bool> trading: root.trade-id != "" && root.trade-id == root.card.id;
     private property <bool> explanation-open;
     callback listings(string, bool);
     callback favorite(string);
-    callback trade(string);
+    callback view-orders();
     callback reveal(length, length);
 
-    changed trading => { if !self.trading && root.trade-id == "" { trade-button.focus-control(); } }
     background: Tokens.raised;
     border-width: 1px;
-    border-color: root.trading ? Tokens.gold : Tokens.rule-control;
+    border-color: Tokens.rule-control;
     accessible-role: list-item;
     accessible-label: root.card.accessible-detail;
     VerticalLayout {
@@ -220,8 +217,8 @@ component InventoryCard inherits Rectangle {
                     if root.card.parent != "": InventoryBadge { text: root.card.parent == "Resulting item owned or mastered" ? "✓ Parent" : root.card.parent == "Resulting item unowned and unmastered" ? "◇ Parent" : "Parent ?"; label: root.card.parent; hint: self.label; changed keyboard-focused => { if self.keyboard-focused { root.focused-info = self.label; } else if root.focused-info == self.label { root.focused-info = ""; } } clicked => { root.info = root.info == self.label ? "" : self.label; } }
                     if root.card.listed != "": InventoryBadge {
                         text: "≡"; label: root.card.listed;
-                        hint: root.card.listed + ". Open order editor.";
-                        clicked => { root.trade(root.card.id); }
+                        hint: root.card.listed + ". Open My orders to edit it.";
+                        clicked => { root.view-orders(); }
                     }
                     if root.card.set-label != "" || root.card.price == "—": InventoryBadge {
                         text: "Details";
@@ -237,6 +234,7 @@ component InventoryCard inherits Rectangle {
         if root.show-quotes && root.card.listing-source != "": HorizontalLayout {
             spacing: 4px;
             sell := SellingButton {
+                horizontal-stretch: 1;
                 text: root.card.best-sell == "" ? "Sell (WTS)" : "WTS " + root.card.best-sell;
                 label: "Sell listings for " + root.card.name;
                 hint: "Offers from sellers. Lowest eligible ask: " + (root.card.best-sell == "" ? "unavailable" : root.card.best-sell);
@@ -248,6 +246,7 @@ component InventoryCard inherits Rectangle {
                 clicked => { root.listings(root.card.listing-source, false); }
             }
             buy := SellingButton {
+                horizontal-stretch: 1;
                 text: root.card.best-buy == "" ? "Buy (WTB)" : "WTB " + root.card.best-buy;
                 label: "Buy listings for " + root.card.name;
                 hint: "Offers from buyers. Highest eligible bid: " + (root.card.best-buy == "" ? "unavailable" : root.card.best-buy);
@@ -258,26 +257,20 @@ component InventoryCard inherits Rectangle {
                 changed return-focus => { if !self.return-focus && !root.listings-open && root.listings-return == root.card.listing-source + "/buy" { self.focus-control(); } }
                 clicked => { root.listings(root.card.listing-source, true); }
             }
-            Rectangle { horizontal-stretch: 1; }
         }
-        HorizontalLayout {
-            spacing: 4px;
-            if root.card.stock != "": SellingButton {
+        if root.card.stock != "": HorizontalLayout {
+            SellingButton {
+                horizontal-stretch: 1;
                 text: root.card.stock; label: root.card.name + ": " + root.card.stock;
                 hint: root.card.breakdown;
                 height: 26px; active: root.explanation-open;
                 tone: root.card.stock-tone == 1 ? #244341 : root.card.stock-tone == 2 ? #5c4125 : transparent;
-                clicked => { root.explanation-open = !root.explanation-open; }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            trade-button := SellingButton {
-                text: root.card.trade; label: root.card.trade + " " + root.card.name; height: 26px;
-                visible: root.card.trade != ""; clicked => { root.trade(root.card.id); }
                 focus-request: root.focus-action == 3 ? root.focus-revision : 0;
                 changed keyboard-focused => {
                     root.action-focus(3, self.keyboard-focused);
                     if self.keyboard-focused { root.reveal(self.absolute-position.y, self.height); }
                 }
+                clicked => { root.explanation-open = !root.explanation-open; }
             }
         }
         if root.info != "" || root.focused-info != "": Label { text: root.focused-info != "" ? root.focused-info : root.info; tint: Tokens.platinum-dim; wrap: true; }
@@ -328,32 +321,10 @@ export component SellingPage inherits Rectangle {
     in property <string> coverage;
     in property <bool> reverse;
     in property <bool> crafting;
-    in property <string> trade-id;
     in property <string> stock-status;
     in property <bool> can-retry-orders;
     callback retry-orders();
-    in property <bool> trade-pending;
-    in property <bool> trade-complete;
-    in property <int> trade-created-order: -1;
-    in-out property <bool> create-open;
-    callback begin-trade();
-    callback cancel-draft();
     callback view-orders();
-    in property <string> trade-name;
-    in property <string> trade-detail;
-    in property <string> trade-feedback;
-    in-out property <string> trade-validation;
-    private property <string> trade-message: root.trade-validation != "" ? root.trade-validation : root.trade-feedback;
-    in property <string> trade-stock;
-    in property <[string]> trade-orders;
-    in property <bool> trade-can-create;
-    in property <bool> market-linked;
-    callback sign-in-trade();
-    in property <bool> trade-can-quote;
-    in property <int> trade-lot;
-    in-out property <string> trade-price;
-    in-out property <string> trade-quantity;
-    in-out property <bool> trade-visible;
     in-out property <length> scroll-offset;
     in-out property <int> viewport-start;
     in-out property <int> viewport-size;
@@ -380,30 +351,14 @@ export component SellingPage inherits Rectangle {
         { title: "Ducats", choices: ["Redeemable", "None"], values: [] },
     ];
     private property <bool> crafting-open;
-    private property <string> trade-listings-return;
     callback extra-filter(int, int);
     callback toggle-recipe(int);
     callback apply-crafting(bool);
     callback sort-indexed(int);
     callback reverse-sort();
     callback favorite(string);
-    callback trade(string);
-    callback close-trade();
-    callback quote-trade(bool);
-    callback edit-trade(int);
-    callback submit-trade();
     changed height => {
-        if root.height < 550px {
-            if root.trade-id != "" { root.filters-open = false; root.crafting-open = false; }
-            else if root.filters-open && root.crafting-open { root.crafting-open = false; }
-        }
-    }
-    changed trade-id => {
-        root.trade-listings-return = "";
-        if root.trade-id != "" && root.height < 550px {
-            root.filters-open = false;
-            root.crafting-open = false;
-        }
+        if root.height < 550px && root.filters-open && root.crafting-open { root.crafting-open = false; }
     }
     function chip(index: int) -> int { return index < root.inventory-filters.length ? root.inventory-filters[index] : 0; }
     in-out property <string> focused-card;
@@ -469,7 +424,7 @@ export component SellingPage inherits Rectangle {
             }
         }
         if root.status != "": Label { text: root.status; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: root.status; }
-        if root.height >= 550px || root.trade-id == "": HorizontalLayout {
+        HorizontalLayout {
             spacing: Tokens.tight;
             for title[index] in ["All parts", "Parts", "Relics", "Mods", "Arcanes", "Misc", "Sets"]: SellingButton {
                 label: title; text: title; active: root.category == index;
@@ -478,7 +433,7 @@ export component SellingPage inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
         }
-        if root.height >= 550px || root.trade-id == "": HorizontalLayout {
+        HorizontalLayout {
             spacing: Tokens.tight;
             for caption[index] in ["All owned parts", "Safe to list", "Overlisted"]: SellingButton {
                 text: caption; label: caption; accessible-checkable: true;
@@ -486,7 +441,7 @@ export component SellingPage inherits Rectangle {
                 clicked => { root.extra-filter(0, index); }
             }
             Rectangle { horizontal-stretch: 1; }
-            SellingButton { text: root.crafting ? "Keep for crafting ✓" : "Keep for crafting"; label: "Keep for crafting"; enabled: root.height >= 550px || root.trade-id == ""; hint: root.trade-id != "" && root.height < 550px ? "Close trade to change crafting options." : ""; accessible-expanded: root.crafting-open; active: root.crafting || root.crafting-open; clicked => { root.crafting-open = !root.crafting-open; if root.crafting-open && root.height < 550px { root.filters-open = false; } } }
+            SellingButton { text: root.crafting ? "Keep for crafting ✓" : "Keep for crafting"; label: "Keep for crafting"; accessible-expanded: root.crafting-open; active: root.crafting || root.crafting-open; clicked => { root.crafting-open = !root.crafting-open; if root.crafting-open && root.height < 550px { root.filters-open = false; } } }
         }
         if root.crafting-open: VerticalLayout {
             spacing: 4px;
@@ -523,13 +478,9 @@ export component SellingPage inherits Rectangle {
             }
             SellingButton { text: root.reverse ? "↑" : "↓"; label: "Reverse sorting direction"; hint: self.label; active: root.reverse; clicked => { root.reverse-sort(); } }
             duplicates := SellingCheckBox { label: "Duplicates only"; text: "Duplicates only"; hint: root.duplicate-rule; active: root.duplicate-index == 1; clicked => { root.duplicate(root.duplicate-index != 1); } }
-            SellingButton { label: "Filters"; text: root.filter-count == 0 ? "Filters" : "Filters (" + root.filter-count + ")"; icon: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; active: root.filters-open || root.filter-count > 0; enabled: root.height >= 550px || root.trade-id == ""; hint: root.trade-id != "" && root.height < 550px ? "Close trade to change filters." : ""; accessible-expanded: root.filters-open; clicked => { root.filters-open = !root.filters-open; if root.filters-open && root.height < 550px { root.crafting-open = false; } } }
+            SellingButton { label: "Filters"; text: root.filter-count == 0 ? "Filters" : "Filters (" + root.filter-count + ")"; icon: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; active: root.filters-open || root.filter-count > 0; accessible-expanded: root.filters-open; clicked => { root.filters-open = !root.filters-open; if root.filters-open && root.height < 550px { root.crafting-open = false; } } }
         }
-        if root.trade-id != "" && root.height < 550px: Label {
-            text: "Close trade to change categories, filters or crafting options.";
-            tint: Tokens.platinum-dim; accessible-role: text;
-        }
-        if root.filter-count > 0 && (root.height >= 550px || root.trade-id == ""): HorizontalLayout {
+        if root.filter-count > 0: HorizontalLayout {
             spacing: Tokens.tight;
             Label { text: root.active-filters == "" ? root.filter-count + (root.filter-count == 1 ? " active filter" : " active filters") : "Active filters: " + root.active-filters; tint: Tokens.gold; v-align: center; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
             SellingButton { label: "Clear filters"; text: "Clear filters"; clicked => { root.clear-filters(); } }
@@ -603,9 +554,8 @@ export component SellingPage inherits Rectangle {
                                 card: root.rows[line * root.columns + column];
                                 show-quotes: root.width >= 320px;
                                 currency-art: root.currency-art; currency-art-available: root.currency-art-available;
-                                listings-open: root.listings-open; listings-return: root.listings-return; trade-id: root.trade-id;
+                                listings-open: root.listings-open; listings-return: root.listings-return;
                                 listings(id, buy) => {
-                                    root.trade-listings-return = "";
                                     root.listings-return = id + (buy ? "/buy" : "/sell");
                                     root.listings(id, buy);
                                 }
@@ -621,122 +571,11 @@ export component SellingPage inherits Rectangle {
                                     }
                                 }
                                 favorite(id) => { root.favorite(id); }
-                                trade(id) => { root.trade(id); }
+                                view-orders => { root.view-orders(); }
                                 reveal(y, height) => { scroller.reveal(y, height); }
                             }
                         }
                     }
-                }
-            }
-        }
-        if root.trade-id != "": Rectangle {
-            background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control;
-            FocusScope {
-                width: parent.width; height: parent.height;
-                focus-on-click: false;
-                focus-on-tab-navigation: false;
-                capture-key-pressed(event) => {
-                    if event.text == Key.Escape && root.create-open && !root.trade-pending && !root.listings-open {
-                        root.cancel-draft();
-                        return accept;
-                    }
-                    return reject;
-                }
-                VerticalLayout {
-                    padding: 8px; spacing: 4px;
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Label { text: root.trade-name; font-weight: 700; min-width: 0px; horizontal-stretch: 1; elide: true; }
-                        SellingButton {
-                            text: "Close"; label: "Close trade panel"; enabled: !root.trade-pending;
-                            property <bool> composing: root.create-open;
-                            init => { self.focus-control(); }
-                            changed composing => { if !self.composing && !root.listings-open { self.focus-control(); } }
-                            clicked => { root.close-trade(); }
-                        }
-                    }
-                    if root.trade-detail != "": Label { text: root.trade-detail; elide: true; tint: Tokens.platinum-dim; }
-                    if root.trade-stock != "": Label { text: root.trade-stock; elide: true; tint: Tokens.platinum-dim; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        if root.trade-can-quote: SellingButton {
-                            text: "Sell (WTS)"; label: "Open sell listings"; tone: #592739;
-                            property <bool> return-focus: root.listings-open && root.trade-listings-return == root.trade-id + "/sell";
-                            changed return-focus => {
-                                if !self.return-focus && !root.listings-open && root.visible && root.trade-listings-return == root.trade-id + "/sell" { self.focus-control(); }
-                            }
-                            clicked => {
-                                root.listings-return = "";
-                                root.trade-listings-return = root.trade-id + "/sell";
-                                root.quote-trade(false);
-                            }
-                        }
-                        if root.trade-can-quote: SellingButton {
-                            text: "Buy (WTB)"; label: "Open buy listings"; tone: #174e4c;
-                            property <bool> return-focus: root.listings-open && root.trade-listings-return == root.trade-id + "/buy";
-                            changed return-focus => {
-                                if !self.return-focus && !root.listings-open && root.visible && root.trade-listings-return == root.trade-id + "/buy" { self.focus-control(); }
-                            }
-                            clicked => {
-                                root.listings-return = "";
-                                root.trade-listings-return = root.trade-id + "/buy";
-                                root.quote-trade(true);
-                            }
-                        }
-                        if root.trade-created-order >= 0: SellingButton {
-                            text: "Edit created listing"; label: self.text;
-                            clicked => { root.edit-trade(root.trade-created-order); }
-                        }
-                        if root.trade-complete && root.trade-created-order < 0: SellingButton {
-                            text: "View My orders"; label: self.text;
-                            clicked => { root.view-orders(); }
-                        }
-                        if !root.trade-complete && root.trade-orders.length == 1: SellingButton {
-                            text: "Edit listing"; label: self.text;
-                            clicked => { root.edit-trade(0); }
-                        }
-                        if !root.trade-complete && root.trade-orders.length > 1: ComboBox {
-                            model: root.trade-orders; current-index: -1; accessible-label: "Choose listing to edit"; min-width: 155px;
-                            selected(_) => { root.edit-trade(self.current-index); }
-                        }
-                        if !root.market-linked && root.trade-can-quote: SellingButton { text: "Sign in to list"; label: self.text; clicked => { root.sign-in-trade(); } }
-                        if !root.create-open && root.trade-can-create: SellingButton {
-                            text: root.trade-complete ? "List more" : "List for sale";
-                            label: self.text; clicked => { root.begin-trade(); }
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    if root.create-open: HorizontalLayout {
-                        spacing: 6px;
-                        VerticalLayout {
-                            spacing: 2px;
-                            Label { text: "Price per trade"; accessible-role: none; }
-                            LineEdit {
-                                text <=> root.trade-price; accessible-label: "Price per trade";
-                                edited(_) => { root.trade-validation = ""; }
-                                input-type: InputType.number; min-width: 100px; enabled: !root.trade-pending;
-                                init => { self.focus(); }
-                            }
-                        }
-                        VerticalLayout {
-                            spacing: 2px;
-                            Label { text: "Units to list"; accessible-role: none; }
-                            LineEdit {
-                                text <=> root.trade-quantity; accessible-label: "Units to list";
-                                edited(_) => { root.trade-validation = ""; }
-                                input-type: InputType.number; min-width: 95px; enabled: !root.trade-pending;
-                            }
-                        }
-                        VerticalLayout {
-                            spacing: 2px;
-                            Label { text: "Units per trade"; }
-                            Label { text: root.trade-lot; height: 32px; v-align: center; }
-                        }
-                        CheckBox { text: "Visible"; checked <=> root.trade-visible; enabled: !root.trade-pending; cross-axis-self-alignment: end; }
-                        SellingButton { text: "Cancel"; label: "Cancel listing draft"; enabled: !root.trade-pending; cross-axis-self-alignment: end; clicked => { root.cancel-draft(); } }
-                        SellingButton { text: "Publish sell order"; label: self.text; enabled: root.trade-can-create && !root.trade-pending; cross-axis-self-alignment: end; clicked => { root.submit-trade(); } }
-                    }
-                    if root.trade-message != "": Label { text: root.trade-message; wrap: true; tint: Tokens.gold; accessible-role: text; accessible-label: self.text; }
                 }
             }
         }

@@ -22,26 +22,6 @@ pub(super) struct Inspection {
 }
 
 impl State {
-    pub(super) fn open_inventory_book(
-        &self,
-        ui: &MainWindow,
-        key: BookKey,
-        name: String,
-        slug: Option<String>,
-        buy: bool,
-    ) {
-        self.open_public_listings(
-            ui,
-            Inspection {
-                key,
-                name,
-                slug,
-                buy,
-                own_order_ids: None,
-            },
-        );
-    }
-
     fn open_public_listings(&self, ui: &MainWindow, inspection: Inspection) {
         Self::publish_inspection_header(ui, &inspection);
         ui.set_public_listings_buy(inspection.buy);

@@ -1,13 +1,12 @@
 mod limit;
 mod wire;
 
-use limit::publish_limit;
 pub(super) use wire::wire;
 
 use std::rc::Rc;
 
 use runtime::collection::CollectionIntent;
-use runtime::market::{LinkState, MarketError, MarketIntent, OrderSide};
+use runtime::market::{LinkState, MarketError, MarketIntent};
 use runtime::selling::{Equipped, SellingIntent, SellingQuery};
 use runtime::{BackendError, IntentError, IntentId, Outcome, Slices};
 use slint::Model;
@@ -27,44 +26,12 @@ pub(super) struct InventoryState {
     recipes: std::collections::HashSet<String>,
     evidence: crate::selling::evidence::Evidence,
     evidence_epochs: Option<(u64, u64)>,
-    trade: String,
-    trade_orders: Vec<String>,
-    pending_trade: Option<(IntentId, TradeSubmission)>,
-    published_trade: Option<TradeSubmission>,
     orders_request: Option<IntentId>,
     orders_error: Option<String>,
     needs_reconciliation: bool,
     visible_keys: Vec<Option<runtime::mastery_prices::BookKey>>,
     scan_keys: Vec<runtime::mastery_prices::BookKey>,
     quotes: crate::selling::inventory::QuoteCache,
-}
-
-struct TradeSubmission {
-    row_id: String,
-    name: String,
-    price: u32,
-    quantity: u32,
-    visible: bool,
-    prior_orders: Vec<String>,
-}
-
-impl TradeSubmission {
-    fn summary(&self) -> String {
-        let units = if self.quantity == 1 { "unit" } else { "units" };
-        let visibility = if self.visible { "Visible" } else { "Hidden" };
-        format!(
-            "Listed {} {units} of {} at {} Platinum per trade · {visibility}.",
-            self.quantity, self.name, self.price,
-        )
-    }
-
-    fn matches_created_order(&self, order: &runtime::market::OrderRow) -> bool {
-        order.side == OrderSide::Sell
-            && order.platinum == self.price
-            && order.quantity == self.quantity
-            && order.visible == self.visible
-            && !self.prior_orders.contains(&order.order_id)
-    }
 }
 
 pub(super) fn market_failure_text(error: &IntentError) -> String {
@@ -159,89 +126,33 @@ impl State {
         ui.get_page() == Page::Market.index() as i32 && !ui.get_market_show_orders()
     }
 
-    pub(super) fn reset_inventory_account(&self, ui: &MainWindow) {
+    pub(super) fn reset_inventory_account(&self) {
         let mut inventory = self.inventory.borrow_mut();
         inventory.orders_request = None;
         inventory.orders_error = None;
         inventory.needs_reconciliation = false;
-        inventory.published_trade = None;
-        inventory.pending_trade = None;
-        inventory.trade.clear();
-        ui.set_selling_trade_id("".into());
-        ui.set_selling_trade_composing(false);
-        ui.set_selling_trade_validation("".into());
-        ui.set_selling_trade_feedback("".into());
     }
 
+    /// Takes the outcome of the account order read this page asked for; every other intent is
+    /// the composer's or the order list's.
     pub(super) fn absorb_inventory_market_outcome(&self, id: IntentId, outcome: &Outcome) -> bool {
         if !outcome.is_final() {
             return false;
         }
         let mut inventory = self.inventory.borrow_mut();
-        if inventory.orders_request == Some(id) {
-            inventory.orders_request = None;
-            let has_orders = self.slices.borrow().market.fetched_at.is_some();
-            inventory.orders_error = match outcome {
-                Outcome::Failed(error) => Some(market_failure_text(error)),
-                _ if !has_orders => Some("The account orders are unavailable.".into()),
-                _ => {
-                    if inventory.needs_reconciliation
-                        && !inventory.trade.is_empty()
-                        && let Some(ui) = self.ui.upgrade()
-                    {
-                        ui.set_selling_trade_feedback(
-                            "Account orders refreshed. Review My orders before starting another listing.".into(),
-                        );
-                    }
-                    inventory.needs_reconciliation = false;
-                    None
-                }
-            };
-            return true;
-        }
-        if !inventory
-            .pending_trade
-            .as_ref()
-            .is_some_and(|(pending, _)| *pending == id)
-        {
+        if inventory.orders_request != Some(id) {
             return false;
         }
-        let (_, submission) = inventory
-            .pending_trade
-            .take()
-            .expect("matched pending Inventory trade");
-        let Some(ui) = self.ui.upgrade() else {
-            return true;
+        inventory.orders_request = None;
+        let has_orders = self.slices.borrow().market.fetched_at.is_some();
+        inventory.orders_error = match outcome {
+            Outcome::Failed(error) => Some(market_failure_text(error)),
+            _ if !has_orders => Some("The account orders are unavailable.".into()),
+            _ => {
+                inventory.needs_reconciliation = false;
+                None
+            }
         };
-        let current_trade = inventory.trade == submission.row_id;
-        match outcome {
-            Outcome::Done => {
-                if current_trade {
-                    ui.set_selling_trade_feedback(submission.summary().into());
-                    ui.set_selling_trade_composing(false);
-                    ui.set_selling_trade_price("".into());
-                    ui.set_selling_trade_quantity("".into());
-                    inventory.published_trade = Some(submission);
-                }
-            }
-            Outcome::Failed(error) => {
-                if publish_outcome_uncertain(error) {
-                    inventory.needs_reconciliation = true;
-                    inventory.orders_error = Some(
-                        "Refresh account orders to check whether the listing was created.".into(),
-                    );
-                    if current_trade {
-                        ui.set_selling_trade_composing(false);
-                        ui.set_selling_trade_feedback("Publish outcome unknown. Refresh account orders before starting another listing.".into());
-                    }
-                } else if current_trade {
-                    ui.set_selling_trade_feedback(
-                        format!("Listing failed: {}.", market_failure_text(error)).into(),
-                    );
-                }
-            }
-            Outcome::Accepted => unreachable!("checked final outcome"),
-        }
         true
     }
 
@@ -400,7 +311,6 @@ impl State {
                 projection.unknown_stock,
             );
         }
-        self.refresh_inventory_trade(ui, slices, &mut inventory);
         inventory.visible_keys = projection.keys;
         inventory.scan_keys = projection.extra_keys;
         drop(inventory);
@@ -435,119 +345,6 @@ impl State {
                 .collect()
         };
         self.set_market_visible_books(keys);
-    }
-
-    fn refresh_inventory_trade(
-        &self,
-        ui: &MainWindow,
-        slices: &runtime::Slices,
-        inventory: &mut InventoryState,
-    ) {
-        use slint::{ModelRc, VecModel};
-        if inventory.trade.is_empty() {
-            return;
-        }
-        let available =
-            slices.selling.inventory_verified || slices.selling.inventory_saved_at.is_some();
-        let row = slices
-            .selling
-            .rows
-            .iter()
-            .find(|row| row.item.id == inventory.trade);
-        let shown = ui
-            .get_selling_rows()
-            .iter()
-            .find(|card| card.id == inventory.trade);
-        if !available {
-            inventory.trade.clear();
-            ui.set_selling_trade_id("".into());
-            return;
-        }
-        let zero_order = slices.market.orders.iter().find(|order| {
-            order.row_id.as_deref() == Some(inventory.trade.as_str())
-                && order.status == runtime::market::OrderStatus::Missing
-        });
-        let key = row.and_then(crate::selling::inventory::key).or_else(|| {
-            zero_order.map(|order| runtime::mastery_prices::BookKey {
-                item_id: order.item_id.clone(),
-                rank: order.rank,
-                subtype: order.subtype.clone(),
-                per_trade: order.listing_per_trade,
-            })
-        });
-        ui.set_selling_trade_can_quote(key.is_some());
-        let mut created_order = None;
-        let order_labels: Vec<_> = if let Some(key) = &key {
-            let matches: Vec<_> = slices
-                .market
-                .orders
-                .iter()
-                .filter(|order| crate::selling::inventory::matches_order(key, order))
-                .collect();
-            inventory.trade_orders = matches.iter().map(|order| order.order_id.clone()).collect();
-            if let Some(submission) = &inventory.published_trade {
-                let mut matching = matches
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, order)| submission.matches_created_order(order));
-                if let Some((index, _)) = matching.next()
-                    && matching.next().is_none()
-                {
-                    created_order = i32::try_from(index).ok();
-                }
-            }
-            matches
-                .iter()
-                .map(|order| {
-                    format!(
-                        "{} · {}p / {} · {} units · {}",
-                        if order.side == runtime::market::OrderSide::Sell {
-                            "Sell"
-                        } else {
-                            "Buy"
-                        },
-                        order.platinum,
-                        order.per_trade,
-                        order.quantity,
-                        if order.visible { "Visible" } else { "Hidden" }
-                    )
-                    .into()
-                })
-                .collect()
-        } else {
-            inventory.trade_orders.clear();
-            Vec::new()
-        };
-        if ui
-            .get_selling_trade_orders()
-            .iter()
-            .ne(order_labels.iter().cloned())
-        {
-            ui.set_selling_trade_orders(ModelRc::new(VecModel::from(order_labels)));
-        }
-        let (lot, available) = inventory_publish_limit(slices, inventory);
-        if let Some(card) = shown {
-            ui.set_selling_trade_name(card.name);
-            ui.set_selling_trade_detail(card.variant);
-            ui.set_selling_trade_stock(if card.breakdown.is_empty() {
-                if available > 0 {
-                    format!(
-                        "{available} sets available to list · {}",
-                        card.set_explanation
-                    )
-                    .into()
-                } else {
-                    card.set_explanation
-                }
-            } else {
-                card.stock + " · " + card.breakdown.as_str()
-            });
-        }
-        ui.set_selling_trade_lot(lot.min(i32::MAX as u32) as i32);
-        ui.set_selling_trade_can_create(available >= lot && !inventory.needs_reconciliation);
-        ui.set_selling_trade_pending(inventory.pending_trade.is_some());
-        ui.set_selling_trade_complete(inventory.published_trade.is_some());
-        ui.set_selling_trade_created_order(created_order.unwrap_or(-1));
     }
 
     pub(super) fn tick_inventory_art(
@@ -617,10 +414,6 @@ fn inventory_inputs<'a>(
         now,
     }
 }
-fn inventory_publish_limit(slices: &runtime::Slices, inventory: &InventoryState) -> (u32, u32) {
-    publish_limit(slices, inventory, &inventory.trade)
-}
-
 /// Why a sell's price and quantity cannot be published as typed.
 pub(super) enum PublishIssue {
     Invalid,
@@ -642,8 +435,8 @@ impl PublishIssue {
     }
 }
 
-/// Applies the lot rounding and the holding limit to a typed price and quantity. The Trade panel
-/// and the order composer publish through this one check.
+/// Applies the lot rounding and the holding limit to a typed price and quantity. The order
+/// composer publishes through this one check.
 pub(super) fn check_publish(
     (lot, allowed): (u32, u32),
     price: Option<u32>,
@@ -694,8 +487,7 @@ pub(super) fn publish_intent(
 }
 
 impl State {
-    /// The lot size and holding limit for a row, or the specific reason none can be listed, or why the Trade panel's own gates refuse a
-    /// publish right now.
+    /// The lot size and holding limit for a row, or why a publish is refused right now.
     pub(super) fn sell_limit(
         &self,
         slices: &runtime::Slices,

@@ -471,12 +471,6 @@ fn inventory_card(
     };
     card.best_sell = price(false).into();
     card.best_buy = price(true).into();
-    card.trade = if entry.orders.is_empty() {
-        "Trade"
-    } else {
-        "Edit listing"
-    }
-    .into();
     if entry
         .orders
         .iter()
@@ -1106,7 +1100,6 @@ mod tests {
                     ownership: "Equipment not tracked".into(),
                     best_sell: "14p".into(),
                     best_buy: "9p".into(),
-                    trade: if tone == 2 { "Edit listing" } else { "Trade" }.into(),
                     favorite: tone == 1,
                     ..Default::default()
                 },

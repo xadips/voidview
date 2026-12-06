@@ -331,7 +331,7 @@ impl State {
         drop(state);
         if let Some(ui) = self.ui.upgrade() {
             if changes_account {
-                self.reset_inventory_account(&ui);
+                self.reset_inventory_account();
             }
             self.refresh(&ui, &[]);
         }

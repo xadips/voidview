@@ -120,7 +120,7 @@ fn wait(shell: &Shell, done: impl Fn() -> bool) {
 fn element(ui: &MainWindow, label: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|element| {
-            !matches!(label, "Price per trade" | "Units to list")
+            !matches!(label, "Order price" | "Order quantity")
                 || element.accessible_role() == Some(AccessibleRole::TextInput)
         })
         .unwrap_or_else(|| panic!("missing {label}"))
@@ -182,6 +182,16 @@ fn type_text(ui: &MainWindow, text: &str) {
         ui.window()
             .dispatch_event(WindowEvent::KeyReleased { text });
     }
+}
+
+/// Replaces what a text field holds with `text`, through the keyboard.
+fn retype(ui: &MainWindow, label: &str, text: &str) {
+    click(ui, label);
+    press(ui, Key::End);
+    for _ in 0..16 {
+        press(ui, Key::Backspace);
+    }
+    type_text(ui, text);
 }
 
 fn exists(ui: &MainWindow, label: &str) -> bool {
@@ -289,127 +299,55 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
     );
     press(ui, Key::End);
     ui.window().take_snapshot().unwrap();
-    click(ui, "Trade Paris Prime Blueprint");
-    assert!(!exists(ui, "Rank filter"), "compact trade folds filters");
-    click(ui, "List for sale");
-    ui.window().take_snapshot().unwrap();
-    for label in [
-        "Close trade panel",
-        "Cancel listing draft",
-        "Publish sell order",
-    ] {
-        let item = element(ui, label);
-        let pos = item.absolute_position();
-        let size = item.size();
-        assert!(
-            pos.x >= 0.0
-                && pos.y >= 0.0
-                && pos.x + size.width <= 900.0
-                && pos.y + size.height <= 533.0,
-            "{label}: {pos:?} {size:?}"
-        );
-    }
-    type_text(ui, "7");
-    assert_eq!(
-        ui.get_selling_trade_price(),
-        "7",
-        "price takes initial focus"
-    );
     click(ui, "Filters");
     assert!(!exists(ui, "Rank filter"));
-    assert!(ui.get_selling_trade_composing());
-    assert_eq!(ui.get_selling_trade_price(), "7");
-    ui.window().set_size(PhysicalSize::new(2048, 1280));
-    ui.window().dispatch_event(WindowEvent::Resized {
-        size: LogicalSize::new(1280.0, 800.0),
-    });
-    click(ui, "Filters");
-    assert!(exists(ui, "Rank filter"));
-    ui.window().set_size(PhysicalSize::new(1440, 896));
-    ui.window().dispatch_event(WindowEvent::Resized {
-        size: LogicalSize::new(900.0, 560.0),
-    });
-    ui.window().take_snapshot().unwrap();
-    assert!(!exists(ui, "Rank filter"));
-    assert!(ui.get_selling_trade_composing());
-    assert_eq!(ui.get_selling_trade_price(), "7");
-    click(ui, "Price per trade");
-    press(ui, Key::Escape);
-    assert!(!ui.get_selling_trade_composing());
-    assert_eq!(ui.get_selling_trade_id(), PARIS_PATH);
-    ui.window().take_snapshot().unwrap();
-    press(ui, Key::Return);
-    assert!(
-        ui.get_selling_trade_id().is_empty(),
-        "focus returned to the Trade panel's Close control"
-    );
-    click(ui, "Trade Paris Prime Blueprint");
-    click(ui, "List for sale");
-    click(ui, "Cancel listing draft");
-    assert!(!ui.get_selling_trade_composing());
-    click(ui, "List for sale");
-    assert!(ui.get_selling_trade_price().is_empty());
-
-    click(ui, "Open buy listings");
-    assert!(ui.get_public_listings_open());
-    assert!(ui.get_public_listings_buy());
-    assert_eq!(ui.get_public_listings_title(), PARIS);
-    click(ui, "Show sell listings");
-    click(ui, "‹ Back");
-    ui.window().take_snapshot().unwrap();
-    press(ui, Key::Return);
-    assert!(ui.get_public_listings_open());
-    assert!(
-        ui.get_public_listings_buy(),
-        "the original Trade Buy control regained focus"
-    );
-    assert_eq!(ui.get_public_listings_title(), PARIS);
-    press(ui, Key::Escape);
-
-    click(ui, "Publish sell order");
-    assert_eq!(requests.creates.lock().unwrap().len(), 0);
-    assert!(ui.get_selling_trade_validation().contains("positive price"));
-    click(ui, "Price per trade");
-    type_text(ui, "13");
-    click(ui, "Units to list");
-    press(ui, Key::End);
-    press(ui, Key::Backspace);
-    type_text(ui, "2");
-    press(ui, Key::Tab);
-    type_text(ui, " ");
-    assert!(!ui.get_selling_trade_visible());
-    assert!(ui.get_selling_trade_validation().is_empty());
-    assert!(!exists(
-        ui,
-        "Enter a positive price and quantity within market limits."
-    ));
-    snapshot(ui, "02-labelled-composer-900-scale-1-6.png");
-
-    click(ui, "Publish sell order");
-    assert!(ui.get_selling_trade_pending());
-    click(ui, "Publish sell order");
+    // Selling starts at the card's Sell pill; there is no Trade button or in-page panel.
+    assert!(!exists(ui, "Trade Paris Prime Blueprint"));
+    assert!(!exists(ui, "Edit listing Paris Prime Blueprint"));
+    assert!(exists(ui, "Paris Prime Blueprint: 5 to list"));
+    click(ui, "Sell listings for Paris Prime Blueprint");
     wait(&shell, || {
-        ui.get_selling_trade_complete() && !ui.get_selling_trade_pending()
+        ui.get_public_listings_status() == "Current listings"
+            && ui.get_public_listings_price() != ""
+    });
+    assert!(!ui.get_public_listings_order_buy());
+    assert_eq!(ui.get_public_listings_title(), PARIS);
+
+    // Posting without a price is refused before anything is sent.
+    retype(ui, "Order price", "");
+    assert!(!ui.get_public_listings_can_post());
+    assert_eq!(requests.creates.lock().unwrap().len(), 0);
+    snapshot(ui, "02-composer-sell-900-scale-1-6.png");
+
+    // A hidden sell goes out once, and the card's stock follows.
+    retype(ui, "Order price", "13");
+    retype(ui, "Order quantity", "2");
+    click(ui, "Hidden");
+    click(ui, "Post order");
+    click(ui, "Post order");
+    wait(&shell, || {
+        ui.get_public_listings_order_result()
+            .starts_with("Posted Want to Sell")
     });
     let expected =
         json!({"itemId":"fixture-paris","type":"sell","platinum":13,"quantity":2,"visible":false});
     assert_eq!(*requests.creates.lock().unwrap(), vec![expected]);
-    assert!(!ui.get_selling_trade_composing());
-    assert!(!exists(ui, "Publish sell order"));
-    assert!(ui.get_selling_trade_price().is_empty());
-    assert!(
-        ui.get_selling_trade_feedback()
-            .contains("Listed 2 units of Paris Prime Blueprint")
-    );
-    assert!(ui.get_selling_trade_feedback().contains("Hidden"));
-    assert!(
+    assert!(ui.get_public_listings_order_result().contains("Hidden"));
+    click(ui, "‹ Back");
+    assert!(!ui.get_public_listings_open());
+    wait(&shell, || {
         ui.get_selling_rows()
             .iter()
             .any(|row| row.name == PARIS && row.stock == "3 to list")
+    });
+    assert!(
+        ui.get_selling_rows()
+            .iter()
+            .any(|row| row.name == PARIS && row.listed == "Has a sell listing"),
+        "the listing badge opens My orders instead of an inline editor"
     );
-    snapshot(ui, "03-acknowledged-listing-900-scale-1-6.png");
-
-    click(ui, "Edit created listing");
+    click(ui, "Has a sell listing");
+    assert!(ui.get_market_show_orders(), "badge did not open My orders");
     wait(&shell, || {
         ui.get_market_show_orders() && ui.get_market_orders().iter().any(|row| row.name == PARIS)
     });
@@ -427,22 +365,24 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
         ),
         ("fixture-created", 2, 13, false)
     );
-    assert_eq!(requests.creates.lock().unwrap().len(), 1);
     click(ui, "Inventory");
 
-    click(ui, "List more");
-    assert!(ui.get_selling_trade_price().is_empty());
-    ui.window().take_snapshot().unwrap();
-    type_text(ui, "18");
-    click(ui, "Publish sell order");
+    // A rejected write leaves the draft in the form and nothing to reconcile.
+    click(ui, "Sell listings for Paris Prime Blueprint");
     wait(&shell, || {
-        ui.get_selling_trade_feedback()
-            .starts_with("Listing failed")
+        ui.get_public_listings_status() == "Current listings"
+            && ui.get_public_listings_price() != ""
     });
-    assert_eq!(ui.get_selling_trade_price(), "18");
-    assert_eq!(ui.get_selling_trade_quantity(), "1");
-    assert!(ui.get_selling_trade_composing());
-    snapshot(ui, "04-rejection-retains-draft.png");
+    retype(ui, "Order price", "18");
+    retype(ui, "Order quantity", "1");
+    click(ui, "Post order");
+    wait(&shell, || {
+        ui.get_public_listings_order_result()
+            .starts_with("Order failed")
+    });
+    assert_eq!(ui.get_public_listings_price(), "18");
+    assert_eq!(ui.get_public_listings_quantity(), "1");
+    snapshot(ui, "03-rejection-retains-draft.png");
     let market = runtime.snapshot().slices.market;
     assert!(market.fetched_at.is_some());
     assert!(
@@ -452,24 +392,34 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
             .any(|order| order.order_id == "fixture-created")
     );
 
-    wait(&shell, || ui.get_selling_trade_can_create());
-    click(ui, "Publish sell order");
+    // An unknown outcome blocks further sells until the account orders are read again.
+    wait(&shell, || ui.get_public_listings_can_post());
+    click(ui, "Post order");
     wait(&shell, || {
-        ui.get_selling_trade_feedback()
-            .starts_with("Publish outcome unknown")
+        ui.get_public_listings_order_result()
+            .starts_with("Outcome unknown")
     });
-    assert!(!ui.get_selling_trade_composing());
-    assert!(!exists(ui, "Publish sell order"));
-    assert!(!exists(ui, "List more"));
-    assert!(!exists(ui, "List for sale"));
     assert_eq!(requests.creates.lock().unwrap().len(), 3);
+    assert!(!ui.get_public_listings_can_post());
+    assert!(
+        ui.get_public_listings_order_message()
+            .contains("Refresh account orders"),
+        "{}",
+        ui.get_public_listings_order_message()
+    );
+    click(ui, "‹ Back");
     click(ui, "Retry account orders");
-    wait(&shell, || ui.get_selling_trade_can_create());
+    wait(&shell, || ui.get_selling_stock_status().is_empty());
     assert_eq!(
         requests.creates.lock().unwrap().len(),
         3,
         "reconciliation is a read, not a replay"
     );
-    assert!(!ui.get_selling_trade_composing());
-    snapshot(ui, "05-reconciled-uncertain-publish.png");
+    click(ui, "Sell listings for Paris Prime Blueprint");
+    wait(&shell, || {
+        ui.get_public_listings_status() == "Current listings"
+            && ui.get_public_listings_price() != ""
+    });
+    wait(&shell, || ui.get_public_listings_can_post());
+    snapshot(ui, "04-reconciled-uncertain-publish.png");
 }

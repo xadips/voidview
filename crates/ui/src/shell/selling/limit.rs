@@ -6,17 +6,6 @@ use runtime::selling::SetEvidence;
 use super::{InventoryState, inventory_inputs};
 use crate::selling::inventory::Stock;
 
-/// The lot size and the most units that can be listed for a collection row, rounded down to whole
-/// lots. Zero when the row is not verifiably listable.
-pub(super) fn publish_limit(
-    slices: &runtime::Slices,
-    inventory: &InventoryState,
-    row_id: &str,
-) -> (u32, u32) {
-    let (lot, allowed) = evaluate(slices, inventory, row_id);
-    (lot, allowed.unwrap_or(0))
-}
-
 /// The lot size and either the listable units (whole lots, at least one) or why there are none.
 pub(super) fn evaluate(
     slices: &runtime::Slices,

@@ -1141,13 +1141,9 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(10));
         ui.get_selling_rows().iter().any(|row| row.id == PATH)
     });
-    ui.invoke_selling_trade(PATH.into());
-    let sell_choice = ui
-        .get_selling_trade_orders()
-        .iter()
-        .position(|label| label.starts_with("Sell"))
-        .unwrap();
-    ui.invoke_selling_trade_edit(sell_choice as i32);
+    // Existing listings are edited from My orders.
+    ui.set_market_show_orders(true);
+    ui.invoke_market_select_order(malformed_sell.clone());
     assert!(ui.get_market_show_orders());
     assert_eq!(ui.get_market_selected_order(), malformed_sell);
     assert_eq!(ui.get_market_order_mode(), 0);

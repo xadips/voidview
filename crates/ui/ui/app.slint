@@ -333,25 +333,6 @@ export component MainWindow inherits Window {
     in property <string> selling-stock-status;
     in property <bool> selling-can-retry-orders;
     callback selling-retry-orders();
-    in property <bool> selling-trade-pending;
-    in property <bool> selling-trade-complete;
-    in property <int> selling-trade-created-order: -1;
-    in-out property <bool> selling-trade-composing;
-    callback selling-trade-begin();
-    callback selling-trade-cancel();
-    in property <string> selling-trade-id;
-    in property <string> selling-trade-name;
-    in property <string> selling-trade-detail;
-    in property <string> selling-trade-feedback;
-    in-out property <string> selling-trade-validation;
-    in property <string> selling-trade-stock;
-    in property <[string]> selling-trade-orders;
-    in property <bool> selling-trade-can-create;
-    in property <bool> selling-trade-can-quote;
-    in property <int> selling-trade-lot: 1;
-    in-out property <string> selling-trade-price;
-    in-out property <string> selling-trade-quantity;
-    in-out property <bool> selling-trade-visible: true;
     in-out property <string> selling-focused-card;
     in-out property <int> selling-focused-action;
     in property <string> selling-focus-card;
@@ -366,11 +347,6 @@ export component MainWindow inherits Window {
     callback selling-set-sort(int);
     callback selling-reverse-sort();
     callback selling-favorite(string);
-    callback selling-trade(string);
-    callback selling-trade-close();
-    callback selling-trade-quote(bool);
-    callback selling-trade-edit(int);
-    callback selling-trade-submit();
     callback selling-viewport-changed();
     changed selling-viewport-start => { root.selling-viewport-changed(); }
     changed selling-viewport-size => { root.selling-viewport-changed(); }
@@ -1061,23 +1037,7 @@ export component MainWindow inherits Window {
                                 stock-status: root.selling-stock-status;
                                 can-retry-orders: root.selling-can-retry-orders;
                                 retry-orders => { root.selling-retry-orders(); }
-                                trade-pending: root.selling-trade-pending;
-                                trade-complete: root.selling-trade-complete;
-                                trade-created-order: root.selling-trade-created-order;
-                                create-open <=> root.selling-trade-composing;
-                                begin-trade => { root.selling-trade-begin(); }
-                                cancel-draft => { root.selling-trade-cancel(); }
                                 view-orders => { root.market-show-orders = true; }
-                                trade-id: root.selling-trade-id; trade-name: root.selling-trade-name;
-                                trade-detail: root.selling-trade-detail; trade-feedback: root.selling-trade-feedback;
-                                trade-validation <=> root.selling-trade-validation;
-                                trade-stock: root.selling-trade-stock; trade-orders: root.selling-trade-orders;
-                                trade-can-create: root.selling-trade-can-create && !root.market-busy;
-                                market-linked: root.market-linked;
-                                sign-in-trade => { root.market-account-open = true; }
-                                trade-can-quote: root.selling-trade-can-quote; trade-lot: root.selling-trade-lot;
-                                trade-price <=> root.selling-trade-price; trade-quantity <=> root.selling-trade-quantity;
-                                trade-visible <=> root.selling-trade-visible;
                                 focused-card <=> root.selling-focused-card;
                                 focused-action <=> root.selling-focused-action;
                                 focus-card: root.selling-focus-card;
@@ -1092,11 +1052,6 @@ export component MainWindow inherits Window {
                                 sort-indexed(v) => { root.selling-set-sort(v); }
                                 reverse-sort => { root.selling-reverse-sort(); }
                                 favorite(v) => { root.selling-favorite(v); }
-                                trade(v) => { root.selling-trade(v); }
-                                close-trade => { root.selling-trade-close(); }
-                                quote-trade(buy) => { root.selling-trade-quote(buy); }
-                                edit-trade(i) => { root.selling-trade-edit(i); }
-                                submit-trade => { root.selling-trade-submit(); }
                                 rows: root.selling-rows; status: root.selling-status; page-label: root.selling-page-label;
                                 totals: root.selling-totals;
                                 catalogue-ready: root.selling-catalogue-ready; can-refresh-catalogue: root.selling-can-refresh-catalogue;
