@@ -272,6 +272,12 @@ fn a_release_requires_the_outgoing_annotation_and_published_destination_main() {
     ]);
     fixture.git(&["push", "-q", "origin", "main"]);
     let tag = "refs/tags/v1.2.3";
+    // A release tag needs the update trust root committed.
+    commit(
+        &fixture.repo,
+        "packaging/keys/update-signing.pub",
+        "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n",
+    );
     let head = commit(
         &fixture.repo,
         "Cargo.toml",

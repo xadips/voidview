@@ -29,6 +29,13 @@ impl Fixture {
         )
         .unwrap();
         fs::write(repo.join("tracked"), "source at tag\n").unwrap();
+        // Tagged assembly requires the update trust root.
+        fs::create_dir_all(repo.join("packaging/keys")).unwrap();
+        fs::write(
+            repo.join("packaging/keys/update-signing.pub"),
+            "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n",
+        )
+        .unwrap();
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-qm", "fixture"]);
         let commit = git(&repo, &["rev-parse", "HEAD"]);

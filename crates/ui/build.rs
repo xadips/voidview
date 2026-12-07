@@ -1,8 +1,48 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+const KEYS: &str = "../../packaging/keys/update-signing.pub";
+// A minisign public key is 42 bytes: 56 base64 characters.
+const KEY_CHARS: usize = 56;
+const MAX_KEYS: usize = 2;
+
+// Embeds the update trust root. Verification parses the keys again, so an unusable key only
+// disables updates; a malformed line fails the build instead of shipping a silent no-op.
+fn embed_update_keys(manifest: &std::path::Path) {
+    let path = manifest.join(KEYS);
+    println!("cargo:rerun-if-changed={}", path.display());
+    let text = std::fs::read_to_string(&path).expect("read packaging/keys/update-signing.pub");
+    let keys: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            !line.is_empty() && !line.starts_with('#') && !line.starts_with("untrusted comment:")
+        })
+        .collect();
+    assert!(
+        keys.len() <= MAX_KEYS,
+        "at most {MAX_KEYS} update signing keys"
+    );
+    for key in &keys {
+        assert!(
+            key.len() == KEY_CHARS
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')),
+            "malformed update signing key line in update-signing.pub"
+        );
+    }
+    println!(
+        "cargo:rustc-env=VOIDVIEW_UPDATE_SIGNING_KEYS={}",
+        keys.join(",")
+    );
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=VOIDVIEW_WINDOWS_UPDATE_FEED");
+    embed_update_keys(&PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"),
+    ));
     let ui = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"))
         .join("ui");
     let live_checks = std::env::var_os("CARGO_FEATURE_LIVE_CHECKS").is_some();

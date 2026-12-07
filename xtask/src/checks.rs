@@ -191,7 +191,10 @@ fn tooling_steps() -> Vec<Step> {
         xtask_test("packaging", &["--bin", "xtask", "package::"]),
         xtask_test("release", &["--test", "release_commands"]),
         xtask_test("hook", &["--test", "pre_push", "--", "--ignored"]),
-        xtask_test("draft", &["--test", "draft_release"]),
+        xtask_test(
+            "draft",
+            &["--test", "draft_release", "--test", "release_signing"],
+        ),
         xtask_test("installer", &["--test", "install_release"]),
     ]
 }

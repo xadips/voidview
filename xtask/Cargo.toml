@@ -26,11 +26,15 @@ clap.workspace = true
 flate2 = "1.1.11"
 indexmap = { version = "2", features = ["serde"] }
 memchr = "2"
+minisign = "0.10"
+minisign-verify = "0.3"
 regex = "1"
+rpassword = "7"
 semver = "1"
 tar = "0.4"
 toml = "1.2"
 toml_edit = "0.25"
+zeroize.workspace = true
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dev-dependencies]

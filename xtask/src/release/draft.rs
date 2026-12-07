@@ -33,21 +33,35 @@ pub(super) struct DraftArgs {
 }
 
 #[derive(Deserialize)]
-struct Release {
-    id: u64,
-    tag_name: String,
-    draft: bool,
-    target_commitish: String,
+pub(super) struct Release {
+    pub(super) id: u64,
+    pub(super) tag_name: String,
+    pub(super) draft: bool,
+    pub(super) target_commitish: String,
     html_url: String,
 }
 
 #[derive(Deserialize)]
-struct Asset {
-    id: u64,
-    name: String,
-    state: String,
+pub(super) struct Asset {
+    pub(super) id: u64,
+    pub(super) name: String,
+    pub(super) state: String,
     size: Option<u64>,
-    digest: Option<String>,
+    pub(super) digest: Option<String>,
+}
+
+/// The `owner/repository` named by `GITHUB_REPOSITORY`.
+pub(super) fn repository() -> Result<String> {
+    let repo = std::env::var("GITHUB_REPOSITORY")?;
+    if repo.split('/').count() != 2
+        || repo.split('/').any(|part| matches!(part, "" | "." | ".."))
+        || !repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._/".contains(&b))
+    {
+        return Err("GITHUB_REPOSITORY must be an owner/repository name".into());
+    }
+    Ok(repo)
 }
 
 /// Pause multipliers taken after each lookup that does not yet list the new draft. GitHub's
@@ -81,15 +95,7 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
     }
     full_object_id(commit)?;
     full_object_id(annotation)?;
-    let repo = std::env::var("GITHUB_REPOSITORY")?;
-    if repo.split('/').count() != 2
-        || repo.split('/').any(|part| matches!(part, "" | "." | ".."))
-        || !repo
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-._/".contains(&b))
-    {
-        return Err("GITHUB_REPOSITORY must be an owner/repository name".into());
-    }
+    let repo = repository()?;
     let expected = asset_digests(directory, &version.to_string())?;
     check_remote_tag(root, &repo, tag, commit, annotation)?;
 
@@ -227,7 +233,7 @@ struct GitHubObject {
     sha: String,
 }
 
-fn check_remote_tag(
+pub(super) fn check_remote_tag(
     root: &Path,
     repo: &str,
     tag: &str,
@@ -259,7 +265,11 @@ fn check_remote_tag(
     Ok(())
 }
 
-fn gh(directory: &Path, args: &[&str]) -> Result<String> {
+pub(super) fn gh(directory: &Path, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8(gh_bytes(directory, args)?)?)
+}
+
+pub(super) fn gh_bytes(directory: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let output = Command::new("gh")
         .current_dir(directory)
         .args(args)
@@ -273,10 +283,10 @@ fn gh(directory: &Path, args: &[&str]) -> Result<String> {
         )
         .into());
     }
-    Ok(String::from_utf8(output.stdout)?)
+    Ok(output.stdout)
 }
 
-fn gh_list<T: for<'de> Deserialize<'de>>(root: &Path, endpoint: &str) -> Result<Vec<T>> {
+pub(super) fn gh_list<T: for<'de> Deserialize<'de>>(root: &Path, endpoint: &str) -> Result<Vec<T>> {
     let output = gh(root, &["api", "--paginate", "--slurp", endpoint])?;
     let pages: Vec<Vec<T>> = serde_json::from_str(&output)?;
     Ok(pages.into_iter().flatten().collect())

@@ -10,7 +10,8 @@ use std::time::Duration;
 use slint::{ComponentHandle, Weak};
 
 use crate::MainWindow;
-use crate::windows_update::{AvailableUpdate, Installation, feed_directory};
+use crate::windows_update::{AvailableUpdate, CheckError, Installation, feed_directory};
+use crate::windows_update_signature::embedded_keys;
 
 const FEED: Option<&str> = option_env!("VOIDVIEW_WINDOWS_UPDATE_FEED");
 
@@ -118,8 +119,10 @@ pub(super) fn start(ui: &MainWindow) -> Option<UpdateWorker> {
 fn check(window: &Weak<MainWindow>, feed: &str, install: &Installation) -> Option<AvailableUpdate> {
     display(window, "Checking for updates…", "");
     match feed_directory(feed)
-        .and_then(|directory| AvailableUpdate::check_feed(directory, install, true))
-    {
+        .map_err(CheckError::from)
+        .and_then(|directory| {
+            AvailableUpdate::check_feed(directory, install, true, &embedded_keys())
+        }) {
         Ok(Some(update)) => {
             display(
                 window,
@@ -133,8 +136,12 @@ fn check(window: &Weak<MainWindow>, feed: &str, install: &Installation) -> Optio
             None
         }
         Err(error) => {
+            let status = match error {
+                CheckError::Unverified(_) => "Update could not be verified.",
+                CheckError::Failed(_) => "Could not check for updates.",
+            };
             tracing::warn!(%error, "Windows update check failed");
-            display(window, "Could not check for updates.", "Check for updates");
+            display(window, status, "Check for updates");
             None
         }
     }

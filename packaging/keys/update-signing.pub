@@ -1,0 +1,7 @@
+# Voidview release signing keys: one minisign public key per line (at most 2, so a key can be
+# rotated). Lines starting with `#` or `untrusted comment:` are ignored.
+#
+# Empty until the maintainer runs `cargo xtask release keygen`, which appends the public key
+# here. Tagged release builds refuse to start while this file has no valid key, and builds
+# without a key never offer updates.
+RWS2w5L9FH59Xm5PF5dvwv/2SKWw1eoiUQwMZqLf6zs6elek+7vyzqZc

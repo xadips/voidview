@@ -23,7 +23,7 @@ pub(crate) fn manifest(
     Ok((sums, digests))
 }
 
-pub(super) fn digest_file(path: &Path) -> Result<(u64, String)> {
+pub(crate) fn digest_file(path: &Path) -> Result<(u64, String)> {
     let mut reader = BufReader::new(File::open(path)?);
     let mut digest = Sha256::new();
     let size = io::copy(&mut reader, &mut DigestWriter(&mut digest))?;

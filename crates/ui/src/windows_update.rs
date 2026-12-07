@@ -12,6 +12,7 @@ use serde::Deserialize;
 mod bundle;
 #[path = "windows_update_http.rs"]
 mod http;
+use crate::windows_update_signature::{MAX_SIGNATURE_BYTES, SIGNATURE_FILE, verify_manifest};
 use bundle::{Backup, check_bundle, read_marker, verify_archive};
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
@@ -25,6 +26,62 @@ type UpdateResult<T> = Result<T, String>;
 
 fn fail(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+/// Why a feed check produced no update. An unverifiable manifest is reported on its own so the
+/// UI can say the update was refused rather than that the check failed.
+#[derive(Debug)]
+pub(super) enum CheckError {
+    Unverified(String),
+    Failed(String),
+}
+
+impl From<String> for CheckError {
+    fn from(error: String) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<&str> for CheckError {
+    fn from(error: &str) -> Self {
+        Self::Failed(error.to_owned())
+    }
+}
+
+impl std::fmt::Display for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unverified(error) | Self::Failed(error) => f.write_str(error),
+        }
+    }
+}
+
+fn read_capped(response: reqwest::blocking::Response, limit: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    response.take(limit + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Downloads the detached signature that sits next to the manifest. Every failure is an
+/// unverifiable update; there is no digest-only fallback.
+fn fetch_signature(client: &Client, directory: &Url) -> Result<Vec<u8>, CheckError> {
+    let unverified = |reason: &str| CheckError::Unverified(reason.to_owned());
+    let response = client
+        .get(directory.join(SIGNATURE_FILE).map_err(fail)?)
+        .send()
+        .map_err(|error| CheckError::Unverified(fail(error.without_url())))?;
+    if !response.status().is_success() {
+        return Err(CheckError::Unverified(format!(
+            "update signature request returned {}",
+            response.status()
+        )));
+    }
+    let bytes = read_capped(response, MAX_SIGNATURE_BYTES)
+        .map_err(|_| unverified("failed to read the update signature"))?;
+    if bytes.len() as u64 > MAX_SIGNATURE_BYTES {
+        return Err(unverified("update signature is too large"));
+    }
+    Ok(bytes)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -230,11 +287,14 @@ pub(super) struct AvailableUpdate {
 }
 
 impl AvailableUpdate {
+    /// Checks the feed. The manifest must be signed by one of `keys`: production passes the
+    /// embedded trust root and tests pass throwaway keys.
     pub(super) fn check_feed(
         directory: Url,
         install: &Installation,
         https_only: bool,
-    ) -> UpdateResult<Option<Self>> {
+        keys: &[minisign_verify::PublicKey],
+    ) -> Result<Option<Self>, CheckError> {
         let client = net::client_builder()
             .https_only(https_only)
             .connect_timeout(Duration::from_secs(10))
@@ -254,10 +314,7 @@ impl AvailableUpdate {
             .map_err(|error| fail(error.without_url()))?;
         let (response, asset_directory, client, tag) = if let Some((owner, repo)) = github {
             if response.status() != reqwest::StatusCode::FOUND {
-                return Err(format!(
-                    "GitHub latest release returned {}",
-                    response.status()
-                ));
+                return Err(format!("GitHub latest release returned {}", response.status()).into());
             }
             let location = response
                 .headers()
@@ -288,17 +345,20 @@ impl AvailableUpdate {
             (response, directory, client, None)
         };
         if !response.status().is_success() {
-            return Err(format!(
-                "Windows update feed returned {}",
-                response.status()
+            return Err(format!("Windows update feed returned {}", response.status()).into());
+        }
+        let bytes = read_capped(response, MAX_FEED_BYTES)
+            .map_err(|_| "failed to read Windows update feed")?;
+        // The manifest is only trusted once a maintainer signature covers these exact bytes and
+        // names this version and archive; the semver and digest checks below still apply.
+        let signature = fetch_signature(&client, &asset_directory)?;
+        let signed = verify_manifest(&bytes, &signature, keys).map_err(CheckError::Unverified)?;
+        let asset = Asset::parse(&bytes)?;
+        if !signed.is_for(&asset.version, &asset.filename) {
+            return Err(CheckError::Unverified(
+                "update signature is for a different release".into(),
             ));
         }
-        let mut bytes = Vec::new();
-        response
-            .take(MAX_FEED_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "failed to read Windows update feed")?;
-        let asset = Asset::parse(&bytes)?;
         let version = Version::parse(&asset.version).map_err(fail)?;
         verify_tag_version(tag.as_ref(), &version)?;
         if version <= install.version {

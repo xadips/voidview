@@ -11,6 +11,8 @@ const VERSION: &str = "1.2.3";
 const TAG: &str = "v1.2.3";
 const REF: &str = "refs/tags/v1.2.3";
 const MANIFEST: &str = "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"pinned\"]\n\n[workspace.package]\nversion = \"1.2.3\" # shared version\n";
+const KEYS: &str = "packaging/keys/update-signing.pub";
+const KEY: &str = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
 const APP: &str = "[package]\nname = \"app\"\nversion.workspace = true\nedition = \"2024\"\n";
 const PINNED: &str = "[package]\nname = \"pinned\"\nversion = \"1.2.3\"\nedition = \"2024\"\n\n[dependencies]\napp = { path = \"../app\", version = \"1.2.3\" }\n";
 
@@ -23,6 +25,9 @@ fn fixture() -> Repo {
         fs::write(dir.join("Cargo.toml"), manifest).unwrap();
         fs::write(dir.join("src/lib.rs"), "").unwrap();
     }
+    // Tagged preflight requires the update trust root.
+    fs::create_dir_all(repo.path.join("packaging/keys")).unwrap();
+    fs::write(repo.path.join(KEYS), format!("{KEY}\n")).unwrap();
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     ok(repo
         .command(cargo, &repo.path)

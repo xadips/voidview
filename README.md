@@ -20,7 +20,7 @@ A Warframe companion for Linux and Windows. Track your collection, plan your nex
 
 ## Install
 
-Voidview v0.2.0 is an alpha pre-release with x86-64 Linux and Windows downloads. Both include the recognition models needed for overlays. Catalogue portraits download as needed and are cached for offline use. The repository is private, so you need access to it to download from [Releases](https://github.com/xadips/voidview/releases). Each release also lists the matching source archive and `SHA256SUMS`.
+Voidview v0.2.0 is an alpha pre-release with x86-64 Linux and Windows downloads. Both include the recognition models needed for overlays. Catalogue portraits download as needed and are cached for offline use. The repository is private, so you need access to it to download from [Releases](https://github.com/xadips/voidview/releases). Each release also lists the matching source archive and `SHA256SUMS`, signed as `SHA256SUMS.minisig`. To verify the checksums, run `minisign -Vm SHA256SUMS -P <key>` with a public key from [`packaging/keys/update-signing.pub`](packaging/keys/update-signing.pub), then `sha256sum -c SHA256SUMS --ignore-missing`.
 
 - On **Linux**, extract the GNU tarball and run `./install-release.sh` from the extracted directory. Open Voidview from your application menu. Linux requires glibc 2.35 or later and `libpipewire-0.3.so.0`.
 - On **Windows**, extract the ZIP and open `voidview.exe`. For in-app updates, put the extracted directory at `%LOCALAPPDATA%\Programs\Voidview\app` and launch `voidview.exe` from there. Tagged builds check GitHub Releases on startup, but while the repository is private the check cannot reach it and **About** shows that it could not check for updates; download new versions from Releases instead. When an update is available, choose **Update and restart** in **About**. Keep personal files outside the `app` folder so updates can replace it as a unit. If the updated app fails to start and `app.previous` exists, move `app` aside and rename `app.previous` to `app`. Alpha builds are unsigned, so Windows SmartScreen may warn about an unknown publisher: choose **More info**, then **Run anyway**. Install the x64 Visual C++ runtime if needed. [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
@@ -105,6 +105,43 @@ deps(workspace): update shared Slint dependencies
 After a blank line, use the body for rationale, trade-offs, or migration notes
 when they matter. Git-generated merge commits may keep their default subject. Fold
 temporary fixup commits into the final commit before landing the change.
+
+### Releasing (maintainers)
+
+Windows in-app updates only trust a `windows-update.json` that carries a
+[minisign](https://jedisct1.github.io/minisign/) signature from a maintainer key. The secret
+key never touches CI: CI builds a release draft, and the maintainer signs and publishes it
+locally.
+
+1. Once: run `cargo xtask release keygen`. It prompts for a password, writes the secret key
+   to `~/.config/voidview/update-signing.key` (mode 0600) and appends the public key to
+   `packaging/keys/update-signing.pub`. Back up the secret key offline and commit the public
+   key. The file holds at most two keys, so a key can be rotated: add the new key, release,
+   then retire the old one. Tagged release builds fail while the file has no valid key.
+2. Per release: `cargo xtask release bump`, `cargo xtask release tag`, then push the tag.
+   CI creates the draft.
+3. Run `cargo xtask release sign --tag vX.Y.Z` from a checkout that has the tag. It downloads
+   every release file, recomputes the SHA-256 digests locally against `SHA256SUMS` and the
+   manifest, and requires a `gh attestation verify` build-provenance check of each file
+   against the release workflow, the tag and your local tag commit. Only then does it sign
+   and upload `windows-update.json.minisig` and `SHA256SUMS.minisig`.
+4. Run `cargo xtask release publish --tag vX.Y.Z` (add `--prerelease` for a pre-release). It
+   refuses unless both signatures verify against the keys committed at the tag. Publish stable
+   releases without `--prerelease` so `releases/latest` serves updates.
+
+To run `release sign` unattended, keep the key password in the desktop Secret Service keyring:
+generate the key with `cargo xtask release keygen --keyring`, or store an existing password
+with `secret-tool store --label 'Voidview update signing key' service voidview credential
+update-signing`. `release sign` then tries `VOIDVIEW_SIGNING_PASSWORD` (tests and automation),
+the keyring, and a terminal prompt, in that order. Anything running in your unlocked desktop
+session can read the keyring entry, so use it only on a machine you trust.
+
+Build-provenance attestations require a public repository, so signed releases do too. A
+private pre-release can be published unsigned with plain `gh release edit --draft=false
+--prerelease`; it offers no updates.
+
+The app embeds the public keys at build time. When the signature is missing or does not
+verify, **About** shows "Update could not be verified." and nothing is downloaded.
 
 ## License and attribution
 

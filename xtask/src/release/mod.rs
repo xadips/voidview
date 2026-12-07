@@ -9,6 +9,10 @@ use crate::process;
 
 mod bump;
 mod draft;
+mod keygen;
+mod keyring;
+mod keys;
+mod sign;
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -32,6 +36,17 @@ const USAGE: &str = "Prepare a Voidview release
 
     cargo xtask release check-tag --tag <vVERSION> --commit <SHA>
         Verify the tag object and published commit, then print the version.
+        Also requires a valid update signing key in packaging/keys/update-signing.pub.
+
+    cargo xtask release keygen [--secret <PATH>] [--public <PATH>] [--keyring]
+        Generate the password-protected update signing key once, on the maintainer's machine.
+
+    cargo xtask release sign --tag <vVERSION> [--secret <PATH>]
+        Sign windows-update.json and SHA256SUMS of the CI-created draft, then upload the
+        .minisig files. Run locally; CI never holds the key.
+
+    cargo xtask release publish --tag <vVERSION> [--prerelease]
+        Publish the draft once both signatures verify against the committed keys.
 
 Dry runs report the intended change without editing the checkout or creating refs.";
 
@@ -51,6 +66,21 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir()?;
     let root = git(&cwd, &["rev-parse", "--show-toplevel"])?;
     let root = Path::new(root.trim_end_matches(['\r', '\n']));
+    match args.first().map(String::as_str) {
+        Some("keygen") => {
+            return parse_command::<keygen::KeygenArgs>("keygen", &args[1..])?
+                .map_or(Ok(()), |parsed| keygen::run(root, &parsed));
+        }
+        Some("sign") => {
+            return parse_command::<sign::SignArgs>("sign", &args[1..])?
+                .map_or(Ok(()), |parsed| sign::sign(root, &parsed));
+        }
+        Some("publish") => {
+            return parse_command::<sign::PublishArgs>("publish", &args[1..])?
+                .map_or(Ok(()), |parsed| sign::publish(root, &parsed));
+        }
+        _ => {}
+    }
     match args
         .iter()
         .map(String::as_str)
@@ -91,6 +121,19 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         _ => Err(USAGE.into()),
+    }
+}
+
+fn parse_command<T: clap::Parser>(name: &str, args: &[String]) -> Result<Option<T>> {
+    match T::try_parse_from(
+        std::iter::once(format!("cargo xtask release {name}")).chain(args.iter().cloned()),
+    ) {
+        Ok(parsed) => Ok(Some(parsed)),
+        Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
+            print!("{error}");
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -241,6 +284,8 @@ fn check_tag_object(root: &Path, tag: &str, commit: &str, object: &str) -> Resul
     if headers.next().and_then(|line| line.strip_prefix("tag ")) != Some(tag) {
         return Err(format!("annotation name does not match release tag {tag}").into());
     }
+    // A tagged build must ship with the trust root that verifies its updates.
+    keys::TrustRoot::at_commit(root, commit)?;
     Ok(version)
 }
 

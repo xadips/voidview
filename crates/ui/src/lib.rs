@@ -25,6 +25,8 @@ pub mod view;
 mod wheel;
 #[cfg(windows)]
 mod windows_update;
+#[cfg(any(windows, test))]
+mod windows_update_signature;
 #[cfg(windows)]
 mod windows_update_ui;
 
