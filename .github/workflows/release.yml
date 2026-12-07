@@ -32,7 +32,7 @@ jobs:
       base: ${{ steps.tag.outputs.base }}
       ocr_replay: ${{ steps.tag.outputs.ocr_replay }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
         with:
           fetch-depth: 0
@@ -53,7 +53,7 @@ jobs:
     if: github.event_name == 'push' || inputs.platform == 'both'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Test release assembly and draft recovery
@@ -84,7 +84,7 @@ jobs:
     outputs:
       artifact: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Prepare Ubuntu 22.04 release image
@@ -95,26 +95,27 @@ jobs:
           abi=$(docker run --rm voidview-release-linux dpkg-query -W | sha256sum | cut -d' ' -f1)
           echo "abi=$abi" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/voidview-release/cargo" target/release-linux
-      - uses: Swatinem/rust-cache@v2
-        env:
-          CARGO_HOME: ${{ runner.temp }}/voidview-release/cargo
-        with:
-          key: release-jammy-${{ steps.image.outputs.abi }}
-          workspaces: . -> target/release-linux
-          cache-bin: 'false'
       - name: Build and verify on Ubuntu 22.04
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          # The user-local archive updates itself; only tagged builds name a feed.
+          VOIDVIEW_UPDATE_CHANNEL: archive
+          VOIDVIEW_UPDATE_FEED: >-
+            ${{ github.event_name == 'push' &&
+            (vars.VOIDVIEW_UPDATE_FEED || vars.VOIDVIEW_WINDOWS_UPDATE_FEED ||
+            'https://updates.q22.my.id/') || '' }}
         run: |
           container_args=(--rm --user "$(id -u):$(id -g)"
             --volume "$PWD:/build/checkout:ro"
             --volume "$RUNNER_TEMP/voidview-release:/work"
             --volume "$PWD/target/release-linux:/work/rust-target"
             --env VOIDVIEW_RELEASE_TAG
+            --env VOIDVIEW_UPDATE_CHANNEL
+            --env VOIDVIEW_UPDATE_FEED
             --workdir /build/checkout)
           docker run "${container_args[@]}" voidview-release-linux .github/release-linux.sh build
           docker run "${container_args[@]}" --network none voidview-release-linux .github/release-linux.sh smoke
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: archive
         with:
           name: voidview-binary-linux-${{ github.run_attempt }}
@@ -132,7 +133,7 @@ jobs:
       artifact: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - &windows-checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - &windows-toolchain
@@ -141,26 +142,21 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           rustup toolchain install
-          # rust-cache hashes every installed compiler. Keep only the pinned one on this disposable VM.
+          # Keep only the pinned compiler on this disposable VM.
           $active = ((rustup show active-toolchain) -split ' ')[0]
           rustup default $active
           rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: . -> ${{ env.CARGO_TARGET_DIR }}
-          key: release-windows-2022-msvc
-          cache-bin: 'false'
       - name: Build native MSVC package
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
-          VOIDVIEW_WINDOWS_UPDATE_FEED: >-
+          VOIDVIEW_UPDATE_FEED: >-
             ${{ github.event_name == 'push' &&
-            (vars.VOIDVIEW_WINDOWS_UPDATE_FEED ||
-            format('https://github.com/{0}/releases/latest/download/', github.repository)) || '' }}
+            (vars.VOIDVIEW_UPDATE_FEED || vars.VOIDVIEW_WINDOWS_UPDATE_FEED ||
+            'https://updates.q22.my.id/') || '' }}
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: ./.github/release-windows.ps1 -Phase build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: archive
         with:
           name: voidview-binary-windows-${{ github.run_attempt }}
@@ -178,17 +174,12 @@ jobs:
     steps:
       - *windows-checkout
       - *windows-toolchain
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: . -> ${{ env.CARGO_TARGET_DIR }}
-          key: release-windows-2022-msvc
-          cache-bin: 'false'
       - name: Build package smoke tools
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: ./.github/release-windows.ps1 -Phase tools
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: tools
         with:
           name: windows-smoke-tools-${{ github.run_attempt }}
@@ -201,11 +192,11 @@ jobs:
     runs-on: windows-2022
     steps:
       - *windows-checkout
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows.outputs.artifact }}
           path: ${{ runner.temp }}/voidview-release/archives
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows-tools.outputs.artifact }}
           path: ${{ runner.temp }}/voidview-release/tools
@@ -220,15 +211,15 @@ jobs:
     outputs:
       artifact: ${{ steps.assets.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.linux.outputs.artifact }}
           path: ${{ runner.temp }}/release-inputs/linux
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows.outputs.artifact }}
           path: ${{ runner.temp }}/release-inputs/windows
@@ -245,7 +236,7 @@ jobs:
           if [[ -n "$VOIDVIEW_RELEASE_TAG" ]]; then tag=(--tag "$VOIDVIEW_RELEASE_TAG"); fi
           cargo xtask package assemble "${tag[@]}" --commit "$GITHUB_SHA" \
             --linux "${linux[0]}" --windows "${windows[0]}" --output-dir "$RUNNER_TEMP/dist"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: assets
         with:
           name: voidview-release-assets-${{ github.run_attempt }}
@@ -264,13 +255,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-tags: true
           persist-credentials: false
       - name: Build the release tool
         run: cargo build --locked -p xtask --target-dir target
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.assemble.outputs.artifact }}
           path: dist

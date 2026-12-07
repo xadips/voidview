@@ -1,11 +1,12 @@
-//! Minisign verification of the Windows update manifest.
+//! Minisign verification of the update manifests.
 //!
-//! Platform-neutral so the trust logic is tested on every host. The maintainer signs
-//! `windows-update.json` offline; the keys that may sign it are embedded at build time.
+//! Platform-neutral so the trust logic is tested on every host. The maintainer signs each
+//! platform's manifest offline; the keys that may sign it are embedded at build time. The signed
+//! comment starts with a per-platform prefix, so one platform's signature never authorizes another
+//! platform's manifest.
 
 use minisign_verify::{PublicKey, Signature};
 
-pub(crate) const SIGNATURE_FILE: &str = "windows-update.json.minisig";
 pub(crate) const MAX_SIGNATURE_BYTES: u64 = 4 * 1024;
 const MAX_KEYS: usize = 2;
 
@@ -31,10 +32,10 @@ fn parse_keys<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<PublicKey> {
         .collect()
 }
 
-/// The trusted comment the maintainer signs: it binds the manifest to one version and file, so
-/// an older signed manifest cannot be replayed as a newer release.
-pub(crate) fn trusted_comment(version: &str, filename: &str) -> String {
-    format!("voidview windows-update {version} {filename}")
+/// The trusted comment the maintainer signs: it binds the manifest to one platform, version and
+/// file, so an older signed manifest cannot be replayed as a newer release.
+pub(crate) fn trusted_comment(prefix: &str, version: &str, filename: &str) -> String {
+    format!("{prefix} {version} {filename}")
 }
 
 /// A manifest whose bytes carry a valid signature from an embedded key.
@@ -44,9 +45,9 @@ pub(crate) struct Signed {
 }
 
 impl Signed {
-    /// Whether the signed comment names exactly this version and archive.
-    pub(crate) fn is_for(&self, version: &str, filename: &str) -> bool {
-        self.comment == trusted_comment(version, filename)
+    /// Whether the signed comment names exactly this platform prefix, version and archive.
+    pub(crate) fn is_for(&self, prefix: &str, version: &str, filename: &str) -> bool {
+        self.comment == trusted_comment(prefix, version, filename)
     }
 }
 
@@ -84,6 +85,7 @@ mod tests {
     use super::*;
     use minisign::KeyPair;
 
+    const PREFIX: &str = "voidview windows-update";
     const VERSION: &str = "1.2.3";
     const FILENAME: &str = "voidview-1.2.3-x86_64-pc-windows-msvc.zip";
     const MANIFEST: &[u8] = br#"{"version":"1.2.3","filename":"f.zip","sha256":"0","size":1}"#;
@@ -117,7 +119,7 @@ mod tests {
     }
 
     fn comment() -> String {
-        trusted_comment(VERSION, FILENAME)
+        trusted_comment(PREFIX, VERSION, FILENAME)
     }
 
     #[test]
@@ -129,7 +131,7 @@ mod tests {
             &[signer.key()],
         )
         .unwrap();
-        assert!(signed.is_for(VERSION, FILENAME));
+        assert!(signed.is_for(PREFIX, VERSION, FILENAME));
     }
 
     #[test]
@@ -175,14 +177,14 @@ mod tests {
     #[test]
     fn replayed_manifest_for_another_version_or_file_is_not_for_this_release() {
         let signer = Signer::new();
-        let older = trusted_comment("1.2.2", "voidview-1.2.2-x86_64-pc-windows-msvc.zip");
+        let older = trusted_comment(PREFIX, "1.2.2", "voidview-1.2.2-x86_64-pc-windows-msvc.zip");
         let signed =
             verify_manifest(MANIFEST, &signer.sign(MANIFEST, &older), &[signer.key()]).unwrap();
-        assert!(!signed.is_for(VERSION, FILENAME));
-        let renamed = trusted_comment(VERSION, "other.zip");
+        assert!(!signed.is_for(PREFIX, VERSION, FILENAME));
+        let renamed = trusted_comment(PREFIX, VERSION, "other.zip");
         let signed =
             verify_manifest(MANIFEST, &signer.sign(MANIFEST, &renamed), &[signer.key()]).unwrap();
-        assert!(!signed.is_for(VERSION, FILENAME));
+        assert!(!signed.is_for(PREFIX, VERSION, FILENAME));
         for other in [
             "voidview sha256sums 1.2.3",
             "",
@@ -191,7 +193,7 @@ mod tests {
         ] {
             let signed =
                 verify_manifest(MANIFEST, &signer.sign(MANIFEST, other), &[signer.key()]).unwrap();
-            assert!(!signed.is_for(VERSION, FILENAME), "{other:?}");
+            assert!(!signed.is_for(PREFIX, VERSION, FILENAME), "{other:?}");
         }
     }
 
@@ -211,8 +213,13 @@ mod tests {
     }
 
     #[test]
-    fn signature_is_a_small_sibling_of_the_manifest() {
-        assert_eq!(SIGNATURE_FILE, "windows-update.json.minisig");
+    fn another_platforms_signature_does_not_authorize_this_manifest() {
+        let signer = Signer::new();
+        let linux = trusted_comment("voidview linux-update", VERSION, FILENAME);
+        let signed =
+            verify_manifest(MANIFEST, &signer.sign(MANIFEST, &linux), &[signer.key()]).unwrap();
+        assert!(!signed.is_for(PREFIX, VERSION, FILENAME));
+        assert!(signed.is_for("voidview linux-update", VERSION, FILENAME));
     }
 
     #[test]

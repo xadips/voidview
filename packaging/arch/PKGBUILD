@@ -21,6 +21,8 @@ build() {
   cd "$srcdir/voidview"
   export CARGO_TARGET_DIR="$srcdir/voidview/target"
   export VOIDVIEW_MODELS_DIR="$srcdir/models"
+  # The package manager owns updates; the app never replaces itself.
+  export VOIDVIEW_UPDATE_CHANNEL=package
   cargo xtask fetch-models
   cargo build --release --locked -p ui --bin voidview
 }

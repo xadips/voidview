@@ -16,6 +16,18 @@ use crate::view::{About, Page};
 /// The Wayland app id and X11 class: the reverse-DNS application identifier.
 pub const APP_ID: &str = platform::paths::APP_ID;
 
+/// Starts the updated app once an in-app update has installed.
+#[cfg(any(windows, target_os = "linux"))]
+type Restart = crate::update_ui::Restart;
+#[cfg(not(any(windows, target_os = "linux")))]
+struct Restart;
+#[cfg(not(any(windows, target_os = "linux")))]
+impl Restart {
+    fn run(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 enum Failure {
     Fatal(String),
     /// The renderer failed after it was selected; the software renderer may still work.
@@ -105,7 +117,7 @@ fn session(
         platform::desktop::ActionSender,
         platform::desktop::ActionReceiver,
     )>,
-) -> Result<(), Failure> {
+) -> Result<Option<Restart>, Failure> {
     let requested = if args.software_retry {
         Some(renderer::Renderer::Software)
     } else {
@@ -161,9 +173,9 @@ fn session(
         }
     };
     let _startup = crate::startup::start(&shell);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let update = (!args.fake && !cfg!(feature = "live-checks"))
-        .then(|| crate::windows_update_ui::start(shell.window()))
+        .then(|| crate::update_platform::start(shell.window()))
         .flatten();
     #[cfg(target_os = "linux")]
     let result = match desktop {
@@ -197,14 +209,18 @@ fn session(
         crate::storage::clear(paths, selection)
             .map_err(|error| Failure::Fatal(format!("could not clear local storage: {error}")))?;
     }
-    #[cfg(windows)]
-    if let Some(worker) = update
-        && let Err(error) = worker.finish()
-    {
-        return Err(Failure::Fatal(format!(
-            "could not restart for an update: {error}"
-        )));
-    }
+    #[cfg(any(windows, target_os = "linux"))]
+    let restart = match update.map(|worker| worker.finish()) {
+        Some(Ok(restart)) => restart,
+        Some(Err(error)) => {
+            return Err(Failure::Fatal(format!(
+                "could not restart for an update: {error}"
+            )));
+        }
+        None => None,
+    };
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let restart: Option<Restart> = None;
     #[cfg(feature = "live-checks")]
     if let Some(error) = result_failure {
         return Err(error);
@@ -216,7 +232,7 @@ fn session(
         std::fs::write(path, text)
             .map_err(|error| Failure::Fatal(format!("cannot write overlay check: {error}")))?;
     }
-    Ok(())
+    Ok(restart)
 }
 
 #[cfg(feature = "live-checks")]
@@ -332,7 +348,16 @@ pub fn run(args: Args, original: &[std::ffi::OsString]) -> ExitCode {
     #[cfg(target_os = "linux")]
     drop(instance);
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(None) => ExitCode::SUCCESS,
+        // The single-instance lock is released above, so the new process is the primary.
+        Ok(Some(restart)) => match restart.run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                tracing::error!(%error, "could not restart after an update");
+                eprintln!("voidview: could not restart for an update: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Err(Failure::Fatal(message)) => {
             tracing::error!(%message, "voidview failed");
             eprintln!("voidview: {message}");

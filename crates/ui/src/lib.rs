@@ -21,14 +21,14 @@ mod startup;
 mod storage;
 #[cfg(test)]
 mod test_support;
+#[cfg(any(windows, target_os = "linux"))]
+mod update;
+#[cfg(any(windows, target_os = "linux"))]
+mod update_platform;
+#[cfg(any(windows, target_os = "linux"))]
+mod update_ui;
 pub mod view;
 mod wheel;
-#[cfg(windows)]
-mod windows_update;
-#[cfg(any(windows, test))]
-mod windows_update_signature;
-#[cfg(windows)]
-mod windows_update_ui;
 
 #[cfg(target_os = "linux")]
 mod desktop;

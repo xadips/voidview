@@ -1,57 +1,26 @@
-use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::fs;
+use std::io;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
-
-use super::{Result, Target, archive, checksum};
+use super::update_feed::{self, VerifiedFeed};
+use super::{Result, Target, archive};
 
 pub(crate) const FEED: &str = "windows-update.json";
-const MAX_FEED_BYTES: u64 = 4096;
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Feed {
-    version: String,
-    filename: String,
-    sha256: String,
-    size: u64,
-}
 
 pub(crate) fn archive_name(version: &str) -> String {
-    format!(
-        "{}{}",
-        archive::stem(version, Target::Windows),
-        Target::Windows.suffix()
-    )
+    update_feed::archive_name(version, Target::Windows)
 }
 
 pub(super) fn write(directory: &Path, version: &str) -> Result<()> {
-    let filename = archive_name(version);
-    let (size, sha256) = checksum::digest_file(&directory.join(&filename))?;
-    let feed = Feed {
-        version: version.to_owned(),
-        filename,
-        sha256,
-        size,
-    };
-    let bytes = serde_json::to_vec(&feed)?;
-    File::create_new(directory.join(FEED))?.write_all(&bytes)?;
-    Ok(())
+    update_feed::write(directory, FEED, version, Target::Windows)
 }
 
-pub(crate) struct VerifiedFeed {
-    feed: Feed,
-    digest: String,
-}
-
+/// The manifest of a managed Windows archive; `None` for an archive that has no marker and no
+/// manifest. A manifest without a managed archive, or the reverse, is an error.
 pub(crate) fn read(directory: &Path, version: &str) -> Result<Option<VerifiedFeed>> {
-    let filename = archive_name(version);
-    let package = directory.join(&filename);
-    let path = directory.join(FEED);
+    let package = directory.join(archive_name(version));
     let marker = archive::zip_has_windows_marker(&package, version)?;
-    match fs::symlink_metadata(&path) {
+    match fs::symlink_metadata(directory.join(FEED)) {
         Ok(info) if info.is_file() => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound && !marker => return Ok(None),
         _ => return Err(format!("expected a regular {FEED} for the Windows archive").into()),
@@ -59,33 +28,5 @@ pub(crate) fn read(directory: &Path, version: &str) -> Result<Option<VerifiedFee
     if !marker {
         return Err(format!("{FEED} requires a managed Windows archive").into());
     }
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take(MAX_FEED_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_FEED_BYTES {
-        return Err(format!("{FEED} exceeds the feed size limit").into());
-    }
-    let feed: Feed = serde_json::from_slice(&bytes)?;
-    if feed.version != version
-        || feed.filename != filename
-        || feed.size != fs::metadata(package)?.len()
-    {
-        return Err(format!("{FEED} does not match the Windows archive identity or size").into());
-    }
-    Ok(Some(VerifiedFeed {
-        feed,
-        digest: format!("sha256:{}", recognize::models::sha256_hex(&bytes)),
-    }))
-}
-
-impl VerifiedFeed {
-    pub(crate) fn check_digests(&self, digests: &BTreeMap<String, String>) -> Result<()> {
-        if digests.get(FEED) != Some(&self.digest)
-            || digests.get(&self.feed.filename) != Some(&format!("sha256:{}", self.feed.sha256))
-        {
-            return Err(format!("{FEED} does not match the assembled SHA-256 digests").into());
-        }
-        Ok(())
-    }
+    update_feed::read(directory, FEED, version, Target::Windows).map(Some)
 }

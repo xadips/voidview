@@ -13,6 +13,7 @@ mod keygen;
 mod keyring;
 mod keys;
 mod sign;
+mod signing;
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -28,8 +29,9 @@ const USAGE: &str = "Prepare a Voidview release
         xtask executable path. The Cargo launcher requires a complete lockfile.
 
     cargo xtask release tag [--dry-run]
-        Create a local annotated tag for the workspace version on published main.
-        Prints the separate git push command.
+        Create a local signed annotated tag for the workspace version on published main.
+        Every commit since the previous release tag, and the tag, must be SSH-signed by a key
+        in packaging/keys/allowed-signers. Prints the separate git push command.
 
     cargo xtask release draft --tag <vVERSION> --commit <SHA> --annotation <SHA> --assets <DIR>
         Create or resume the verified GitHub release draft.
@@ -42,11 +44,11 @@ const USAGE: &str = "Prepare a Voidview release
         Generate the password-protected update signing key once, on the maintainer's machine.
 
     cargo xtask release sign --tag <vVERSION> [--secret <PATH>]
-        Sign windows-update.json and SHA256SUMS of the CI-created draft, then upload the
-        .minisig files. Run locally; CI never holds the key.
+        Sign windows-update.json, linux-update.json and SHA256SUMS of the CI-created draft, then
+        upload the .minisig files. Run locally; CI never holds the key.
 
     cargo xtask release publish --tag <vVERSION> [--prerelease]
-        Publish the draft once both signatures verify against the committed keys.
+        Publish the draft once all three signatures verify against the committed keys.
 
 Dry runs report the intended change without editing the checkout or creating refs.";
 
@@ -328,6 +330,7 @@ fn create_tag(root: &Path, dry_run: bool) -> Result<()> {
     let version = commit_version(root, &commit)?;
     let tag = format!("v{version}");
     let reference = tag_ref(&tag);
+    signing::verify_commits(root, &tag, &commit)?;
     let remote = remote_refs(root, "origin", &reference)?;
     // Preparation tags the published tip, while verification also accepts older published commits.
     if commit != remote.main {
@@ -338,6 +341,7 @@ fn create_tag(root: &Path, dry_run: bool) -> Result<()> {
     if local.status.success() {
         let object = String::from_utf8(local.stdout)?;
         check_tag_object(root, &tag, &commit, object.trim())?;
+        signing::verify_tag(root, &tag, &commit, object.trim())?;
         if let Some(remote_tag) = remote.tag {
             if remote_tag != object.trim() {
                 return Err(format!("origin already has a different {tag} tag").into());
@@ -361,14 +365,21 @@ fn create_tag(root: &Path, dry_run: bool) -> Result<()> {
         git(
             root,
             &[
+                "-c",
+                "gpg.format=ssh",
                 "tag",
-                "--annotate",
+                "--sign",
                 "--message",
                 &format!("Voidview {version}"),
                 &tag,
                 &commit,
             ],
         )?;
+        let object = git(root, &["rev-parse", "--verify", &reference])?;
+        if let Err(error) = signing::verify_tag(root, &tag, &commit, object.trim()) {
+            git(root, &["tag", "--delete", &tag])?;
+            return Err(error);
+        }
         println!("Created annotated tag {tag} at {commit}");
     }
     println!("git push origin {reference}");

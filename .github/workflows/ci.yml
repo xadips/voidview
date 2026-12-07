@@ -50,7 +50,7 @@ jobs:
       parallel: ${{ steps.scope.outputs.parallel }}
       replay_filter: ${{ steps.scope.outputs.replay_filter }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -124,17 +124,18 @@ jobs:
           abi=$(printf '%s\n' "$versions" | sha256sum | cut -d' ' -f1)
           printf 'abi=%s\n' "$abi" >> "$GITHUB_OUTPUT"
       - &arch-checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &arch-trust
         name: Trust the mounted checkout in the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - &arch-rust
         name: Install the pinned toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release_version }}
         with:
           key: lints-${{ steps.system.outputs.abi }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-deny
       - name: Verify lints and dependency policy
@@ -163,7 +164,7 @@ jobs:
           fi
       - name: Upload verify logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-output-checks-${{ github.run_attempt }}
           path: target/test-output/
@@ -182,10 +183,11 @@ jobs:
       - *arch-checkout
       - *arch-trust
       - *arch-rust
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release_version }}
         with:
           key: test-deps-${{ steps.system.outputs.abi }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: ${{ env.NEXTEST_TOOL }}
       - name: Archive tests and fetch pinned models
@@ -214,7 +216,7 @@ jobs:
           if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
             cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: archive
         with:
           name: workspace-tests-${{ github.run_attempt }}
@@ -224,7 +226,7 @@ jobs:
           retention-days: 1
       - name: Upload build logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-output-build-${{ github.run_attempt }}
           path: target/test-output/
@@ -263,21 +265,21 @@ jobs:
         run: |
           heavy=$(jq -r 'any(.packages[]; . == "backends" or . == "recognize" or . == "corpus-bench" or . == "ui" or . == "runtime" or . == "cli")' <<< "$TEST_SCOPE")
           printf 'heavy=%s\n' "$heavy" >> "$GITHUB_OUTPUT"
-      - uses: Swatinem/rust-cache@v2
-        if: needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy == 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release_version && needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy == 'true' }}
         with:
           # Match build-tests' key plus its default job ID; the producer remains the sole writer.
           shared-key: test-deps-${{ steps.system.outputs.abi }}-build-tests
           save-if: 'false'
-      - uses: Swatinem/rust-cache@v2
-        if: needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy != 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release_version && needs.build-tests.result == 'skipped' && steps.cache-policy.outputs.heavy != 'true' }}
         with:
           key: ${{ inputs.release_version && format('release-tests-{0}', steps.system.outputs.abi) || 'affected' }}
           cache-targets: ${{ inputs.release_version != '' }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: ${{ env.NEXTEST_TOOL }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.build-tests.result == 'success'
         with:
           artifact-ids: ${{ needs.build-tests.outputs.artifact }}
@@ -358,7 +360,7 @@ jobs:
             2>&1 | tee target/test-output/verify-xvfb.log
       - name: Upload verify logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-output-workspace-${{ matrix.shard }}-${{ github.run_attempt }}
           path: target/test-output/
@@ -373,7 +375,7 @@ jobs:
       contains(fromJSON(needs.scope.outputs.check_scope).checks, 'packaging')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Test affected scope and release baselines
@@ -392,7 +394,7 @@ jobs:
     env:
       GITLEAKS_VERSION: 8.30.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install gitleaks

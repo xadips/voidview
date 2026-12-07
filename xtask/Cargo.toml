@@ -39,3 +39,7 @@ zip = { version = "9.9", default-features = false, features = ["deflate-flate2-z
 
 [target.'cfg(windows)'.dev-dependencies]
 self_update = { version = "=1.3.4", default-features = false, features = ["reqwest", "archive-zip", "checksums"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The Linux update smoke test includes the updater module, which logs through tracing.
+tracing = "0.1"

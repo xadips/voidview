@@ -7,11 +7,10 @@ use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 
 use super::{Result, git};
+use crate::package::{linux_update, windows_update};
 
 pub(super) const KEY_FILE: &str = "packaging/keys/update-signing.pub";
 pub(super) const MAX_KEYS: usize = 2;
-pub(super) const MANIFEST: &str = "windows-update.json";
-pub(super) const MANIFEST_SIGNATURE: &str = "windows-update.json.minisig";
 pub(super) const SUMS: &str = "SHA256SUMS";
 pub(super) const SUMS_SIGNATURE: &str = "SHA256SUMS.minisig";
 const MAX_SIGNATURE_BYTES: usize = 4096;
@@ -88,8 +87,40 @@ impl TrustRoot {
     }
 }
 
-pub(super) fn manifest_comment(version: &Version, filename: &str) -> String {
-    format!("voidview windows-update {version} {filename}")
+/// One platform's update manifest, its detached signature and the signed comment prefix. The
+/// prefixes differ so a signature for one platform never verifies for another.
+pub(super) struct Feed {
+    pub manifest: &'static str,
+    pub signature: &'static str,
+    prefix: &'static str,
+    archive: fn(&str) -> String,
+}
+
+pub(super) const WINDOWS: Feed = Feed {
+    manifest: "windows-update.json",
+    signature: "windows-update.json.minisig",
+    prefix: "voidview windows-update",
+    archive: windows_update::archive_name,
+};
+
+pub(super) const LINUX: Feed = Feed {
+    manifest: "linux-update.json",
+    signature: "linux-update.json.minisig",
+    prefix: "voidview linux-update",
+    archive: linux_update::archive_name,
+};
+
+pub(super) const FEEDS: [&Feed; 2] = [&WINDOWS, &LINUX];
+
+impl Feed {
+    /// The platform archive the manifest must describe for `version`.
+    pub(super) fn archive_name(&self, version: &Version) -> String {
+        (self.archive)(&version.to_string())
+    }
+
+    pub(super) fn comment(&self, version: &Version, filename: &str) -> String {
+        format!("{} {version} {filename}", self.prefix)
+    }
 }
 
 pub(super) fn sums_comment(version: &Version) -> String {

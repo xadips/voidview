@@ -39,7 +39,13 @@ fn embed_update_keys(manifest: &std::path::Path) {
 }
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=VOIDVIEW_WINDOWS_UPDATE_FEED");
+    for name in [
+        "VOIDVIEW_UPDATE_FEED",
+        "VOIDVIEW_WINDOWS_UPDATE_FEED",
+        "VOIDVIEW_UPDATE_CHANNEL",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
     embed_update_keys(&PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"),
     ));

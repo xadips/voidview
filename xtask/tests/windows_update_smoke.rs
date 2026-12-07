@@ -1,9 +1,7 @@
 #![cfg(windows)]
 
-#[path = "../../crates/ui/src/windows_update.rs"]
-mod windows_update;
-#[path = "../../crates/ui/src/windows_update_signature.rs"]
-mod windows_update_signature;
+#[path = "../../crates/ui/src/update/mod.rs"]
+mod update;
 
 #[test]
 #[ignore = "requires a managed Voidview installation and a local release feed"]
@@ -12,7 +10,11 @@ fn install_full_update() {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
     use std::path::PathBuf;
-    use windows_update::{AvailableUpdate, Installation};
+    use update::feed::{DEFAULT_FEED, feeds_with_fallback};
+    use update::windows::{AvailableUpdate, Installation};
+
+    // The shipped default feed falls back to GitHub once; this test feed is local.
+    assert_eq!(feeds_with_fallback(DEFAULT_FEED).unwrap().len(), 2);
 
     let feed = PathBuf::from(env::var_os("VOIDVIEW_TEST_WINDOWS_UPDATE_FEED").expect("local feed"));
     let exe =
@@ -26,7 +28,7 @@ fn install_full_update() {
     // The feed is trusted only with a maintainer signature: sign it with a throwaway key.
     let manifest = std::fs::read(feed.join("windows-update.json")).unwrap();
     let described: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
-    let comment = windows_update_signature::trusted_comment(
+    let comment = update::WINDOWS.trusted_comment(
         described["version"].as_str().unwrap(),
         described["filename"].as_str().unwrap(),
     );
@@ -67,7 +69,7 @@ fn install_full_update() {
             socket.write_all(&body).unwrap();
         }
     });
-    let update = AvailableUpdate::check_feed(endpoint.parse().unwrap(), &install, false, &keys)
+    let update = AvailableUpdate::check_feeds(&[endpoint.parse().unwrap()], &install, false, &keys)
         .expect("check local update feed")
         .expect("a newer full package");
     println!("Applying Windows update {}", update.version());

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 
 use super::{
-    Result, Target, archive, build, capture, checksum, command, run_command, windows_update,
+    Result, Target, archive, build, capture, checksum, command, linux_update, run_command,
+    windows_update,
 };
 use crate::release::{check_tag, commit_version};
 
@@ -46,6 +47,8 @@ pub(super) fn assemble(root: &Path, args: &AssembleArgs) -> Result<()> {
     if args.tag.as_ref().is_some_and(|tag| !tag.is_empty()) {
         windows_update::write(&assets, &identity)?;
         names.push(windows_update::FEED.to_owned());
+        linux_update::write(&assets, &identity)?;
+        names.push(linux_update::FEED.to_owned());
     }
     write_sums(&assets, &names)?;
     archive::publish_dir(&assets, &output)?;

@@ -165,6 +165,7 @@ fn parse_inner(arguments: Vec<OsString>) -> Result<Command, String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(feature = "live-checks", unix))]
     use super::*;
 
     #[cfg(feature = "live-checks")]

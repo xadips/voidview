@@ -49,7 +49,7 @@ impl Draft {
         repo.git(["remote", "add", "origin", "."]);
         let assets = repo.path.join("release assets");
         fs::create_dir(&assets).unwrap();
-        let mut sums = String::new();
+        let mut sums = Vec::new();
         for suffix in [
             "source.tar.gz",
             "x86_64-pc-windows-msvc.zip",
@@ -62,8 +62,25 @@ impl Draft {
                 name.as_bytes().to_vec()
             };
             fs::write(assets.join(&name), &bytes).unwrap();
-            sums.push_str(&format!("{}  {name}\n", sha256_hex(&bytes)));
+            sums.push((name.clone(), sha256_hex(&bytes)));
+            if suffix.ends_with("linux-gnu.tar.gz") {
+                let manifest = json!({
+                    "version": version, "filename": name,
+                    "sha256": sha256_hex(&bytes), "size": bytes.len(),
+                })
+                .to_string();
+                fs::write(assets.join("linux-update.json"), &manifest).unwrap();
+                sums.push((
+                    "linux-update.json".to_owned(),
+                    sha256_hex(manifest.as_bytes()),
+                ));
+            }
         }
+        sums.sort();
+        let sums: String = sums
+            .iter()
+            .map(|(name, hash)| format!("{hash}  {name}\n"))
+            .collect();
         fs::write(assets.join("SHA256SUMS"), sums).unwrap();
         let bin = repo.temp.path().join("bin");
         fs::create_dir(&bin).unwrap();
@@ -141,7 +158,7 @@ fn interrupted_upload_resumes_and_completed_draft_is_reusable() {
     assert_eq!(partial["assets"][1]["state"], "starter");
     ok(draft.run());
     let complete = draft.read();
-    assert_eq!(complete["assets"].as_array().unwrap().len(), 4);
+    assert_eq!(complete["assets"].as_array().unwrap().len(), 5);
     ok(draft.run());
     assert_eq!(complete, draft.read());
 }
@@ -158,7 +175,7 @@ fn draft_missing_from_the_first_lookups_after_creation_is_awaited() {
     assert_eq!(complete["release_list_lag"], 0);
     assert_eq!(complete["releases"].as_array().unwrap().len(), 1);
     let assets = complete["assets"].as_array().unwrap();
-    assert_eq!(assets.len(), 4);
+    assert_eq!(assets.len(), 5);
     assert!(assets.iter().all(|asset| asset["state"] == "uploaded"));
 }
 
@@ -316,7 +333,46 @@ fn managed_draft_requires_a_feed_matching_the_windows_archive() {
     }
     write(&valid);
     assert!(draft.run().status.success());
-    assert_eq!(draft.read()["assets"].as_array().unwrap().len(), 5);
+    assert_eq!(draft.read()["assets"].as_array().unwrap().len(), 6);
+}
+
+#[test]
+fn draft_requires_a_linux_feed_matching_the_linux_archive() {
+    let draft = Draft::new();
+    let before = draft.read();
+    let feed = draft.assets.join("linux-update.json");
+    let valid = fs::read_to_string(&feed).unwrap();
+    let sign = |text: &str| {
+        fs::write(&feed, text).unwrap();
+        let mut sums = String::new();
+        let mut files: Vec<_> = fs::read_dir(&draft.assets)
+            .unwrap()
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        files.sort();
+        for name in files.iter().filter(|name| *name != "SHA256SUMS") {
+            let bytes = fs::read(draft.assets.join(name)).unwrap();
+            sums.push_str(&format!("{}  {name}\n", sha256_hex(&bytes)));
+        }
+        fs::write(draft.assets.join("SHA256SUMS"), sums).unwrap();
+    };
+    fs::remove_file(&feed).unwrap();
+    rejected(draft.run(), "expected a regular linux-update.json");
+    assert_eq!(draft.read(), before);
+    for (field, wrong, message) in [
+        ("version", json!("9.0.0"), "identity or size"),
+        ("filename", json!("different.tar.gz"), "identity or size"),
+        ("size", json!(1), "identity or size"),
+        ("sha256", json!("0".repeat(64)), "assembled SHA-256 digests"),
+    ] {
+        let mut changed: Value = serde_json::from_str(&valid).unwrap();
+        changed[field] = wrong;
+        sign(&changed.to_string());
+        rejected(draft.run(), message);
+        assert_eq!(draft.read(), before);
+    }
+    sign(&valid);
+    ok(draft.run());
 }
 
 #[test]

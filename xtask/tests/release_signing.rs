@@ -2,6 +2,8 @@
 
 #[path = "support/repo.rs"]
 mod repo;
+#[path = "support/signing.rs"]
+mod signing;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -76,6 +78,14 @@ fn manifest_comment(version: &str) -> String {
     format!("voidview windows-update {version} {}", zip_name(version))
 }
 
+fn linux_comment(version: &str) -> String {
+    format!("voidview linux-update {version} {}", linux_name(version))
+}
+
+fn linux_name(version: &str) -> String {
+    format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz")
+}
+
 fn zip_name(version: &str) -> String {
     format!("voidview-{version}-x86_64-pc-windows-msvc.zip")
 }
@@ -87,6 +97,7 @@ struct Release {
     tag: String,
     version: String,
     manifest: Vec<u8>,
+    linux_manifest: Vec<u8>,
     sums: Vec<u8>,
 }
 
@@ -96,7 +107,18 @@ impl Release {
     }
 
     fn build(version: &str, keys: Option<&str>) -> Self {
+        Self::build_with(version, keys, [], [])
+    }
+
+    /// `commit_flags` and `tag_flags` are extra `git -c` settings, for example an unsigned commit.
+    fn build_with<const C: usize, const T: usize>(
+        version: &str,
+        keys: Option<&str>,
+        commit_flags: [&str; C],
+        tag_flags: [&str; T],
+    ) -> Self {
         let repo = Repo::new();
+        repo.enable_signing();
         fs::write(
             repo.path.join("Cargo.toml"),
             format!("[workspace.package]\nversion = \"{version}\"\n"),
@@ -108,7 +130,17 @@ impl Release {
         pub_file.extend(keys.map(|key| format!("{key}\n")));
         fs::write(key_dir.join("update-signing.pub"), pub_file).unwrap();
         repo.git(["add", "."]);
-        repo.git(["commit", "-qm", "fixture"]);
+        let flags = |flags: &[&str]| -> Vec<String> {
+            flags
+                .iter()
+                .flat_map(|flag| ["-c".to_owned(), (*flag).to_owned()])
+                .collect()
+        };
+        repo.git(flags(&commit_flags).into_iter().chain([
+            "commit".into(),
+            "-qm".into(),
+            "fixture".into(),
+        ]));
         // Preflight also wants the commit on published main.
         let origin = repo.temp.path().join("origin.git");
         ok(repo
@@ -125,25 +157,34 @@ impl Release {
         ]);
         repo.git(["push", "-q", "origin", "main"]);
         let tag = format!("v{version}");
-        repo.git(["tag", "-a", &tag, "-m", "fixture"]);
+        repo.git(flags(&tag_flags).into_iter().chain([
+            "tag".into(),
+            "-a".into(),
+            tag.clone(),
+            "-m".into(),
+            "fixture".into(),
+        ]));
         let commit = repo.git(["rev-parse", "HEAD"]);
 
         let archive = format!("archive {version}");
         let others = [
             (format!("voidview-{version}-source.tar.gz"), "source"),
-            (
-                format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz"),
-                "linux",
-            ),
+            (linux_name(version), "linux"),
         ];
         let manifest = serde_json::to_vec(&json!({
             "version": version, "filename": zip_name(version),
             "sha256": sha256_hex(archive.as_bytes()), "size": archive.len(),
         }))
         .unwrap();
+        let linux_manifest = serde_json::to_vec(&json!({
+            "version": version, "filename": linux_name(version),
+            "sha256": sha256_hex(b"linux"), "size": 5,
+        }))
+        .unwrap();
         let mut lines = vec![
             (zip_name(version), sha256_hex(archive.as_bytes())),
             ("windows-update.json".to_owned(), sha256_hex(&manifest)),
+            ("linux-update.json".to_owned(), sha256_hex(&linux_manifest)),
         ];
         lines.extend(
             others
@@ -175,6 +216,7 @@ impl Release {
             tag,
             version: version.to_owned(),
             manifest,
+            linux_manifest,
             sums,
         };
         fs::create_dir(release.dir().join("blobs")).unwrap();
@@ -187,6 +229,7 @@ impl Release {
         }));
         release.put("windows-update.json", &release.manifest);
         release.put("SHA256SUMS", &release.sums);
+        release.put("linux-update.json", &release.linux_manifest);
         release.put(&zip_name(version), archive.as_bytes());
         for (name, body) in &others {
             release.put(name, body.as_bytes());
@@ -316,11 +359,21 @@ impl Release {
             &self.signed(&self.manifest, &manifest_comment(&self.version)),
         );
         self.put(
+            "linux-update.json.minisig",
+            &self.signed(&self.linux_manifest, &linux_comment(&self.version)),
+        );
+        self.put(
             "SHA256SUMS.minisig",
             &self.signed(&self.sums, &format!("voidview sha256sums {}", self.version)),
         );
     }
 }
+
+const SIGNATURES: [&str; 3] = [
+    "windows-update.json.minisig",
+    "linux-update.json.minisig",
+    "SHA256SUMS.minisig",
+];
 
 fn rejected(result: Output, expected: &str) {
     let error = String::from_utf8_lossy(&result.stderr);
@@ -403,6 +456,11 @@ fn sign_uploads_verified_signatures_with_bound_comments() {
             manifest_comment(VERSION),
         ),
         (
+            &release.linux_manifest,
+            "linux-update.json.minisig",
+            linux_comment(VERSION),
+        ),
+        (
             &release.sums,
             "SHA256SUMS.minisig",
             format!("voidview sha256sums {VERSION}"),
@@ -426,12 +484,14 @@ fn sign_is_resume_safe_and_stops_on_a_different_existing_signature() {
 
     // An interrupted run left only one signature: keep it and add the missing one.
     let manifest_signature = release.blob("windows-update.json.minisig");
+    let linux_signature = release.blob("linux-update.json.minisig");
     release.remove("SHA256SUMS.minisig");
     ok(release.sign());
     assert_eq!(
         release.blob("windows-update.json.minisig"),
         manifest_signature
     );
+    assert_eq!(release.blob("linux-update.json.minisig"), linux_signature);
     assert!(release.has("SHA256SUMS.minisig"));
 
     // A signature that does not cover this release is never replaced or accepted.
@@ -451,6 +511,32 @@ fn ok_stdout(output: &Output) -> Vec<u8> {
         String::from_utf8_lossy(&output.stderr)
     );
     output.stdout.clone()
+}
+
+#[test]
+fn sign_refuses_unsigned_commits_and_unsigned_or_foreign_tags() {
+    for (release, expected) in [
+        (
+            Release::build_with(
+                VERSION,
+                Some(&test_key().public),
+                ["commit.gpgsign=false"],
+                [],
+            ),
+            "unsigned or untrusted",
+        ),
+        (
+            Release::build_with(VERSION, Some(&test_key().public), [], ["tag.gpgsign=false"]),
+            "is unsigned or not signed",
+        ),
+    ] {
+        rejected(release.sign(), expected);
+        assert!(!release.has("SHA256SUMS.minisig"));
+        assert!(!release.has("linux-update.json.minisig"));
+    }
+    let release = Release::new();
+    // A signed release signs: the good path stays covered by the tests above.
+    assert!(release.sign().status.success());
 }
 
 #[test]
@@ -493,7 +579,12 @@ fn sign_refuses_inputs_that_disagree_with_the_tag_or_checksums() {
     release.put("windows-update.json", &other.manifest);
     release.put(
         "SHA256SUMS",
-        format!("{}  windows-update.json\n", sha256_hex(&other.manifest)).as_bytes(),
+        format!(
+            "{}  windows-update.json\n{}  linux-update.json\n",
+            sha256_hex(&other.manifest),
+            sha256_hex(&release.linux_manifest)
+        )
+        .as_bytes(),
     );
     rejected(release.sign(), "does not describe v0.1.0");
     assert!(!release.has("windows-update.json.minisig"));
@@ -528,10 +619,55 @@ fn sign_refuses_a_manifest_whose_size_or_hash_disagrees_with_the_archive() {
 }
 
 #[test]
+fn sign_refuses_a_linux_manifest_that_disagrees_with_the_linux_archive() {
+    let release = Release::new();
+    let mut manifest: Value = serde_json::from_slice(&release.linux_manifest).unwrap();
+    manifest["sha256"] = json!(sha256_hex(b"not the linux archive"));
+    let manifest = serde_json::to_vec(&manifest).unwrap();
+    // SHA256SUMS agrees with the altered manifest, so only the archive comparison can fail.
+    let sums = String::from_utf8(release.sums.clone())
+        .unwrap()
+        .replace(&sha256_hex(&release.linux_manifest), &sha256_hex(&manifest));
+    release.put("linux-update.json", &manifest);
+    release.put("SHA256SUMS", sums.as_bytes());
+    rejected(
+        release.sign(),
+        "linux-update.json sha256/size do not match the downloaded voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+    );
+    for signature in SIGNATURES {
+        assert!(!release.has(signature), "{signature}");
+    }
+    // A manifest naming the Windows archive is not a Linux manifest.
+    let mut named: Value = serde_json::from_slice(&release.linux_manifest).unwrap();
+    named["filename"] = json!(zip_name(VERSION));
+    let named = serde_json::to_vec(&named).unwrap();
+    let sums = String::from_utf8(release.sums.clone())
+        .unwrap()
+        .replace(&sha256_hex(&release.linux_manifest), &sha256_hex(&named));
+    release.put("linux-update.json", &named);
+    release.put("SHA256SUMS", sums.as_bytes());
+    rejected(release.sign(), "does not describe v0.1.0");
+}
+
+#[test]
+fn sign_requires_the_linux_manifest_in_the_checksums() {
+    let release = Release::new();
+    let sums = String::from_utf8(release.sums.clone())
+        .unwrap()
+        .lines()
+        .filter(|line| !line.ends_with("  linux-update.json"))
+        .map(|line| format!("{line}\n"))
+        .collect::<String>();
+    release.put("SHA256SUMS", sums.as_bytes());
+    rejected(release.sign(), "SHA256SUMS does not list linux-update.json");
+}
+
+#[test]
 fn sign_refuses_when_any_file_lacks_a_valid_attestation() {
     let names = [
         "SHA256SUMS",
         "windows-update.json",
+        "linux-update.json",
         &zip_name(VERSION),
         "voidview-0.1.0-source.tar.gz",
         "voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
@@ -546,8 +682,9 @@ fn sign_refuses_when_any_file_lacks_a_valid_attestation() {
             output,
             &format!("no valid build-provenance attestation for {name}"),
         );
-        assert!(!release.has("windows-update.json.minisig"), "{name}");
-        assert!(!release.has("SHA256SUMS.minisig"), "{name}");
+        for signature in SIGNATURES {
+            assert!(!release.has(signature), "{name}: {signature}");
+        }
     }
 }
 
@@ -558,10 +695,11 @@ fn sign_verifies_every_file_against_the_workflow_tag_and_local_commit() {
     let commit = release.repo.git(["rev-parse", "v0.1.0^{commit}"]);
     let log = release.attested();
     let calls: Vec<&str> = log.lines().collect();
-    assert_eq!(calls.len(), 5, "{log}");
+    assert_eq!(calls.len(), 6, "{log}");
     for expected in [
         "SHA256SUMS",
         "windows-update.json",
+        "linux-update.json",
         &zip_name(VERSION),
         "voidview-0.1.0-source.tar.gz",
         "voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
@@ -650,7 +788,7 @@ fn sign_refuses_a_secret_key_readable_by_others() {
 }
 
 #[test]
-fn publish_requires_both_valid_signatures() {
+fn publish_requires_all_three_valid_signatures() {
     let release = Release::new();
     rejected(
         release.publish(&[]),
@@ -662,7 +800,35 @@ fn publish_requires_both_valid_signatures() {
         release.publish(&[]),
         "cannot publish without SHA256SUMS.minisig",
     );
+    release.put_valid_signatures();
+    release.remove("linux-update.json.minisig");
+    rejected(
+        release.publish(&[]),
+        "cannot publish without linux-update.json.minisig",
+    );
     assert_eq!(release.read()["releases"][0]["draft"], true);
+
+    // The Linux signature must be valid, and a Windows signature never stands in for it.
+    release.put_valid_signatures();
+    release.put("linux-update.json.minisig", b"not a signature");
+    rejected(
+        release.publish(&[]),
+        "linux-update.json.minisig does not verify",
+    );
+    release.put(
+        "linux-update.json.minisig",
+        &release.signed(&release.linux_manifest, &manifest_comment(VERSION)),
+    );
+    rejected(
+        release.publish(&[]),
+        "linux-update.json.minisig does not verify",
+    );
+    release.put(
+        "linux-update.json.minisig",
+        &release.signed(&release.manifest, &linux_comment(VERSION)),
+    );
+    rejected(release.publish(&[]), "does not verify");
+    release.put_valid_signatures();
 
     // Garbage, a tampered file, another key's signature and a replayed comment all fail.
     release.put_valid_signatures();

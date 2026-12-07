@@ -5,7 +5,9 @@ mod assembly;
 mod build;
 pub(crate) mod checksum;
 mod layout;
+pub(crate) mod linux_update;
 mod smoke;
+mod update_feed;
 pub(crate) mod windows_update;
 
 use std::io;

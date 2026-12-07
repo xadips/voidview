@@ -9,13 +9,13 @@ use clap::Parser;
 use serde::Deserialize;
 
 use super::{Result, full_object_id, git, tag_ref, tag_version};
-use crate::package::{checksum, windows_update};
+use crate::package::{checksum, linux_update, windows_update};
 
 #[derive(Parser)]
 #[command(
     name = "cargo xtask release draft",
     about = "Create or resume a verified GitHub release draft",
-    after_help = "Requires GITHUB_REPOSITORY and GitHub CLI authentication. The assets directory must contain the assembled Linux, Windows and source archives and SHA256SUMS, plus windows-update.json for a managed Windows archive."
+    after_help = "Requires GITHUB_REPOSITORY and GitHub CLI authentication. The assets directory must contain the assembled Linux, Windows and source archives and SHA256SUMS, plus linux-update.json and, for a managed Windows archive, windows-update.json."
 )]
 pub(super) struct DraftArgs {
     /// Annotated release tag, for example v0.2.0.
@@ -204,10 +204,13 @@ fn asset_digests(directory: &Path, version: &str) -> Result<BTreeMap<String, Str
     if update.is_some() {
         names.push(windows_update::FEED.to_owned());
     }
+    let linux = linux_update::read(directory, version)?;
+    names.push(linux_update::FEED.to_owned());
     let (sums, mut expected) = checksum::manifest(directory, &names)?;
     if let Some(update) = update {
         update.check_digests(&expected)?;
     }
+    linux.check_digests(&expected)?;
     let sums_bytes = fs::read(directory.join("SHA256SUMS"))?;
     if sums_bytes != sums.as_bytes() {
         return Err("assembled checksums differ from the release files".into());

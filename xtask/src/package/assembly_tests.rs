@@ -134,14 +134,15 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
         "voidview-0.1.0-source.tar.gz",
         fixture.args.linux.file_name().unwrap().to_str().unwrap(),
         windows_update::FEED,
+        linux_update::FEED,
     ];
     let first = directory_contents(out);
     let mut sorted = names;
     sorted.sort_unstable();
-    assert_eq!(
-        first.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["SHA256SUMS", sorted[0], sorted[1], sorted[2], sorted[3]]
-    );
+    let mut listed = vec!["SHA256SUMS"];
+    listed.extend(sorted);
+    listed.sort_unstable();
+    assert_eq!(first.keys().map(String::as_str).collect::<Vec<_>>(), listed);
     let expected_sums = sorted
         .iter()
         .map(|name| format!("{}  {name}\n", recognize::models::sha256_hex(&first[*name])))
@@ -156,6 +157,15 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
             "filename": names[0],
             "sha256": recognize::models::sha256_hex(&first[names[0]]),
             "size": first[names[0]].len(),
+        })
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&first[linux_update::FEED]).unwrap(),
+        serde_json::json!({
+            "version": "0.1.0",
+            "filename": names[2],
+            "sha256": recognize::models::sha256_hex(&first[names[2]]),
+            "size": first[names[2]].len(),
         })
     );
 
@@ -208,6 +218,7 @@ fn rehearsal_requires_matching_clean_development_archives() {
     fixture.args.tag = None;
     fixture.assemble().unwrap();
     assert!(!fixture.args.output_dir.join(windows_update::FEED).exists());
+    assert!(!fixture.args.output_dir.join(linux_update::FEED).exists());
     assert!(
         fixture
             .args

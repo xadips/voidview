@@ -13,11 +13,9 @@ use serde::Deserialize;
 
 use super::draft::{Asset, Release, check_remote_tag, gh, gh_bytes, gh_list, repository};
 use super::keygen::{default_secret_path, unlock_password};
-use super::keys::{
-    MANIFEST, MANIFEST_SIGNATURE, SUMS, SUMS_SIGNATURE, TrustRoot, manifest_comment, sums_comment,
-};
+use super::keys::{FEEDS, Feed, SUMS, SUMS_SIGNATURE, TrustRoot, sums_comment};
 use super::{Result, check_tag, git, tag_ref, tag_version};
-use crate::package::{checksum::digest_file, windows_update};
+use crate::package::checksum::digest_file;
 
 #[derive(Args)]
 pub(super) struct TagArg {
@@ -29,7 +27,7 @@ pub(super) struct TagArg {
 #[derive(Parser)]
 #[command(
     name = "cargo xtask release sign",
-    about = "Sign the Windows update manifest and SHA256SUMS of a release draft",
+    about = "Sign the update manifests and SHA256SUMS of a release draft",
     after_help = "Run locally after CI created the draft. Requires GITHUB_REPOSITORY and GitHub CLI authentication. The secret key password comes from VOIDVIEW_SIGNING_PASSWORD (tests and automation only), then the Secret Service keyring (secret-tool), then a terminal prompt."
 )]
 pub(super) struct SignArgs {
@@ -44,7 +42,7 @@ pub(super) struct SignArgs {
 #[command(
     name = "cargo xtask release publish",
     about = "Publish a signed release draft",
-    after_help = "Refuses unless both .minisig assets exist on the draft and verify against the keys committed at the tag. Requires GITHUB_REPOSITORY and GitHub CLI authentication."
+    after_help = "Refuses unless all three .minisig assets exist on the draft and verify against the keys committed at the tag. Requires GITHUB_REPOSITORY and GitHub CLI authentication."
 )]
 pub(super) struct PublishArgs {
     #[command(flatten)]
@@ -135,36 +133,56 @@ impl Draft {
         Ok(bytes)
     }
 
-    /// Checks that the manifest and SHA256SUMS describe this tag's Windows archive and each
-    /// other, and returns the archive name the manifest signature must bind.
-    fn check_inputs(&self, manifest: &[u8], sums: &[u8]) -> Result<String> {
-        let parsed: Manifest = serde_json::from_slice(manifest)?;
-        let filename = windows_update::archive_name(&self.version.to_string());
-        if parsed.version != self.version.to_string() || parsed.filename != filename {
-            return Err(format!("{MANIFEST} does not describe {}", self.tag).into());
-        }
-        let sums = std::str::from_utf8(sums)?;
-        for (hash, name) in [
-            (recognize::models::sha256_hex(manifest), MANIFEST),
-            (parsed.sha256, filename.as_str()),
-        ] {
-            if !sums.lines().any(|line| line == format!("{hash}  {name}")) {
-                return Err(format!("{SUMS} does not list the {name} digest").into());
+    /// Checks that each manifest and SHA256SUMS describe this tag's platform archives and each
+    /// other, and returns what the maintainer signs: the manifests, then SHA256SUMS.
+    fn check_inputs(&self, manifests: Vec<Vec<u8>>, sums: &[u8]) -> Result<Vec<Document>> {
+        let sums_text = std::str::from_utf8(sums)?;
+        let mut documents = Vec::new();
+        for (feed, manifest) in FEEDS.into_iter().zip(manifests) {
+            let parsed: Manifest = serde_json::from_slice(&manifest)?;
+            let filename = feed.archive_name(&self.version);
+            if parsed.version != self.version.to_string() || parsed.filename != filename {
+                return Err(format!("{} does not describe {}", feed.manifest, self.tag).into());
             }
+            for (hash, name) in [
+                (recognize::models::sha256_hex(&manifest), feed.manifest),
+                (parsed.sha256, filename.as_str()),
+            ] {
+                if !sums_text
+                    .lines()
+                    .any(|line| line == format!("{hash}  {name}"))
+                {
+                    return Err(format!("{SUMS} does not list the {name} digest").into());
+                }
+            }
+            documents.push(Document {
+                signature: feed.signature,
+                comment: feed.comment(&self.version, &filename),
+                data: manifest,
+            });
         }
-        Ok(filename)
+        documents.push(Document {
+            signature: SUMS_SIGNATURE,
+            comment: sums_comment(&self.version),
+            data: sums.to_vec(),
+        });
+        Ok(documents)
     }
 
-    fn comments(&self, filename: &str) -> [(&'static str, &'static str, String); 2] {
-        [
-            (
-                MANIFEST,
-                MANIFEST_SIGNATURE,
-                manifest_comment(&self.version, filename),
-            ),
-            (SUMS, SUMS_SIGNATURE, sums_comment(&self.version)),
-        ]
+    /// The manifests of every platform, downloaded in `FEEDS` order.
+    fn download_manifests(&self, root: &Path) -> Result<Vec<Vec<u8>>> {
+        FEEDS
+            .into_iter()
+            .map(|feed| self.download(root, feed.manifest))
+            .collect()
     }
+}
+
+/// A file the maintainer signs, with its detached signature's name and signed comment.
+struct Document {
+    signature: &'static str,
+    comment: String,
+    data: Vec<u8>,
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -174,8 +192,7 @@ fn digest(bytes: &[u8]) -> String {
 /// The release files, downloaded to disk and proven to be what the tagged workflow built.
 struct Verified {
     _directory: tempfile::TempDir,
-    manifest: Vec<u8>,
-    sums: Vec<u8>,
+    documents: Vec<Document>,
 }
 
 impl Draft {
@@ -205,7 +222,7 @@ impl Draft {
         Ok(path)
     }
 
-    /// Downloads every file SHA256SUMS lists plus SHA256SUMS and the manifest, recomputes their
+    /// Downloads every file SHA256SUMS lists plus SHA256SUMS and the manifests, recomputes their
     /// digests locally, and requires a build-provenance attestation for each that binds it to
     /// the workflow, tag and commit the maintainer is releasing.
     fn verify_provenance(&self, root: &Path) -> Result<Verified> {
@@ -213,8 +230,10 @@ impl Draft {
         let sums_path = self.fetch(root, SUMS, directory.path())?;
         let sums = fs::read(&sums_path)?;
         let listed = parse_sums(std::str::from_utf8(&sums)?)?;
-        if !listed.iter().any(|(_, name)| name == MANIFEST) {
-            return Err(format!("{SUMS} does not list {MANIFEST}").into());
+        for feed in FEEDS {
+            if !listed.iter().any(|(_, name)| name == feed.manifest) {
+                return Err(format!("{SUMS} does not list {}", feed.manifest).into());
+            }
         }
         let mut names = BTreeSet::from([SUMS.to_owned()]);
         for (expected, name) in &listed {
@@ -228,35 +247,43 @@ impl Draft {
             }
             names.insert(name.clone());
         }
-        let manifest = fs::read(directory.path().join(MANIFEST))?;
-        let parsed: Manifest = serde_json::from_slice(&manifest)?;
-        if parsed.version != self.version.to_string()
-            || parsed.filename != windows_update::archive_name(&self.version.to_string())
-        {
-            return Err(format!("{MANIFEST} does not describe {}", self.tag).into());
-        }
-        let archive = directory.path().join(&parsed.filename);
-        let (size, hash) = digest_file(&archive).map_err(|_| {
-            format!(
-                "{MANIFEST} names {}, which is not a downloaded release file",
-                parsed.filename
-            )
-        })?;
-        if hash != parsed.sha256 || size != parsed.size {
-            return Err(format!(
-                "{MANIFEST} sha256/size do not match the downloaded {}",
-                parsed.filename
-            )
-            .into());
+        let mut manifests = Vec::new();
+        for feed in FEEDS {
+            manifests.push(self.check_archive(directory.path(), feed)?);
         }
         for name in &names {
             self.attest(directory.path(), name)?;
         }
+        let documents = self.check_inputs(manifests, &sums)?;
         Ok(Verified {
             _directory: directory,
-            manifest,
-            sums,
+            documents,
         })
+    }
+
+    /// The manifest of `feed`, which must describe the platform archive downloaded beside it.
+    fn check_archive(&self, directory: &Path, feed: &Feed) -> Result<Vec<u8>> {
+        let manifest = fs::read(directory.join(feed.manifest))?;
+        let parsed: Manifest = serde_json::from_slice(&manifest)?;
+        if parsed.version != self.version.to_string()
+            || parsed.filename != feed.archive_name(&self.version)
+        {
+            return Err(format!("{} does not describe {}", feed.manifest, self.tag).into());
+        }
+        let (size, hash) = digest_file(&directory.join(&parsed.filename)).map_err(|_| {
+            format!(
+                "{} names {}, which is not a downloaded release file",
+                feed.manifest, parsed.filename
+            )
+        })?;
+        if hash != parsed.sha256 || size != parsed.size {
+            return Err(format!(
+                "{} sha256/size do not match the downloaded {}",
+                feed.manifest, parsed.filename
+            )
+            .into());
+        }
+        Ok(manifest)
     }
 
     fn attest(&self, directory: &Path, name: &str) -> Result<()> {
@@ -311,25 +338,31 @@ fn parse_sums(text: &str) -> Result<Vec<(String, String)>> {
 
 pub(super) fn sign(root: &Path, args: &SignArgs) -> Result<()> {
     let draft = open_draft(root, &args.tag.tag)?;
+    super::signing::verify_commits(root, &args.tag.tag, &draft.commit)?;
+    let annotation = git(root, &["rev-parse", "--verify", &tag_ref(&args.tag.tag)])?;
+    super::signing::verify_tag(root, &args.tag.tag, &draft.commit, annotation.trim())?;
     // Only bytes proven against the tag's attested build are ever signed.
     let Verified {
-        manifest,
-        sums,
+        documents,
         _directory,
     } = draft.verify_provenance(root)?;
-    let filename = draft.check_inputs(&manifest, &sums)?;
 
     // A signature already on the draft is kept when it verifies for the same bytes and comment.
     // Signatures are randomized, so a resumed run cannot reproduce identical bytes.
     let mut pending = Vec::new();
-    for (name, signature_name, comment) in draft.comments(&filename) {
-        let data = if name == MANIFEST { &manifest } else { &sums };
+    for Document {
+        signature: signature_name,
+        comment,
+        data,
+        ..
+    } in &documents
+    {
         match draft.asset(signature_name) {
             Some(asset) if asset.state == "uploaded" => {
                 let existing = draft.download(root, signature_name)?;
                 draft
                     .keys
-                    .verify(data, &existing, &comment)
+                    .verify(data, &existing, comment)
                     .map_err(|error| {
                         format!(
                             "{signature_name} on the draft is not valid for this release: {error}"
@@ -342,7 +375,7 @@ pub(super) fn sign(root: &Path, args: &SignArgs) -> Result<()> {
                 )
                 .into());
             }
-            None => pending.push((data, signature_name, comment)),
+            None => pending.push((data, *signature_name, comment)),
         }
     }
     if pending.is_empty() {
@@ -420,17 +453,21 @@ pub(super) fn publish(root: &Path, args: &PublishArgs) -> Result<()> {
     if !draft.version.pre.is_empty() && !args.prerelease {
         return Err(format!("{} is a semver pre-release; pass --prerelease", draft.tag).into());
     }
-    let manifest = draft.download(root, MANIFEST)?;
+    let manifests = draft.download_manifests(root)?;
     let sums = draft.download(root, SUMS)?;
-    let filename = draft.check_inputs(&manifest, &sums)?;
-    for (name, signature_name, comment) in draft.comments(&filename) {
-        let data = if name == MANIFEST { &manifest } else { &sums };
+    for Document {
+        signature: signature_name,
+        comment,
+        data,
+        ..
+    } in draft.check_inputs(manifests, &sums)?
+    {
         let signature = draft
             .download(root, signature_name)
             .map_err(|error| format!("cannot publish without {signature_name}: {error}"))?;
         draft
             .keys
-            .verify(data, &signature, &comment)
+            .verify(&data, &signature, &comment)
             .map_err(|error| format!("{signature_name} does not verify: {error}"))?;
     }
     let mut edit = vec![

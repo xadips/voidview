@@ -1,5 +1,7 @@
 #[path = "support/repo.rs"]
 mod repo;
+#[path = "support/signing.rs"]
+mod signing;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +20,7 @@ const PINNED: &str = "[package]\nname = \"pinned\"\nversion = \"1.2.3\"\nedition
 
 fn fixture() -> Repo {
     let repo = Repo::new();
+    repo.enable_signing();
     fs::write(repo.path.join("Cargo.toml"), MANIFEST.replace('\n', "\r\n")).unwrap();
     for (name, manifest) in [("app", APP), ("pinned", PINNED)] {
         let dir = repo.path.join(name);
@@ -208,7 +211,7 @@ fn preflight_checks_annotation_version_and_detached_published_ancestry() {
     let root = &repo.path;
     publish_main(&repo);
     let head = repo.git(["rev-parse", "HEAD"]);
-    repo.git(["tag", TAG]);
+    repo.git(["-c", "tag.gpgsign=false", "tag", TAG]);
     failure(check_tag(&repo, root, TAG, &head), "must be annotated");
     repo.git(["tag", "-d", TAG]);
     repo.git(["tag", "-a", "v1.2.4", "-m", "different version"]);
@@ -252,6 +255,7 @@ fn shallow_clone_can_prepare_tag_at_tip_and_validate_its_fetched_ancestry() {
         .args([&origin, &fresh])
         .output()
         .unwrap());
+    repo.use_signing_key(&fresh, &repo.temp.path().join("ssh/signer"));
     ok(repo
         .command("git", &fresh)
         .args(["config", "user.name", "Fresh fixture"])
@@ -369,4 +373,108 @@ fn retry_preserves_later_edits_and_rejects_a_different_head() {
     assert_eq!(fs::read_to_string(&lockfile).unwrap(), saved_lock);
     assert_eq!(fs::read(root.join("Cargo.toml")).unwrap(), manifest);
     assert!(journal.exists());
+}
+
+fn push_main(repo: &Repo) {
+    repo.git(["push", "-q", "origin", "main"]);
+}
+
+fn verify_tag_with_allowed_signers(repo: &Repo) {
+    let allowed = repo.path.join("packaging/keys/allowed-signers");
+    ok(repo
+        .command("git", &repo.path)
+        .args(["-c", "gpg.format=ssh", "-c"])
+        .arg(format!("gpg.ssh.allowedSignersFile={}", allowed.display()))
+        .args(["verify-tag", TAG])
+        .output()
+        .unwrap());
+}
+
+#[test]
+fn tag_creates_a_signed_tag_when_commits_are_signed() {
+    let repo = fixture();
+    publish_main(&repo);
+    let output = ok(release(&repo, &repo.path, &["tag"]));
+    assert!(output.contains("Created annotated tag"), "{output}");
+    verify_tag_with_allowed_signers(&repo);
+}
+
+#[test]
+fn tag_refuses_unsigned_or_untrusted_commits_and_lists_them() {
+    let repo = fixture();
+    publish_main(&repo);
+    repo.git([
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "unsigned change",
+        "--allow-empty",
+    ]);
+    push_main(&repo);
+    failure(release(&repo, &repo.path, &["tag"]), "unsigned change");
+    failure(
+        release(&repo, &repo.path, &["tag", "--dry-run"]),
+        "unsigned or untrusted",
+    );
+    assert!(repo.git(["tag", "--list"]).is_empty());
+    // A commit signed by a key that is not allowed is refused the same way.
+    repo.git(["reset", "-q", "--hard", "HEAD~1"]);
+    let stranger = repo.new_key("stranger");
+    repo.git([
+        "-c".to_owned(),
+        format!("user.signingkey={}", stranger.display()),
+        "commit".to_owned(),
+        "-qm".to_owned(),
+        "foreign signer".to_owned(),
+        "--allow-empty".to_owned(),
+    ]);
+    repo.git(["push", "-q", "--force", "origin", "main"]);
+    failure(release(&repo, &repo.path, &["tag"]), "foreign signer");
+    assert!(repo.git(["tag", "--list"]).is_empty());
+}
+
+#[test]
+fn tag_checks_only_commits_since_the_previous_release_tag() {
+    // Without an earlier release only the tag commit is checked.
+    let repo = fixture();
+    publish_main(&repo);
+    repo.git([
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "early unsigned",
+        "--allow-empty",
+    ]);
+    repo.git(["commit", "-qm", "signed tip", "--allow-empty"]);
+    push_main(&repo);
+    ok(release(&repo, &repo.path, &["tag", "--dry-run"]));
+    // With one, history up to it is not rechecked but everything after it is.
+    repo.git(["-c", "tag.gpgsign=false", "tag", "v1.2.2", "HEAD~1"]);
+    ok(release(&repo, &repo.path, &["tag", "--dry-run"]));
+    repo.git(["-c", "tag.gpgsign=false", "tag", "-f", "v1.2.2", "HEAD~2"]);
+    failure(
+        release(&repo, &repo.path, &["tag", "--dry-run"]),
+        "early unsigned",
+    );
+}
+
+#[test]
+fn tag_refuses_an_existing_unsigned_tag_and_a_missing_signer_list() {
+    let repo = fixture();
+    publish_main(&repo);
+    repo.git(["-c", "tag.gpgsign=false", "tag", "-a", TAG, "-m", "fixture"]);
+    failure(
+        release(&repo, &repo.path, &["tag"]),
+        "is unsigned or not signed",
+    );
+    repo.git(["tag", "-d", TAG]);
+    repo.git(["rm", "-q", "packaging/keys/allowed-signers"]);
+    repo.git(["commit", "-qm", "drop signers"]);
+    push_main(&repo);
+    failure(
+        release(&repo, &repo.path, &["tag"]),
+        "allowed-signers is missing",
+    );
 }
