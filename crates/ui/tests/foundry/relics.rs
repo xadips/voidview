@@ -19,7 +19,6 @@ use ui::view::Page;
 use warframe_acquisition::{CatalogIndex, CraftCatalog, InventoryJsonDecoder, RelicRewardIndex};
 
 const FRAME: &str = "/Lotus/Powersuits/Fixture/TestPrime";
-const CHASSIS: &str = "/Lotus/Types/Recipes/FixturePrimeChassisComponent";
 const CHASSIS_LABEL: &str = "Relics for Fixture Prime Chassis; 4 owned relics";
 const BLUEPRINT_LABEL: &str = "Relics for Fixture Prime Blueprint; 0 owned relics";
 const INTACT_ROW: &str = "Open Lith A1 Intact, 3 owned in Relics Browse";
