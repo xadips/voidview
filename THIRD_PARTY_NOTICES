@@ -235,7 +235,9 @@ self-replace 1.5.1 (https://github.com/mitsuhiko/self-replace)
 libdbus 1.14.4 (https://gitlab.freedesktop.org/dbus/dbus)
   Built from vendored source by libdbus-sys and statically linked into Linux builds, for the
   Secret Service keyring store. Licensed AFL-2.1 OR GPL-2.0-or-later; Voidview uses it under
-  GPL-2.0-or-later, as GPL-3.0-only permits.
+  GPL-2.0-or-later, as GPL-3.0-only permits. Copyright (C) Red Hat, Inc. and other D-Bus
+  contributors. Its source is the libdbus-sys crate's vendored copy, resolved by
+  Cargo.lock in the corresponding source archive.
 
 libspa 0.9.2 (https://crates.io/crates/libspa/0.9.2)
   The published crate records upstream revision 03301bc734c9f1d3fb7a064c072458ad00245133.
@@ -392,15 +394,37 @@ WFCD warframe-worldstate-data, commit a4dc2ac31ff92e79894a41a16baba158e02e145e (
   English subset (solNodes, missionTypes, factionsData, fissureModifiers, sortieData [modifier
   types and bosses only], syndicatesData; minified, unused fields dropped) in
   crates/warframe-worldstate/data/, loaded by crates/warframe-worldstate/src/names.rs.
-  Copyright (c) 2016 Matej Voboril; the license text is
-  crates/warframe-worldstate/data/LICENSE-warframe-worldstate-data.
+  Copyright (c) 2016 Matej Voboril. The MIT license text follows and also applies to the
+  warframe-worldstate-parser entry below.
+
+    The MIT License (MIT)
+
+    Copyright (c) 2016 Matej Voboril
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 WFCD warframe-worldstate-parser v5.5.13, commit 65f6cb9618d334f6f317bdd2492f7cda34a4e1c2 (MIT)
   Reimplemented in Rust, not copied: the Earth, Cetus, Cambion Drift, Zariman, Orb Vallis and
   Duviri cycle formulas (lib/models/{Earth,Cetus,Cambion,Zariman,Vallis,Duviri}Cycle.ts) in
   crates/warframe-worldstate/src/cycles.rs, and the field meanings of lib/models/*.ts in
   crates/warframe-worldstate/src/parse.rs. Copyright (c) 2016 Matej Voboril; the same MIT text
-  as crates/warframe-worldstate/data/LICENSE-warframe-worldstate-data.
+  as for warframe-worldstate-data above.
 
 Liberation Sans and Liberation Mono 2.1.5 (https://github.com/liberationfonts/liberation-fonts)
   LiberationSans-Regular.ttf, LiberationSans-Bold.ttf, LiberationMono-Regular.ttf and
@@ -432,7 +456,29 @@ Digital Extremes Warframe catalogue artwork (https://www.warframe.com/en/content
   https://github.com/WFCD/warframe-items/tree/master/data/img for desktop item portraits.
   Digital Extremes retains its rights to the game artwork under its noncommercial fan content
   policy. WFCD's catalogue metadata is MIT-licensed, copyright (c) 2017 Kaptard.
-  See crates/ui/assets/LICENSE-warframe-items.
+  The MIT license of WFCD warframe-items follows.
+
+    MIT License
+
+    Copyright (c) 2017 Kaptard
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 Digital Extremes and WFCD relic reward metadata
   crates/runtime/data/relic_rarity.json contains an offline index of English relic reward
@@ -443,6 +489,11 @@ Digital Extremes and WFCD relic reward metadata
   WFCD's warframe-items supplies English labels and artwork filenames at commit
   81c893536dee6de23fbf114cf52d1b01d23bd65d. Its MIT license is in
   crates/ui/assets/LICENSE-warframe-items. The generator is xtask/src/relic_index.rs (cargo xtask relic-index).
+
+Digital Extremes Platinum and Ducat currency art
+  crates/overlay/assets/platinum.svg and crates/overlay/assets/ducats.svg are vector traces of
+  the in-game Platinum and Orokin Ducat currency icons. Digital Extremes retains its rights to
+  these noncommercial fan assets under its content policy. The desktop and overlay embed them.
 
 Digital Extremes Warframe Mastered icon (https://www.warframe.com/en/contentpolicy)
   crates/ui/assets/mastered.png is the original in-game Mastered laurel listed as <MASTERED>
@@ -460,3 +511,13 @@ Tier data is published at https://github.com/calamity-inc/browse.wf/blob/senpai/
 and credited by browse.wf to Arbitration Goons (https://arbi.guide/).
 The browse.wf repository is available under the MIT License, copyright (c) 2025 Calamity, Inc.:
 https://github.com/calamity-inc/browse.wf/blob/senpai/LICENSE
+  Copyright (c) 2025 Calamity, Inc. Permission is granted under the MIT License, whose text is
+  the same as the MIT License of WFCD warframe-items above with that copyright holder and year.
+
+Rust crate dependencies
+-----------------------
+The desktop executable statically links the crates resolved by Cargo.lock (MIT, Apache-2.0,
+BSD, ISC, Zlib, MPL-2.0, Unicode, LGPL and GPL-3.0 licensed, as enforced by deny.toml), each with
+its own copyright and license text in its source. Slint is used under its GPL-3.0-only option.
+The corresponding source archive published with each release contains Cargo.lock and
+deny.toml; `cargo vendor --locked` produces every crate's source and license files.
