@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
 use clap::Parser;
 use serde::Deserialize;
@@ -48,6 +50,13 @@ struct Asset {
     digest: Option<String>,
 }
 
+/// Pause multipliers taken after each lookup that does not yet list the new draft. GitHub's
+/// release list can lag behind a successful create; at the default unit the pauses total 30 s.
+const CREATED_RELEASE_PAUSES: [u64; 5] = [1, 2, 4, 8, 15];
+/// Environment variable holding the length of one pause unit in milliseconds (default 1000).
+/// The test suite sets it to 0 so that retries do not wait.
+const PAUSE_UNIT_ENV: &str = "VOIDVIEW_RELEASE_DRAFT_PAUSE_UNIT_MS";
+
 pub(super) fn parse(args: &[String]) -> Result<Option<DraftArgs>> {
     match DraftArgs::try_parse_from(
         std::iter::once("cargo xtask release draft").chain(args.iter().map(String::as_str)),
@@ -84,8 +93,7 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
     let expected = asset_digests(directory, &version.to_string())?;
     check_remote_tag(root, &repo, tag, commit, annotation)?;
 
-    let mut releases: Vec<Release> = gh_list(root, &format!("repos/{repo}/releases?per_page=100"))?;
-    releases.retain(|release| release.tag_name == tag);
+    let mut releases = tagged_releases(root, &repo, tag)?;
     if releases.len() > 1 {
         return Err("multiple releases for tag".into());
     }
@@ -109,8 +117,7 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
         }
         args.push(tag);
         gh(root, &args)?;
-        releases = gh_list(root, &format!("repos/{repo}/releases?per_page=100"))?;
-        releases.retain(|release: &Release| release.tag_name == tag);
+        releases = await_created_release(root, &repo, tag)?;
     }
     if releases.len() != 1 {
         return Err("expected exactly one release for tag after creation".into());
@@ -149,6 +156,36 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
     check_remote_tag(root, &repo, tag, commit, annotation)?;
     println!("{}", release.html_url);
     Ok(())
+}
+
+fn tagged_releases(root: &Path, repo: &str, tag: &str) -> Result<Vec<Release>> {
+    let mut releases: Vec<Release> = gh_list(root, &format!("repos/{repo}/releases?per_page=100"))?;
+    releases.retain(|release| release.tag_name == tag);
+    Ok(releases)
+}
+
+/// Looks up the tag's releases right after creation, pausing while GitHub's list catches up.
+/// Returns as soon as a lookup lists any release, so a duplicate fails without waiting.
+fn await_created_release(root: &Path, repo: &str, tag: &str) -> Result<Vec<Release>> {
+    let unit_ms = pause_unit_ms()?;
+    for units in CREATED_RELEASE_PAUSES {
+        let releases = tagged_releases(root, repo, tag)?;
+        if !releases.is_empty() {
+            return Ok(releases);
+        }
+        thread::sleep(Duration::from_millis(unit_ms.saturating_mul(units)));
+    }
+    tagged_releases(root, repo, tag)
+}
+
+fn pause_unit_ms() -> Result<u64> {
+    match std::env::var(PAUSE_UNIT_ENV) {
+        Ok(value) => value
+            .parse()
+            .map_err(|_| format!("{PAUSE_UNIT_ENV} must be a whole number of milliseconds").into()),
+        Err(std::env::VarError::NotPresent) => Ok(1000),
+        Err(error) => Err(format!("{PAUSE_UNIT_ENV} is invalid: {error}").into()),
+    }
 }
 
 fn asset_digests(directory: &Path, version: &str) -> Result<BTreeMap<String, String>> {

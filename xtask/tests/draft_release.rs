@@ -117,6 +117,7 @@ impl Draft {
             .arg(&self.assets)
             .env("PATH", path)
             .env("GITHUB_REPOSITORY", "fixture/voidview")
+            .env("VOIDVIEW_RELEASE_DRAFT_PAUSE_UNIT_MS", "0")
             .env("MOCK_GH_DIR", self.repo.temp.path())
             .env("MOCK_GH_TEST", std::env::current_exe().unwrap())
             .output()
@@ -143,6 +144,38 @@ fn interrupted_upload_resumes_and_completed_draft_is_reusable() {
     assert_eq!(complete["assets"].as_array().unwrap().len(), 4);
     ok(draft.run());
     assert_eq!(complete, draft.read());
+}
+
+#[test]
+fn draft_missing_from_the_first_lookups_after_creation_is_awaited() {
+    let draft = Draft::new();
+    let mut state = draft.read();
+    // The default schedule allows five paused lookups before the sixth, final one.
+    state["release_list_lag"] = json!(5);
+    draft.write(&state);
+    ok(draft.run());
+    let complete = draft.read();
+    assert_eq!(complete["release_list_lag"], 0);
+    assert_eq!(complete["releases"].as_array().unwrap().len(), 1);
+    let assets = complete["assets"].as_array().unwrap();
+    assert_eq!(assets.len(), 4);
+    assert!(assets.iter().all(|asset| asset["state"] == "uploaded"));
+}
+
+#[test]
+fn draft_missing_after_the_lookup_budget_keeps_the_created_draft() {
+    let draft = Draft::new();
+    let mut state = draft.read();
+    state["release_list_lag"] = json!(6);
+    draft.write(&state);
+    rejected(
+        draft.run(),
+        "expected exactly one release for tag after creation",
+    );
+    let created = draft.read();
+    assert_eq!(created["release_list_lag"], 0);
+    assert_eq!(created["releases"].as_array().unwrap().len(), 1);
+    assert!(created["assets"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -373,8 +406,16 @@ fn fake_gh() {
             } else {
                 "releases"
             };
+            // After creation, the release list can hide the new draft for its first lookups.
+            let lag = state["release_list_lag"].as_u64().unwrap_or(0);
+            let hidden = collection == "releases"
+                && lag > 0
+                && !state["releases"].as_array().unwrap().is_empty();
+            if hidden {
+                state["release_list_lag"] = json!(lag - 1);
+            }
             let entries = state[collection].as_array().unwrap();
-            if entries.is_empty() {
+            if hidden || entries.is_empty() {
                 json!([[]]).to_string()
             } else {
                 serde_json::to_string(&entries.chunks(1).collect::<Vec<_>>()).unwrap()
