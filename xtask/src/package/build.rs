@@ -126,7 +126,17 @@ pub(super) fn package(root: &Path, args: &PackageArgs) -> Result<()> {
     scan_binary(&binary, &paths)?;
     let gui_version = super::smoke::read_version(&binary, stage.path())?;
     let archive_id = package_identity(&version, &gui_version)?;
-    layout::stage_assets(root, stage.path(), target)?;
+    let licenses = match &args.licenses {
+        Some(path) => std::path::absolute(path)?,
+        None => {
+            let path = stage.path().join(".licenses").join(super::licenses::FILE);
+            super::licenses::generate(root, target, &path)?;
+            path
+        }
+    };
+    layout::stage_assets(root, stage.path(), target, &licenses)?;
+    // The bundle is staged in the archive layout; drop the scratch copy.
+    let _ = fs::remove_dir_all(stage.path().join(".licenses"));
     stage_models(stage.path())?;
     let stem = archive::stem(&archive_id, target);
     let filename = format!("{stem}{}", target.suffix());

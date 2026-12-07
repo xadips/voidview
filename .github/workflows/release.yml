@@ -56,7 +56,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-about@0.9.3
       - name: Test release assembly and draft recovery
+        env:
+          VOIDVIEW_REQUIRE_CARGO_ABOUT: '1'
         run: cargo xtask ci packaging
 
   verify:
@@ -95,6 +100,13 @@ jobs:
           abi=$(docker run --rm voidview-release-linux dpkg-query -W | sha256sum | cut -d' ' -f1)
           echo "abi=$abi" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/voidview-release/cargo" target/release-linux
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-about@0.9.3
+      - name: Generate third-party licences
+        run: |
+          cargo xtask package licenses --target x86_64-unknown-linux-gnu \
+            --output "$RUNNER_TEMP/voidview-release/THIRD_PARTY_LICENSES.txt"
       - name: Build and verify on Ubuntu 22.04
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -146,6 +158,9 @@ jobs:
           $active = ((rustup show active-toolchain) -split ' ')[0]
           rustup default $active
           rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-about@0.9.3
       - name: Build native MSVC package
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}

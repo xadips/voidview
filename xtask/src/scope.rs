@@ -180,6 +180,10 @@ fn classify(path: &str, checks: &mut BTreeSet<&'static str>) -> bool {
             checks.insert("packaging");
             false
         }
+        "about.toml" => {
+            checks.insert("packaging");
+            false
+        }
         ".github/workflows/release.yml" => {
             checks.extend(["packaging", "routing"]);
             false

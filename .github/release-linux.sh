@@ -21,7 +21,8 @@ case "$1" in
     test "$(printf '%s\n' "$glibc" 2.35 | sort -V | tail -1)" = 2.35
     ldd "$binary"
     "$release_tool" package archive --target "$target" --bin-dir "$bin_dir" \
-      --forbid-path "$CARGO_TARGET_DIR" --output-dir "$archives"
+      --forbid-path "$CARGO_TARGET_DIR" --output-dir "$archives" \
+      --licenses /work/THIRD_PARTY_LICENSES.txt
     "$release_tool" package build-smoke --target "$target" \
       --target-dir "$CARGO_TARGET_DIR" > /work/harness-path
     test -x "$(cat /work/harness-path)"

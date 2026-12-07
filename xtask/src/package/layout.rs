@@ -4,7 +4,7 @@ use std::path::Path;
 
 use recognize::models::PPOCR_V6_TINY;
 
-use super::{Result, Target, set_mode};
+use super::{Result, Target, licenses, set_mode};
 
 pub(super) const WINDOWS_MARKER: &str = ".voidview-managed";
 pub(super) const WINDOWS_MARKER_BYTES: &[u8] = b"io.github.xadips.voidview\n";
@@ -28,6 +28,7 @@ const FONTS: [&str; 8] = [
 enum Source {
     Desktop,
     Model,
+    Licenses,
     WindowsMarker,
     WindowsInventory,
     Repo(String),
@@ -65,6 +66,13 @@ pub(super) fn members(target: Target) -> BTreeMap<String, Member> {
     for name in NOTICES {
         files.insert(name.to_owned(), repo(name));
     }
+    files.insert(
+        licenses::FILE.to_owned(),
+        Member {
+            source: Source::Licenses,
+            mode: 0o644,
+        },
+    );
     for name in FONTS {
         files.insert(
             format!("share/voidview/fonts/{name}"),
@@ -139,11 +147,12 @@ pub(super) fn windows_inventory() -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(super) fn stage_assets(root: &Path, stage: &Path, target: Target) -> Result<()> {
+pub(super) fn stage_assets(root: &Path, stage: &Path, target: Target, bundle: &Path) -> Result<()> {
     for (name, member) in members(target) {
         let destination = stage.join(name);
         match member.source {
             Source::Repo(source) => copy(&root.join(source), &destination, member.mode)?,
+            Source::Licenses => licenses::adopt(bundle, &destination)?,
             Source::WindowsMarker => {
                 fs::write(&destination, WINDOWS_MARKER_BYTES)?;
                 set_mode(&destination, member.mode)?;
@@ -188,6 +197,7 @@ mod tests {
         for (path, member) in members(Target::Linux) {
             let source = match &member.source {
                 Source::Desktop => checkout.join("target/release/voidview"),
+                Source::Licenses => src.join(licenses::FILE),
                 Source::Model => src
                     .join("models")
                     .join(path.strip_prefix("share/voidview/models/").unwrap()),
@@ -198,12 +208,17 @@ mod tests {
             };
             fs::create_dir_all(source.parent().unwrap()).unwrap();
             // Distinct fixture bytes catch swapped sources even when names and modes agree.
-            fs::write(&source, path.as_bytes()).unwrap();
+            let bytes = if matches!(member.source, Source::Licenses) {
+                licenses::fixture()
+            } else {
+                path.as_bytes().to_vec()
+            };
+            fs::write(&source, bytes).unwrap();
             if !matches!(member.source, Source::Repo(_)) {
                 copy(&source, &stage.join(path), member.mode).unwrap();
             }
         }
-        stage_assets(&checkout, &stage, Target::Linux).unwrap();
+        stage_assets(&checkout, &stage, Target::Linux, &src.join(licenses::FILE)).unwrap();
         run_command(
             command(&root, "bash")
                 .args(["-eu", "-c", "source packaging/arch/PKGBUILD; package"])
@@ -222,7 +237,7 @@ mod tests {
                     "usr/share/licenses/voidview-git/IBM-Plex-LICENSE".to_owned()
                 }
                 path if path.ends_with(".ttf") => continue, // The desktop embeds the fonts.
-                path if NOTICES.contains(&path) => {
+                path if NOTICES.contains(&path) || path == licenses::FILE => {
                     format!("usr/share/licenses/voidview-git/{path}")
                 }
                 path => format!("usr/{path}"),

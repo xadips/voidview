@@ -5,6 +5,7 @@ mod assembly;
 mod build;
 pub(crate) mod checksum;
 mod layout;
+mod licenses;
 pub(crate) mod linux_update;
 mod smoke;
 mod update_feed;
@@ -77,6 +78,8 @@ enum PackageCommand {
     BuildSmoke(BuildArgs),
     /// Stage verified models and write a release archive.
     Archive(PackageArgs),
+    /// Generate the third-party licence bundle with cargo-about.
+    Licenses(LicensesArgs),
     /// Assemble validated release assets and matching source.
     Assemble(assembly::AssembleArgs),
     /// Verify the tag and workspace version.
@@ -117,6 +120,17 @@ struct PackageArgs {
     bin_dir: PathBuf,
     #[arg(long)]
     output_dir: PathBuf,
+    /// Use a bundle made by `licenses` instead of running cargo-about here.
+    #[arg(long)]
+    licenses: Option<PathBuf>,
+}
+
+#[derive(Args)]
+struct LicensesArgs {
+    #[arg(long, value_enum)]
+    target: Target,
+    #[arg(long)]
+    output: PathBuf,
 }
 
 pub(super) fn run(root: &Path, args: &[String]) -> ExitCode {
@@ -142,6 +156,10 @@ fn execute(root: &Path, cli: Cli) -> Result<()> {
         PackageCommand::Build(args) => build::build(root, &args),
         PackageCommand::BuildSmoke(args) => build::build_smoke(root, &args),
         PackageCommand::Archive(args) => build::package(root, &args),
+        PackageCommand::Licenses(args) => {
+            let output = std::path::absolute(&args.output)?;
+            licenses::generate(root, args.target, &output)
+        }
         PackageCommand::Assemble(args) => assembly::assemble(root, &args),
         PackageCommand::CheckTag { tag, commit } => {
             println!("{}", check_tag(root, &tag, &commit)?);

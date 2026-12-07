@@ -17,6 +17,12 @@ options=('!lto')
 source=("voidview::git+file://$_repo#commit=$_commit")
 sha256sums=('SKIP')
 
+prepare() {
+  # The repository's cargo-about is too old: it silently omits crates from the licence bundle.
+  cd "$srcdir/voidview"
+  cargo install --locked --root "$srcdir/tools" cargo-about@0.9.3 --features cli
+}
+
 build() {
   cd "$srcdir/voidview"
   export CARGO_TARGET_DIR="$srcdir/voidview/target"
@@ -25,6 +31,7 @@ build() {
   export VOIDVIEW_UPDATE_CHANNEL=package
   cargo xtask fetch-models
   cargo build --release --locked -p ui --bin voidview
+  PATH="$srcdir/tools/bin:$PATH" cargo xtask package licenses --target x86_64-unknown-linux-gnu --output "$srcdir/THIRD_PARTY_LICENSES.txt"
 }
 
 package() {
@@ -37,6 +44,7 @@ package() {
   install -Dm644 packaging/licenses/PP-OCRv6-tiny-Apache-2.0.txt "$pkgdir/usr/share/voidview/models/ppocr-v6-tiny/LICENSE"
   install -Dm644 crates/ui/fonts/LICENSE "$pkgdir/usr/share/licenses/$pkgname/Liberation-Fonts-LICENSE"
   install -Dm644 crates/ui/fonts/plex/license.txt "$pkgdir/usr/share/licenses/$pkgname/IBM-Plex-LICENSE"
+  install -Dm644 "$srcdir/THIRD_PARTY_LICENSES.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_LICENSES.txt"
   local notice
   for notice in LICENSE NOTICE THIRD_PARTY_NOTICES; do
     install -Dm644 "$notice" "$pkgdir/usr/share/licenses/$pkgname/$notice"

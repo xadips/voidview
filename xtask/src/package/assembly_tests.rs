@@ -1,5 +1,5 @@
 use super::*;
-use crate::package::layout;
+use crate::package::{layout, licenses};
 use flate2::read::GzDecoder;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -121,6 +121,39 @@ fn desktop_paths_and_modes_match_each_platform() {
         .unwrap();
     assert!(desktop.header().entry_type().is_file());
     assert_eq!(desktop.header().mode().unwrap(), 0o755);
+}
+
+#[test]
+fn every_layout_ships_the_dependency_licences() {
+    let fixture = Fixture::new();
+    for target in [Target::Linux, Target::Windows] {
+        assert_eq!(
+            layout::members(target)[licenses::FILE].mode,
+            0o644,
+            "{target:?}"
+        );
+    }
+    let name = format!(
+        "{}/{}",
+        archive::stem("0.1.0", Target::Windows),
+        licenses::FILE
+    );
+    ZipArchive::new(File::open(&fixture.args.windows).unwrap())
+        .unwrap()
+        .by_name(&name)
+        .unwrap();
+    let name = format!(
+        "{}/{}",
+        archive::stem("0.1.0", Target::Linux),
+        licenses::FILE
+    );
+    let mut input = tar::Archive::new(GzDecoder::new(File::open(&fixture.args.linux).unwrap()));
+    assert!(
+        input
+            .entries()
+            .unwrap()
+            .any(|entry| entry.unwrap().path_bytes().as_ref() == name.as_bytes())
+    );
 }
 
 #[test]
@@ -268,6 +301,7 @@ fn duplicate_extra_and_outside_zip_members_are_refused() {
         "missing-inventory",
         "bad-inventory",
         "oversized-inventory",
+        "missing-licenses",
     ] {
         let _ = fs::remove_file(&fixture.args.windows);
         let mut zip = ZipWriter::new(File::create_new(&fixture.args.windows).unwrap());
@@ -276,7 +310,8 @@ fn duplicate_extra_and_outside_zip_members_are_refused() {
         for (name, member) in layout::members(Target::Windows) {
             let bytes = match (variant, name.as_str()) {
                 ("missing-marker", layout::WINDOWS_MARKER)
-                | ("missing-inventory", layout::WINDOWS_INVENTORY) => continue,
+                | ("missing-inventory", layout::WINDOWS_INVENTORY)
+                | ("missing-licenses", licenses::FILE) => continue,
                 ("bad-inventory", layout::WINDOWS_INVENTORY) => {
                     br#"{"format":1,"files":["voidview.exe"]}"#
                 }

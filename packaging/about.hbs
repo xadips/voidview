@@ -1,0 +1,24 @@
+Voidview third-party licences
+=============================
+
+Voidview is distributed under GPL-3.0-only; see LICENSE. This release links the
+open-source crates below. Each section gives a licence text followed by the
+crates that are used under it. Bundled fonts and recognition models ship with
+their own licences, and NOTICE and THIRD_PARTY_NOTICES describe the project's
+other sources.
+
+Licences used: {{#each overview}}{{id}} ({{count}}){{#unless @last}}, {{/unless}}{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}} [{{{id}}}]
+--------------------------------------------------------------------------------
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
