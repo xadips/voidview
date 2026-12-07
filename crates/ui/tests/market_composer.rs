@@ -1,7 +1,7 @@
 //! The order composer beside the public listings, against a mock market server only: no live
 //! session, no live account, no clipboard but the testing backend's own.
 use crate::harness;
-use crate::harness::{click, press, wait};
+use crate::harness::{click, click_at, press, wait};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,8 +12,8 @@ use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::collection::{CollectionIntent, CollectionRow};
 use runtime::fake::FakeBackend;
 use runtime::market::MarketBackend;
-use slint::platform::{Key, WindowEvent};
-use slint::{ComponentHandle, Model, PhysicalSize};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model, PhysicalSize};
 use ui::MainWindow;
 use ui::shell::{Shell, ShellOptions};
 use ui::view::Page;
@@ -849,5 +849,203 @@ fn pointer_focus_and_hover_draw_no_gold_ring_but_tab_focus_does() {
             "composer area after clicking {label}"
         );
     }
+    ui.hide().unwrap();
+}
+
+/// The open popup's panel, read from its accessible group: the origin and size.
+#[track_caller]
+fn panel(ui: &MainWindow) -> (LogicalPosition, LogicalSize) {
+    let item = element(ui, "Public listings for Braton Prime Blueprint");
+    (item.absolute_position(), item.size())
+}
+
+/// Controls of the popup. A click on bare panel space must land on none of them.
+const CONTROLS: [&str; 14] = [
+    "‹ Back",
+    "Refresh listings",
+    "Open item on warframe.market",
+    "Show sell listings",
+    "Show buy listings",
+    "Want to Sell",
+    "Want to Buy",
+    "Visible",
+    "Hidden",
+    "Order item",
+    "Show item suggestions",
+    "Order price",
+    "Order quantity",
+    "Post order",
+];
+
+/// Whether an element with this label is drawn over `point`.
+#[track_caller]
+fn covers(ui: &MainWindow, label: &str, point: LogicalPosition) -> bool {
+    ui.window().take_snapshot().unwrap();
+    ElementHandle::find_by_accessible_label(ui, label).any(|item| {
+        let (at, size) = (item.absolute_position(), item.size());
+        point.x >= at.x
+            && point.x < at.x + size.width
+            && point.y >= at.y
+            && point.y < at.y + size.height
+    })
+}
+
+/// A point inside the panel that is no control: the middle of the listing title.
+#[track_caller]
+fn bare_panel_point(ui: &MainWindow) -> LogicalPosition {
+    let (origin, extent) = panel(ui);
+    // The listing column starts where the Sell tab does, to the right of the composer. The market
+    // page behind the popup has elements with the same label; the column tells them apart.
+    let column = element(ui, "Show sell listings").absolute_position().x;
+    let title = ElementHandle::find_by_accessible_label(ui, BRATON)
+        .find(|item| {
+            let (at, size) = (item.absolute_position(), item.size());
+            at.x >= column - 0.5
+                && at.x >= origin.x
+                && at.y >= origin.y
+                && at.x + size.width <= origin.x + extent.width
+                && at.y + size.height <= origin.y + extent.height
+        })
+        .expect("the listing title is drawn in the listing column");
+    let (at, size) = (title.absolute_position(), title.size());
+    let point = LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+    for label in CONTROLS {
+        assert!(
+            !covers(ui, label, point),
+            "{label} is drawn over the bare point {point:?}"
+        );
+    }
+    point
+}
+
+/// A point on the window, left of the panel.
+#[track_caller]
+fn outside_panel_point(ui: &MainWindow) -> LogicalPosition {
+    let (origin, extent) = panel(ui);
+    let point = LogicalPosition::new(origin.x / 2.0, origin.y + extent.height / 2.0);
+    assert!(point.x < origin.x, "{point:?} is outside the panel");
+    point
+}
+
+#[test]
+fn a_click_outside_the_panel_closes_the_listings_like_the_recipe_dialog() {
+    if !super::in_subprocess(
+        "market_composer::a_click_outside_the_panel_closes_the_listings_like_the_recipe_dialog",
+    ) {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Sell listings for {BRATON}"));
+    wait(&world.shell, || book_arrived(&world));
+    assert!(ui.get_public_listings_open());
+
+    // Bare space inside the panel is not outside it: a click there dismisses nothing.
+    click_at(ui, bare_panel_point(ui), true);
+    assert!(
+        ui.get_public_listings_open(),
+        "bare panel space does not dismiss"
+    );
+
+    // A secondary click outside the panel leaves the listings open.
+    let outside = outside_panel_point(ui);
+    for event in [
+        WindowEvent::PointerPressed {
+            position: outside,
+            button: PointerEventButton::Right,
+        },
+        WindowEvent::PointerReleased {
+            position: outside,
+            button: PointerEventButton::Right,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    assert!(
+        ui.get_public_listings_open(),
+        "secondary click leaves it open"
+    );
+
+    // A primary press outside is consumed; the listings close on its release.
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: outside,
+        button: PointerEventButton::Left,
+    });
+    assert!(
+        ui.get_public_listings_open(),
+        "dismiss on release, after consuming the press"
+    );
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: outside,
+        button: PointerEventButton::Left,
+    });
+    assert!(
+        !ui.get_public_listings_open(),
+        "outside click closes the listings"
+    );
+
+    // The Market page behind is unchanged: still on Market, and nothing was fetched again.
+    assert_eq!(ui.get_page(), Page::Market.index() as i32);
+    assert_eq!(world.requests.books_for("fixture-part"), 1);
+    ui.hide().unwrap();
+}
+
+#[test]
+fn a_click_on_bare_panel_space_closes_only_the_item_dropdown() {
+    if !super::in_subprocess(
+        "market_composer::a_click_on_bare_panel_space_closes_only_the_item_dropdown",
+    ) {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Buy listings for {BRATON}"));
+    wait(&world.shell, || book_arrived(&world));
+
+    click(ui, "Order item");
+    assert!(
+        exists(ui, "Item suggestions"),
+        "focusing the field opens the dropdown"
+    );
+    click_at(ui, bare_panel_point(ui), true);
+    assert!(
+        !exists(ui, "Item suggestions"),
+        "bare panel space closes the dropdown"
+    );
+    assert!(
+        ui.get_public_listings_open(),
+        "and leaves the listings open"
+    );
+
+    // The chevron still reopens the list, and a row still chooses its item.
+    click(ui, "Show item suggestions");
+    assert!(exists(ui, "Item suggestions"));
+    click(ui, &format!("Choose {BRATON}"));
+    assert!(
+        !exists(ui, "Item suggestions"),
+        "choosing a row closes the list"
+    );
+    assert_eq!(ui.get_public_listings_item_text(), BRATON);
+    assert!(ui.get_public_listings_open());
+
+    // An outside click closes the dropdown with the listings; a reopened popup starts closed.
+    click(ui, "Show item suggestions");
+    assert!(exists(ui, "Item suggestions"));
+    let outside = outside_panel_point(ui);
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: outside,
+        button: PointerEventButton::Left,
+    });
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: outside,
+        button: PointerEventButton::Left,
+    });
+    assert!(!ui.get_public_listings_open());
+    click(ui, &format!("Buy listings for {BRATON}"));
+    assert!(ui.get_public_listings_open());
+    assert!(
+        !exists(ui, "Item suggestions"),
+        "a reopened popup has no dropdown"
+    );
     ui.hide().unwrap();
 }

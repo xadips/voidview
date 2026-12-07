@@ -187,10 +187,9 @@ export component MarketListingsPanel inherits Rectangle {
     }
     changed buying => { root.scroll-revision += 1; }
 
-    TouchArea { enabled: root.open; scroll-event(_) => { return accept; } }
-    // A click on bare background closes the dropdown; controls above it still get their clicks.
-    if root.open && root.suggest-open: TouchArea {
-        clicked => { root.suggest-open = false; }
+    TouchArea {
+        enabled: root.open;
+        clicked => { root.suggest-open = false; root.close(); }
         scroll-event(_) => { return accept; }
     }
     clip := TextInput { visible: false; width: 0px; height: 0px; }
@@ -242,6 +241,8 @@ export component MarketListingsPanel inherits Rectangle {
             accessible-role: groupbox;
             accessible-label: "Public listings for " + root.title;
             clip: true;
+            // Bare panel space closes the item dropdown and never reaches the dismissing backdrop.
+            TouchArea { clicked => { root.suggest-open = false; } }
 
             property <length> stacked-composer-height: min(440px, max(300px, self.height - 200px));
 
