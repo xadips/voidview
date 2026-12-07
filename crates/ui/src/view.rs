@@ -758,6 +758,8 @@ fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
     data
 }
 
+const DISCLAIMER: &str = "Voidview is an unofficial fan-made tool. It is not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market. Warframe and related names are trademarks of Digital Extremes Ltd.";
+
 pub fn about_page(context: &ViewContext) -> PageData {
     let about = &context.about;
     let mut rows = vec![
@@ -778,7 +780,13 @@ pub fn about_page(context: &ViewContext) -> PageData {
         "Voidview is a read-only Warframe companion.",
         String::new(),
         vec![],
-        vec![section("APPLICATION", rows)],
+        vec![
+            section("APPLICATION", rows),
+            section(
+                "DISCLAIMER",
+                vec![stat("UNOFFICIAL", DISCLAIMER, Tone::Plain)],
+            ),
+        ],
     );
     data.route = "about".into();
     data.title = "ABOUT".into();

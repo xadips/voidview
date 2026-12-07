@@ -2,7 +2,9 @@
 
 A Warframe companion for Linux and Windows. Track your collection, plan your next build and see relic rewards, Ducat prices and Riven rolls while you play.
 
-[Install](#install) · [Get started](#get-started) · [Contributing](#contributing)
+Voidview is an unofficial fan-made tool and is not affiliated with Digital Extremes or warframe.market; see the [disclaimer](#disclaimer).
+
+[Install](#install) · [Get started](#get-started) · [Disclaimer](#disclaimer) · [Contributing](#contributing)
 
 ![Voidview's Collection showing owned Warframes and their portraits](assets/screenshots/collection.webp)
 
@@ -56,6 +58,10 @@ KDE uses the Plasma ScreenCast portal and PipeWire. Niri 26.04 or later uses its
 On X11, Voidview detects the Warframe window automatically. Transparent overlays and **Scan Screen** require a compositing window manager. For Warframe running through Xwayland, launch with `VOIDVIEW_BACKEND=x11 voidview`.
 
 </details>
+
+## Disclaimer
+
+Voidview is an unofficial fan-made tool. It is not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market. Warframe and related names are trademarks of Digital Extremes Ltd.
 
 ## Contributing
 

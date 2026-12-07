@@ -440,6 +440,13 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         assert!(shell.window().get_about_open());
         assert_eq!(shell.window().get_about_data().title, "ABOUT");
         assert_eq!(shell.window().get_about_data().route, "about");
+        let disclaimer = row(&shell.window().get_about_data(), "UNOFFICIAL")
+            .expect("About carries the affiliation disclaimer");
+        assert!(
+            disclaimer.contains("not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market")
+                && disclaimer.contains("trademarks of Digital Extremes Ltd."),
+            "{disclaimer}"
+        );
         assert_eq!(page(shell, Page::Diagnostics).route, "diagnostics");
         click_entry(shell, Page::Diagnostics.index());
         assert!(!shell.window().get_about_open());
