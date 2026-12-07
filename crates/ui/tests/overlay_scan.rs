@@ -83,9 +83,8 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
             size: LogicalSize::new(900.0, 560.0),
         });
         let image = ui.window().take_snapshot().unwrap();
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../../target/test-output/scan-control/{scale}.png"
-        ));
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/test-output/scan-control/{scale}.png"));
         harness::write_png(&image, &path);
         let button = ElementHandle::find_by_accessible_label(ui, "Scan Screen")
             .next()

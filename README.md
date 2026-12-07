@@ -103,8 +103,8 @@ deps(workspace): update shared Slint dependencies
 ```
 
 After a blank line, use the body for rationale, trade-offs, or migration notes
-when they matter. Git-generated merge commits may keep their default subject. Fold
-temporary fixup commits into the final commit before landing the change.
+when they matter. Git-generated merge commits may keep their default subject.
+Fold temporary fixup commits into the final commit before landing the change.
 
 ### Releasing (maintainers)
 
