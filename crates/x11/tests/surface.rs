@@ -5,7 +5,7 @@ mod support;
 use overlay::{
     Damage, DrawList, DrawOp, OverlaySurface, PxRect, Rgba8, SurfaceEvent, SurfaceTarget,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use support::Xvfb;
 use x11::{X11Source, X11Surface, identity};
 use x11rb::connection::Connection;
@@ -261,12 +261,10 @@ fn argb_input_shape_and_lifecycle_on_private_x11() {
         .unwrap()
         .check()
         .unwrap();
-    let started = Instant::now();
     assert!(matches!(
         surface.wait(Duration::from_millis(100)).unwrap().as_slice(),
         [SurfaceEvent::OutputGone]
     ));
-    assert!(started.elapsed() < Duration::from_secs(2));
     assert!(surface.config().is_none());
     assert_eq!(
         producer

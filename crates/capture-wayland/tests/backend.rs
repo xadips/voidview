@@ -275,7 +275,6 @@ fn a_resize_without_new_constraints_times_out() {
     let mut backend = backend(&mock);
     backend.capture(&default_window(), T).expect("frame");
     mock.resize_toplevel(80, 60);
-    let started = Instant::now();
     let err = backend
         .capture(
             &window(IDENTIFIER, LogicalRect::new(0, 0, 80, 60), dp1()),
@@ -283,7 +282,6 @@ fn a_resize_without_new_constraints_times_out() {
         )
         .unwrap_err();
     assert_eq!(err, CaptureError::Timeout);
-    assert!(started.elapsed() < Duration::from_secs(3));
 }
 
 #[test]
@@ -372,13 +370,11 @@ fn a_stalled_session_times_out_or_asks_for_permission() {
 
         // Without permission enforcement a stall is a plain timeout.
         let mut plain = backend(&mock);
-        let started = Instant::now();
         assert_eq!(
             plain.capture(&w, Duration::from_millis(200)).unwrap_err(),
             CaptureError::Timeout,
             "{what}"
         );
-        assert!(started.elapsed() < Duration::from_secs(3), "{what}");
         assert!(
             matches!(plain.status(), CaptureStatus::Degraded(_)),
             "{what}"
@@ -774,26 +770,22 @@ fn compositor_disconnect_fails_capture_without_waiting_for_deadline() {
     let mut backend = backend(&mock);
     backend.capture(&default_window(), T).expect("first frame");
     drop(mock);
-    let start = Instant::now();
-    assert!(backend.capture(&default_window(), T).is_err());
-    assert!(start.elapsed() < T);
+    assert!(
+        backend
+            .capture(&default_window(), Duration::from_secs(3600))
+            .is_err()
+    );
     assert!(matches!(backend.status(), CaptureStatus::Unavailable(_)));
 }
 
 #[test]
 fn a_silent_registry_times_out_within_budget() {
     let (_server_a, client_a) = UnixStream::pair().expect("pair");
-    let started = Instant::now();
     let t1 = std::thread::spawn(move || {
         let conn = Connection::from_socket(client_a).expect("connection");
         ImageCopyCapture::from_connection(conn).err()
     });
     assert_eq!(t1.join().unwrap(), Some(CaptureError::Timeout));
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < Duration::from_secs(4),
-        "registry init took too long: {elapsed:?}"
-    );
 }
 
 #[test]

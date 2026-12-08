@@ -46,7 +46,7 @@ fn displayed_epochs_never_exceed_what_the_window_applied() {
         .any(|id| runtime.snapshot().epoch(id).get() == 0)
     {
         assert!(
-            start.elapsed() < Duration::from_secs(10),
+            start.elapsed() < Duration::from_secs(60),
             "no first publish"
         );
         std::thread::sleep(Duration::from_millis(5));
@@ -61,7 +61,7 @@ fn displayed_epochs_never_exceed_what_the_window_applied() {
     runtime.dispatch(CollectionIntent::LoadFakeSession);
     let start = Instant::now();
     while runtime.snapshot().epoch(SliceId::Collection).get() <= applied {
-        assert!(start.elapsed() < Duration::from_secs(10), "no publish");
+        assert!(start.elapsed() < Duration::from_secs(60), "no publish");
         std::thread::sleep(Duration::from_millis(5));
     }
 

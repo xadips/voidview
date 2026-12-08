@@ -825,7 +825,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     fixture.lock().unwrap().hold_next_read = Some((entered_tx, release_rx));
     ui.invoke_market_action(ui::MarketAction::RefreshOrders);
-    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    entered_rx.recv_timeout(Duration::from_secs(60)).unwrap();
     assert!(ui.get_market_busy());
     keyring.fail_clear.store(true, Ordering::SeqCst);
     ui.invoke_market_action(ui::MarketAction::SignOut);

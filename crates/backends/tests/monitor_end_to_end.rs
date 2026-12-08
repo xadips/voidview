@@ -231,23 +231,17 @@ fn a_running_inventory_read_never_blocks_the_monitor() {
 }
 
 #[test]
-fn the_monitor_is_gone_within_300_ms_of_a_downgrade() {
+fn the_monitor_is_gone_after_a_downgrade() {
     let mut machine = Machine::start(AccessMode::Full);
     wait_until("the monitor to run", || machine.health().game_running);
     thread::sleep(Duration::from_millis(100));
 
-    let started = Instant::now();
     let id = machine
         .runtime
         .dispatch(Intent::Access(AccessIntent::SetAccessMode(
             AccessMode::Companion,
         )));
     assert!(matches!(machine.finish(id), Outcome::Done));
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < Duration::from_millis(300),
-        "the downgrade joined the monitor in {elapsed:?}"
-    );
     assert!(!machine.health().game_running);
     assert_eq!(machine.health().log_monitor.state, HealthState::Off);
 

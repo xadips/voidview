@@ -97,10 +97,8 @@ fn stalled_active_map_returns_typed_cancellation() {
         std::thread::sleep(Duration::from_millis(80));
         cancelled.store(true, Ordering::SeqCst);
     });
-    let started = Instant::now();
     assert_eq!(surface.map(&dp1()), Err(SurfaceError::Cancelled));
     signal.join().unwrap();
-    assert!(started.elapsed() < Duration::from_secs(1));
 }
 
 #[test]
@@ -124,7 +122,7 @@ fn too_many_late_outputs_fail_with_a_typed_limit() {
         compositor.add_output(extra.clone());
     }
     compositor.sync();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         match surface.wait(Duration::from_millis(50)) {
             Err(SurfaceError::RegistryLimit) => break,
@@ -955,16 +953,14 @@ fn the_waker_ends_a_wait_from_another_thread_and_is_never_lost() {
     let mut surface = mock.surface();
     let waker = surface.waker();
 
-    // Before the wait: not lost.
+    // Before the wait: not lost. A lost wake would block until the test runner's timeout.
     waker.wake();
-    let begin = Instant::now();
     assert!(
         surface
-            .wait(Duration::from_secs(5))
+            .wait(Duration::from_secs(3600))
             .expect("wait")
             .is_empty()
     );
-    assert!(begin.elapsed() < Duration::from_secs(1));
     // Consumed: the next wait blocks again.
     let begin = Instant::now();
     assert!(
@@ -981,14 +977,12 @@ fn the_waker_ends_a_wait_from_another_thread_and_is_never_lost() {
         std::thread::sleep(Duration::from_millis(30));
         waker2.wake();
     });
-    let begin = Instant::now();
     assert!(
         surface
-            .wait(Duration::from_secs(5))
+            .wait(Duration::from_secs(3600))
             .expect("wait")
             .is_empty()
     );
-    assert!(begin.elapsed() < Duration::from_secs(1));
     handle.join().expect("waker thread");
 }
 

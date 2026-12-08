@@ -107,7 +107,7 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     let mut backends = Arc::new(FakeBackend::new()).backends();
     backends.arbitrations = fixture;
     let runtime = Runtime::start(backends).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while runtime.snapshot().slices.arbitrations.schedule.is_none() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
@@ -184,7 +184,7 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     ui.invoke_page_changed(Page::Rewards.index() as i32);
     assert!(!ui.get_arbitrations_open());
     release.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while runtime
         .snapshot()
         .slices

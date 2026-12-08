@@ -242,7 +242,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
             timeout: Duration,
         ) -> Result<Frame, capture::CaptureError> {
             self.entered.send(()).unwrap();
-            self.resume.recv_timeout(Duration::from_secs(3)).unwrap();
+            self.resume.recv_timeout(Duration::from_secs(60)).unwrap();
             self.inner.capture(window, timeout)
         }
         fn release(&mut self) {
@@ -484,7 +484,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
     }
     if downgrade {
         entered
-            .recv_timeout(Duration::from_secs(8))
+            .recv_timeout(Duration::from_secs(60))
             .expect("pending capture");
         let sub = runtime.subscribe(|| {});
         let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(

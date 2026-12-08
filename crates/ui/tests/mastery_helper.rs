@@ -135,7 +135,7 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         let start = Instant::now();
         while !predicate() {
             settle();
-            assert!(start.elapsed() < Duration::from_secs(10));
+            assert!(start.elapsed() < Duration::from_secs(60));
             std::thread::sleep(Duration::from_millis(5));
         }
         settle();

@@ -383,7 +383,7 @@ impl MockCompositor {
             .send(Command::Barrier(ack))
             .expect("mock thread alive");
         acked
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("the mock compositor answers");
     }
 
@@ -394,7 +394,7 @@ impl MockCompositor {
             .send(Command::Barrier(ack))
             .expect("mock thread alive");
         acked
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(Duration::from_secs(60))
             .expect("the mock compositor answers");
     }
 
@@ -1285,7 +1285,7 @@ use capture::{
 use capture_wayland::{ImageCopyCapture, WaylandWindowSource};
 
 /// The bound on every wait in the tests.
-pub const T: Duration = Duration::from_secs(5);
+pub const T: Duration = Duration::from_secs(60);
 
 pub fn output_info(name: &str, rect: LogicalRect, scale: Scale120) -> OutputInfo {
     OutputInfo {

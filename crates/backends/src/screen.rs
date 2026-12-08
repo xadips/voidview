@@ -599,7 +599,7 @@ mod tests {
         std::thread::spawn(move || {
             let _ = send.send(screen.riven_interface());
         });
-        assert_eq!(receive.recv_timeout(Duration::from_secs(2)).unwrap(), None);
+        assert_eq!(receive.recv_timeout(Duration::from_secs(60)).unwrap(), None);
     }
 
     #[cfg(target_os = "linux")]
@@ -613,7 +613,7 @@ mod tests {
         std::thread::spawn(move || {
             let _ = send.send(screen.interface());
         });
-        assert_eq!(receive.recv_timeout(Duration::from_secs(2)).unwrap(), None);
+        assert_eq!(receive.recv_timeout(Duration::from_secs(60)).unwrap(), None);
     }
 
     fn output(rect: LogicalRect) -> OutputInfo {

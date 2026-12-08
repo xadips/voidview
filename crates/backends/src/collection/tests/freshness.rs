@@ -62,7 +62,7 @@ fn catalogue_attempt_order_follows_the_source_lock_and_survives_restart() {
             self.release
                 .lock()
                 .unwrap()
-                .recv_timeout(Duration::from_secs(5))
+                .recv_timeout(Duration::from_secs(60))
                 .unwrap();
             self.inner.items.fetch_catalog_tracked(now, cancel, report)
         }
@@ -143,7 +143,7 @@ fn catalogue_attempt_order_follows_the_source_lock_and_survives_restart() {
         let subscription = runtime.subscribe(move || {
             let _ = wake.send(());
         });
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
         while !runtime
             .snapshot()
             .slices
@@ -155,7 +155,7 @@ fn catalogue_attempt_order_follows_the_source_lock_and_survives_restart() {
             std::thread::sleep(Duration::from_millis(5));
         }
         let item_id = runtime.dispatch(runtime::collection::CollectionIntent::RefreshItemData);
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
         let inventory_id =
             runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
         assert!(matches!(
@@ -235,7 +235,7 @@ fn price_walkback_does_not_replace_newer_held_coverage() {
     let subscription = runtime.subscribe(move || {
         let _ = wake.send(());
     });
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while !runtime
         .snapshot()
         .slices

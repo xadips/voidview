@@ -46,7 +46,7 @@ impl Rig {
         let start = Instant::now();
         while !predicate() {
             self.settle();
-            assert!(start.elapsed() < Duration::from_secs(10), "timed out");
+            assert!(start.elapsed() < Duration::from_secs(60), "timed out");
             std::thread::sleep(Duration::from_millis(5));
         }
         self.settle();

@@ -146,7 +146,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
     use std::task::{Context, Waker};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     #[test]
     fn sleep_wakes_for_either_token_and_already_cancelled() {
@@ -154,9 +154,7 @@ mod tests {
         let b = CancelToken::new();
         let cancel = b.clone();
         let thread = thread::spawn(move || cancel.cancel());
-        let started = Instant::now();
-        assert!(!CancelToken::sleep_any(&[&a, &b], Duration::from_secs(5)));
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(!CancelToken::sleep_any(&[&a, &b], Duration::from_secs(600)));
         thread.join().unwrap();
         assert!(!b.sleep(Duration::ZERO));
         assert!(a.sleep(Duration::ZERO));

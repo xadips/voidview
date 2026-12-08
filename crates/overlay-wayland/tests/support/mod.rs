@@ -58,7 +58,7 @@ use wayland_server::{
 };
 
 /// The bound on every wait in the tests.
-pub const T: Duration = Duration::from_secs(5);
+pub const T: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct OutputSpec {

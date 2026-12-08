@@ -59,7 +59,7 @@ fn filters_results_and_keyboard_controls_work_headlessly() {
     ui.invoke_relic_set_owned(0);
     let started = Instant::now();
     while ui.get_relic_rows().row_count() != 2 {
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(5));
         shell.pump();
     }

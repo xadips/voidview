@@ -1,4 +1,4 @@
-pub const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+pub const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = std::time::Instant::now() + WAIT;

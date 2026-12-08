@@ -33,13 +33,13 @@ impl OverlayBackend for Host {
         self.release
             .lock()
             .unwrap()
-            .recv_timeout(Duration::from_secs(3))
+            .recv_timeout(Duration::from_secs(60))
             .unwrap();
         Ok(())
     }
 }
 fn wait_outcome(sub: &runtime::Subscription, id: IntentId) -> Outcome {
-    let until = Instant::now() + Duration::from_secs(5);
+    let until = Instant::now() + Duration::from_secs(60);
     loop {
         for (candidate, outcome) in sub.changes().outcomes {
             if candidate == id && outcome.is_final() {
@@ -89,9 +89,9 @@ fn companion_denies_start_and_auto_starts_after_upgrade() {
         ),
         Outcome::Done
     );
-    started.recv_timeout(Duration::from_secs(3)).unwrap();
+    started.recv_timeout(Duration::from_secs(60)).unwrap();
     let shutdown = std::thread::spawn(move || runtime.shutdown());
-    cancelled.recv_timeout(Duration::from_secs(3)).unwrap();
+    cancelled.recv_timeout(Duration::from_secs(60)).unwrap();
     release.send(()).unwrap();
     shutdown.join().unwrap();
 }
@@ -103,7 +103,7 @@ fn preview_reuses_host_and_downgrade_waits_for_join() {
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
         Outcome::Done
     );
-    started.recv_timeout(Duration::from_secs(3)).unwrap();
+    started.recv_timeout(Duration::from_secs(60)).unwrap();
     assert_eq!(
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::PreviewReward)),
         Outcome::Done
@@ -111,7 +111,7 @@ fn preview_reuses_host_and_downgrade_waits_for_join() {
     assert_eq!(host.previews.load(Ordering::SeqCst), 1);
     assert!(started.try_recv().is_err());
     let id = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
-    cancelled.recv_timeout(Duration::from_secs(3)).unwrap();
+    cancelled.recv_timeout(Duration::from_secs(60)).unwrap();
     assert!(
         !sub.changes()
             .outcomes
@@ -139,7 +139,7 @@ fn overlay_scan_requires_access_and_preference_and_is_invalidated_on_downgrade()
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
         Outcome::Done
     );
-    started.recv_timeout(Duration::from_secs(3)).unwrap();
+    started.recv_timeout(Duration::from_secs(60)).unwrap();
     assert_eq!(
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::ScanScreen)),
         Outcome::Done
@@ -219,7 +219,7 @@ fn overlay_scan_requires_access_and_preference_and_is_invalidated_on_downgrade()
     );
     assert!(runtime.snapshot().slices.overlay_scan.sequence > first.sequence);
     let downgrade = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
-    cancelled.recv_timeout(Duration::from_secs(3)).unwrap();
+    cancelled.recv_timeout(Duration::from_secs(60)).unwrap();
     assert!(
         runtime
             .snapshot()
@@ -251,7 +251,7 @@ fn host_exit_withdraws_scan_and_rejects_late_results() {
             self.exit
                 .lock()
                 .unwrap()
-                .recv_timeout(Duration::from_secs(3))
+                .recv_timeout(Duration::from_secs(60))
                 .unwrap();
             Ok(())
         }
@@ -269,7 +269,7 @@ fn host_exit_withdraws_scan_and_rejects_late_results() {
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
         Outcome::Done
     );
-    let feed = feed_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    let feed = feed_rx.recv_timeout(Duration::from_secs(60)).unwrap();
     assert_eq!(
         wait_outcome(&sub, runtime.dispatch(OverlayIntent::ScanScreen)),
         Outcome::Done
@@ -284,7 +284,7 @@ fn host_exit_withdraws_scan_and_rejects_late_results() {
         runtime::overlay::OverlayScanStatus::Current
     );
     exit_tx.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while runtime
         .snapshot()
         .slices

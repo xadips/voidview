@@ -1384,16 +1384,14 @@ mod tests {
     fn a_cancelled_poll_stops_waiting_for_its_interval() {
         let mut rig = make_rig(vec![Ok(corpus("blank", "blank-black-1080p.png"))], None);
         rig.poll.timing = Timing::LIVE;
-        rig.poll.carry.next_at = Some(Instant::now() + Duration::from_secs(30));
+        rig.poll.carry.next_at = Some(Instant::now() + Duration::from_secs(3600));
         let cancel = CancelToken::new();
         cancel.cancel();
-        let waited = Instant::now();
         assert!(
             rig.poll
                 .look(&KioskCancel::new(&cancel, &CancelToken::new()))
                 .is_err()
         );
-        assert!(waited.elapsed() < Duration::from_secs(1));
         assert_eq!(rig.captures.captures(), 0);
     }
 

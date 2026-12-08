@@ -459,7 +459,7 @@ fn settle(shell: &Shell) {
 }
 #[track_caller]
 fn until(shell: &Shell, condition: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while !condition() {
         assert!(Instant::now() < deadline, "timed out");
         settle(shell);

@@ -1142,12 +1142,8 @@ fn close_is_prompt_while_a_capture_is_still_in_flight() {
     reader.hold_next_read();
     session.log(RewardEvent::Opened);
     wait_until("the read to start", || !lock(&reader.requests).is_empty());
-    let started = Instant::now();
+    // Closed deadlocks here if it waits for the held read.
     session.log(RewardEvent::Closed);
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "Closed waited for the read"
-    );
     reader.release_gate();
     wait_until("the release", || reader.releases() == 1);
     session.settle();

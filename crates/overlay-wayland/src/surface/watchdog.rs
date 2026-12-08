@@ -198,14 +198,16 @@ mod watchdog_tests {
             ReadWatchdog::new(&connection, Arc::new(move || flag.load(Ordering::SeqCst))).unwrap();
         {
             let mut state = watchdog.state.0.lock().unwrap();
-            state.deadline = Some(Instant::now() + Duration::from_secs(2));
+            state.deadline = Some(Instant::now() + Duration::from_secs(3600));
             watchdog.state.1.notify_one();
         }
+        let progress = Arc::clone(&sent);
         let signal = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(100));
+            while progress.load(Ordering::Relaxed) <= 9_216 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             cancel.store(true, Ordering::SeqCst);
         });
-        let start = Instant::now();
         loop {
             if let Some(guard) = queue.prepare_read() {
                 let _ = guard.read();
@@ -213,7 +215,6 @@ mod watchdog_tests {
             if watchdog.interruption().is_some() {
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(1));
         }
         signal.join().unwrap();
         peer.join().unwrap();

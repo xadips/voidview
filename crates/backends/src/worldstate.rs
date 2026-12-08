@@ -323,10 +323,10 @@ mod tests {
             });
             done.send(()).unwrap();
         });
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
         assert!(finished.recv_timeout(Duration::from_millis(40)).is_err());
         drop(guard);
-        finished.recv_timeout(Duration::from_secs(2)).unwrap();
+        finished.recv_timeout(Duration::from_secs(60)).unwrap();
         thread.join().unwrap();
         let cached = backend.cached().unwrap();
         assert_eq!(cached.state.unwrap().time_s, 1_794_941_226);

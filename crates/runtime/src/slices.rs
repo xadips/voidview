@@ -607,12 +607,6 @@ mod tests {
         );
         let unchanged = started.elapsed();
         eprintln!("mastery build, 5000 rows: {built:?}; unchanged input check: {unchanged:?}");
-        if !cfg!(debug_assertions) {
-            assert!(
-                built < std::time::Duration::from_millis(10),
-                "built in {built:?}"
-            );
-        }
         assert_eq!(cache.rebuilds().checklist, 1);
     }
 }

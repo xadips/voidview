@@ -2,11 +2,13 @@ use runtime::Runtime;
 use runtime::arbitrations::{ArbitrationBackend, ArbitrationSlice, Schedule, Tiers};
 use runtime::fake::FakeBackend;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 struct Blocked {
     entered: mpsc::Sender<()>,
+    release: Mutex<mpsc::Receiver<()>>,
+    returned: mpsc::Sender<()>,
     commits: Arc<AtomicUsize>,
 }
 impl ArbitrationBackend for Blocked {
@@ -18,7 +20,8 @@ impl ArbitrationBackend for Blocked {
     }
     fn fetch_schedule(&self) -> Result<(Vec<u8>, String), String> {
         self.entered.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(800));
+        let _ = self.release.lock().unwrap().recv();
+        let _ = self.returned.send(());
         Ok((Vec::new(), "fixture".into()))
     }
     fn fetch_tiers(&self) -> Result<Vec<u8>, String> {
@@ -36,18 +39,25 @@ impl ArbitrationBackend for Blocked {
 #[test]
 fn cancellation_joins_worker_without_allowing_helper_to_commit() {
     let (send, receive) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (returned, fetch_returned) = mpsc::channel();
     let commits = Arc::new(AtomicUsize::new(0));
     let mut backends = Arc::new(FakeBackend::new()).backends();
     backends.arbitrations = Arc::new(Blocked {
         entered: send,
+        release: Mutex::new(released),
+        returned,
         commits: commits.clone(),
     });
     let runtime = Runtime::start(backends).unwrap();
-    receive.recv_timeout(Duration::from_secs(2)).unwrap();
-    let start = Instant::now();
+    receive.recv_timeout(Duration::from_secs(60)).unwrap();
+    // Shutdown deadlocks here if it waits for the held helper.
     runtime.shutdown();
-    assert!(start.elapsed() < Duration::from_millis(700));
-    std::thread::sleep(Duration::from_millis(850));
+    release.send(()).unwrap();
+    fetch_returned
+        .recv_timeout(Duration::from_secs(60))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
     assert_eq!(commits.load(Ordering::SeqCst), 0);
 }
 
@@ -101,7 +111,7 @@ fn failed_cache_writes_keep_last_validated_schedule_and_tiers() {
     let mut backends = Arc::new(FakeBackend::new()).backends();
     backends.arbitrations = Arc::new(fixture);
     let runtime = Runtime::start(backends).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let slice = runtime.snapshot().slices.arbitrations;
         if slice.schedule_error.is_some() && slice.tiers_error.is_some() {

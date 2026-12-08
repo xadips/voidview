@@ -19,7 +19,7 @@ use ui::view::Page;
 fn wait(shell: &Shell, predicate: impl Fn() -> bool) {
     let start = Instant::now();
     while !predicate() {
-        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(start.elapsed() < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(5));
         shell.pump();
     }

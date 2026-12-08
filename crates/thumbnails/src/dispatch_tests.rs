@@ -51,13 +51,13 @@ fn cached_thumbnails_finish_while_all_network_workers_are_blocked() {
         .map(|n| loader.request(&url(&format!("network{n}.png"))).unwrap())
         .collect();
     for _ in 0..WORKERS {
-        received.recv_timeout(Duration::from_secs(3)).unwrap();
+        received.recv_timeout(Duration::from_secs(60)).unwrap();
     }
     let started = Instant::now();
     let cached: Vec<_> = (0..24)
         .map(|n| loader.request(&url(&format!("cached{n}.png"))).unwrap())
         .collect();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut results = vec![false; cached.len()];
     while results.iter().any(|ready| !ready) && Instant::now() < deadline {
         for (index, ticket) in cached.iter().enumerate() {
@@ -130,7 +130,7 @@ fn promoting_inflight_prefetch_keeps_one_http_request_alive() {
             }
         }
         started.send(()).unwrap();
-        wait.recv_timeout(Duration::from_secs(3)).unwrap();
+        wait.recv_timeout(Duration::from_secs(60)).unwrap();
         let mut png = Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(2, 2, image::Rgba([12, 34, 56, 255]))
             .write_to(&mut png, image::ImageFormat::Png)
@@ -171,12 +171,12 @@ fn promoting_inflight_prefetch_keeps_one_http_request_alive() {
     .unwrap();
     let image_url = url("promoted-inflight.png");
     let prefetch = loader.prefetch(&image_url).unwrap();
-    received.recv_timeout(Duration::from_secs(3)).unwrap();
+    received.recv_timeout(Duration::from_secs(60)).unwrap();
     let visible = loader.request(&image_url).unwrap();
     drop(prefetch);
     assert!(visible.try_result().is_none());
     release.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let image = loop {
         if let Some(result) = visible.try_result() {
             break result.unwrap();
@@ -234,7 +234,7 @@ fn decoded_image_waits_for_persistence_and_coalesces_during_write() {
         Duration::from_secs(4),
     )
     .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while loader.shared.cache_init.get().is_none() {
         assert!(Instant::now() < deadline);
         thread::yield_now();
@@ -247,7 +247,7 @@ fn decoded_image_waits_for_persistence_and_coalesces_during_write() {
     assert!(first.try_result().is_none());
     assert!(second.try_result().is_none());
     drop(guard);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let image = loop {
         if let Some(result) = first.try_result() {
             break result.unwrap();
@@ -314,7 +314,7 @@ fn network_image_is_delivered_when_cache_write_fails() {
     )
     .unwrap();
     let ticket = loader.request(&url("cache-failure.png")).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let image = loop {
         if let Some(result) = ticket.try_result() {
             break result.unwrap();

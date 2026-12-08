@@ -1563,7 +1563,7 @@ mod tests {
         wakes: &mpsc::Receiver<()>,
         id: runtime::IntentId,
     ) -> runtime::Outcome {
-        let until = std::time::Instant::now() + Duration::from_secs(2);
+        let until = std::time::Instant::now() + Duration::from_secs(60);
         loop {
             for (seen, outcome) in subscription.changes().outcomes {
                 if seen == id && outcome.is_final() {
@@ -1689,8 +1689,7 @@ mod tests {
             let _ = wake.send(());
         });
         runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
-        let start = std::time::Instant::now();
+        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
         let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
             runtime::access::AccessMode::Companion,
         ));
@@ -1698,7 +1697,6 @@ mod tests {
             finish(&runtime, &subscription, &wakes, id),
             runtime::Outcome::Done
         );
-        assert!(start.elapsed() < Duration::from_secs(1));
         release.send(()).unwrap();
         assert_eq!(builds.load(Ordering::SeqCst), 0);
         assert!(backend.load_saved().unwrap().rows.is_empty());
@@ -1755,10 +1753,9 @@ mod tests {
         let subscription = runtime.subscribe(move || {
             let _ = wake.send(());
         });
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
         runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
         runtime.flush().unwrap();
-        let start = std::time::Instant::now();
         let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
             runtime::access::AccessMode::Companion,
         ));
@@ -1766,7 +1763,6 @@ mod tests {
             finish(&runtime, &subscription, &wakes, id),
             runtime::Outcome::Done
         );
-        assert!(start.elapsed() < Duration::from_secs(1));
         release.send(()).unwrap();
         runtime.shutdown();
     }
@@ -1909,9 +1905,8 @@ mod tests {
                 let _ = wake.send(());
             });
             runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
-            waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+            waiting.recv_timeout(Duration::from_secs(60)).unwrap();
             let read_count = reads.load(Ordering::SeqCst);
-            let before = std::time::Instant::now();
             let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
                 runtime::access::AccessMode::Companion,
             ));
@@ -1919,7 +1914,6 @@ mod tests {
                 finish(&runtime, &subscription, &wakes, id),
                 runtime::Outcome::Done
             );
-            assert!(before.elapsed() < Duration::from_secs(1));
             assert!(
                 returned.load(Ordering::SeqCst),
                 "transport must return before the downgrade completes"

@@ -76,7 +76,7 @@ fn wait_for<T>(shell: &Shell, condition: impl Fn() -> Option<T>) -> T {
         if let Some(result) = condition() {
             return result;
         }
-        assert!(start.elapsed() < Duration::from_secs(5), "timed out");
+        assert!(start.elapsed() < Duration::from_secs(60), "timed out");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

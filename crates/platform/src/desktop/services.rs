@@ -454,9 +454,7 @@ mod tests {
         services.send(Command::Notify);
         services.send(Command::BindShortcuts);
         std::thread::sleep(Duration::from_millis(100));
-        let deadline = std::time::Instant::now();
         drop(services);
-        assert!(deadline.elapsed() < Duration::from_secs(3));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

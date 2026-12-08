@@ -188,7 +188,7 @@ mod tests {
         let owner = std::thread::scope(|scope| {
             let owner_flag = Arc::clone(&cancelled);
             scope.spawn(move || {
-                entered.recv_timeout(Duration::from_secs(2)).unwrap();
+                entered.recv_timeout(Duration::from_secs(60)).unwrap();
                 owner_flag.store(true, Ordering::SeqCst);
                 release.send(()).unwrap();
             });
@@ -199,7 +199,7 @@ mod tests {
                 std::future::pending(),
                 || {
                     stalled.send(()).unwrap();
-                    released.recv_timeout(Duration::from_secs(2)).unwrap();
+                    released.recv_timeout(Duration::from_secs(60)).unwrap();
                     !cancelled.load(Ordering::SeqCst)
                 },
                 false,

@@ -151,7 +151,7 @@ fn until(shell: &Shell, name: &str, check: impl Fn() -> bool) {
             return;
         }
         assert!(
-            start.elapsed() < Duration::from_secs(10),
+            start.elapsed() < Duration::from_secs(60),
             "waiting for {name}"
         );
         std::thread::sleep(Duration::from_millis(5));

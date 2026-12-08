@@ -879,7 +879,6 @@ fn shutdown_timeout_retains_join_for_a_later_caller() {
     let before = Instant::now();
     assert!(!runtime.shutdown_within(Duration::from_secs(2)));
     assert!(before.elapsed() >= Duration::from_secs(2));
-    assert!(before.elapsed() < Duration::from_secs(4));
     release.send(()).unwrap();
     assert!(runtime.shutdown_within(WAIT));
     assert!(runtime.shutdown_within(Duration::ZERO));

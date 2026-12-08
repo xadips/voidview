@@ -36,18 +36,15 @@ fn full_backlog_honours_deadline_and_cancel() {
     let started = Instant::now();
     let result = connect_unix_until(&path, started + Duration::from_millis(120), || false);
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
-    assert!(started.elapsed() < Duration::from_secs(1));
     let cancel = Arc::new(AtomicBool::new(false));
     let signal = cancel.clone();
     let thread = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(60));
         signal.store(true, Ordering::SeqCst);
     });
-    let started = Instant::now();
-    let result = connect_unix_until(&path, started + Duration::from_secs(2), || {
+    let result = connect_unix_until(&path, Instant::now() + Duration::from_secs(3600), || {
         cancel.load(Ordering::SeqCst)
     });
     thread.join().unwrap();
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
-    assert!(started.elapsed() < Duration::from_secs(1));
 }

@@ -263,13 +263,13 @@ mod tests {
                 |args| {
                     if args[0] == "enable" {
                         inside.send(()).unwrap();
-                        wait.recv_timeout(Duration::from_secs(3)).unwrap();
+                        wait.recv_timeout(Duration::from_secs(60)).unwrap();
                     }
                     Ok(())
                 },
             )
         });
-        entered.recv_timeout(Duration::from_secs(3)).unwrap();
+        entered.recv_timeout(Duration::from_secs(60)).unwrap();
         let (called, calls) = mpsc::channel();
         let disable_config = config.clone();
         let disable = std::thread::spawn(move || {

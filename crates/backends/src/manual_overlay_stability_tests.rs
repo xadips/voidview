@@ -47,7 +47,7 @@ impl recognize::OcrEngine for DisableDuringRead {
     ) -> Result<recognize::OcrOutput, recognize::OcrError> {
         self.runtime
             .dispatch(runtime::access::AccessIntent::SetRivenOverlay(false));
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(60);
         while self.feed.snapshot().slices.setup.preferences.riven_overlay {
             assert!(Instant::now() < until);
             std::thread::sleep(Duration::from_millis(10));
@@ -60,7 +60,7 @@ impl recognize::OcrEngine for DisableDuringRead {
 fn same_card_reocr_does_not_publish_withdrawal_but_changed_or_unreadable_does() {
     let (runtime, feed) = tests::fixture();
     runtime.dispatch(runtime::access::AccessIntent::SetRelicOverlay(false));
-    let until = Instant::now() + Duration::from_secs(5);
+    let until = Instant::now() + Duration::from_secs(60);
     while feed.snapshot().slices.setup.preferences.relic_overlay {
         assert!(Instant::now() < until);
         std::thread::sleep(Duration::from_millis(10));

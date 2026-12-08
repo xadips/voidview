@@ -1113,7 +1113,7 @@ mod tests {
         let (runtime, feed) = crate::riven_overlay::test_manual_feed();
         let stale_slices = feed.snapshot().slices;
         runtime.dispatch(runtime::access::AccessIntent::SetRivenOverlay(false));
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while feed.snapshot().slices.setup.preferences.riven_overlay {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(10));

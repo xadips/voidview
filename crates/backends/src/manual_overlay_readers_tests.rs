@@ -21,7 +21,7 @@ impl OverlayBackend for FeedHost {
 }
 
 fn until(mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while !ready() {
         assert!(Instant::now() < deadline, "fixture timeout");
         std::thread::sleep(Duration::from_millis(10));
@@ -52,7 +52,7 @@ fn fixture_with_riven_data(
     let (send, receive) = mpsc::channel();
     let host = Arc::new(FeedHost(Mutex::new(Some(send))));
     let runtime = Runtime::start_with_overlay(fake.backends(), Some(host), true).unwrap();
-    let feed = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    let feed = receive.recv_timeout(Duration::from_secs(60)).unwrap();
     until(|| !fake.monitor_sinks().is_empty());
     assert!(
         fake.monitor_sinks()

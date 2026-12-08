@@ -37,7 +37,7 @@ impl MarketTransport for Transport {
             let (lock, wake) = &self.0.gate;
             let open = lock.lock().unwrap();
             let (open, _) = wake
-                .wait_timeout_while(open, Duration::from_secs(5), |open| !*open)
+                .wait_timeout_while(open, Duration::from_secs(60), |open| !*open)
                 .unwrap();
             if !*open {
                 return Err(MarketError::Unreachable);
@@ -109,7 +109,7 @@ fn visible_and_expanded_prices_preserve_models_and_withdraw() {
         let started = Instant::now();
         while !condition() {
             settle();
-            assert!(started.elapsed() < Duration::from_secs(10));
+            assert!(started.elapsed() < Duration::from_secs(60));
             std::thread::sleep(Duration::from_millis(5));
         }
         settle();
