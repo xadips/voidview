@@ -63,7 +63,11 @@ jobs:
         run: |
           set -o pipefail
           if [[ -z "$BASE" || "$OCR_REPLAY" == true ]]; then
-            scope='{"mode":"full","packages":[],"models":true,"checks":[]}'
+            # Real-model fixtures exceed hosted runner capacity outside the dedicated OCR shards;
+            # the tag hook's full local run covers them.
+            models=false
+            if [[ "$OCR_REPLAY" == true ]]; then models=true; fi
+            scope=$(jq -cn --argjson models "$models" '{mode: "full", packages: [], models: $models, checks: []}')
           else
             release=()
             if [[ -n "$RELEASE_VERSION" ]]; then release=(--release-version "$RELEASE_VERSION"); fi
