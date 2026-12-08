@@ -15,19 +15,24 @@ const MIN_BYTES: usize = 100_000;
 /// Older releases skip crates whose licence expression they cannot parse, even with `--fail`.
 const MIN_VERSION: Version = Version::new(0, 9, 3);
 const INSTALL: &str = "cargo install --locked cargo-about@0.9.3 --features cli";
+/// Lets distribution packagers ship a bundle that misses some crates, with a warning.
+const ALLOW_MISSING: &str = "VOIDVIEW_ALLOW_MISSING_LICENSES";
 
 /// Write the licence texts and crate list for the desktop binary built for `target`.
 ///
 /// The graph is the desktop package's own, so xtask and development-only crates are excluded.
 /// Build-time crates stay in as a deliberate superset.
 pub(super) fn generate(root: &Path, target: Target, output: &Path) -> Result<()> {
+    let allow_missing = allow_missing(
+        std::env::var_os(ALLOW_MISSING).as_deref(),
+        std::env::var_os("VOIDVIEW_RELEASE_TAG").as_deref(),
+    )?;
     check_tool(root)?;
-    // Offline generation reads the licence files from the local registry sources.
+    // Offline generation reads the licence files from the local registry sources, and
+    // cargo-about resolves metadata for every platform, so fetch them all.
     run_command(command(root, "cargo").args([
         "fetch",
         "--locked",
-        "--target",
-        target.triple(),
         "--manifest-path",
         "crates/ui/Cargo.toml",
     ]))?;
@@ -40,12 +45,9 @@ pub(super) fn generate(root: &Path, target: Target, output: &Path) -> Result<()>
         .tempfile_in(parent)?;
     run_command(
         command(root, "cargo")
+            .args(["about", "generate", "--locked", "--offline"])
+            .args((!allow_missing).then_some("--fail"))
             .args([
-                "about",
-                "generate",
-                "--locked",
-                "--offline",
-                "--fail",
                 "--config",
                 "about.toml",
                 "--manifest-path",
@@ -61,11 +63,27 @@ pub(super) fn generate(root: &Path, target: Target, output: &Path) -> Result<()>
     let bytes = fs::read(partial.path())?;
     verify(&bytes)?;
     let expected = dependency_graph(root, target)?;
-    check_complete(&bytes, &expected)?;
+    match check_complete(&bytes, &expected) {
+        Err(err) if allow_missing => eprintln!("warning: {err} ({ALLOW_MISSING} is set)"),
+        result => result?,
+    }
     partial
         .persist(output)
         .map_err(|err| format!("write {}: {}", output.display(), err.error))?;
     Ok(())
+}
+
+/// Whether `VOIDVIEW_ALLOW_MISSING_LICENSES=1` relaxes the completeness checks. Tagged release
+/// builds always require a complete bundle.
+fn allow_missing(
+    value: Option<&std::ffi::OsStr>,
+    release_tag: Option<&std::ffi::OsStr>,
+) -> Result<bool> {
+    let allow = value.is_some_and(|value| value == "1");
+    if allow && release_tag.is_some_and(|tag| !tag.is_empty()) {
+        return Err(format!("{ALLOW_MISSING} cannot be used for a tagged release build").into());
+    }
+    Ok(allow)
 }
 
 fn check_tool(root: &Path) -> Result<()> {
@@ -219,6 +237,17 @@ mod tests {
             error.contains("omits 2 dependencies: git-dep 2.0.0, macros 0.3.0"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn missing_licences_are_allowed_only_outside_tagged_releases() {
+        let some = |text: &'static str| Some(std::ffi::OsStr::new(text));
+        assert!(!allow_missing(None, None).unwrap());
+        assert!(!allow_missing(some("0"), some("v1.2.3")).unwrap());
+        assert!(allow_missing(some("1"), None).unwrap());
+        assert!(allow_missing(some("1"), some("")).unwrap());
+        let error = allow_missing(some("1"), some("v1.2.3")).unwrap_err();
+        assert!(error.to_string().contains("tagged release"), "{error}");
     }
 
     #[test]
