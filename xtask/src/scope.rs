@@ -37,6 +37,7 @@ const WINDOWS_ACQUISITION: &[&str] = &[
 ];
 const TOOLING_CHECKS: [&str; 3] = ["hook", "packaging", "routing"];
 const OVERLAY_FIXTURE: &str = "backends/overlay_host_riven_fixture";
+const LINUX_INSTALLER: &str = "packaging/linux/install-release.sh";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -165,10 +166,11 @@ fn classify(path: &str, checks: &mut BTreeSet<&'static str>) -> bool {
         "packaging" => {
             checks.insert("packaging");
             // Resources and package metadata can affect the shipped application.
-            return !matches!(
-                Path::new(path).extension().and_then(|ext| ext.to_str()),
-                Some("py" | "sh")
-            );
+            return path == LINUX_INSTALLER
+                || !matches!(
+                    Path::new(path).extension().and_then(|ext| ext.to_str()),
+                    Some("py" | "sh")
+                );
         }
         _ => {}
     }
@@ -298,6 +300,14 @@ fn route_packages(
         packages.insert("build-info");
     }
     for path in paths {
+        if path == LINUX_INSTALLER {
+            // The Linux updater tests embed the installer script from outside the crate.
+            if !workspace.packages.contains_key("ui") {
+                return Err("cannot select Linux installer tests: missing ui package".into());
+            }
+            packages.insert("ui");
+            continue;
+        }
         let file = Path::new(path);
         let Some((owner_root, owner)) = workspace.owner(file) else {
             return Ok(Scope::new(
