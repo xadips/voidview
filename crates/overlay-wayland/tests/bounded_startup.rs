@@ -76,6 +76,7 @@ fn busy_registry_read_stops_on_cancellation_or_the_registry_limit() {
         Connection::from_socket(client).unwrap(),
         move || cancelled.load(Ordering::SeqCst),
     );
+    let elapsed = started.elapsed();
     interrupter.join().unwrap();
     peer.join().unwrap();
     assert!(matches!(
@@ -83,7 +84,7 @@ fn busy_registry_read_stops_on_cancellation_or_the_registry_limit() {
         Err(overlay::SurfaceError::Cancelled | overlay::SurfaceError::RegistryLimit)
     ));
     assert!(sent.load(Ordering::Relaxed) > batch_len);
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
 }
 
 #[test]
