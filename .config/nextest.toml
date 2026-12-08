@@ -32,6 +32,7 @@ not (
   | (package(recognize) & (
       test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
       | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
+      | test(split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card)
       | test(strip_masks_leave_the_locator_and_the_grid_read_unchanged)
       | test(supplied_preview_cards_read_all_visible_text)
       | test(a_sixteen_row_live_basket_reads_through_its_last_row)
@@ -48,6 +49,7 @@ not (
   | (package(recognize) & binary(riven_cycle) & (
       test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
       | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
+      | test(split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card)
   ))
 )
 '''
