@@ -118,7 +118,7 @@ jobs:
         run: |
           extras=()
           if [[ "$GITHUB_JOB" == workspace ]]; then extras+=(xorg-server-xvfb); fi
-          pacman -Syu --noconfirm --needed base-devel git rustup clang pkgconf dbus fontconfig jq libpipewire libxkbcommon wayland "${extras[@]}"
+          pacman -Syu --noconfirm --needed base-devel git openssh rustup clang pkgconf dbus fontconfig jq libpipewire libxkbcommon wayland "${extras[@]}"
           pacman -Scc --noconfirm
           versions=$(pacman -Q glibc binutils clang dbus fontconfig libpipewire libxkbcommon wayland)
           abi=$(printf '%s\n' "$versions" | sha256sum | cut -d' ' -f1)
