@@ -294,7 +294,10 @@ jobs:
           df -h .
           trap 'df -h .' EXIT
           mkdir -p target/test-output
-          export VOIDVIEW_MODELS_DIR="$PWD/target/models"
+          # Model-backed tests skip only when no models directory is configured.
+          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+            export VOIDVIEW_MODELS_DIR="$PWD/target/models"
+          fi
           profile=hosted
           if [[ "$VOIDVIEW_OCR_REPLAY" == true ]]; then
             profile=hosted-ocr
