@@ -664,7 +664,7 @@ fn intermediate_crop_requires_clipped_title_and_dark_backing() {
 }
 
 #[test]
-fn supplied_preview_cards_read_all_visible_text() {
+fn requires_models_supplied_preview_cards_read_all_visible_text() {
     let Some(model) = common::model_dir(recognize::models::PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -744,7 +744,7 @@ fn supplied_preview_cards_read_all_visible_text() {
 mod common;
 
 #[test]
-fn overlapping_or_weak_wrapped_title_keeps_only_fully_covered_body() {
+fn requires_models_overlapping_or_weak_wrapped_title_keeps_only_fully_covered_body() {
     let Some(model) = common::model_dir(recognize::models::PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -890,7 +890,7 @@ fn overlapping_or_weak_wrapped_title_keeps_only_fully_covered_body() {
 }
 
 #[test]
-fn boar_inline_qualifier_and_overlapping_title_are_distinct_rows() {
+fn requires_models_boar_inline_qualifier_and_overlapping_title_are_distinct_rows() {
     let Some(model) = common::model_dir(recognize::models::PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -943,7 +943,7 @@ fn boar_inline_qualifier_and_overlapping_title_are_distinct_rows() {
 }
 
 #[test]
-fn intermediate_wrapped_title_replay_preserves_body_and_side_labels() {
+fn requires_models_intermediate_wrapped_title_replay_preserves_body_and_side_labels() {
     let Some(model) = common::model_dir(recognize::models::PPOCR_V6_TINY.dir_name) else {
         return;
     };

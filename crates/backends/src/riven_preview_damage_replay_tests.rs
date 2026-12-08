@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn native_cedo_weak_affix_keeps_verified_weapon_and_grades() {
+fn requires_models_native_cedo_weak_affix_keeps_verified_weapon_and_grades() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/cedo-ignitox.png"
@@ -130,7 +130,7 @@ fn weak_inline_affix_never_truncates_a_longer_exported_weapon() {
 }
 
 #[test]
-fn native_obex_recovers_impact_beside_inline_icon() {
+fn requires_models_native_obex_recovers_impact_beside_inline_icon() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/obex-magna-visicron.png"

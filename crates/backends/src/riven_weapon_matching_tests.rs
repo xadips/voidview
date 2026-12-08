@@ -210,7 +210,7 @@ fn side_labels_require_header_confidence_and_stop_on_cancellation() {
 }
 
 #[test]
-fn pinned_native_weapon_labels_and_bounded_multiplier_retry() {
+fn requires_models_pinned_native_weapon_labels_and_bounded_multiplier_retry() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

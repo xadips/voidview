@@ -732,7 +732,7 @@ mod tests {
     }
 
     #[test]
-    fn checkout_model_opens_with_separate_empty_app_data() {
+    fn requires_models_checkout_model_opens_with_separate_empty_app_data() {
         let app = tempfile::tempdir().unwrap();
         let paths = Paths::under(app.path());
         std::fs::create_dir_all(paths.models_dir()).unwrap();
@@ -836,7 +836,7 @@ mod tests {
 
     /// One reader crosses from Full with a known count to Legacy without a count.
     #[test]
-    fn corpus_reward_frames_read_through_the_screen() {
+    fn requires_models_corpus_reward_frames_read_through_the_screen() {
         let cases = load_default_frames(&["reward-4card-1080p", "reward-1440-legacy-1"])
             .expect("both reward fixtures are stored");
         let frames = cases.iter().map(|case| case_frame(case, 0)).collect();
@@ -860,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_frame_reads_nothing() {
+    fn requires_models_a_blank_frame_reads_nothing() {
         let (screen, _) = screen(vec![blank(2560, 1440, 0)], 2560, 1440);
         let Some(backend) = real_backend(screen) else {
             return;

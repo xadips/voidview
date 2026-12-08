@@ -326,7 +326,7 @@ fn scoring_a_subset_returns_only_that_subset(factory: &dyn EngineFactory) {
     assert!(none.is_empty());
 }
 
-mod rten {
+mod requires_models_rten {
     use super::*;
 
     fn with_factory(run: fn(&dyn EngineFactory)) {
@@ -356,7 +356,7 @@ mod rten {
     case!(scoring_a_subset_returns_only_that_subset);
 }
 #[test]
-fn a_tampered_or_missing_model_never_loads() {
+fn requires_models_a_tampered_or_missing_model_never_loads() {
     let Some(dir) = model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -397,7 +397,7 @@ fn a_tampered_or_missing_model_never_loads() {
 
 #[cfg(unix)]
 #[test]
-fn a_writable_model_directory_is_refused() {
+fn requires_models_a_writable_model_directory_is_refused() {
     use std::os::unix::fs::PermissionsExt;
     let Some(dir) = model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
@@ -416,7 +416,7 @@ fn a_writable_model_directory_is_refused() {
 }
 
 #[test]
-fn product_readers_use_the_verified_tiny_model_when_present() {
+fn requires_models_product_readers_use_the_verified_tiny_model_when_present() {
     use recognize::choice::{self, Locations};
     let Some(dir) = model_dir(PPOCR_V6_TINY.dir_name) else {
         return;

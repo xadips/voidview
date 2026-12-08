@@ -91,7 +91,7 @@ fn zaw_preview_requires_matching_strike_and_class() {
 }
 
 #[test]
-fn zaw_preview_grades_dehtat() {
+fn requires_models_zaw_preview_grades_dehtat() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };
@@ -141,7 +141,7 @@ fn zaw_preview_grades_dehtat() {
 }
 
 #[test]
-fn zaw_tight_retry_uses_verified_strike_class_for_exported_affix() {
+fn requires_models_zaw_tight_retry_uses_verified_strike_class_for_exported_affix() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

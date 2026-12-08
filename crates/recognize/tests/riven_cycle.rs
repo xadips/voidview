@@ -11,7 +11,7 @@ use recognize::{
 use std::path::Path;
 
 #[test]
-fn both_selections_read_both_rolls_and_other_cycle_stages_do_not() {
+fn requires_models_both_selections_read_both_rolls_and_other_cycle_stages_do_not() {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -90,7 +90,7 @@ fn unknown_layouts_are_not_guessed() {
 }
 
 #[test]
-fn measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
+fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -385,7 +385,7 @@ fn ether_daggers_frame(name: &str) -> (Vec<u8>, u32, u32) {
 }
 
 #[test]
-fn split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card() {
+fn requires_models_split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card() {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
@@ -452,7 +452,7 @@ fn split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card() {
 }
 
 #[test]
-fn deleting_any_read_line_keeps_the_card_incomplete_after_band_merging() {
+fn requires_models_deleting_any_read_line_keeps_the_card_incomplete_after_band_merging() {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn coda_bassocyst_native_joined_weapon_name_preserves_all_grades() {
+fn requires_models_coda_bassocyst_native_joined_weapon_name_preserves_all_grades() {
     let Some(mut engine) = model() else { return };
     let path = "/Lotus/Weapons/Infested/InfestedLich/LongGuns/1999InfShotgun/1999InfShotgunWeapon";
     let percent = |value| Base {

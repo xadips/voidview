@@ -1,7 +1,8 @@
 use super::*;
 
 #[test]
-fn scaled_multiplier_requires_preserved_digits_and_no_conflicting_native_evidence() {
+fn requires_models_scaled_multiplier_requires_preserved_digits_and_no_conflicting_native_evidence()
+{
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

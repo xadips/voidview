@@ -34,7 +34,7 @@ fn displayed_rows(rows: &[overlay::RivenStatView]) -> Vec<(&str, Option<&str>, O
 }
 
 #[test]
-fn nami_skyla_kept_roll_is_read_in_the_following_cycle() {
+fn requires_models_nami_skyla_kept_roll_is_read_in_the_following_cycle() {
     struct BlockCalls {
         inner: Box<dyn recognize::OcrEngine>,
         blocks: Vec<(u32, u32)>,
@@ -199,7 +199,7 @@ fn cinta_data() -> (RivenExport, Arc<warframe_acquisition::CatalogIndex>) {
 }
 
 #[test]
-fn cinta_cycle_capture_reads_both_rolls() {
+fn requires_models_cinta_cycle_capture_reads_both_rolls() {
     let Some(mut engine) = cycle_engine() else {
         return;
     };

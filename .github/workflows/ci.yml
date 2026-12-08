@@ -294,7 +294,6 @@ jobs:
           df -h .
           trap 'df -h .' EXIT
           mkdir -p target/test-output
-          # Model-backed tests skip only when no models directory is configured.
           if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
             export VOIDVIEW_MODELS_DIR="$PWD/target/models"
           fi
@@ -336,11 +335,16 @@ jobs:
               cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
             fi
           fi
-          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
-            export VOIDVIEW_REQUIRE_MODELS=1
-          fi
           if [[ "$profile" == hosted && -n "$REPLAY_FILTER" ]]; then
             args+=(--ignore-default-filter -E "$REPLAY_FILTER")
+          fi
+          # A selected test that requests missing pins must fail, even on a model-free shard.
+          export VOIDVIEW_REQUIRE_MODELS=1
+          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+            echo "Pinned OCR models are required for the selected tests." >> "$GITHUB_STEP_SUMMARY"
+          else
+            args+=(-- --skip requires_models_)
+            echo "Pinned OCR tests are excluded. Enable OCR replay to run hosted model coverage." >> "$GITHUB_STEP_SUMMARY"
           fi
           cargo nextest run --no-fail-fast --profile "$profile" "${args[@]}" \
             2>&1 | tee target/test-output/verify-test.log

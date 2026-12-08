@@ -4,7 +4,7 @@ use riven::{Base, RivenClass, Unit};
 use std::collections::BTreeMap;
 
 #[test]
-fn native_row_retry_corrects_and_rejects_conflicting_digits() {
+fn requires_models_native_row_retry_corrects_and_rejects_conflicting_digits() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

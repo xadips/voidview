@@ -34,7 +34,7 @@ fn laetum_data() -> RivenExport {
 }
 
 #[test]
-fn tight_title_repairs_high_confidence_degraded_suffix_without_changing_body() {
+fn requires_models_tight_title_repairs_high_confidence_degraded_suffix_without_changing_body() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/laetum.png"
@@ -138,7 +138,7 @@ fn tight_title_repairs_high_confidence_degraded_suffix_without_changing_body() {
 }
 
 #[test]
-fn standalone_affix_on_scrubbed_chakkhurr_preserves_stats() {
+fn requires_models_standalone_affix_on_scrubbed_chakkhurr_preserves_stats() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/kuva-chakkhurr-scrubbed.png"
@@ -296,7 +296,7 @@ fn cached_weapon_only_accepts_verified_affix_only_with_identical_stats() {
 }
 
 #[test]
-fn vectis_confusable_title_retries_without_changing_body() {
+fn requires_models_vectis_confusable_title_retries_without_changing_body() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/vectis-scrubbed.png"
@@ -496,7 +496,7 @@ fn jaw_sword_wrapped_confusable_title_preserves_all_stats() {
 }
 
 #[test]
-fn sporelacer_confirms_weak_valid_wrapped_affix() {
+fn requires_models_sporelacer_confirms_weak_valid_wrapped_affix() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/sporelacer.png"

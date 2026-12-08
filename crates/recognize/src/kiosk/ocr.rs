@@ -1287,7 +1287,7 @@ mod tests {
 
     // Accuracy on the fixtures, with the production reader (the first KIOSK row).
 
-    mod production_reader {
+    mod requires_models_production_reader {
         use super::*;
         use crate::kiosk::scroll::{label_offset, row_profiles, to_design_px};
         use crate::kiosk::testing::Reader;
