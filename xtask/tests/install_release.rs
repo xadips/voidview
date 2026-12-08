@@ -252,6 +252,61 @@ fn unrelated_desktop_entry_is_preserved() {
     assert_eq!(fs::read_to_string(fixture.entry()).unwrap(), "unrelated");
 }
 
+fn copy_icon(fixture: &Fixture, contents: &str) {
+    fs::create_dir_all(fixture.icon().parent().unwrap()).unwrap();
+    fs::write(fixture.icon(), contents).unwrap();
+}
+
+#[test]
+fn identical_icon_copy_is_replaced_by_the_managed_link() {
+    let fixture = Fixture::new();
+    copy_icon(&fixture, "icon");
+    succeeds(&mut fixture.installer());
+    assert_eq!(
+        fs::read_link(fixture.icon()).unwrap(),
+        fixture.root().join(format!(
+            "current/share/icons/hicolor/scalable/apps/{DESKTOP}.svg"
+        ))
+    );
+    let apps = fs::read_dir(fixture.icon().parent().unwrap()).unwrap();
+    assert_eq!(apps.count(), 1, "the icon backup was left behind");
+}
+
+#[test]
+fn different_icon_is_preserved() {
+    let fixture = Fixture::new();
+    copy_icon(&fixture, "other");
+    fails(
+        &mut fixture.installer(),
+        1,
+        &format!(
+            "Icon belongs to another installation: {}",
+            fixture.icon().display()
+        ),
+    );
+    assert_eq!(fs::read_to_string(fixture.icon()).unwrap(), "other");
+    absent(&fixture.root().join("current"));
+}
+
+#[test]
+fn failed_install_restores_an_identical_icon_copy() {
+    let fixture = Fixture::new();
+    copy_icon(&fixture, "icon");
+    fails(
+        fixture
+            .installer()
+            .arg("--autostart")
+            .env("FAIL_AUTOSTART", "yes"),
+        1,
+        "",
+    );
+    assert!(!fs::symlink_metadata(fixture.icon()).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(fixture.icon()).unwrap(), "icon");
+    let apps = fs::read_dir(fixture.icon().parent().unwrap()).unwrap();
+    assert_eq!(apps.count(), 1, "the icon backup was left behind");
+    absent(&fixture.root().join("current"));
+}
+
 #[test]
 fn custom_prefix_supports_installed_rollback_and_uninstall_after_extract_is_removed() {
     let fixture = Fixture::new();

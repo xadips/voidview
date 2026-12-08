@@ -62,6 +62,7 @@ mkdir -p "$prefix/releases"
 entry=$data/applications/io.github.xadips.voidview.desktop
 icon=$data/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg
 icon_target=$prefix/current/share/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg
+source_icon=$source_dir/share/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg
 unit=$config/systemd/user/io.github.xadips.voidview.service
 marker='# Managed by Voidview archive installer'
 # Desktop Exec values have both desktop-file and command-line escaping layers.
@@ -135,7 +136,7 @@ if [ -z "$version" ]; then
 fi
 case $version in ''|.|..|*[!A-Za-z0-9._+-]*) echo 'Supply a valid --version' >&2; exit 2 ;; esac
 case $prefix/ in "$source_dir/"*) echo 'Installation prefix must not be inside the source archive' >&2; exit 1 ;; esac
-[ -x "$source_dir/bin/voidview" ] && [ -f "$source_dir/share/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg" ] || { echo 'Incomplete extracted archive' >&2; exit 1; }
+[ -x "$source_dir/bin/voidview" ] && [ -f "$source_icon" ] || { echo 'Incomplete extracted archive' >&2; exit 1; }
 reuse_previous=no
 if [ -e "$prefix/releases/$version" ] || [ -L "$prefix/releases/$version" ]; then
     if [ "$previous" = "releases/$version" ] && valid_release "$previous"; then
@@ -145,12 +146,20 @@ if [ -e "$prefix/releases/$version" ] || [ -L "$prefix/releases/$version" ]; the
     fi
 fi
 if [ -e "$entry" ] || [ -L "$entry" ]; then
-    [ -f "$entry" ] && [ ! -L "$entry" ] && [ "$(sed -n '1p' "$entry")" = "$marker" ] || { echo 'Desktop entry belongs to another installation' >&2; exit 1; }
+    [ -f "$entry" ] && [ ! -L "$entry" ] && [ "$(sed -n '1p' "$entry")" = "$marker" ] || { echo "Desktop entry belongs to another installation: $entry" >&2; exit 1; }
     # A managed entry from a different prefix must not be silently taken over.
-    [ -n "$current" ] && managed_exec || { echo 'Desktop entry belongs to another installation' >&2; exit 1; }
+    [ -n "$current" ] && managed_exec || { echo "Desktop entry belongs to another installation: $entry" >&2; exit 1; }
 fi
+icon_copy=no
 if [ -e "$icon" ] || [ -L "$icon" ]; then
-    [ "$(link_target "$icon")" = "$icon_target" ] || { echo 'Icon belongs to another installation' >&2; exit 1; }
+    if [ "$(link_target "$icon")" = "$icon_target" ]; then
+        :
+    # A source checkout's desktop installer copies this same icon.
+    elif [ -f "$icon" ] && [ ! -L "$icon" ] && cmp -s -- "$icon" "$source_icon"; then
+        icon_copy=yes
+    else
+        echo "Icon belongs to another installation: $icon" >&2; exit 1
+    fi
 fi
 stage=$prefix/releases/.install-$$
 backup=$prefix/releases/.previous-$$
@@ -160,6 +169,7 @@ entry_upgraded=no
 entry_backup=
 entry_tmp=
 icon_new=no
+icon_backup=
 activated=no
 release_new=no
 stage_new=no
@@ -173,6 +183,7 @@ cleanup() {
         [ "$entry_upgraded" = no ] || mv -f -- "$entry_backup" "$entry"
         [ "$entry_new" = no ] || rm -f "$entry"
         [ "$icon_new" = no ] || rm -f "$icon"
+        [ -z "$icon_backup" ] || mv -f -- "$icon_backup" "$icon"
         [ "$release_new" = no ] || rm -rf -- "$prefix/releases/$version"
         if [ "$backup_new" = yes ] && [ -d "$backup" ]; then mv -T -- "$backup" "$prefix/releases/$version"; fi
     fi
@@ -217,6 +228,11 @@ elif [ "$legacy_exec" != "$expected_exec" ] && grep -Fx -- "$legacy_exec" "$entr
     entry_upgraded=yes
     mv -f -- "$entry_tmp" "$entry"
 fi
+if [ "$icon_copy" = yes ]; then
+    icon_moved=$(mktemp "$icon.backup.XXXXXX")
+    mv -f -- "$icon" "$icon_moved" || { rm -f -- "$icon_moved"; exit 1; }
+    icon_backup=$icon_moved
+fi
 if [ ! -L "$icon" ]; then ln -s "$icon_target" "$icon"; icon_new=yes; fi
 # Set rollback first; a failed activation leaves current unchanged.
 activated=yes
@@ -226,4 +242,5 @@ if [ "$autostart" = yes ]; then "$prefix/current/bin/voidview" --installer-autos
 trap - EXIT HUP INT TERM
 [ "$backup_new" = no ] || rm -rf -- "$backup" || echo 'Warning: could not remove old release backup' >&2
 [ -z "$entry_backup" ] || rm -f -- "$entry_backup" || echo 'Warning: could not remove desktop entry backup' >&2
+[ -z "$icon_backup" ] || rm -f -- "$icon_backup" || echo 'Warning: could not remove icon backup' >&2
 echo "Installed Voidview $version in $prefix"
