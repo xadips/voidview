@@ -114,6 +114,100 @@ fn duplicate_version_is_rejected() {
 }
 
 #[test]
+fn verified_update_can_reinstall_the_previous_release_after_rollback() {
+    let fixture = Fixture::new();
+    fixture.install_pair();
+    succeeds(
+        fixture
+            .installer()
+            .args(["--version", "2.0", "--expected-current", "1.0"]),
+    );
+    link(&fixture.root().join("current"), "releases/2.0");
+    link(&fixture.root().join("previous"), "releases/1.0");
+}
+
+#[test]
+fn interrupted_reinstall_restores_the_retained_release() {
+    let fixture = Fixture::new();
+    fixture.install_pair();
+    fails(
+        fixture
+            .installer()
+            .args([
+                "--version",
+                "2.0",
+                "--expected-current",
+                "1.0",
+                "--autostart",
+            ])
+            .env("SIGNAL_INSTALL", "yes"),
+        143,
+        "",
+    );
+    link(&fixture.root().join("current"), "releases/1.0");
+    link(&fixture.root().join("previous"), "releases/2.0");
+    assert!(fixture.root().join("releases/2.0/bin/voidview").is_file());
+}
+
+#[test]
+fn update_preserves_a_modified_previous_release() {
+    let fixture = Fixture::new();
+    fixture.install_pair();
+    let file = fixture
+        .root()
+        .join("releases/2.0/share/voidview/models/model");
+    fs::write(&file, "changed").unwrap();
+    fails(
+        fixture
+            .installer()
+            .args(["--version", "2.0", "--expected-current", "1.0"]),
+        1,
+        "Existing release differs from the verified archive",
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "changed");
+    link(&fixture.root().join("current"), "releases/1.0");
+    link(&fixture.root().join("previous"), "releases/2.0");
+}
+
+#[test]
+fn reinstall_replaces_changed_modes_but_refuses_symlinks() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    fixture.install_pair();
+    let bin = fixture.root().join("releases/2.0/bin/voidview");
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o600)).unwrap();
+    succeeds(fixture.installer().args(["--version", "2.0"]));
+    assert_ne!(fs::metadata(&bin).unwrap().permissions().mode() & 0o100, 0);
+    succeeds(fixture.installer().arg("rollback"));
+    fs::remove_file(&bin).unwrap();
+    symlink(fixture.source.join("bin/voidview"), &bin).unwrap();
+    fails(
+        fixture
+            .installer()
+            .args(["--version", "2.0", "--expected-current", "1.0"]),
+        1,
+        "Existing release contains an unexpected file type",
+    );
+    assert!(fs::symlink_metadata(bin).unwrap().file_type().is_symlink());
+    link(&fixture.root().join("current"), "releases/1.0");
+}
+
+#[test]
+fn update_refuses_a_changed_current_release_under_the_lock() {
+    let fixture = Fixture::new();
+    fixture.install_pair();
+    fails(
+        fixture
+            .installer()
+            .args(["--version", "3.0", "--expected-current", "2.0"]),
+        1,
+        "Current release changed during the update",
+    );
+    link(&fixture.root().join("current"), "releases/1.0");
+    absent(&fixture.root().join("releases/3.0"));
+}
+
+#[test]
 fn uninstall_preserves_profile_and_unmanaged_releases() {
     let fixture = Fixture::new();
     let root = fixture.root();

@@ -223,7 +223,9 @@ impl Fixture {
             },
             &extracted,
             version,
+            None,
             &self.root.join(format!("{version}.log")),
+            INSTALL_TIMEOUT,
         )
         .unwrap();
         self.managed(version)
@@ -308,7 +310,20 @@ enum Outcome {
 
 /// Runs one update from a managed `OLD` install against a feed offering `attempt`.
 fn run(fixture: &Fixture, attempt: Attempt, ready_called: &AtomicBool) -> Outcome {
-    let install = fixture.install(OLD);
+    run_with_timeout(fixture, attempt, ready_called, INSTALL_TIMEOUT)
+}
+
+fn run_with_timeout(
+    fixture: &Fixture,
+    attempt: Attempt,
+    ready_called: &AtomicBool,
+    timeout: Duration,
+) -> Outcome {
+    let install = if fixture.prefix.join("current").exists() {
+        fixture.managed(OLD)
+    } else {
+        fixture.install(OLD)
+    };
     let signer = Signer::new();
     let name = format!("{}.tar.gz", stem(attempt.version));
     let manifest = serde_json::to_vec(&serde_json::json!({
@@ -350,10 +365,14 @@ fn run(fixture: &Fixture, attempt: Attempt, ready_called: &AtomicBool) -> Outcom
         Ok(None) => return Outcome::NoUpdate,
         Err(error) => return Outcome::Rejected(format!("{error:?}")),
     };
-    match update.install(&install, || {
-        ready_called.store(true, Ordering::Relaxed);
-        Ok(())
-    }) {
+    match update.install_with_timeout(
+        &install,
+        || {
+            ready_called.store(true, Ordering::Relaxed);
+            Ok(())
+        },
+        timeout,
+    ) {
         Ok(()) => Outcome::Installed,
         Err(error) => Outcome::Rejected(error),
     }
@@ -406,6 +425,38 @@ fn signed_update_installs_the_new_release_and_keeps_the_old_one() {
     assert!(!fixture.staging_left());
     // The new release is itself a managed install, so it can update again.
     fixture.managed(NEW);
+}
+
+#[test]
+fn update_after_rollback_reinstalls_the_signed_release() {
+    let fixture = Fixture::new();
+    let ready = AtomicBool::new(false);
+    assert!(matches!(
+        run(&fixture, Attempt::new(NEW), &ready),
+        Outcome::Installed
+    ));
+    let output = Command::new("/bin/sh")
+        .arg(fixture.prefix.join("current/install-release.sh"))
+        .args(["rollback", "--prefix"])
+        .arg(&fixture.prefix)
+        .env("HOME", &fixture.env.home)
+        .env("XDG_DATA_HOME", fixture.env.data_home.as_ref().unwrap())
+        .env("XDG_CONFIG_HOME", fixture.env.config_home.as_ref().unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(matches!(
+        run(&fixture, Attempt::new(NEW), &ready),
+        Outcome::Installed
+    ));
+    assert_eq!(
+        fixture.link("current"),
+        Some(Path::new("releases").join(NEW))
+    );
+    assert_eq!(
+        fixture.link("previous"),
+        Some(Path::new("releases").join(OLD))
+    );
 }
 
 #[test]
@@ -580,6 +631,75 @@ fn installer_that_does_not_select_the_release_is_an_error() {
     let reason = rejected(run(&fixture, Attempt::with(NEW, &entries), &ready));
     assert!(reason.contains("did not select"), "{reason}");
     assert_untouched(&fixture);
+}
+
+#[test]
+fn timeout_after_activation_keeps_the_committed_release() {
+    let fixture = Fixture::new();
+    let ready = AtomicBool::new(false);
+    let script = format!(
+        "#!/bin/sh\nmkdir -p '{0}/releases/{1}/bin'\ncp bin/voidview '{0}/releases/{1}/bin/voidview'\nprintf '%s\\n' '{1}' > '{0}/releases/{1}/.voidview-release'\nln -s 'releases/{1}' '{0}/next'\nmv -Tf '{0}/next' '{0}/current'\nsleep 10\n",
+        fixture.prefix.display(),
+        NEW
+    );
+    let root = stem(NEW);
+    let entries: Vec<_> = release_entries(NEW)
+        .into_iter()
+        .map(|mut member| {
+            if member.name == format!("{root}/install-release.sh") {
+                member.data = script.clone().into_bytes();
+            }
+            member
+        })
+        .collect();
+    assert!(matches!(
+        run_with_timeout(
+            &fixture,
+            Attempt::with(NEW, &entries),
+            &ready,
+            Duration::from_secs(1)
+        ),
+        Outcome::Installed
+    ));
+    assert!(ready.load(Ordering::Relaxed));
+    assert_eq!(
+        fixture.link("current"),
+        Some(Path::new("releases").join(NEW))
+    );
+}
+
+#[test]
+fn installer_timeout_terminates_children_and_runs_cleanup() {
+    let fixture = Fixture::new();
+    let install = fixture.install(OLD);
+    let source = fixture.root.join("timeout-source");
+    fs::create_dir(&source).unwrap();
+    let temporary = fixture.root.join("installer-partial");
+    let leaked = fixture.root.join("late-child");
+    let script = format!(
+        "#!/bin/sh\ntouch '{}'\ntrap 'rm -f {}; exit 143' TERM\n(sleep 2; touch '{}') &\nwait\n",
+        temporary.display(),
+        temporary.display(),
+        leaked.display()
+    );
+    fs::write(source.join(INSTALLER), script).unwrap();
+    let error = run_installer(
+        &install,
+        &source,
+        NEW,
+        Some(&install.version),
+        &fixture.root.join("timeout.log"),
+        Duration::from_secs(1),
+    )
+    .unwrap_err();
+    assert!(error.contains("timed out"), "{error}");
+    assert!(!temporary.exists());
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!leaked.exists());
+    assert_eq!(
+        fixture.link("current"),
+        Some(Path::new("releases").join(OLD))
+    );
 }
 
 #[test]

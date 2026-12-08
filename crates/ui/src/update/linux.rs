@@ -9,7 +9,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use minisign_verify::PublicKey;
 use reqwest::Url;
@@ -224,7 +224,7 @@ pub(crate) fn previous_failure() -> bool {
 }
 
 pub(crate) fn failure_notice(version: &str) -> String {
-    format!("The update could not be installed; still on {version}.")
+    format!("The requested update did not finish. Running {version}.")
 }
 
 pub(crate) struct AvailableUpdate {
@@ -259,6 +259,15 @@ impl AvailableUpdate {
         install: &Installation,
         ready: impl Fn() -> UpdateResult<()>,
     ) -> UpdateResult<()> {
+        self.install_with_timeout(install, ready, INSTALL_TIMEOUT)
+    }
+
+    fn install_with_timeout(
+        self,
+        install: &Installation,
+        ready: impl Fn() -> UpdateResult<()>,
+        timeout: Duration,
+    ) -> UpdateResult<()> {
         install.verify()?;
         let staging = staging_dir(&install.prefix)?;
         let tarball = staging.path().join("release.tar.gz");
@@ -272,13 +281,18 @@ impl AvailableUpdate {
             install,
             &root,
             version,
+            Some(&install.version),
             &staging.path().join("installer.log"),
+            timeout,
         )?;
         let current = install.prefix.join("current");
         if fs::read_link(current).map_err(fail)? != Path::new("releases").join(version) {
             return Err("the installer did not select the new release".into());
         }
-        staging.close().map_err(fail)
+        if let Err(error) = staging.close() {
+            tracing::warn!(%error, "could not remove update staging directory");
+        }
+        Ok(())
     }
 
     /// Streams the archive to `path`, refusing more or fewer bytes than the signed manifest
@@ -338,20 +352,29 @@ fn staging_dir(prefix: &Path) -> UpdateResult<tempfile::TempDir> {
         .map_err(fail)
 }
 
-/// Runs the downloaded release's own installer with a minimal environment and a time limit.
+/// Runs the downloaded release's own installer with a minimal environment. A timeout signals
+/// the whole process group, giving the installer and its children a chance to clean up.
 fn run_installer(
     install: &Installation,
     root: &Path,
     version: &str,
+    expected_current: Option<&Version>,
     log: &Path,
+    timeout: Duration,
 ) -> UpdateResult<()> {
     let output = File::create_new(log).map_err(fail)?;
-    let mut command = Command::new("/bin/sh");
+    let mut command = Command::new("/usr/bin/timeout");
     command
+        .arg(format!("{}s", timeout.as_secs()))
+        .arg("/bin/sh")
         .arg(root.join(INSTALLER))
         .args(["install", "--prefix"])
         .arg(&install.prefix)
-        .args(["--version", version])
+        .args(["--version", version]);
+    if let Some(expected_current) = expected_current {
+        command.args(["--expected-current", &expected_current.to_string()]);
+    }
+    command
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &install.env.home)
@@ -367,21 +390,21 @@ fn run_installer(
             command.env(name, value);
         }
     }
-    let mut child = command.spawn().map_err(fail)?;
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(fail)? {
-            break status;
-        }
-        if started.elapsed() > INSTALL_TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("the installer timed out".into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
+    let status = command.status().map_err(fail)?;
     if status.success() {
         return Ok(());
+    }
+    if status.code() == Some(124) {
+        let exe = install
+            .prefix
+            .join("releases")
+            .join(version)
+            .join("bin/voidview");
+        if Installation::at(&exe, version, install.uid, install.env.clone()).is_ok() {
+            tracing::warn!("installer timed out after selecting the new release");
+            return Ok(());
+        }
+        return Err("the installer timed out".into());
     }
     let mut tail = Vec::new();
     if let Ok(mut file) = File::open(log) {

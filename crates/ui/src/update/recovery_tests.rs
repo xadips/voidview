@@ -73,7 +73,7 @@ fn failed_installation_relaunches_the_old_release_with_a_notice_flag() {
     }
     assert_eq!(
         failure_notice(OLD),
-        "The update could not be installed; still on 0.1.0."
+        "The requested update did not finish. Running 0.1.0."
     );
 }
 

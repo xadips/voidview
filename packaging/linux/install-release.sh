@@ -25,12 +25,14 @@ case $source_dir in
 esac
 version=
 autostart=no
+expected_current=
 while [ "$#" -gt 0 ]; do
     case $1 in
         install|rollback|uninstall) command=$1 ;;
         --prefix) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; prefix=$2; shift ;;
         --version) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; version=$2; shift ;;
         --autostart) autostart=yes ;;
+        --expected-current) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; expected_current=$2; shift ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -50,7 +52,11 @@ prefix=$(CDPATH= cd -- "$prefix" && pwd -P)
 [ ! -e "$prefix/.install.lock" ] || [ -f "$prefix/.install.lock" ] || { echo 'Install lock is not a regular file' >&2; exit 1; }
 exec 9>>"$prefix/.install.lock"
 [ ! -L "$prefix/.install.lock" ] && [ -f "$prefix/.install.lock" ] && [ "$(stat -Lc '%d:%i' "$prefix/.install.lock")" = "$(stat -Lc '%d:%i' /proc/self/fd/9)" ] || { echo 'Install lock changed while opening' >&2; exit 1; }
-flock -x 9
+if [ -n "$expected_current" ]; then
+    flock -x -w 30 9 || { echo 'Timed out waiting for the install lock' >&2; exit 1; }
+else
+    flock -x 9
+fi
 [ ! -L "$prefix/releases" ] || { echo 'releases is a symlink' >&2; exit 1; }
 mkdir -p "$prefix/releases"
 entry=$data/applications/io.github.xadips.voidview.desktop
@@ -88,6 +94,9 @@ previous=$(link_target "$prefix/previous")
 [ ! -e "$prefix/previous" ] || [ -L "$prefix/previous" ] || { echo 'previous is not a symlink' >&2; exit 1; }
 [ -z "$current" ] || valid_release "$current" || { echo 'current does not point to a managed release' >&2; exit 1; }
 [ -z "$previous" ] || valid_release "$previous" || { echo 'previous does not point to a managed release' >&2; exit 1; }
+if [ -n "$expected_current" ] && [ "$current" != "releases/$expected_current" ]; then
+    echo 'Current release changed during the update' >&2; exit 1
+fi
 case $command in
 rollback)
     [ -n "$current" ] && [ -n "$previous" ] || { echo 'No previous release to roll back to' >&2; exit 1; }
@@ -127,7 +136,14 @@ fi
 case $version in ''|.|..|*[!A-Za-z0-9._+-]*) echo 'Supply a valid --version' >&2; exit 2 ;; esac
 case $prefix/ in "$source_dir/"*) echo 'Installation prefix must not be inside the source archive' >&2; exit 1 ;; esac
 [ -x "$source_dir/bin/voidview" ] && [ -f "$source_dir/share/icons/hicolor/scalable/apps/io.github.xadips.voidview.svg" ] || { echo 'Incomplete extracted archive' >&2; exit 1; }
-[ ! -e "$prefix/releases/$version" ] && [ ! -L "$prefix/releases/$version" ] || { echo 'Release version already exists' >&2; exit 1; }
+reuse_previous=no
+if [ -e "$prefix/releases/$version" ] || [ -L "$prefix/releases/$version" ]; then
+    if [ "$previous" = "releases/$version" ] && valid_release "$previous"; then
+        reuse_previous=yes
+    else
+        echo 'Release version already exists' >&2; exit 1
+    fi
+fi
 if [ -e "$entry" ] || [ -L "$entry" ]; then
     [ -f "$entry" ] && [ ! -L "$entry" ] && [ "$(sed -n '1p' "$entry")" = "$marker" ] || { echo 'Desktop entry belongs to another installation' >&2; exit 1; }
     # A managed entry from a different prefix must not be silently taken over.
@@ -137,6 +153,8 @@ if [ -e "$icon" ] || [ -L "$icon" ]; then
     [ "$(link_target "$icon")" = "$icon_target" ] || { echo 'Icon belongs to another installation' >&2; exit 1; }
 fi
 stage=$prefix/releases/.install-$$
+backup=$prefix/releases/.previous-$$
+backup_new=no
 entry_new=no
 entry_upgraded=no
 entry_backup=
@@ -156,6 +174,7 @@ cleanup() {
         [ "$entry_new" = no ] || rm -f "$entry"
         [ "$icon_new" = no ] || rm -f "$icon"
         [ "$release_new" = no ] || rm -rf -- "$prefix/releases/$version"
+        if [ "$backup_new" = yes ] && [ -d "$backup" ]; then mv -T -- "$backup" "$prefix/releases/$version"; fi
     fi
     [ "$stage_new" = no ] || rm -rf -- "$stage"
     [ -z "$entry_backup" ] || rm -f -- "$entry_backup"
@@ -172,9 +191,16 @@ cp -a "$source_dir/." "$stage/"
 chmod -R go-rwx "$stage"
 rm -f "$stage/.voidview-release"
 printf '%s\n' "$version" > "$stage/.voidview-release"
+if [ "$reuse_previous" = yes ]; then
+    [ -z "$(find "$prefix/releases/$version" ! -type d ! -type f -print -quit)" ] || { echo 'Existing release contains an unexpected file type' >&2; exit 1; }
+    diff -qr --no-dereference "$stage" "$prefix/releases/$version" >/dev/null || { echo 'Existing release differs from the verified archive' >&2; exit 1; }
+    [ ! -e "$backup" ] && [ ! -L "$backup" ] || { echo 'Release backup already exists' >&2; exit 1; }
+    backup_new=yes
+    mv -T -- "$prefix/releases/$version" "$backup"
+fi
+release_new=yes
 mv -T "$stage" "$prefix/releases/$version"
 stage_new=no
-release_new=yes
 mkdir -p "$(dirname "$entry")" "$(dirname "$icon")"
 if [ ! -e "$entry" ]; then
     entry_tmp=$(mktemp "$entry.tmp.XXXXXX")
@@ -198,5 +224,6 @@ if [ -n "$current" ]; then replace_link previous "$current"; else rm -f "$prefix
 replace_link current "releases/$version"
 if [ "$autostart" = yes ]; then "$prefix/current/bin/voidview" --installer-autostart enable --installed-executable "$prefix/current/bin/voidview"; fi
 trap - EXIT HUP INT TERM
-[ -z "$entry_backup" ] || rm -f -- "$entry_backup"
+[ "$backup_new" = no ] || rm -rf -- "$backup" || echo 'Warning: could not remove old release backup' >&2
+[ -z "$entry_backup" ] || rm -f -- "$entry_backup" || echo 'Warning: could not remove desktop entry backup' >&2
 echo "Installed Voidview $version in $prefix"
