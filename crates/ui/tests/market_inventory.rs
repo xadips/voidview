@@ -3,7 +3,6 @@ use crate::harness::{press, wait};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use runtime::Runtime;
@@ -24,6 +23,7 @@ const PARIS: &str = "Paris Prime Blueprint";
 
 #[derive(Default)]
 struct Requests {
+    gate: harness::RequestGate,
     order_reads: AtomicUsize,
     creates: Mutex<Vec<Value>>,
     created: Mutex<Vec<Value>>,
@@ -49,7 +49,7 @@ impl MarketTransport for Transport {
                 if self.0.order_reads.fetch_add(1, Ordering::SeqCst) == 0 {
                     return Err(MarketError::Unreachable);
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                self.0.gate.wait();
                 return Ok(MarketResponse {
                     status: 200,
                     authorization: None,
@@ -74,7 +74,7 @@ impl MarketTransport for Transport {
                     creates.push(order.clone());
                     creates.len()
                 };
-                std::thread::sleep(Duration::from_millis(300));
+                self.0.gate.wait();
                 if n == 2 {
                     return Ok(MarketResponse {
                         status: 400,
@@ -204,9 +204,11 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
     shell.pump();
     assert_eq!(requests.order_reads.load(Ordering::SeqCst), 1);
     snapshot(ui, "01-stock-unknown-retry.png");
+    let gate = requests.gate.close();
     click(ui, "Retry account orders");
     assert!(ui.get_selling_stock_status().starts_with("Loading"));
     assert!(!exists(ui, "Retry account orders"));
+    drop(gate);
     wait(&shell, || {
         ui.get_selling_rows().row_count() == 2 && ui.get_selling_stock_status().is_empty()
     });
@@ -267,8 +269,10 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
     retype(ui, "Order price", "13");
     retype(ui, "Order quantity", "2");
     click(ui, "Hidden");
+    let gate = requests.gate.close();
     click(ui, "Post order");
     click(ui, "Post order");
+    drop(gate);
     wait(&shell, || {
         ui.get_public_listings_order_result()
             .starts_with("Posted Want to Sell")

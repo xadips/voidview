@@ -3,12 +3,41 @@
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{ElementHandle, TestingBackend, TestingBackendOptions};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Rgba8Pixel, SharedPixelBuffer, SharedString};
 use ui::shell::Shell;
+
+// The guard opens the gate before the runtime is dropped, including during unwinding.
+#[derive(Default)]
+pub(crate) struct RequestGate {
+    closed: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl RequestGate {
+    pub(crate) fn close(&self) -> RequestGateGuard<'_> {
+        *self.closed.lock().unwrap() = true;
+        RequestGateGuard(self)
+    }
+
+    pub(crate) fn wait(&self) {
+        let closed = self.closed.lock().unwrap();
+        drop(self.changed.wait_while(closed, |closed| *closed).unwrap());
+    }
+}
+
+pub(crate) struct RequestGateGuard<'a>(&'a RequestGate);
+
+impl Drop for RequestGateGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.closed.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        self.0.changed.notify_all();
+    }
+}
 
 /// Installs the software testing platform with mocked time. `threading` enables Slint's
 /// event-loop proxy for tests that drive the shell from other threads.

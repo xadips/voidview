@@ -4,7 +4,6 @@ use crate::harness;
 use crate::harness::{click, click_at, press, wait};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use i_slint_backend_testing::ElementHandle;
 use runtime::Runtime;
@@ -26,6 +25,7 @@ const PARIS: &str = "Paris Prime Blueprint";
 
 #[derive(Default)]
 struct Requests {
+    gate: harness::RequestGate,
     books: Mutex<Vec<String>>,
     writes: Mutex<Vec<Value>>,
 }
@@ -92,7 +92,7 @@ impl MarketTransport for Transport {
                 let order: Value =
                     serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
                 self.0.writes.lock().unwrap().push(order);
-                std::thread::sleep(Duration::from_millis(150));
+                self.0.gate.wait();
                 "{}"
             }
             (Method::Get, _) => return Err(MarketError::Unreachable),
@@ -425,11 +425,13 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
     click(ui, "Hidden");
     assert!(ui.get_public_listings_can_post());
     assert_eq!(ui.get_public_listings_total(), "Total: 18p (3 × 6p)");
+    let gate = world.requests.gate.close();
     click(ui, "Post order");
     assert!(ui.get_public_listings_order_pending());
     assert!(!ui.get_public_listings_can_post() || ui.get_public_listings_order_pending());
     // Pressing again while pending sends nothing more.
     click(ui, "Post order");
+    drop(gate);
     wait(&world.shell, || {
         ui.get_public_listings_order_result()
             .starts_with("Posted Want to Buy")
