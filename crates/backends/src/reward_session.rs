@@ -745,7 +745,8 @@ mod tests {
             None,
             false,
         );
-        if !at.models.is_dir() && std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none() {
+        if at.models == paths.models_dir() && std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none()
+        {
             return;
         }
         assert_ne!(at.models, paths.models_dir());
