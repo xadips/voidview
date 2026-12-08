@@ -309,7 +309,7 @@ WFHelper, commit 06fa6897 (MIT)
   Reimplemented in Rust, not copied: the EE.log candidate locations of services/eeLogPath.ts in
   crates/monitor/src/discovery.rs, the uptime drift estimator of services/eeUptime.ts in
   crates/monitor/src/lines.rs, and the 20 s reward staleness limit of services/eeLogMonitor.ts.
-  Copied unmodified into crates/corpus/data/wfhelper-reward/ (the PNGs are the originals, or the
+  Copied unmodified into crates/corpus/data/reward-masked/ (the PNGs are the originals, or the
   same pixels re-encoded when that is smaller): scripts/reward-scan-e2e/fixtures/public/
   real-full-{2p,4p-fps,4p-1080x607,4p-16x10}.png (squad names and account icons were covered with
   black rectangles by WFHelper; its manifest.json lists them) and
@@ -319,7 +319,7 @@ WFHelper, commit 06fa6897 (MIT)
   in Rust in crates/corpus/src/ingest.rs (`Relay`). The reward-strip row splitting of
   services/rewardOcrOnnx.ts (`splitStripRows`, `segmentToRgbCrop` and their constants) is
   reimplemented in crates/recognize/src/ppocr/preprocess.rs (`projection_rows`) and
-  `PpOcrOptions::WFHELPER`. The interface model in crates/recognize/src/interface.rs reimplements
+  `PpOcrOptions::REWARD_STRIP`. The interface model in crates/recognize/src/interface.rs reimplements
   WFHelper's ideas, not its code: the EE.cfg interface keys, the search of card bars for the
   reward scale, and its Legacy scale figures (checked against own captures). The cycle Riven
   reader adapts the bounded text-centred crop, padding and dropped-row checks from
