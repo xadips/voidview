@@ -153,7 +153,7 @@ fn module_ident(stem: &str) -> bool {
 }
 
 fn classify(path: &str, checks: &mut BTreeSet<&'static str>) -> bool {
-    if path == "README.md" {
+    if matches!(path, "README.md" | "CONTRIBUTING.md" | "SECURITY.md") {
         return false;
     }
     match path.split('/').next().unwrap_or(path) {

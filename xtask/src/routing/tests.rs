@@ -426,6 +426,8 @@ fn docs_rename_and_non_rust_checks() {
     assert_eq!(repo.scope().mode, Mode::Full);
 
     repo.write("README.md", "updated docs\n");
+    repo.write("CONTRIBUTING.md", "updated guide\n");
+    repo.write("SECURITY.md", "updated policy\n");
     repo.write("docs/reference/notes.md", "updated reference\n");
     repo.write(".githooks/pre-push", "hook\n");
     repo.write("packaging/linux/install-release.sh", "packaging\n");
