@@ -1,7 +1,9 @@
 //! Row locks on the Ether Daggers Exi cycle fixtures: frame `b` misses a printed row and frame `a`
 //! is the same card read in full.
 
+use super::tests::fixture_block;
 use super::*;
+use recognize::fake::{FakeEngine, FakeScript};
 use recognize::models::PPOCR_V6_TINY;
 use recognize::{Layout, OcrEngine, OcrError, OcrOutput, OcrRequest};
 
@@ -18,8 +20,6 @@ struct Logged {
 struct Recording {
     inner: Box<dyn OcrEngine>,
     log: Vec<Logged>,
-    /// Raise the flag once this many requests were made.
-    cancel_after: Option<(usize, std::rc::Rc<std::cell::Cell<bool>>)>,
 }
 
 impl Recording {
@@ -32,11 +32,6 @@ impl Recording {
             height: image.height(),
             ink,
         });
-        if let Some((limit, flag)) = &self.cancel_after
-            && self.log.len() >= *limit
-        {
-            flag.set(true);
-        }
     }
 
     fn count(&self, layout: Layout) -> usize {
@@ -76,7 +71,7 @@ fn ink_mask(image: &ImageView<'_>) -> Vec<bool> {
         .collect()
 }
 
-fn engine() -> Option<Recording> {
+fn model_engine() -> Option<Recording> {
     let model_root = std::env::var_os("VOIDVIEW_MODELS_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
@@ -95,7 +90,6 @@ fn engine() -> Option<Recording> {
     Some(Recording {
         inner: chosen.factory.create().unwrap(),
         log: Vec::new(),
-        cancel_after: None,
     })
 }
 
@@ -136,7 +130,7 @@ fn frame(name: &str) -> (Vec<u8>, u32, u32) {
 
 fn step(
     cache: &mut RivenCache,
-    engine: &mut Recording,
+    engine: &mut dyn OcrEngine,
     pixels: &(Vec<u8>, u32, u32),
     export: &RivenExport,
 ) -> RivenView {
@@ -151,7 +145,6 @@ fn step(
     if let Some(current) = &mut cache.current {
         current.next_attempt = Instant::now();
     }
-    engine.log.clear();
     cache
         .read(&image, engine, Some(export), None, || false)
         .unwrap()
@@ -204,8 +197,10 @@ fn slot_ink(pixels: &(Vec<u8>, u32, u32)) -> (Vec<bool>, usize, usize) {
 }
 
 #[test]
-fn b_then_a_rereads_only_pending_rows_as_single_lines() {
-    let Some(mut engine) = engine() else { return };
+fn requires_models_b_then_a_rereads_only_pending_rows_as_single_lines() {
+    let Some(mut engine) = model_engine() else {
+        return;
+    };
     let export = export();
     let (b, a) = (
         frame("ether-daggers-exi-single-b"),
@@ -224,11 +219,14 @@ fn b_then_a_rereads_only_pending_rows_as_single_lines() {
         "{:?}",
         view.old
     );
+    assert_eq!(view.old.len(), 3, "{:?}", view.old);
     assert!(view.old.iter().any(|r| r.text.contains("+81.8%")));
+    assert!(view.old.iter().any(|r| r.text.contains("+112.1%")));
     let locked_before = locked_bands(&cache);
     assert!(locked_before.iter().all(|band| band.top < 102));
 
     // Frame a confirms the clean candidates with a second, independent read.
+    engine.log.clear();
     let view = step(&mut cache, &mut engine, &a, &export);
     let second = std::mem::take(&mut engine.log);
     assert!(second.iter().all(|r| r.layout == Layout::SingleLine));
@@ -323,40 +321,53 @@ fn locked_bands(cache: &RivenCache) -> Vec<recognize::riven::RowBand> {
         .collect()
 }
 
-#[test]
-fn single_b_alone_shows_candidates_without_grades() {
-    let Some(mut engine) = engine() else { return };
-    let export = export();
-    let mut cache = RivenCache::default();
-    let view = step(
-        &mut cache,
-        &mut engine,
-        &frame("ether-daggers-exi-single-b"),
-        &export,
+/// Script a screen read, with card lines placed at their printed rows in the centre crop.
+fn script_card(script: &FakeScript, text: &str, row_tops: &[u32]) {
+    let mut card = fixture_block(text);
+    assert_eq!(card.lines.len(), row_tops.len());
+    for (line, &y) in card.lines.iter_mut().zip(row_tops) {
+        line.bbox.y = y;
+        line.words[0].bbox.y = y;
+    }
+    script
+        .push(Ok(fixture_block("")))
+        .push(Ok(card))
+        .push(Ok(fixture_block("")));
+}
+
+fn partial_card() -> FakeEngine {
+    // Omit the printed Cold row, so reading another capture needs single-line requests.
+    let engine = FakeEngine::always(Ok(fixture_block("")));
+    script_card(
+        engine.script(),
+        "Ether Daggers Exi-\nignido\n+81.8% Heat\n+112.1% Finisher\nDamage",
+        &[60, 108, 175, 206, 243],
     );
-    assert!(!view.old_complete);
-    assert_eq!(view.old.len(), 3, "{:?}", view.old);
-    let graded: Vec<_> = view.old.iter().filter(|r| r.grade.is_some()).collect();
-    // A single read is only a candidate: it shows its text but earns no grade.
-    assert!(graded.is_empty(), "{:?}", view.old);
-    assert!(view.old.iter().any(|r| r.text.contains("+81.8%")));
-    assert!(view.old.iter().any(|r| r.text.contains("+112.1%")));
+    engine
 }
 
 #[test]
 fn contradicting_reread_drops_the_session() {
-    let Some(mut engine) = engine() else { return };
+    let mut engine = partial_card();
     let export = export();
     let mut cache = RivenCache::default();
-    step(
+    let first = step(
         &mut cache,
         &mut engine,
         &frame("ether-daggers-exi-single-b"),
         &export,
     );
-    // Another weapon's card in the same slot shares no ink with the locked card.
+    assert!(first.old.iter().any(|r| r.text.contains("+81.8%")));
+    assert!(cache.row_sessions.get(SLOT).is_some());
+    // Another roll for the same weapon has different ink in the same slot.
+    script_card(
+        engine.script(),
+        "Ether Daggers\nArgipha\n+135.8% Heat\nx1.7 Damage to Grineer\nx0.71 Damage to Infested",
+        &[92, 134, 175, 206, 238],
+    );
     let other = frame("ether-daggers-argipha-single");
     let view = step(&mut cache, &mut engine, &other, &export);
+    assert!(view.old.iter().any(|r| r.text.contains("+135.8%")));
     assert!(
         view.old.iter().all(|r| !r.text.contains("+81.8%")),
         "{:?}",
@@ -371,7 +382,7 @@ fn contradicting_reread_drops_the_session() {
 
 #[test]
 fn cancellation_between_requests_drops_the_session() {
-    let Some(mut engine) = engine() else { return };
+    let mut engine = partial_card();
     let export = export();
     let mut cache = RivenCache::default();
     let (b, a) = (
@@ -379,34 +390,31 @@ fn cancellation_between_requests_drops_the_session() {
         frame("ether-daggers-exi-single-a"),
     );
     step(&mut cache, &mut engine, &b, &export);
-    let flag = std::rc::Rc::new(std::cell::Cell::new(false));
-    engine.log.clear();
-    engine.cancel_after = Some((1, flag.clone()));
+    assert!(cache.row_sessions.get(SLOT).unwrap().pending().len() > 1);
+    let script = engine.script().clone();
+    let before = script.requests().len();
     let image = ImageView::new(a.1, a.2, a.1 as usize * 4, PixelFormat::Rgba8, &a.0).unwrap();
-    if let Some(current) = &mut cache.current {
-        current.next_attempt = Instant::now();
-    }
+    cache.current.as_mut().unwrap().next_attempt = Instant::now();
     let result = cache
-        .read(&image, &mut engine, Some(&export), None, || flag.get())
+        .read(&image, &mut engine, Some(&export), None, || {
+            script.requests().len() > before
+        })
         .unwrap();
     assert!(result.is_none());
-    assert_eq!(engine.log.len(), 1, "no request after the cancel");
+    let requests = script.requests();
+    assert_eq!(requests.len() - before, 1, "no request after the cancel");
+    assert_eq!(requests[before].layout, Layout::SingleLine);
     assert!(cache.row_sessions.get(SLOT).is_none());
 }
 
 #[test]
 fn leaving_the_screen_clears_every_session() {
-    let Some(mut engine) = engine() else { return };
+    let mut engine = partial_card();
     let export = export();
     let mut cache = RivenCache::default();
-    step(
-        &mut cache,
-        &mut engine,
-        &frame("ether-daggers-exi-single-b"),
-        &export,
-    );
-    assert!(cache.row_sessions.get(SLOT).is_some());
     let mut empty = frame("ether-daggers-exi-single-b");
+    step(&mut cache, &mut engine, &empty, &export);
+    assert!(cache.row_sessions.get(SLOT).is_some());
     empty.0.fill(0);
     let image = ImageView::new(
         empty.1,
@@ -416,9 +424,7 @@ fn leaving_the_screen_clears_every_session() {
         &empty.0,
     )
     .unwrap();
-    if let Some(current) = &mut cache.current {
-        current.next_attempt = Instant::now();
-    }
+    cache.current.as_mut().unwrap().next_attempt = Instant::now();
     let gone = cache
         .read(&image, &mut engine, Some(&export), None, || false)
         .unwrap();
