@@ -44,14 +44,14 @@ not (
 [profile.hosted-ocr]
 # Real-model OCR on hosted runners runs several times slower than on development machines.
 slow-timeout = { period = "60s", terminate-after = 3 }
-# Desktop deadlines and the multi-image Riven cycle exceed hosted runner capacity.
-default-filter = '''
-not (
-  (package(backends) & test(overlay_host::riven_fixture::))
-  | (package(recognize) & binary(riven_cycle) & (
-      test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
-      | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
-      | test(split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card)
-  ))
-)
-'''
+default-filter = 'not (package(backends) & test(overlay_host::riven_fixture::))'
+
+# Run the three multi-image replays individually on this verification branch.
+[[profile.hosted-ocr.overrides]]
+filter = '''package(=recognize) & binary(=riven_cycle) & (
+  test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
+  | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
+  | test(split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card)
+)'''
+threads-required = "num-test-threads"
+slow-timeout = { period = "60s", terminate-after = 10 }
