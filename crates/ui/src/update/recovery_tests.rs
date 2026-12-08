@@ -10,45 +10,67 @@ fn age(path: &Path, by: Duration) {
     file.set_modified(SystemTime::now() - by).unwrap();
 }
 
-/// Replaces the installed binary with a script that records how it was started.
-fn recording_binary(fixture: &Fixture, record: &Path) {
-    let exe = fixture.exe(OLD);
-    let script = format!(
-        "#!/bin/sh\necho \"${{VOIDVIEW_UPDATE_FAILED-unset}}\" >> '{}'\n",
-        record.display()
-    );
-    fs::write(&exe, script).unwrap();
-    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-fn recorded(record: &Path, lines: usize) -> Vec<String> {
-    for _ in 0..200 {
-        if let Ok(text) = fs::read_to_string(record)
-            && text.lines().count() >= lines
-        {
-            return text.lines().map(str::to_owned).collect();
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    panic!("the relaunched binary did not run");
-}
-
 #[test]
 fn failed_installation_relaunches_the_old_release_with_a_notice_flag() {
+    const CHILD: &str = "VOIDVIEW_TEST_EXEC_CHILD";
+    const PREFIX: &str = "VOIDVIEW_TEST_EXEC_PREFIX";
+    if let Some(mode) = std::env::var_os(CHILD) {
+        let prefix = PathBuf::from(std::env::var_os(PREFIX).unwrap());
+        let exe = prefix.join("releases").join(OLD).join("bin/voidview");
+        let install = Installation::at(
+            &exe,
+            OLD,
+            process_uid().unwrap(),
+            InstallerEnv::from_process().unwrap(),
+        )
+        .unwrap();
+        if mode == "failure" {
+            install.restart_after_failure().unwrap();
+        } else {
+            install.restart().unwrap();
+        }
+        panic!("exec returned");
+    }
     let fixture = Fixture::new();
-    let install = fixture.install(OLD);
-    let record = fixture.root.join("record");
-    recording_binary(&fixture, &record);
-
-    install.restart_after_failure().unwrap();
-    assert_eq!(recorded(&record, 1), ["1"]);
-    // A normal restart never carries the flag forward.
-    install.restart().unwrap();
-    assert_eq!(recorded(&record, 2), ["1", "unset"]);
-    assert_eq!(
-        fixture.link("current"),
-        Some(Path::new("releases").join(OLD))
+    fixture.install(OLD);
+    let exe = fixture.exe(OLD);
+    fs::write(
+        &exe,
+        "#!/bin/sh\nprintf '%s\\n' \"$$:${VOIDVIEW_UPDATE_FAILED-unset}:$*\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+    let test_name = concat!(
+        module_path!(),
+        "::failed_installation_relaunches_the_old_release_with_a_notice_flag"
     );
+    let test_name = test_name.split_once("::").unwrap().1;
+    for (mode, expected) in [("failure", "1"), ("normal", "unset")] {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                test_name,
+                "--nocapture",
+                "--skip",
+                "unused-filter",
+            ])
+            .env(CHILD, mode)
+            .env(PREFIX, &fixture.prefix)
+            .env("VOIDVIEW_UPDATE_FAILED", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains(&format!(
+                "{pid}:{expected}:--exact {test_name} --nocapture --skip unused-filter"
+            )),
+            "{stdout}"
+        );
+    }
     assert_eq!(
         failure_notice(OLD),
         "The update could not be installed; still on 0.1.0."

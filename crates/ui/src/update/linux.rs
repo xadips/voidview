@@ -166,7 +166,7 @@ impl Installation {
         Ok(prefix.to_owned())
     }
 
-    /// Starts the installed release again, detached from this process.
+    /// Replaces this process with the installed release after shutdown.
     pub(crate) fn restart(&self) -> UpdateResult<()> {
         self.launch(false)
     }
@@ -181,14 +181,12 @@ impl Installation {
         let mut command = Command::new(self.prefix.join("current/bin/voidview"));
         command
             .current_dir(&self.prefix)
-            .stdin(Stdio::null())
-            .env_remove(FAILED_ENV)
-            .process_group(0);
+            .args(std::env::args_os().skip(1))
+            .env_remove(FAILED_ENV);
         if failed {
             command.env(FAILED_ENV, "1");
         }
-        command.spawn().map_err(fail)?;
-        Ok(())
+        Err(fail(command.exec()))
     }
 
     /// Removes `.voidview-update-*` staging directories an interrupted update left behind:
