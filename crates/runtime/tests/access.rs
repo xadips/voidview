@@ -98,15 +98,15 @@ fn monitor_generation_stops_synchronously_and_restarts_once_retired() {
     let first = MonitorGeneration::new(1, Arc::clone(&current));
     let first_handle =
         spawn_generation_worker(first.clone(), started_tx.clone(), retired_tx.clone());
-    assert_eq!(started_rx.recv_timeout(Duration::from_secs(60)).unwrap(), 1);
+    assert_eq!(started_rx.recv_timeout(Duration::from_secs(30)).unwrap(), 1);
 
     first.request_stop();
     first_handle.join().unwrap();
-    assert_eq!(retired_rx.recv_timeout(Duration::from_secs(60)).unwrap(), 1);
+    assert_eq!(retired_rx.recv_timeout(Duration::from_secs(30)).unwrap(), 1);
 
     let second = MonitorGeneration::new(2, current);
     let second_handle = spawn_generation_worker(second.clone(), started_tx, retired_tx);
-    assert_eq!(started_rx.recv_timeout(Duration::from_secs(60)).unwrap(), 2);
+    assert_eq!(started_rx.recv_timeout(Duration::from_secs(30)).unwrap(), 2);
     second.request_stop();
     second_handle.join().unwrap();
 }
@@ -138,7 +138,7 @@ fn retired_generation_rejects_post_work_publication() {
         worker_generation.publish(|| publication_tx.send(()).unwrap());
     });
     work_started_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .unwrap();
     generation.request_stop();
     finish_work_tx.send(()).unwrap();

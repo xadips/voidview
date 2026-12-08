@@ -221,7 +221,7 @@ pub fn link_fake_hyprland(server: &crate::ipc::FakeHyprland) {
 
 /// Waits for a synthetic IPC request, proving the tracker passed Wayland startup.
 pub fn wait_for_hyprland(server: &crate::ipc::FakeHyprland) {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while server.requests().is_empty() {
         assert!(
             Instant::now() < deadline,

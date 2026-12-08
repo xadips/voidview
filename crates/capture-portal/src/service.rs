@@ -760,7 +760,7 @@ mod tests {
     }
 
     fn wait_for_demand(service: &Service) -> Arc<Demand> {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(demand) = &service.shared.state.lock().unwrap().demand {
                 return Arc::clone(demand);
@@ -827,7 +827,7 @@ mod tests {
             .shared
             .receive_frame(1, Instant::now(), &|| panic!("revoked frame copy"));
         assert!(matches!(
-            result_rx.recv_timeout(Duration::from_secs(60)).unwrap(),
+            result_rx.recv_timeout(Duration::from_secs(30)).unwrap(),
             Err(CaptureError::PermissionDenied(_))
         ));
         read.join().unwrap();
@@ -878,11 +878,11 @@ mod tests {
             let copy = thread::spawn(move || {
                 worker.shared.receive_frame(1, Instant::now(), &|| {
                     started_tx.send(()).unwrap();
-                    copied_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+                    copied_rx.recv_timeout(Duration::from_secs(30)).unwrap();
                     Some(sample_frame(1))
                 });
             });
-            started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
             if generation == 2 {
                 service.stop();
                 assert!(matches!(

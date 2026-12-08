@@ -579,12 +579,12 @@ mod tests {
                 release: Mutex::new(blocked),
             });
             let runtime = Runtime::start(backends).unwrap();
-            waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+            waiting.recv_timeout(Duration::from_secs(30)).unwrap();
             let extended = schedule(VERIFIED_START - HOUR, VERIFIED_END + HOUR, "SolNode2");
             live.commit_schedule(extended.into_bytes(), FALLBACK.into(), 2)
                 .unwrap();
             release.send(()).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(60);
+            let deadline = Instant::now() + Duration::from_secs(30);
             loop {
                 let slice = runtime.snapshot().slices.arbitrations;
                 if slice.schedule_error.is_some() {

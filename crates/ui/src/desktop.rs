@@ -181,7 +181,7 @@ mod tests {
             let _ = sender.send(f(&window.unwrap()));
         })
         .unwrap();
-        receiver.recv_timeout(Duration::from_secs(60)).unwrap()
+        receiver.recv_timeout(Duration::from_secs(30)).unwrap()
     }
 
     #[test]
@@ -224,7 +224,7 @@ mod tests {
                 loss_available.store(false, Ordering::Release);
                 assert!(loss_sender.try_send(Action::Show).is_err());
             });
-            let deadline = Instant::now() + Duration::from_secs(60);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while !inspect(weak.clone(), |ui| ui.window().is_visible()) || sender.capacity() != 32 {
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(20));

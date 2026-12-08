@@ -101,7 +101,7 @@ fn cached_art_reopens_through_the_real_loader() {
         .unwrap();
         let ui = shell.window();
         ui.show().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             shell.pump();
             mock_elapsed_time(Duration::from_millis(120));
@@ -188,7 +188,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         ui.window().take_snapshot().unwrap();
     };
     let until = |condition: &dyn Fn() -> bool| {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !condition() {
             settle();
             assert!(

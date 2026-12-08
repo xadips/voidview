@@ -35,7 +35,7 @@ fn cached_export_fifo_does_not_wait_for_a_writer() {
     thread::spawn(move || {
         let _ = send.send(data.cached_export().is_none());
     });
-    assert!(receive.recv_timeout(Duration::from_secs(60)).unwrap());
+    assert!(receive.recv_timeout(Duration::from_secs(30)).unwrap());
 }
 
 struct Reply {

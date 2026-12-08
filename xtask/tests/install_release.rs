@@ -325,7 +325,7 @@ fn gio_launches_mixed_character_prefix_in_private_session() {
             .arg(fixture.entry()),
     );
     let log = fixture.temp.path().join("launch.log");
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !log.exists() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(100));
     }

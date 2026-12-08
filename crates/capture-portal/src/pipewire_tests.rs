@@ -50,7 +50,7 @@ fn private_pipewire_node_identity_and_memfd_frames() {
     };
     let _server = Process(command("pipewire").spawn().unwrap());
     let socket = root.path().join("pipewire-0");
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !socket.exists() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(20));
     }
@@ -112,18 +112,18 @@ fn private_pipewire_node_identity_and_memfd_frames() {
         let _ = result_tx.send(result);
     });
     let source = identity_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("selected node identity")
         .unwrap();
     assert_eq!(source.media_name.as_deref(), Some("kwin-screencast-test"));
     decision_tx.send(true).unwrap();
     let source = identity_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("stream readiness")
         .unwrap();
     service.set_test_source(source);
     buffer_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("idle frames arrive without copying");
     assert_eq!(copies.load(std::sync::atomic::Ordering::Relaxed), 0);
     let frame = service
@@ -139,7 +139,7 @@ fn private_pipewire_node_identity_and_memfd_frames() {
     let after_request = copies.load(std::sync::atomic::Ordering::Relaxed);
     while buffer_rx.try_recv().is_ok() {}
     buffer_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("idle capture keeps requeueing");
     assert_eq!(
         copies.load(std::sync::atomic::Ordering::Relaxed),
@@ -147,17 +147,17 @@ fn private_pipewire_node_identity_and_memfd_frames() {
     );
     drop(source_process);
     change_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("node loss notification");
     result_rx
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .expect("worker stopped")
         .unwrap_err();
     worker.join().unwrap();
 }
 
 fn find_source(command: &impl Fn(&str) -> Command) -> (u32, u64) {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let output = command("pw-dump").stdout(Stdio::piped()).output().unwrap();
         if let Ok(values) = serde_json::from_slice::<serde_json::Value>(&output.stdout)

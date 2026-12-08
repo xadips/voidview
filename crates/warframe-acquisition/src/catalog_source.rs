@@ -126,7 +126,7 @@ mod tests {
             socket
                 .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\n[\r\n")
                 .unwrap();
-            wait.recv_timeout(Duration::from_secs(60)).unwrap();
+            wait.recv_timeout(Duration::from_secs(30)).unwrap();
             socket.write_all(b"1\r\n]\r\n0\r\n\r\n").unwrap();
         });
 

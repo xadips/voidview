@@ -1161,7 +1161,7 @@ mod tests {
             OverlayBackend::startup_failed(&host);
             tx.send(()).unwrap();
         });
-        let completed = rx.recv_timeout(Duration::from_secs(60)).is_ok();
+        let completed = rx.recv_timeout(Duration::from_secs(30)).is_ok();
         drop(guard);
         thread.join().unwrap();
         assert!(

@@ -1563,7 +1563,7 @@ mod tests {
         wakes: &mpsc::Receiver<()>,
         id: runtime::IntentId,
     ) -> runtime::Outcome {
-        let until = std::time::Instant::now() + Duration::from_secs(60);
+        let until = std::time::Instant::now() + Duration::from_secs(30);
         loop {
             for (seen, outcome) in subscription.changes().outcomes {
                 if seen == id && outcome.is_final() {
@@ -1689,7 +1689,7 @@ mod tests {
             let _ = wake.send(());
         });
         runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
-        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(30)).unwrap();
         let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
             runtime::access::AccessMode::Companion,
         ));
@@ -1753,7 +1753,7 @@ mod tests {
         let subscription = runtime.subscribe(move || {
             let _ = wake.send(());
         });
-        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(30)).unwrap();
         runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
         runtime.flush().unwrap();
         let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
@@ -1905,7 +1905,7 @@ mod tests {
                 let _ = wake.send(());
             });
             runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
-            waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+            waiting.recv_timeout(Duration::from_secs(30)).unwrap();
             let read_count = reads.load(Ordering::SeqCst);
             let id = runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
                 runtime::access::AccessMode::Companion,

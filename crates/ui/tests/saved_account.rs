@@ -112,7 +112,7 @@ fn saved_account_views_show_age_and_withdraw_hidden_models() {
             if predicate() {
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(60), "timed out");
+            assert!(start.elapsed() < Duration::from_secs(30), "timed out");
             std::thread::sleep(Duration::from_millis(5));
         }
     };

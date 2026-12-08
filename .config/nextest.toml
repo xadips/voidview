@@ -1,5 +1,5 @@
 [profile.default]
-slow-timeout = { period = "60s", terminate-after = 3 }
+slow-timeout = { period = "30s", terminate-after = 2 }
 
 # Model-backed private compositor replays contend for CPU and have real lifecycle deadlines.
 [[profile.default.overrides]]
@@ -42,6 +42,8 @@ not (
 '''
 
 [profile.hosted-ocr]
+# Real-model OCR on hosted runners runs several times slower than on development machines.
+slow-timeout = { period = "60s", terminate-after = 3 }
 # Desktop deadlines and the multi-image Riven cycle exceed hosted runner capacity.
 default-filter = '''
 not (

@@ -131,7 +131,7 @@ impl Fixture {
 
 fn output(command: &mut Command) -> Output {
     // Another parallel test can briefly inherit a newly written executable at fork.
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         match command.output() {
             Ok(output) => return output,

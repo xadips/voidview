@@ -531,7 +531,7 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
         size: slint::LogicalSize::new(1600.0, 900.0),
     });
     let until = |f: &dyn Fn() -> bool| {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !f() {
             shell.pump();
             mock_elapsed_time(Duration::from_millis(30));

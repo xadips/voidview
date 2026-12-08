@@ -596,7 +596,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
             )),
         );
     }
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if observer
             .changes()

@@ -57,7 +57,7 @@ fn progress_scrolls_by_keyboard_at_the_minimum_size() {
     let ui = shell.window();
     ui.window().set_size(LogicalSize::new(900.0, 560.0));
     ui.show().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while ui.get_collection_progress_rows().row_count() != 11 {
         shell.pump();
         mock_elapsed_time(Duration::from_millis(120));

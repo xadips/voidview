@@ -60,7 +60,7 @@ pub(super) fn mock_loader(dir: &Path, address: std::net::SocketAddr) -> Loader {
 }
 
 pub(super) fn wait(ticket: &Ticket) -> Outcome {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(result) = ticket.try_result() {
             return result;
@@ -206,7 +206,7 @@ fn wake_runs_after_result_is_delivered() {
     )
     .unwrap();
     let ticket = loader.request(&name).unwrap();
-    receive.recv_timeout(Duration::from_secs(60)).unwrap();
+    receive.recv_timeout(Duration::from_secs(30)).unwrap();
     assert_eq!(*ticket.try_result().unwrap().unwrap(), image);
 }
 
@@ -275,7 +275,7 @@ fn fresh_loader_uses_cache_offline_and_repairs_corruption() {
     assert_eq!(wait(&repaired.request(&image_url).unwrap()).unwrap(), first);
     response.assert();
     let cache = cache_path(dir.path(), &image_url);
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while read_cache(&cache).is_none() {
         assert!(Instant::now() < deadline, "thumbnail persistence timed out");
         thread::yield_now();
@@ -296,7 +296,7 @@ fn coalesces_independent_consumers_and_grid_updates_during_a_stall() {
         let (stream, _) = listener.accept().unwrap();
         count.fetch_add(1, Ordering::SeqCst);
         started_tx.send(()).unwrap();
-        release_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        release_rx.recv_timeout(Duration::from_secs(30)).unwrap();
         answer(stream, &png(), "200 OK", "");
         listener.set_nonblocking(true).unwrap();
         let end = Instant::now() + Duration::from_millis(150);
@@ -312,7 +312,7 @@ fn coalesces_independent_consumers_and_grid_updates_during_a_stall() {
     let other = loader.clone();
     let image_url = url("Braton.png");
     let one = loader.request(&image_url).unwrap();
-    started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let two = other.request(&image_url).unwrap();
     // A headless grid consumer processes scroll updates and polls the two cards while the
     // server deliberately never responds, so a poll that blocks on IO deadlocks.
@@ -419,7 +419,7 @@ fn dropping_last_loader_abandons_buffered_requests() {
             streams.push(stream);
             started_tx.send(()).unwrap();
         }
-        release_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        release_rx.recv_timeout(Duration::from_secs(30)).unwrap();
         for stream in streams {
             let _ = std::panic::catch_unwind(|| answer(stream, &png(), "200 OK", ""));
         }
@@ -439,7 +439,7 @@ fn dropping_last_loader_abandons_buffered_requests() {
         tickets.push(loader.request(&url(&format!("active{i}.png"))).unwrap());
     }
     for _ in 0..WORKERS {
-        started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     }
     let mut queued = Vec::new();
     for i in 0..20 {
@@ -471,7 +471,7 @@ fn dropping_loader_prevents_a_decoded_image_recreating_cache() {
     let (resume_tx, resume_rx) = mpsc::channel();
     *loader.shared.before_persist_hook.lock().unwrap() = Some((ready_tx, resume_rx));
     let ticket = loader.request(&url("late.png")).unwrap();
-    ready_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    ready_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     drop(loader);
     if directory.exists() {
         fs::remove_dir_all(&directory).unwrap();
@@ -502,7 +502,7 @@ fn reattached_observer_retries_a_cancelled_active_request() {
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n")
             .unwrap();
         started_tx.send(()).unwrap();
-        advance_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        advance_rx.recv_timeout(Duration::from_secs(30)).unwrap();
         // Wake a worker already reading, or harmlessly fail if it has already cancelled.
         let _ = first.write_all(b"x");
         let (second, _) = listener.accept().unwrap();
@@ -514,11 +514,11 @@ fn reattached_observer_retries_a_cancelled_active_request() {
     *loader.shared.stopped_hook.lock().unwrap() = Some((cancelled_tx, resume_rx));
     let image_url = url("again.png");
     let abandoned = loader.request(&image_url).unwrap();
-    started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     drop(abandoned);
     advance_tx.send(()).unwrap();
     // The actual worker has returned Stopped and is paused before taking the state lock.
-    cancelled_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    cancelled_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let fresh = loader.request(&image_url).unwrap();
     {
         let state = loader.shared.state.lock().unwrap();
@@ -609,7 +609,7 @@ fn visible_window_turnover_cancels_stale_work_and_accepts_new_cards() {
             held.push(stream);
             started_tx.send(()).unwrap();
         }
-        release_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        release_rx.recv_timeout(Duration::from_secs(30)).unwrap();
         for mut stream in held {
             let _ = stream.write_all(b"x");
         }
@@ -646,7 +646,7 @@ fn visible_window_turnover_cancels_stale_work_and_accepts_new_cards() {
         active.push(loader.request(&url(&format!("active{i}.png"))).unwrap());
     }
     for _ in 0..WORKERS {
-        started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     }
     let mut queued = Vec::new();
     for i in 0..QUEUE_CAPACITY {
@@ -689,7 +689,7 @@ fn headless_slint_grid_scrolls_and_renders_while_fetch_is_stalled() {
     });
     let loader = mock_loader(dir.path(), addr);
     let ticket = loader.request(&url("grid.png")).unwrap();
-    started_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    started_rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let grid = thumbnail_grid_harness::ThumbnailGridHarness::new().unwrap();
     grid.show().unwrap();
     let started = Instant::now();

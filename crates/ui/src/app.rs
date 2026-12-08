@@ -567,8 +567,8 @@ mod overlay_entry_tests {
             let runtime =
                 start_app_runtime(fake.backends(), true, Some(Arc::new(Started(tx))), None)
                     .unwrap();
-            rx.recv_timeout(Duration::from_secs(60)).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(60);
+            rx.recv_timeout(Duration::from_secs(30)).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(30);
             let frame = loop {
                 match screen.grab(Duration::from_millis(300)) {
                     Ok(frame) => break frame,
@@ -580,7 +580,7 @@ mod overlay_entry_tests {
             assert!(frame.geometry().foreign_toplevel().is_some());
             assert!(frame.geometry().has_placement());
             drop(client);
-            let deadline = Instant::now() + Duration::from_secs(60);
+            let deadline = Instant::now() + Duration::from_secs(30);
             loop {
                 if screen.grab(Duration::from_millis(200)).is_err() {
                     break;
@@ -607,7 +607,7 @@ mod overlay_entry_tests {
         }));
         let (tx, rx) = mpsc::channel();
         let runtime = start_runtime(fake.backends(), Some(Arc::new(Host(tx)))).unwrap();
-        rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
         assert!(runtime.shutdown_within(Duration::from_secs(3)));
     }
 }

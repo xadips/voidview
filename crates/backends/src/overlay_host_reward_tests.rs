@@ -201,7 +201,7 @@ fn real_runtime_evidence_projects_and_withdraws_on_auto_and_manual_rewards() {
     fake.set_game_read(source(serde_json::json!({"ItemType":BLADE,"ItemCount":1})));
     let runtime = runtime::Runtime::start(fake.backends()).unwrap();
     let wait = |condition: &dyn Fn(&Slices) -> bool| {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let slices = runtime.snapshot().slices;
             if condition(&slices) {

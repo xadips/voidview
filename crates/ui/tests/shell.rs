@@ -38,7 +38,7 @@ thread_local! {
     static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
 }
 
-const WAIT: Duration = Duration::from_secs(60);
+const WAIT: Duration = Duration::from_secs(30);
 
 /// Runs `f` on the UI thread (the one running the event loop) and returns its answer.
 fn on_ui<T: Send + 'static>(f: impl FnOnce(&Shell) -> T + Send + 'static) -> T {

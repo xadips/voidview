@@ -173,7 +173,7 @@ mod tests {
             started.send(()).unwrap();
             let _ = blocked.recv();
         });
-        running.recv_timeout(Duration::from_secs(60)).unwrap();
+        running.recv_timeout(Duration::from_secs(30)).unwrap();
         reactor.abandon(Some(stuck));
         assert_eq!(reactor.block_on(reactor.spawn(async { 7 })), Some(7));
         drop(release);

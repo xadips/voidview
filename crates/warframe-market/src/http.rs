@@ -469,7 +469,7 @@ mod tests {
         let worker = std::thread::spawn(move || {
             transport.send_controlled(request(url, Method::Delete), &*worker_control, true)
         });
-        waited.recv_timeout(Duration::from_secs(60)).unwrap();
+        waited.recv_timeout(Duration::from_secs(30)).unwrap();
         control.cancel();
         assert!(matches!(
             worker.join().unwrap(),
@@ -515,7 +515,7 @@ mod tests {
                 assert!(!String::from_utf8_lossy(&proxy_request).contains("fixture-token"));
                 connect_seen.send(()).unwrap();
                 proxy_released
-                    .recv_timeout(Duration::from_secs(60))
+                    .recv_timeout(Duration::from_secs(30))
                     .unwrap();
                 if scenario == "cancel" {
                     match socket.read(&mut byte) {
@@ -567,7 +567,7 @@ mod tests {
                 assert!(request.contains("authorization: bearer fixture-token\r\n"));
                 request_seen.send(()).unwrap();
                 response_released
-                    .recv_timeout(Duration::from_secs(60))
+                    .recv_timeout(Duration::from_secs(30))
                     .unwrap();
                 tls.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
@@ -586,7 +586,7 @@ mod tests {
                     !read,
                 )
             });
-            connected.recv_timeout(Duration::from_secs(60)).unwrap();
+            connected.recv_timeout(Duration::from_secs(30)).unwrap();
             if scenario == "cancel" {
                 control.cancel();
             }
@@ -595,7 +595,7 @@ mod tests {
             }
             release_proxy.send(()).unwrap();
             if scenario == "admitted" {
-                requested.recv_timeout(Duration::from_secs(60)).unwrap();
+                requested.recv_timeout(Duration::from_secs(30)).unwrap();
                 control.cancel();
                 assert!(!worker.is_finished());
                 release_response.send(()).unwrap();
@@ -640,7 +640,7 @@ mod tests {
                 }
                 ready.send(()).unwrap();
                 if mutation {
-                    released.recv_timeout(Duration::from_secs(60)).unwrap();
+                    released.recv_timeout(Duration::from_secs(30)).unwrap();
                     stream
                         .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
                         .unwrap();
@@ -663,7 +663,7 @@ mod tests {
                 };
                 transport.send_controlled(request(url, method), &*worker_control, mutation)
             });
-            waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+            waiting.recv_timeout(Duration::from_secs(30)).unwrap();
             control.cancel();
             if mutation {
                 release.send(()).unwrap();

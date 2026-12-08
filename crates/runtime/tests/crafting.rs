@@ -20,7 +20,7 @@ fn failed_recipe_refresh_retains_the_last_validated_export() {
         });
     fake.script_recipes(Err(BackendError::Unavailable("fixture failure".into())));
     let runtime = runtime::Runtime::start(Arc::new(fake).backends()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let slice = runtime.snapshot().slices.collection;
         if slice.recipes_freshness.failed {

@@ -236,7 +236,7 @@ fn pauses_while_a_foreground_request_is_pending_and_resumes_after() {
     let handler_gate = Arc::clone(&gate);
     let server = Server::start(move |path, _| {
         if path == "/front.png" {
-            let deadline = Instant::now() + Duration::from_secs(60);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while !*handler_gate.lock().unwrap() && Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(5));
             }
@@ -257,7 +257,7 @@ fn pauses_while_a_foreground_request_is_pending_and_resumes_after() {
     assert_eq!(archive.progress().status, ArchiveStatus::PausedForeground);
 
     *gate.lock().unwrap() = true;
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while ticket.try_result().is_none() {
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(2));

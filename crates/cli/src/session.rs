@@ -255,7 +255,7 @@ mod tests {
             session.run(OverlayIntent::Start, Duration::from_secs(3), &mut ignore),
             Some(Outcome::Done)
         );
-        rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
         session.shutdown();
     }
 

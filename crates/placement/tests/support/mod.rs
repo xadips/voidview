@@ -45,7 +45,7 @@ use wayland_server::{
     Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource,
 };
 
-pub const T: Duration = Duration::from_secs(60);
+pub const T: Duration = Duration::from_secs(30);
 
 pub use wayland_test_support::ipc::TempDir;
 

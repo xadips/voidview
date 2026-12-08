@@ -60,7 +60,7 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
             assert!(sink.send(Observation::GameProcess { running: true }));
             break;
         }
-        assert!(start.elapsed() < Duration::from_secs(60));
+        assert!(start.elapsed() < Duration::from_secs(30));
         std::thread::sleep(Duration::from_millis(5));
     }
     loop {
@@ -68,7 +68,7 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
         if ui.get_overlay_can_scan() {
             break;
         }
-        assert!(start.elapsed() < Duration::from_secs(60));
+        assert!(start.elapsed() < Duration::from_secs(30));
         std::thread::sleep(Duration::from_millis(5));
     }
     for scale in [1.0, 1.6] {
@@ -122,7 +122,7 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
             break;
         }
         assert!(
-            start.elapsed() < Duration::from_secs(60),
+            start.elapsed() < Duration::from_secs(30),
             "scan did not dispatch: {}",
             ui.get_overlay_scan_status()
         );
@@ -146,7 +146,7 @@ fn accessible_button_dispatches_a_shared_scan_from_timers() {
             break;
         }
         assert!(
-            start.elapsed() < Duration::from_secs(60),
+            start.elapsed() < Duration::from_secs(30),
             "keyboard scan did not dispatch"
         );
         std::thread::sleep(Duration::from_millis(5));

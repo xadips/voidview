@@ -50,12 +50,12 @@ fn cancellation_joins_worker_without_allowing_helper_to_commit() {
         commits: commits.clone(),
     });
     let runtime = Runtime::start(backends).unwrap();
-    receive.recv_timeout(Duration::from_secs(60)).unwrap();
+    receive.recv_timeout(Duration::from_secs(30)).unwrap();
     // Shutdown deadlocks here if it waits for the held helper.
     runtime.shutdown();
     release.send(()).unwrap();
     fetch_returned
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(30))
         .unwrap();
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(commits.load(Ordering::SeqCst), 0);
@@ -111,7 +111,7 @@ fn failed_cache_writes_keep_last_validated_schedule_and_tiers() {
     let mut backends = Arc::new(FakeBackend::new()).backends();
     backends.arbitrations = Arc::new(fixture);
     let runtime = Runtime::start(backends).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let slice = runtime.snapshot().slices.arbitrations;
         if slice.schedule_error.is_some() && slice.tiers_error.is_some() {

@@ -65,7 +65,7 @@ fn cache_warm_cannot_replace_refresh_and_waiting_inventory_can_cancel() {
     );
     std::thread::scope(|scope| {
         let fetch = scope.spawn(|| data.fetch_catalog(100, &CancelToken::new()).unwrap());
-        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(30)).unwrap();
         let cancel = CancelToken::new();
         let waiter_data = Arc::clone(&data);
         let waiter_cancel = cancel.clone();

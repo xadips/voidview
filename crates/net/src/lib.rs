@@ -259,7 +259,7 @@ mod tests {
                 false
             })
         });
-        waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+        waiting.recv_timeout(Duration::from_secs(30)).unwrap();
         let second = pacer.clone();
         let (finished, result) = mpsc::channel();
         let other = std::thread::spawn(move || {

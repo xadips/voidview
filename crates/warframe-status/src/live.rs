@@ -582,7 +582,7 @@ mod handshake_tests {
             "test-token".into(),
             Presence::Online,
         );
-        ready.recv_timeout(Duration::from_secs(60)).unwrap();
+        ready.recv_timeout(Duration::from_secs(30)).unwrap();
         link.close();
         assert!(link.worker.lock().unwrap().is_none());
         server.join().unwrap();
@@ -615,13 +615,13 @@ mod handshake_tests {
             "test-token".into(),
             Presence::Online,
         );
-        ready.recv_timeout(Duration::from_secs(60)).unwrap();
+        ready.recv_timeout(Duration::from_secs(30)).unwrap();
         let (closed, done) = std::sync::mpsc::channel();
         let closer = thread::spawn(move || {
             link.close();
             closed.send(link.worker.lock().unwrap().is_none()).unwrap();
         });
-        assert!(done.recv_timeout(Duration::from_secs(60)).unwrap());
+        assert!(done.recv_timeout(Duration::from_secs(30)).unwrap());
         closer.join().unwrap();
         server.join().unwrap();
     }
@@ -747,7 +747,7 @@ mod handshake_tests {
             while socket.read().is_ok() {}
         });
         let link = StatusLink::connect_url(url, "test-token".into(), Presence::Online);
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while link.committed() != Some(Presence::Online) {
             assert!(Instant::now() < deadline, "status did not settle");
             thread::sleep(Duration::from_millis(10));
@@ -837,7 +837,7 @@ mod handshake_tests {
             )
         });
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Ingame) {
             assert!(
                 Instant::now() < deadline,
@@ -923,7 +923,7 @@ mod handshake_tests {
             )
         });
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Ingame) {
             assert!(
                 Instant::now() < deadline,
@@ -936,7 +936,7 @@ mod handshake_tests {
         thread::sleep(Duration::from_millis(100));
         let _ = commands.send(Command::Set(Presence::Online));
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Online) {
             assert!(
                 Instant::now() < deadline,
@@ -1018,7 +1018,7 @@ mod handshake_tests {
             )
         });
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Ingame) {
             assert!(
                 Instant::now() < deadline,
@@ -1029,7 +1029,7 @@ mod handshake_tests {
 
         let _ = commands.send(Command::Set(Presence::Invisible));
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Invisible) {
             assert!(
                 Instant::now() < deadline,
@@ -1141,7 +1141,7 @@ mod handshake_tests {
             )
         });
 
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Ingame) {
             assert!(
                 Instant::now() < deadline,

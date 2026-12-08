@@ -284,7 +284,7 @@ mod tests {
                     &*token,
                 )
             });
-            reached.recv_timeout(Duration::from_secs(60)).unwrap();
+            reached.recv_timeout(Duration::from_secs(30)).unwrap();
             cancel.cancel();
             assert!(request.join().unwrap().is_err());
             server.join().unwrap();

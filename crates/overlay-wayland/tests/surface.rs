@@ -122,7 +122,7 @@ fn too_many_late_outputs_fail_with_a_typed_limit() {
         compositor.add_output(extra.clone());
     }
     compositor.sync();
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         match surface.wait(Duration::from_millis(50)) {
             Err(SurfaceError::RegistryLimit) => break,
