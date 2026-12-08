@@ -584,7 +584,7 @@ fn weak_signed_row_requires_bounded_confirming_read_and_exact_number() {
 }
 
 #[test]
-fn sparse_preview_titles_and_stats_are_verified() {
+fn requires_models_sparse_preview_titles_and_stats_are_verified() {
     let Some(mut engine) = replay_model() else {
         return;
     };

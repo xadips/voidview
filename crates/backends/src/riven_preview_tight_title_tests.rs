@@ -384,7 +384,7 @@ fn requires_models_vectis_confusable_title_retries_without_changing_body() {
 }
 
 #[test]
-fn jaw_sword_wrapped_confusable_title_preserves_all_stats() {
+fn requires_models_jaw_sword_wrapped_confusable_title_preserves_all_stats() {
     let Some(mut engine) = replay_model() else {
         return;
     };
