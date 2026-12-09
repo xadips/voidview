@@ -46,7 +46,7 @@ not (
 slow-timeout = { period = "60s", terminate-after = 3 }
 default-filter = 'not (package(backends) & test(overlay_host::riven_fixture::))'
 
-# Run the three multi-image replays individually on this verification branch.
+# Give each multi-image replay the hosted runner to itself.
 [[profile.hosted-ocr.overrides]]
 filter = '''package(=recognize) & binary(=riven_cycle) & (
   test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)

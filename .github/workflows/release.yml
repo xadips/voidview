@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       ocr_replay:
-        description: Include major-release OCR replay when running workspace CI
+        description: Include pinned OCR fixtures and corpus replay
         type: boolean
         default: false
   push:
@@ -72,7 +72,16 @@ jobs:
       packaging_checked: ${{ github.event_name == 'push' || inputs.platform == 'both' }}
       base: ${{ needs.preflight.outputs.base }}
       release_version: ${{ needs.preflight.outputs.version }}
-      ocr_replay: ${{ needs.preflight.outputs.ocr_replay == 'true' || inputs.ocr_replay == true }}
+      ocr_replay: ${{ needs.preflight.outputs.ocr_replay == 'true' || inputs.ocr_replay || inputs.platform == 'both' }}
+
+  candidate-ocr:
+    needs: preflight
+    if: >-
+      (github.event_name == 'push' && needs.preflight.outputs.ocr_replay != 'true') ||
+      (!inputs.verify && (inputs.platform == 'both' || inputs.ocr_replay))
+    uses: ./.github/workflows/ci.yml
+    with:
+      ocr_only: true
 
   windows-verify:
     needs: preflight
@@ -221,7 +230,12 @@ jobs:
         run: ./.github/release-windows.ps1 -Phase smoke
 
   assemble:
-    needs: [packaging-checks, linux, windows, windows-smoke]
+    needs: [packaging-checks, linux, windows, windows-smoke, verify, candidate-ocr]
+    if: >-
+      !cancelled() && !failure() &&
+      needs.packaging-checks.result == 'success' && needs.linux.result == 'success' &&
+      needs.windows.result == 'success' && needs.windows-smoke.result == 'success' &&
+      (needs.verify.result == 'success' || needs.candidate-ocr.result == 'success')
     runs-on: ubuntu-24.04
     outputs:
       artifact: ${{ steps.assets.outputs.artifact-id }}
