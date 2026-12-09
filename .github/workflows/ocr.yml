@@ -6,6 +6,7 @@ on:
     paths: &ocr-paths
       - '.github/workflows/ocr.yml'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/release.yml'
       - '.config/nextest.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -29,6 +30,10 @@ on:
       - 'crates/backends/src/test_fixtures.rs'
       - 'crates/backends/src/test_models.rs'
       - 'crates/platform/src/paths.rs'
+      - 'crates/runtime/src/kiosk_poller/**'
+      - 'crates/runtime/src/reward_session/**'
+      - 'crates/warframe-acquisition/src/catalog/reward.rs'
+      - 'crates/warframe-acquisition/src/relic_catalog.rs'
       - 'crates/warframe-domain/src/reward_names.rs'
       - 'xtask/src/fetch.rs'
   push:
