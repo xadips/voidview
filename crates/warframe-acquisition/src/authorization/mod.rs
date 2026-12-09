@@ -73,8 +73,7 @@ impl AuthorizationScanner {
             }
             let scan_len = region.len().min(preferred_remaining);
             let (_, skipped) = scan_range(
-                memory,
-                process,
+                target,
                 ScanRange::new(region, 0, scan_len),
                 &mut read_buffer,
                 &mut candidates,
@@ -194,8 +193,7 @@ impl AuthorizationScanner {
             if holds && !rescanned.contains(&region) {
                 rescanned.push(region);
                 let (read, rescan_skipped) = scan_range(
-                    target.memory,
-                    target.process,
+                    target,
                     ScanRange::whole(region),
                     read_buffer,
                     candidates,
@@ -241,8 +239,7 @@ impl AuthorizationScanner {
                 .min(cursor.range.len - overlap_start)
                 .min(remaining.saturating_add(prefix));
             let (read, skipped) = scan_range(
-                target.memory,
-                target.process,
+                target,
                 ScanRange::new(
                     cursor.range.region,
                     cursor.range.offset + overlap_start,
@@ -370,8 +367,7 @@ impl FallbackCursor {
 }
 
 fn scan_range(
-    memory: &dyn MemoryReader,
-    process: &GameProcess,
+    target: ScanTarget<'_>,
     range: ScanRange,
     read_buffer: &mut Zeroizing<Vec<u8>>,
     candidates: &mut CandidateAccumulator,
@@ -382,16 +378,23 @@ fn scan_range(
     let mut overlap = Zeroizing::new(Vec::with_capacity(CANDIDATE_OVERLAP));
     while consumed < range.len {
         let requested = chunk_size.min(range.len - consumed);
-        let absolute_offset = range
-            .offset
-            .checked_add(consumed)
-            .ok_or(AcquisitionError::MemoryReadFailed { pid: process.pid() })?;
+        let absolute_offset =
+            range
+                .offset
+                .checked_add(consumed)
+                .ok_or(AcquisitionError::MemoryReadFailed {
+                    pid: target.process.pid(),
+                })?;
         let address = range
             .region
             .start()
             .checked_add(absolute_offset as u64)
-            .ok_or(AcquisitionError::MemoryReadFailed { pid: process.pid() })?;
-        let read = memory.read_at(process, address, &mut read_buffer[..requested])?;
+            .ok_or(AcquisitionError::MemoryReadFailed {
+                pid: target.process.pid(),
+            })?;
+        let read = target
+            .memory
+            .read_at(target.process, address, &mut read_buffer[..requested])?;
         if read == 0 {
             skipped += (range.len - consumed) as u64;
             break;
@@ -400,9 +403,11 @@ fn scan_range(
         let mut window = Zeroizing::new(Vec::with_capacity(overlap.len() + read));
         window.extend_from_slice(&overlap);
         append_read_and_wipe(&mut window, read_buffer, read);
-        let window_start = address
-            .checked_sub(overlap.len() as u64)
-            .ok_or(AcquisitionError::MemoryReadFailed { pid: process.pid() })?;
+        let window_start = address.checked_sub(overlap.len() as u64).ok_or(
+            AcquisitionError::MemoryReadFailed {
+                pid: target.process.pid(),
+            },
+        )?;
         collect_candidates_at(&window, window_start, candidates);
 
         let keep = CANDIDATE_OVERLAP.min(window.len());
@@ -479,15 +484,17 @@ mod tests {
     }
 
     #[test]
-    fn selection_returns_the_highest_ranked_complete_candidate() {
+    fn a_different_login_object_blocks_three_url_copies() {
         let mut candidates = CandidateAccumulator::default();
         collect_candidates(LOGIN, &mut candidates);
         for offset in 0..3_u64 {
             collect_candidates_at(URL, offset, &mut candidates);
         }
 
-        let selected = select_candidate(candidates).unwrap();
-        assert_eq!(selected.account_id(), "00112233445566778899aabb");
+        assert!(matches!(
+            select_candidate(candidates),
+            Err(AcquisitionError::AuthorizationAmbiguous)
+        ));
     }
 
     #[test]
@@ -836,6 +843,13 @@ mod tests {
         format!(r#"{{"id":"{account}","Nonce":{nonce}}}"#).into_bytes()
     }
 
+    fn login_bytes_nonce_first(account: &str, nonce: &str) -> Vec<u8> {
+        format!(
+            r#"{{"CountrySubDivisionCode":"00","Nonce":{nonce},"BuildLabel":"synthetic","MatchmakingBuildId":"synthetic","CrossPlatformAllowed":true,"platformCDNs":[],"IRC":{{}},"HUB":{{}},"id":"{account}"}}"#
+        )
+        .into_bytes()
+    }
+
     fn url_bytes(account: &str, nonce: &str) -> Vec<u8> {
         format!(r#"?accountId={account}&nonce={nonce}&ct=synthetic"#).into_bytes()
     }
@@ -908,6 +922,72 @@ mod tests {
         );
 
         assert!(super::cross_rank_agreement(&candidates).is_none());
+    }
+
+    #[test]
+    fn nonce_before_id_selects_the_login_pair() {
+        let mut candidates = CandidateAccumulator::default();
+        collect_candidates_at(
+            &login_bytes_nonce_first(CURRENT_ACCOUNT, "123456789012345678"),
+            0,
+            &mut candidates,
+        );
+
+        let selected = select_candidate(candidates).unwrap();
+        assert_eq!(selected.account_id(), CURRENT_ACCOUNT);
+        assert_eq!(selected.nonce(), "123456789012345678");
+    }
+
+    #[test]
+    fn two_nonces_in_one_object_are_rejected() {
+        let mut candidates = CandidateAccumulator::default();
+        let bytes = format!(
+            r#"{{"Nonce":111111111111111111,"id":"{CURRENT_ACCOUNT}","Nonce":123456789012345678}}"#
+        );
+        collect_candidates_at(bytes.as_bytes(), 0, &mut candidates);
+
+        assert!(matches!(
+            select_candidate(candidates),
+            Err(AcquisitionError::AuthorizationNotFound)
+        ));
+    }
+
+    #[test]
+    fn a_nonce_in_another_object_is_not_the_login_pair() {
+        let mut candidates = CandidateAccumulator::default();
+        let bytes = format!(r#"{{"Nonce":111111111111111111}}{{"id":"{CURRENT_ACCOUNT}"}}"#);
+        collect_candidates_at(bytes.as_bytes(), 0, &mut candidates);
+
+        assert!(matches!(
+            select_candidate(candidates),
+            Err(AcquisitionError::AuthorizationNotFound)
+        ));
+    }
+
+    #[test]
+    fn a_following_object_nonce_does_not_replace_the_login_nonce() {
+        let mut candidates = CandidateAccumulator::default();
+        let bytes = format!(
+            r#"{{"Nonce":123456789012345678,"IRC":{{}},"HUB":{{}},"note":"end }} here","id":"{CURRENT_ACCOUNT}"}}{{"Nonce":111111111111111111}}"#
+        );
+        collect_candidates_at(bytes.as_bytes(), 0, &mut candidates);
+
+        let selected = select_candidate(candidates).unwrap();
+        assert_eq!(selected.account_id(), CURRENT_ACCOUNT);
+        assert_eq!(selected.nonce(), "123456789012345678");
+    }
+
+    #[test]
+    fn a_nested_id_does_not_take_the_outer_nonce() {
+        let mut candidates = CandidateAccumulator::default();
+        let bytes =
+            format!(r#"{{"Nonce":123456789012345678,"child":{{"id":"{CURRENT_ACCOUNT}"}}}}"#);
+        collect_candidates_at(bytes.as_bytes(), 0, &mut candidates);
+
+        assert!(matches!(
+            select_candidate(candidates),
+            Err(AcquisitionError::AuthorizationNotFound)
+        ));
     }
 
     #[test]
@@ -986,6 +1066,29 @@ mod tests {
                 super::Coverage {
                     complete: true,
                     skipped_bytes: 1024
+                },
+            ),
+            Err(AcquisitionError::AuthorizationUnconfirmed)
+        ));
+    }
+
+    #[test]
+    fn unfinished_login_singleton_stays_unconfirmed() {
+        let mut candidates = CandidateAccumulator::default();
+        record_pair(
+            &mut candidates,
+            CandidateRank::LoginResponse,
+            CURRENT_ACCOUNT,
+            "123456789012345678",
+            0,
+        );
+
+        assert!(matches!(
+            super::select_with_coverage(
+                candidates,
+                super::Coverage {
+                    complete: false,
+                    skipped_bytes: 0,
                 },
             ),
             Err(AcquisitionError::AuthorizationUnconfirmed)
@@ -1152,7 +1255,7 @@ mod tests {
     }
 
     #[test]
-    fn skipped_singleton_stays_unconfirmed() {
+    fn finished_login_singleton_survives_skipped_bytes() {
         let mut candidates = CandidateAccumulator::default();
         record_pair(
             &mut candidates,
@@ -1161,16 +1264,16 @@ mod tests {
             "123456789012345678",
             0,
         );
-        assert!(matches!(
-            super::select_with_coverage(
-                candidates,
-                super::Coverage {
-                    complete: true,
-                    skipped_bytes: 1
-                },
-            ),
-            Err(AcquisitionError::AuthorizationUnconfirmed)
-        ));
+        let selected = super::select_with_coverage(
+            candidates,
+            super::Coverage {
+                complete: true,
+                skipped_bytes: 1,
+            },
+        )
+        .unwrap();
+        assert_eq!(selected.account_id(), CURRENT_ACCOUNT);
+        assert_eq!(selected.nonce(), "123456789012345678");
     }
 
     #[test]
