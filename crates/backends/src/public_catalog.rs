@@ -246,6 +246,89 @@ mod tests {
     }
 
     #[test]
+    fn new_weapon_is_published_and_restored_across_manifest_generations() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = mockito::Server::new();
+        let index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&NAMES.join("\n")))
+            .expect(1)
+            .create();
+        let exports: Vec<_> = NAMES
+            .iter()
+            .zip(BODIES)
+            .map(|(name, body)| {
+                server
+                    .mock("GET", format!("/m/{name}").as_str())
+                    .with_body(body)
+                    .expect(1)
+                    .create()
+            })
+            .collect();
+        let source = PublicCatalogSource::new(dir.path().to_owned()).with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+        let mut first = CatalogIndex::default();
+        assert!(source.refresh(&mut first, &CancelToken::new(), 100).1);
+        assert!(first.resolve("/Lotus/Weapons/Future").is_none());
+        index.assert();
+        drop(index);
+
+        let names = [NAMES[0], "ExportWeapons_en.json!00_next", NAMES[2]];
+        let index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&names.join("\n")))
+            .expect(1)
+            .create();
+        let weapons = server.mock("GET", format!("/m/{}", names[1]).as_str())
+            .with_body(r#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/Future","name":"Future Weapon","productCategory":"LongGuns"}]}"#)
+            .expect(1).create();
+        let mut second = CatalogIndex::default();
+        let (read, success) = source.refresh(&mut second, &CancelToken::new(), 101);
+        assert!(success);
+        assert_eq!(read.unwrap().coverage, "00_a / 00_next / 00_c");
+        assert!(
+            second
+                .resolve("/Lotus/Weapons/Future")
+                .unwrap()
+                .masterable()
+        );
+        let mut offline = CatalogIndex::default();
+        assert!(source.apply_cached(&mut offline).is_some());
+        assert!(offline.resolve("/Lotus/Weapons/Future").is_some());
+        index.assert();
+        weapons.assert();
+        drop(index);
+        for export in exports {
+            export.assert();
+        }
+
+        let invalid_names = [NAMES[0], "ExportWeapons_en.json!00_invalid", NAMES[2]];
+        let _index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&invalid_names.join("\n")))
+            .expect(1)
+            .create();
+        let _invalid = server
+            .mock("GET", format!("/m/{}", invalid_names[1]).as_str())
+            .with_body(r#"{"ExportWeapons":[]}"#)
+            .expect(1)
+            .create();
+        let mut retained = CatalogIndex::default();
+        let (read, success) = source.refresh(&mut retained, &CancelToken::new(), 102);
+        assert!(!success);
+        assert_eq!(read.unwrap().coverage, "00_a / 00_next / 00_c");
+        assert!(retained.resolve("/Lotus/Weapons/Future").is_some());
+        let mut restored = CatalogIndex::default();
+        assert_eq!(
+            source.apply_cached(&mut restored).unwrap().coverage,
+            "00_a / 00_next / 00_c"
+        );
+        assert!(restored.resolve("/Lotus/Weapons/Future").is_some());
+    }
+
+    #[test]
     fn reuses_unchanged_manifests_and_keeps_last_good_generation() {
         let dir = tempfile::tempdir().unwrap();
         let mut server = mockito::Server::new();
