@@ -120,7 +120,19 @@ pub(super) fn table_evidence(
                 return Evidence {
                     rarity: from_str(rarity),
                     path: Some(path.to_owned()),
-                    image_name: None,
+                    image_name: {
+                        let images = source
+                            .into_iter()
+                            .flatten()
+                            .filter(|entry| {
+                                entry.0 == reward.name && entry.1 == path && entry.2 == count
+                            })
+                            .filter_map(|entry| validated_image(&entry.4))
+                            .collect::<std::collections::BTreeSet<_>>();
+                        (images.len() == 1)
+                            .then(|| images.into_iter().next())
+                            .flatten()
+                    },
                     conflict: false,
                 };
             }
@@ -218,6 +230,46 @@ mod tests {
         assert_eq!(
             table_evidence(&wrong_count, None)[1].rarity,
             Rarity::Unknown
+        );
+    }
+
+    #[test]
+    fn official_identity_uses_baseline_art_only_for_matching_reward() {
+        let path = "/Lotus/Types/Game/Projections/T2VoidProjectionABronze";
+        let index = |name: &str, reward_path: &str, count: u32| {
+            let records = serde_json::json!([{
+                "uniqueName": path, "name": "Meso D1 Intact",
+                "rewards": [{"item": {"name": name, "uniqueName": reward_path},
+                    "count": count, "rarity": "RARE", "chance": 2.0}]
+            }]);
+            RelicRewardIndex::from_wfcd_json(&serde_json::to_vec(&records).unwrap()).unwrap()
+        };
+        let valid = index(
+            "Lex Prime Blueprint",
+            "/Lotus/Types/Recipes/Weapons/LexPrimeBlueprint",
+            1,
+        );
+        let evidence = table_evidence(&valid.tables()[0], Some(&valid));
+        assert_eq!(evidence[0].rarity, Rarity::Rare);
+        assert_eq!(evidence[0].image_name.as_deref(), Some("LexPrime.png"));
+
+        let wrong_path = index(
+            "Lex Prime Blueprint",
+            "/Lotus/Types/Recipes/Weapons/DifferentBlueprint",
+            1,
+        );
+        assert_eq!(
+            table_evidence(&wrong_path.tables()[0], Some(&wrong_path))[0].image_name,
+            None
+        );
+        let wrong_count = index(
+            "2X Lex Prime Blueprint",
+            "/Lotus/Types/Recipes/Weapons/LexPrimeBlueprint",
+            2,
+        );
+        assert_eq!(
+            table_evidence(&wrong_count.tables()[0], Some(&wrong_count))[0].image_name,
+            None
         );
     }
 
