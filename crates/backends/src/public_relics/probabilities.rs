@@ -103,11 +103,13 @@ pub(super) fn resolve(
 mod tests {
     use super::*;
 
-    fn fixture() -> (
+    type Fixture = (
         Vec<OfficialRelicReward>,
         Vec<Option<String>>,
         Vec<(String, f64)>,
-    ) {
+    );
+
+    fn fixture() -> Fixture {
         let specs = [
             ("rare", "RARE", 10.0),
             ("same", "UNCOMMON", 20.0),
