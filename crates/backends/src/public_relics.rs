@@ -4,7 +4,6 @@ use merge::merge;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use crate::rivens::{Http, INDEX_MAX_COMPRESSED, INDEX_MAX_DECODED, decode_lzma};
 use runtime::CancelToken;
@@ -40,27 +39,9 @@ impl RelicCatalogSource for PublicRelics {
     fn fetch(&self) -> Result<Vec<u8>, CatalogFetch> {
         self.fetch_inner(&CancelToken::new())
     }
-    fn open_cancellable(
-        &self,
-        cancelled: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
-    ) -> Result<Box<dyn Read + Send>, CatalogFetch> {
-        let cancel = CancelToken::new();
-        let active = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let monitor_active = active.clone();
-        let monitor_cancel = cancel.clone();
-        let monitor = std::thread::spawn(move || {
-            while monitor_active.load(std::sync::atomic::Ordering::Acquire) {
-                if cancelled() {
-                    monitor_cancel.cancel();
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        });
-        let result = self.fetch_inner(&cancel);
-        active.store(false, std::sync::atomic::Ordering::Release);
-        let _ = monitor.join();
-        result.map(|body| Box::new(std::io::Cursor::new(body)) as Box<dyn Read + Send>)
+    fn open_cancellable(&self, cancel: &CancelToken) -> Result<Box<dyn Read + Send>, CatalogFetch> {
+        self.fetch_inner(cancel)
+            .map(|body| Box::new(std::io::Cursor::new(body)) as Box<dyn Read + Send>)
     }
 }
 
@@ -98,27 +79,47 @@ impl PublicRelics {
         let mut reused = false;
         let mut exports = Vec::new();
         let mut manifests = Vec::new();
+        let mut partial_names = false;
         for (position, name) in names.into_iter().enumerate() {
-            let manifest = riven::manifest_name(index, &format!("{name}_en.json"))
-                .ok_or(CatalogFetch::Unavailable)?;
-            let bytes = if let Some(payload) = cached.as_ref().and_then(|cache| {
-                (cache.manifests.get(position) == Some(&manifest))
-                    .then(|| cache.payloads.get(position))
-                    .flatten()
-            }) {
+            let manifest = riven::manifest_name(index, &format!("{name}_en.json"));
+            let prior = cached.as_ref().and_then(|cache| {
+                Some((
+                    cache.manifests.get(position)?,
+                    cache.payloads.get(position)?,
+                ))
+            });
+            let matching = prior.filter(|(old, _)| Some(old.as_str()) == manifest.as_deref());
+            let fetched = if let Some((_, payload)) = matching {
                 reused = true;
-                payload.as_bytes().to_vec()
-            } else {
+                Some(payload.as_bytes().to_vec())
+            } else if let Some(manifest) = &manifest {
                 self.http
                     .get(
                         &format!("{}{manifest}", endpoints.manifest),
                         16 * 1024 * 1024,
                         cancel,
                     )
-                    .map_err(|_| CatalogFetch::Unavailable)?
+                    .ok()
+            } else {
+                None
             };
-            manifests.push(manifest);
-            exports.push(bytes);
+            if cancel.is_cancelled() {
+                return Err(CatalogFetch::Unavailable);
+            }
+            if position >= 5 {
+                let (bytes, source_manifest, partial) = optional_export(
+                    name,
+                    manifest.as_deref(),
+                    fetched.as_deref(),
+                    prior.map(|(manifest, payload)| (manifest.as_str(), payload.as_str())),
+                );
+                partial_names |= partial;
+                manifests.push(source_manifest);
+                exports.push(bytes);
+            } else {
+                manifests.push(manifest.ok_or(CatalogFetch::Unavailable)?);
+                exports.push(fetched.ok_or(CatalogFetch::Unavailable)?);
+            }
         }
         let drops = crate::public_drops::source::fetch(&self.directory, cancel);
         let baseline = warframe_acquisition::RelicCatalogCache::new(&self.directory)
@@ -137,6 +138,11 @@ impl PublicRelics {
                 read.modified.as_deref().unwrap_or("date unknown")
             ),
             None => format!("{} · drop tables unavailable", manifests[0]),
+        };
+        let coverage = if partial_names {
+            format!("{coverage} · optional names incomplete")
+        } else {
+            coverage
         };
         let merged = match merge(
             &baseline,
@@ -164,5 +170,54 @@ impl PublicRelics {
             let _ = crate::regular_file::write_atomic(&cache_path, &bytes);
         }
         Ok(merged)
+    }
+}
+
+fn optional_export(
+    name: &str,
+    manifest: Option<&str>,
+    fetched: Option<&[u8]>,
+    prior: Option<(&str, &str)>,
+) -> (Vec<u8>, String, bool) {
+    let valid = |bytes: &[u8]| {
+        serde_json::from_slice::<serde_json::Value>(bytes)
+            .ok()
+            .and_then(|value| value.get(name)?.as_array().map(|_| ()))
+            .is_some()
+    };
+    if let Some(bytes) = fetched.filter(|bytes| valid(bytes)) {
+        return (
+            bytes.to_vec(),
+            manifest.unwrap_or_default().to_owned(),
+            false,
+        );
+    }
+    if let Some((old_manifest, payload)) = prior.filter(|(_, payload)| valid(payload.as_bytes())) {
+        return (payload.as_bytes().to_vec(), old_manifest.to_owned(), true);
+    }
+    (
+        format!("{{\"{name}\":[]}}").into_bytes(),
+        String::new(),
+        true,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_exports_fall_back_to_valid_cached_data_or_empty() {
+        let cached = r#"{"ExportSentinels":[{"name":"A"}]}"#;
+        let (bytes, revision, partial) =
+            optional_export("ExportSentinels", Some("new"), None, Some(("old", cached)));
+        assert_eq!(bytes, cached.as_bytes());
+        assert_eq!(revision, "old");
+        assert!(partial);
+        let (bytes, revision, partial) =
+            optional_export("ExportSentinels", Some("new"), Some(b"broken"), None);
+        assert_eq!(bytes, br#"{"ExportSentinels":[]}"#);
+        assert_eq!(revision, "");
+        assert!(partial);
     }
 }

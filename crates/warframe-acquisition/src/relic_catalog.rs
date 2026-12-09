@@ -95,6 +95,7 @@ impl RelicRewardIndex {
         let mut rewards = BTreeMap::new();
         let mut tables = Vec::new();
         let mut evidence = BTreeMap::new();
+        let mut ambiguous = BTreeSet::new();
         let mut missions = BTreeMap::new();
         let mut source_revision = None;
         for record in records {
@@ -124,10 +125,17 @@ impl RelicRewardIndex {
                 if let (Some(path), Some(rarity), Some(count)) =
                     (&reward.item.unique_name, &reward.rarity, reward.count)
                 {
-                    evidence.insert(
-                        (record.unique_name.clone(), reward.item.name.clone()),
-                        (path.clone(), count, rarity.clone()),
-                    );
+                    let key = (record.unique_name.clone(), reward.item.name.clone());
+                    let value = (path.clone(), count, rarity.clone());
+                    if evidence
+                        .get(&key)
+                        .is_some_and(|existing| existing != &value)
+                    {
+                        evidence.remove(&key);
+                        ambiguous.insert(key);
+                    } else if !ambiguous.contains(&key) {
+                        evidence.insert(key, value);
+                    }
                 }
             }
             tables.push(RelicDropTable {
@@ -246,7 +254,7 @@ impl RelicRecord {
                 .as_deref()
                 .is_none_or(|value| text(value, 512))
             && self.rewards.len() <= 32
-            && self.missions.len() <= 32
+            && self.missions.len() <= 512
             && self.missions.iter().all(|value| text(value, 256))
             && self.rewards.iter().all(|reward| {
                 text(&reward.item.name, 256)

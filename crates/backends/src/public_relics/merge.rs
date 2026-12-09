@@ -30,6 +30,7 @@ pub(super) fn merge(
     let relics = parse_official_relics(&exports[0]).map_err(|_| CatalogFetch::Unavailable)?;
     let families = reward_families(&relics);
     let names = reward_names(&rows, exports)?;
+    let mut budget = encoded_size(&rows)?;
     for relic in relics {
         let refinement = refinement(&relic.unique_name);
         let family_name = relic.name.strip_suffix(" Relic").unwrap_or(&relic.name);
@@ -82,15 +83,26 @@ pub(super) fn merge(
                 .iter()
                 .map(String::as_str)
                 .filter(|label| valid_name(label))
-                .take(32)
                 .collect()
         } else {
             Vec::new()
         };
         let display =
             refinement.map_or_else(|| relic.name.clone(), |level| format!("{name} {level}"));
+        let additions = encoded_size(&rewards)?
+            .saturating_add(encoded_size(&missions)?)
+            .saturating_add(128)
+            .saturating_add(relic.unique_name.len().saturating_mul(2))
+            .saturating_add(display.len().saturating_mul(2));
         if let Some(position) = paths.get(&relic.unique_name).copied() {
             let row = &mut rows[position];
+            let removed = encoded_size(&row.get("rewards"))?
+                .saturating_add(encoded_size(&row.get("missions"))?);
+            budget = budget.saturating_sub(removed).saturating_add(additions);
+            if budget > MAX_OUTPUT {
+                return Err(CatalogFetch::TooLarge);
+            }
+            row["name"] = json!(display);
             row["vaulted"] = if drops_current && !missions.is_empty() {
                 json!(false)
             } else {
@@ -99,6 +111,13 @@ pub(super) fn merge(
             row["rewards"] = json!(rewards);
             row["missions"] = json!(missions);
         } else {
+            if rows.len() >= 20_000 {
+                return Err(CatalogFetch::TooLarge);
+            }
+            budget = budget.saturating_add(additions);
+            if budget > MAX_OUTPUT {
+                return Err(CatalogFetch::TooLarge);
+            }
             paths.insert(relic.unique_name.clone(), rows.len());
             rows.push(
                 json!({"uniqueName": relic.unique_name, "name": display, "rewards": rewards, "missions": missions, "vaulted": if drops_current && !missions.is_empty() { Some(false) } else { None }}),
@@ -192,11 +211,35 @@ fn valid_path(value: &str) -> bool {
     value.starts_with("/Lotus/") && value.len() <= 512 && !value.chars().any(char::is_control)
 }
 
+const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+
+#[derive(Default)]
+struct Counter(usize);
+
+impl Write for Counter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        if self.0 > MAX_OUTPUT {
+            return Err(io::Error::other("relic projection exceeds size limit"));
+        }
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn encoded_size(value: &impl serde::Serialize) -> Result<usize, CatalogFetch> {
+    let mut counter = Counter::default();
+    serde_json::to_writer(&mut counter, value).map_err(|_| CatalogFetch::TooLarge)?;
+    Ok(counter.0)
+}
+
 struct BoundedOutput(Vec<u8>);
 
 impl Write for BoundedOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.0.len().saturating_add(bytes.len()) > 64 * 1024 * 1024 {
+        if self.0.len().saturating_add(bytes.len()) > MAX_OUTPUT {
             return Err(io::Error::other("relic projection exceeds size limit"));
         }
         self.0.extend_from_slice(bytes);
@@ -299,6 +342,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn projected_size_guard_stops_before_exceeding_limit() {
+        let mut counter = Counter(MAX_OUTPUT - 1);
+        assert!(counter.write_all(b"ab").is_err());
+    }
+
+    #[test]
     fn new_projection_uses_recipe_result_names_and_intrinsic_rarity() {
         let baseline = br#"[]"#;
         let exports = vec![
@@ -311,7 +360,14 @@ mod tests {
             br#"{"ExportUpgrades":[]}"#.to_vec(),
         ];
         let html = br#"<h3 id="missionRewards"><tr><th>Void/Hepit</th></tr><tr><td>Neo N99 Relic</td><td>Rare (6.25%)</td></tr><h3 id="relicRewards"><tr><th>Neo N99 Relic (Intact)</th></tr><tr><td>New Prime Blueprint</td><td>Common (25.33%)</td></tr><h3 id="keyRewards">"#;
-        let drops = DropTables::parse(html).unwrap();
+        let html = String::from_utf8(html.to_vec()).unwrap().replace(
+            "<h3 id=\"relicRewards\">",
+            &format!(
+                "{}<h3 id=\"relicRewards\">",
+                "<tr><td>Neo N99 Relic</td><td>Rare (6.25%)</td></tr>".repeat(39)
+            ),
+        );
+        let drops = DropTables::parse(html.as_bytes()).unwrap();
         let bytes = merge(baseline, &exports, Some(&drops), true, None).unwrap();
         let index = warframe_acquisition::RelicRewardIndex::from_wfcd_json(&bytes).unwrap();
         let path = "/Lotus/Types/Game/Projections/NewBronze";
@@ -322,6 +378,7 @@ mod tests {
         );
         assert_eq!(index.tables()[0].rewards[3].chance_percent, Some(25.33));
         assert_eq!(index.tables()[0].vaulted, Some(false));
+        assert_eq!(index.missions(path).len(), 40);
         let retained = merge(baseline, &exports, Some(&drops), false, None).unwrap();
         let retained = warframe_acquisition::RelicRewardIndex::from_wfcd_json(&retained).unwrap();
         assert_eq!(retained.tables()[0].vaulted, None);

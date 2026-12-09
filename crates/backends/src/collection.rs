@@ -85,9 +85,7 @@ impl RelicCatalogSource for CancellableRelics<'_> {
     fn open(&self) -> Result<Box<dyn std::io::Read + Send>, CatalogFetch> {
         let source = Arc::clone(&self.source);
         let cancel = self.cancel.clone();
-        open_catalog(self.cancel, move || {
-            source.open_cancellable(Arc::new(move || cancel.is_cancelled()))
-        })
+        open_catalog(self.cancel, move || source.open_cancellable(&cancel))
     }
 }
 

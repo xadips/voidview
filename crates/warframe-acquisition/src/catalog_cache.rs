@@ -24,7 +24,7 @@ pub trait RelicCatalogSource {
     }
     fn open_cancellable(
         &self,
-        _cancelled: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+        _cancelled: &runtime_api::CancelToken,
     ) -> Result<Box<dyn Read + Send>, CatalogFetch> {
         self.open()
     }

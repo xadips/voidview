@@ -160,6 +160,8 @@ impl DropTables {
                 let entries = result.locations.entry(relic.to_owned()).or_default();
                 if entries.len() < 512 {
                     entries.push(label);
+                } else if let Some(last) = entries.last_mut() {
+                    *last = "Additional sources omitted".to_owned();
                 }
             }
         }

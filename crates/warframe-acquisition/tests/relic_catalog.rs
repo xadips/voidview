@@ -91,3 +91,13 @@ fn artwork_accepts_only_safe_filenames_and_preserves_absence() {
             .all(|table| table.image_name.is_none())
     );
 }
+
+#[test]
+fn conflicting_reward_identity_is_not_exposed() {
+    let source = br#"[{"uniqueName":"/Lotus/Types/Game/Projections/TestBronze","name":"Lith T1 Intact","rewards":[{"item":{"name":"Same","uniqueName":"/Lotus/Items/A"},"rarity":"COMMON","count":1},{"item":{"name":"Same","uniqueName":"/Lotus/Items/B"},"rarity":"RARE","count":1}]}]"#;
+    let index = RelicRewardIndex::from_wfcd_json(source).unwrap();
+    assert_eq!(
+        index.reward_evidence("/Lotus/Types/Game/Projections/TestBronze", "Same"),
+        None
+    );
+}
