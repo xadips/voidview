@@ -71,6 +71,7 @@ impl PublicRelics {
             "ExportWeapons",
             "ExportSentinels",
             "ExportUpgrades",
+            "ExportCustoms",
         ];
         let cache_path = self.directory.join("public-relic-exports.json");
         let cached = reuse_cache

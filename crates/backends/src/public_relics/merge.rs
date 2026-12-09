@@ -13,7 +13,7 @@ pub(super) fn merge(
 ) -> Result<Vec<u8>, CatalogFetch> {
     let mut rows: Vec<Value> =
         serde_json::from_slice(baseline).map_err(|_| CatalogFetch::Unavailable)?;
-    if rows.len() > 20_000 || exports.len() != 7 {
+    if rows.len() > 20_000 || exports.len() != 8 {
         return Err(CatalogFetch::Unavailable);
     }
     rows.retain(|row| {
@@ -29,11 +29,15 @@ pub(super) fn merge(
         .collect();
     let relics = parse_official_relics(&exports[0]).map_err(|_| CatalogFetch::Unavailable)?;
     let families = reward_families(&relics);
+    let single_eterna = single_eterna(&relics);
     let names = reward_names(&rows, exports)?;
     let mut budget = encoded_size(&rows)?;
     for relic in relics {
         let refinement = refinement(&relic.unique_name);
         let family_name = relic.name.strip_suffix(" Relic").unwrap_or(&relic.name);
+        let published_refinement = refinement.or_else(|| {
+            (single_eterna && relic.name == "Requiem Eterna Relic").then_some("Intact")
+        });
         let unambiguous = families
             .get(&relic.name)
             .is_some_and(|signatures| signatures.len() == 1);
@@ -57,7 +61,7 @@ pub(super) fn merge(
             };
             let chance = if unambiguous {
                 drops.and_then(|table| {
-                    refinement.and_then(|level| table.chance(family_name, level, &label))
+                    published_refinement.and_then(|level| table.chance(family_name, level, &label))
                 })
             } else {
                 None
@@ -184,6 +188,14 @@ fn old_reward_matches(old: &Value, path: &str, count: u32, rarity: &str, label: 
             .is_some_and(|name| name.eq_ignore_ascii_case(label))
 }
 
+fn single_eterna(relics: &[warframe_acquisition::OfficialRelic]) -> bool {
+    relics
+        .iter()
+        .filter(|relic| relic.name == "Requiem Eterna Relic")
+        .count()
+        == 1
+}
+
 fn reward_families(
     relics: &[warframe_acquisition::OfficialRelic],
 ) -> BTreeMap<String, BTreeSet<Vec<(String, u32)>>> {
@@ -261,6 +273,7 @@ fn reward_names(
         "ExportWeapons",
         "ExportSentinels",
         "ExportUpgrades",
+        "ExportCustoms",
     ]) {
         let value: Value = serde_json::from_slice(bytes).map_err(|_| CatalogFetch::Unavailable)?;
         for item in value
@@ -348,6 +361,30 @@ mod tests {
     }
 
     #[test]
+    fn single_eterna_uses_intact_table_and_customs_resolve_recipe() {
+        let exports = vec![
+            br#"{"ExportRelicArcane":[{"uniqueName":"/Lotus/Types/Game/Projections/Eterna","name":"Requiem Eterna Relic","relicRewards":[{"rewardName":"/Lotus/StoreItems/Recipes/Collar","itemCount":1,"rarity":"RARE"}]}]}"#.to_vec(),
+            br#"{"ExportRecipes":[{"uniqueName":"/Lotus/Recipes/Collar","resultType":"/Lotus/Customs/Collar"}]}"#.to_vec(),
+            br#"{"ExportResources":[]}"#.to_vec(),
+            br#"{"ExportWarframes":[]}"#.to_vec(),
+            br#"{"ExportWeapons":[]}"#.to_vec(),
+            br#"{"ExportSentinels":[]}"#.to_vec(),
+            br#"{"ExportUpgrades":[]}"#.to_vec(),
+            br#"{"ExportCustoms":[{"uniqueName":"/Lotus/Customs/Collar","name":"Kavasa Prime Kubrow Collar"}]}"#.to_vec(),
+        ];
+        let html = br#"<h3 id="missionRewards"><h3 id="relicRewards"><tr><th>Requiem Eterna Relic (Intact)</th></tr><tr><td>Kavasa Prime Kubrow Collar Blueprint</td><td>Rare (2.00%)</td></tr><h3 id="keyRewards">"#;
+        let drops = DropTables::parse(html).unwrap();
+        let bytes = merge(b"[]", &exports, Some(&drops), true, None).unwrap();
+        let index = warframe_acquisition::RelicRewardIndex::from_wfcd_json(&bytes).unwrap();
+        assert_eq!(
+            index.tables()[0].rewards[0].name,
+            "Kavasa Prime Kubrow Collar Blueprint"
+        );
+        assert_eq!(index.tables()[0].rewards[0].chance_percent, Some(2.0));
+        assert_eq!(index.tables()[0].name, "Requiem Eterna Relic");
+    }
+
+    #[test]
     fn new_projection_uses_recipe_result_names_and_intrinsic_rarity() {
         let baseline = br#"[]"#;
         let exports = vec![
@@ -358,6 +395,7 @@ mod tests {
             br#"{"ExportWeapons":[]}"#.to_vec(),
             br#"{"ExportSentinels":[]}"#.to_vec(),
             br#"{"ExportUpgrades":[]}"#.to_vec(),
+            br#"{"ExportCustoms":[]}"#.to_vec(),
         ];
         let html = br#"<h3 id="missionRewards"><tr><th>Void/Hepit</th></tr><tr><td>Neo N99 Relic</td><td>Rare (6.25%)</td></tr><h3 id="relicRewards"><tr><th>Neo N99 Relic (Intact)</th></tr><tr><td>New Prime Blueprint</td><td>Common (25.33%)</td></tr><h3 id="keyRewards">"#;
         let html = String::from_utf8(html.to_vec()).unwrap().replace(
