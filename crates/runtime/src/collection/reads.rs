@@ -564,13 +564,13 @@ fn catalog_health(
             source: CatalogLoadSource::Network,
             fetched_unix,
             ..
-        }) => BackendHealth::new(HealthState::Ready, "Current WFCD catalog loaded")
+        }) => BackendHealth::new(HealthState::Ready, "Current public item catalog loaded")
             .with_last_success(Some(*fetched_unix)),
         Some(CatalogRead {
             source: CatalogLoadSource::StaleCache,
             fetched_unix,
             ..
-        }) => BackendHealth::new(HealthState::Degraded, "Using cached WFCD catalog")
+        }) => BackendHealth::new(HealthState::Degraded, "Using cached public item catalog")
             .with_last_success(Some(*fetched_unix)),
         None => BackendHealth::new(HealthState::Degraded, "Catalog status unavailable")
             .with_last_success(previous.last_success),

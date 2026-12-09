@@ -817,12 +817,12 @@ fn catalog_health(state: &CollectionState, now: u64) -> Option<BackendHealth> {
         Some(
             match items.catalog_via {
                 Some(Via::Network) => {
-                    BackendHealth::new(HealthState::Ready, "Current WFCD catalog loaded")
+                    BackendHealth::new(HealthState::Ready, "Current public item catalog loaded")
                 }
                 _ if fresh_cache => {
-                    BackendHealth::new(HealthState::Ready, "WFCD catalog loaded from cache")
+                    BackendHealth::new(HealthState::Ready, "Public item catalog loaded from cache")
                 }
-                _ => BackendHealth::new(HealthState::Degraded, "Using cached WFCD catalog"),
+                _ => BackendHealth::new(HealthState::Degraded, "Using cached public item catalog"),
             }
             .with_last_success(last),
         )

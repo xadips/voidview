@@ -104,6 +104,7 @@ fn datasets(slices: &Slices, now: u64) -> [Dataset; 6] {
     let collection = &slices.collection;
     let catalog = collection.catalog_freshness.clone();
     let relics = collection.relic_freshness.clone();
+    let legacy_relics = relics.coverage.as_deref() == Some("2026-07-24");
     let prices = collection.prices_freshness.clone();
     let mut export = riven(&slices.rivens.export);
     let [upgrades, weapons] = slices.rivens.export.export_modified_unix;
@@ -146,8 +147,16 @@ fn datasets(slices: &Slices, now: u64) -> [Dataset; 6] {
         },
         Dataset {
             name: "RELICS",
-            source: "DE Public Export and WFCD relics",
-            coverage_label: "source",
+            source: if legacy_relics {
+                "WFCD relics"
+            } else {
+                "DE Public Export and WFCD relics"
+            },
+            coverage_label: if legacy_relics {
+                "pinned snapshot"
+            } else {
+                "source"
+            },
             stale: stale(relics.success_unix, RELIC_CATALOG_MAX_AGE, now),
             data: relics,
         },
@@ -201,8 +210,11 @@ pub(crate) fn header_datasets(slices: &Slices, now: u64) -> [HeaderDataset; 6] {
         coverage: match (dataset.name, dataset.data.coverage.as_deref()) {
             ("BULK PLATINUM", Some(date)) => format!("Prices cover {date}"),
             ("BULK PLATINUM", None) if dataset.data.available => "Price coverage unknown".into(),
+            ("RELICS", Some(date)) if dataset.coverage_label == "pinned snapshot" => {
+                format!("Snapshot {date}")
+            }
             ("RELICS", Some(date)) => format!("Source {date}"),
-            ("RELICS", None) if dataset.data.available => "Snapshot date unknown".into(),
+            ("RELICS", None) if dataset.data.available => "Source coverage unknown".into(),
             ("RIVEN EXPORT", Some(_)) => {
                 let [upgrades, weapons] = slices.rivens.export.export_modified_unix;
                 let date =

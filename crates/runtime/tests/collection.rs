@@ -1818,7 +1818,7 @@ fn a_stale_cache_is_used_at_once_and_refetched_exactly_once() {
     }
     let health = session.health();
     assert_eq!(health.catalog.state, HealthState::Ready);
-    assert_eq!(health.catalog.message, "Current WFCD catalog loaded");
+    assert_eq!(health.catalog.message, "Current public item catalog loaded");
     assert_eq!(health.catalog.last_success, Some(NOW));
     assert_eq!(
         session.collection().item_catalog_source,
@@ -2048,7 +2048,7 @@ fn an_explicit_request_refetches_what_is_fresh() {
     }
     assert_eq!(
         session.health().catalog.message,
-        "Current WFCD catalog loaded"
+        "Current public item catalog loaded"
     );
 }
 
@@ -2198,7 +2198,7 @@ fn a_failed_relic_catalogue_degrades_the_catalog_row_without_losing_the_catalogu
         health
             .catalog
             .message
-            .contains("WFCD catalog loaded from cache")
+            .contains("Public item catalog loaded from cache")
     );
     assert!(session.collection().relic_catalog.is_none());
 }

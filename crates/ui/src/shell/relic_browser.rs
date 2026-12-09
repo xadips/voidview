@@ -37,8 +37,8 @@ fn source(freshness: &DatasetFreshness, collection: &CollectionSlice) -> &'stati
             .as_ref()
             .map(|catalog| catalog.source)
         {
-            Some(CatalogLoadSource::Network) => "WFCD catalogue",
-            Some(CatalogLoadSource::StaleCache) => "Cached WFCD catalogue",
+            Some(CatalogLoadSource::Network) => "Public relic catalogue",
+            Some(CatalogLoadSource::StaleCache) => "Cached public relic catalogue",
             None => "Catalogue unavailable",
         }
     }

@@ -176,8 +176,10 @@ impl State {
             "partial, lower-bound counts",
         );
         ui.set_relic_status(
-            format!("{availability} · {ownership} · Vaults: pinned catalogue · — incomplete")
-                .into(),
+            format!(
+                "{availability} · {ownership} · Vault availability: where known · — incomplete"
+            )
+            .into(),
         );
         ui.set_relic_page_label(
             crate::view::page_range(rows.len(), page, PAGE_SIZE, "relic", "relics").into(),
