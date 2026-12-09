@@ -1,5 +1,6 @@
 //! Public relic projections resolved against DE's item and recipe exports.
 mod merge;
+mod probabilities;
 use merge::merge;
 use serde::{Deserialize, Serialize};
 use std::io::Read;

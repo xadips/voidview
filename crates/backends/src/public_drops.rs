@@ -11,6 +11,7 @@ const MAX_CELL: usize = 256;
 pub(crate) struct DropTables {
     chances: BTreeMap<(String, String, String), Option<f64>>,
     locations: BTreeMap<String, Vec<String>>,
+    reward_rows: BTreeMap<(String, String), Vec<(String, f64)>>,
 }
 
 fn decode(text: &str) -> Option<String> {
@@ -138,7 +139,15 @@ impl DropTables {
                 }
             }
             if let Some((relic, refinement)) = &section {
-                let key = (relic.clone(), refinement.clone(), fields[0].to_lowercase());
+                let label = fields[0].to_lowercase();
+                let rows = result
+                    .reward_rows
+                    .entry((relic.clone(), refinement.clone()))
+                    .or_default();
+                if rows.len() < 33 {
+                    rows.push((label.clone(), chance));
+                }
+                let key = (relic.clone(), refinement.clone(), label);
                 result
                     .chances
                     .entry(key)
@@ -179,6 +188,12 @@ impl DropTables {
             .flatten()
     }
 
+    pub(crate) fn rewards(&self, relic: &str, refinement: &str) -> &[(String, f64)] {
+        self.reward_rows
+            .get(&(relic.to_owned(), refinement.to_owned()))
+            .map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn missions(&self, relic: &str) -> &[String] {
         self.locations.get(relic).map_or(&[], Vec::as_slice)
     }
@@ -207,6 +222,10 @@ mod tests {
             Some(25.33)
         );
         assert_eq!(data.chance("Lith A14", "Intact", "Test"), None);
+        assert_eq!(
+            data.rewards("Lith A14", "Intact")[1..],
+            [("test".into(), 2.0), ("test".into(), 3.0)]
+        );
         assert_eq!(data.missions("Lith A14").len(), 2);
         assert!(DropTables::parse(b"<tr>broken").is_none());
     }

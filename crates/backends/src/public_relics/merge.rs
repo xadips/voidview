@@ -1,3 +1,4 @@
+use super::probabilities;
 use crate::public_drops::DropTables;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,41 +46,15 @@ pub(super) fn merge(
             .get(&relic.unique_name)
             .and_then(|position| rows[*position].get("rewards"))
             .and_then(Value::as_array);
-        let same_identity = same_rewards(previous, &relic, &names);
-        let mut rewards = Vec::new();
-        for reward in &relic.relic_rewards {
-            let path = reward.reward_name.replace("/Lotus/StoreItems/", "/Lotus/");
-            let name = names.get(&path).cloned().unwrap_or_else(|| {
-                let tail = path.rsplit('/').next().unwrap_or("unknown");
-                let label: String = tail.chars().take(120).collect();
-                format!("Unknown reward ({label})")
-            });
-            let label = if reward.item_count > 1 {
-                format!("{}X {name}", reward.item_count)
-            } else {
-                name
-            };
-            let chance = if unambiguous {
-                drops.and_then(|table| {
-                    published_refinement.and_then(|level| table.chance(family_name, level, &label))
-                })
-            } else {
-                None
-            };
-            let chance = chance.or_else(|| {
-                if !unambiguous || !same_identity {
-                    return None;
-                }
-                previous?
-                    .iter()
-                    .find(|old| {
-                        old_reward_matches(old, &path, reward.item_count, &reward.rarity, &label)
-                    })?
-                    .get("chance")?
-                    .as_f64()
-            });
-            rewards.push(json!({"item": {"name": label, "uniqueName": path}, "chance": chance, "rarity": reward.rarity, "count": reward.item_count}));
-        }
+        let rewards = project_rewards(
+            &relic,
+            &names,
+            drops,
+            published_refinement,
+            family_name,
+            unambiguous,
+            previous,
+        );
         let name = family_name;
         let missions: Vec<&str> = if unambiguous {
             drops
@@ -131,6 +106,77 @@ pub(super) fn merge(
     let mut output = BoundedOutput(Vec::new());
     serde_json::to_writer(&mut output, &rows).map_err(|_| CatalogFetch::Unavailable)?;
     Ok(output.0)
+}
+
+fn project_rewards(
+    relic: &warframe_acquisition::OfficialRelic,
+    names: &BTreeMap<String, String>,
+    drops: Option<&DropTables>,
+    published_refinement: Option<&str>,
+    family_name: &str,
+    unambiguous: bool,
+    previous: Option<&Vec<Value>>,
+) -> Vec<Value> {
+    let same_identity = same_rewards(previous, relic, names);
+    let labels = probabilities::labels(&relic.relic_rewards, names);
+    let proof = if unambiguous {
+        drops.zip(published_refinement).and_then(|(table, level)| {
+            probabilities::resolve(
+                table.rewards(family_name, level),
+                &relic.relic_rewards,
+                &labels,
+            )
+        })
+    } else {
+        None
+    };
+    let mut rewards = Vec::new();
+    for (index, reward) in relic.relic_rewards.iter().enumerate() {
+        let path = reward.reward_name.replace("/Lotus/StoreItems/", "/Lotus/");
+        let name = names.get(&path).cloned().unwrap_or_else(|| {
+            let tail = path.rsplit('/').next().unwrap_or("unknown");
+            let label: String = tail.chars().take(120).collect();
+            format!("Unknown reward ({label})")
+        });
+        let label = if reward.item_count > 1 {
+            format!("{}X {name}", reward.item_count)
+        } else {
+            name
+        };
+        let chance = if unambiguous {
+            proof.as_ref().map(|values| values[index]).or_else(|| {
+                let repeated = labels
+                    .iter()
+                    .filter(|candidate| candidate.as_deref() == Some(label.to_lowercase().as_str()))
+                    .count()
+                    > 1;
+                if repeated {
+                    None
+                } else {
+                    drops.and_then(|table| {
+                        published_refinement
+                            .and_then(|level| table.chance(family_name, level, &label))
+                    })
+                }
+            })
+        } else {
+            None
+        };
+        let chance = chance.or_else(|| {
+            if !unambiguous || !same_identity {
+                return None;
+            }
+            previous?
+                .iter()
+                .find(|old| {
+                    old_reward_matches(old, &path, reward.item_count, &reward.rarity, &label)
+                })?
+                .get("chance")?
+                .as_f64()
+        });
+        rewards.push(json!({"item": {"name": label, "uniqueName": path}, "chance": chance, "rarity": reward.rarity, "count": reward.item_count}));
+    }
+    rewards
 }
 
 fn same_rewards(
