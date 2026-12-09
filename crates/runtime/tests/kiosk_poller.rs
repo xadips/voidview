@@ -221,6 +221,7 @@ impl Rig {
                 source: warframe_acquisition::CatalogLoadSource::Network,
                 fetched_unix: 1,
                 snapshot_date: None,
+                requires_refresh: false,
             }));
             fake.hold_fetches(true);
         }
@@ -1346,6 +1347,7 @@ fn failed_or_panicked_relic_fetch_reports_failure_and_recovers_after_refresh() {
                 source: warframe_acquisition::CatalogLoadSource::Network,
                 fetched_unix: 1,
                 snapshot_date: None,
+                requires_refresh: false,
             }));
         let _ = rig.runtime.dispatch(CollectionIntent::RefreshItemData);
         wait_until("kiosk starts after successful refresh", || {

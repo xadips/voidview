@@ -62,6 +62,11 @@ impl MarketPriceSource for Unavailable {
     }
 }
 
+fn relic_cache_requires_upgrade(source: Option<&str>, revision: Option<&str>) -> bool {
+    source == Some("DE Public Export")
+        && !revision.is_some_and(|value| value.starts_with("ExportRelicArcane_en.json!"))
+}
+
 struct CancellableRelics<'a> {
     source: Arc<dyn RelicCatalogSource + Send + Sync>,
     cancel: &'a CancelToken,
@@ -412,11 +417,16 @@ impl ItemData for LiveItemData {
         let load = self.relics.load_cached().ok()?;
         let snapshot_date = load.snapshot_date().map(str::to_owned);
         let fetched_unix = load.fetched_unix();
+        let requires_refresh = relic_cache_requires_upgrade(
+            self.relic_source.snapshot_date(),
+            snapshot_date.as_deref(),
+        );
         Some(RelicCatalogRead {
             index: Arc::new(load.into_index()),
             source: CatalogLoadSource::StaleCache,
             fetched_unix,
             snapshot_date,
+            requires_refresh,
         })
     }
 
@@ -463,11 +473,16 @@ impl ItemData for LiveItemData {
         let source = load.source();
         let fetched_unix = load.fetched_unix();
         let snapshot_date = load.snapshot_date().map(str::to_owned);
+        let requires_refresh = relic_cache_requires_upgrade(
+            self.relic_source.snapshot_date(),
+            snapshot_date.as_deref(),
+        );
         Ok(RelicCatalogRead {
             index: Arc::new(load.into_index()),
             source,
             fetched_unix,
             snapshot_date,
+            requires_refresh,
         })
     }
 
@@ -1057,6 +1072,22 @@ mod tests {
             PriceLookup::Unavailable
         );
         assert_eq!(requests.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn official_relic_cache_migrates_legacy_revisions_without_affecting_custom_sources() {
+        for revision in [None, Some("2026-07-24"), Some("2026-11-01")] {
+            assert!(relic_cache_requires_upgrade(
+                Some("DE Public Export"),
+                revision
+            ));
+            assert!(!relic_cache_requires_upgrade(None, revision));
+            assert!(!relic_cache_requires_upgrade(Some("custom"), revision));
+        }
+        assert!(!relic_cache_requires_upgrade(
+            Some("DE Public Export"),
+            Some("ExportRelicArcane_en.json!revision · drop tables checked")
+        ));
     }
 
     #[test]

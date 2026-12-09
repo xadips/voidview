@@ -238,12 +238,18 @@ impl FakeBackend {
         self.with_item_data()
     }
 
+    pub fn with_cached_relic_read(self, read: RelicCatalogRead) -> Self {
+        *lock(&self.items.cached_relics) = Some(read);
+        self.with_item_data()
+    }
+
     pub fn with_cached_relic_catalog(self, index: RelicRewardIndex, fetched_unix: u64) -> Self {
         *lock(&self.items.cached_relics) = Some(RelicCatalogRead {
             index: Arc::new(index),
             source: CatalogLoadSource::StaleCache,
             fetched_unix,
             snapshot_date: None,
+            requires_refresh: false,
         });
         self.with_item_data()
     }

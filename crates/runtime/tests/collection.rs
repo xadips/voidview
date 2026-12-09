@@ -523,6 +523,7 @@ fn relic_read(fetched_unix: u64, source: CatalogLoadSource) -> RelicCatalogRead 
         source,
         fetched_unix,
         snapshot_date: None,
+        requires_refresh: false,
     }
 }
 
@@ -2229,6 +2230,26 @@ fn a_failed_dump_keeps_the_cached_prices_and_without_a_table_fails() {
     wait_until("no table at all", || {
         bare.health().prices.state == HealthState::Failed
     });
+}
+
+#[test]
+fn fresh_legacy_relic_cache_is_refreshed_without_losing_its_timestamp() {
+    let mut read = relic_read(NOW - HOUR, CatalogLoadSource::StaleCache);
+    read.requires_refresh = true;
+    let fake = all_item_data_fake()
+        .with_cached_catalog(catalog(DUCAT_CATALOG), NOW - HOUR)
+        .with_cached_relic_read(read)
+        .with_cached_prices(current_table(DUMP));
+    fake.script_relic_catalog(Err(BackendError::Unavailable("offline".into())));
+    let session = Session::start(fake);
+    wait_until("legacy relic refresh", || {
+        session.fake.fetch_count(ItemKind::Relics) == 1
+            && session.collection().relic_freshness.failed
+    });
+    assert_eq!(
+        session.collection().relic_freshness.success_unix,
+        Some(NOW - HOUR)
+    );
 }
 
 #[test]

@@ -439,6 +439,7 @@ mod tests {
             source: CatalogLoadSource::Network,
             fetched_unix: 1,
             snapshot_date: None,
+            requires_refresh: false,
         });
     }
     #[test]

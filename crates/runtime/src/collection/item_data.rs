@@ -49,6 +49,8 @@ pub struct RelicCatalogRead {
     pub source: CatalogLoadSource,
     pub fetched_unix: u64,
     pub snapshot_date: Option<String>,
+    /// A production cache predates the official export and must be refreshed.
+    pub requires_refresh: bool,
 }
 
 impl PartialEq for RelicCatalogRead {
@@ -57,6 +59,7 @@ impl PartialEq for RelicCatalogRead {
             && self.source == other.source
             && self.fetched_unix == other.fetched_unix
             && self.snapshot_date == other.snapshot_date
+            && self.requires_refresh == other.requires_refresh
     }
 }
 
@@ -309,8 +312,7 @@ fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
     match kind {
         ItemKind::Catalog => catalog_is_stale(state.items.catalog_stamp, now),
         ItemKind::Relics => state.items.relics.as_ref().is_none_or(|read| {
-            read.snapshot_date.as_deref() == Some("2026-07-24")
-                || older(Some(read.fetched_unix), now, RELIC_CATALOG_MAX_AGE)
+            read.requires_refresh || older(Some(read.fetched_unix), now, RELIC_CATALOG_MAX_AGE)
         }),
         ItemKind::Recipes => older(
             state.items.recipes.as_ref().map(|r| r.fetched_unix),

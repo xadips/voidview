@@ -1187,6 +1187,7 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
         source: CatalogLoadSource::Network,
         fetched_unix: 10,
         snapshot_date: None,
+        requires_refresh: false,
     }));
     load.invoke_accessible_default_action();
     let deadline = Instant::now() + Duration::from_secs(10);
