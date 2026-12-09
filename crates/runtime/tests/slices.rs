@@ -324,6 +324,7 @@ fn a_read_can_bring_the_catalogue() {
             index: Some(catalog()),
             source: CatalogLoadSource::Network,
             fetched_unix: 100,
+            coverage: None,
         }),
         ..saved(vec![item(SKANA, "Skana", Category::Weapon, 1, false)])
     });
@@ -462,6 +463,7 @@ fn network_catalog(fetched_unix: u64) -> Option<CatalogRead> {
         index: None,
         source: CatalogLoadSource::Network,
         fetched_unix,
+        coverage: None,
     })
 }
 
@@ -502,6 +504,7 @@ fn successful_refresh_atomically_replaces_snapshot_and_reports_catalog_freshness
             index: None,
             source: CatalogLoadSource::StaleCache,
             fetched_unix: 123,
+            coverage: None,
         }),
     ));
 

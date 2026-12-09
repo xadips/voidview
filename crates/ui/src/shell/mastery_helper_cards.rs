@@ -105,6 +105,9 @@ pub(super) fn part_card(
     } else if !part.foundry_complete {
         status.push_str(" · Foundry unknown");
     }
+    if part.trade_unknown && part.missing != Some(0) {
+        status.push_str(" · trade status unknown");
+    }
     if part.tradable && part.missing != Some(0) {
         match part.unit_price {
             Some(price) => status.push_str(&format!(" · cached estimate {price} Platinum each")),
@@ -169,6 +172,7 @@ mod tests {
             missing: Some(2),
             unit_price: None,
             tradable: true,
+            trade_unknown: false,
         };
         let holdings = |complete: bool, with_rows: bool| RelicHoldings {
             absence_known: complete,

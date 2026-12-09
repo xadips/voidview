@@ -488,6 +488,7 @@ pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: 
         index: Some(index),
         source,
         fetched_unix,
+        coverage,
     }) = catalog.as_ref()
         && state
             .items
@@ -498,6 +499,7 @@ pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: 
             Arc::clone(index),
             Some(*fetched_unix),
             item_data::Via::from(*source),
+            coverage.clone(),
         );
     }
     state.set_raw(read.rows);

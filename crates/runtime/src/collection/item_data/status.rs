@@ -35,7 +35,7 @@ impl ItemDataState {
                 catalog_available,
                 self.catalog_stamp,
                 self.catalog_error.is_some(),
-                None,
+                self.catalog_coverage.clone(),
             ),
             ItemKind::Relics => (
                 self.relics.is_some(),

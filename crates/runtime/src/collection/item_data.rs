@@ -15,18 +15,17 @@ use crate::intent::{IntentError, IntentId, Outcome};
 use crate::model::{BackendError, BackendHealth, HealthState};
 use crate::worker::{CancelToken, Capability};
 
+mod catalog_projection;
 mod observation;
 mod status;
 pub(crate) use observation::on_catalog_observation;
 pub use status::{DatasetAttempt, DatasetFreshness, PERSISTED_FAILURE};
 
-/// How old the moving WFCD catalogue may be before it is refetched. A new Prime Access moves
-/// ducats and adds items every few weeks; a read that needs a newer item brings its own catalogue.
-pub const CATALOG_MAX_AGE: u64 = 7 * 24 * 3600;
+/// Check for new public equipment and recipe manifests every six hours.
+pub const CATALOG_MAX_AGE: u64 = 6 * 3600;
 
-/// How old the relic catalogue may be. Its URL is pinned to a commit, so the content cannot change;
-/// the bound only picks up a release that moves the pin.
-pub const RELIC_CATALOG_MAX_AGE: u64 = 30 * 24 * 3600;
+/// Check for updated public relic data every six hours.
+pub const RELIC_CATALOG_MAX_AGE: u64 = 6 * 3600;
 
 /// What the collection's price health says about a checked price that could not be saved.
 const CHECKED_PRICES_UNSAVED: &str = "Checked prices could not be saved for the next start";
@@ -265,6 +264,8 @@ pub(super) struct ItemDataState {
     refreshed: BTreeSet<ItemKind>,
     requests: Vec<Request>,
     catalog_stamp: Option<u64>,
+    catalog_coverage: Option<String>,
+    base_catalog: Option<Arc<CatalogIndex>>,
     catalog_via: Option<Via>,
     catalog_error: Option<String>,
     pub(super) ducats: Option<Arc<DucatTable>>,
@@ -281,27 +282,6 @@ pub(super) struct ItemDataState {
     /// Unix seconds of the last price load that succeeded.
     prices_ok: Option<u64>,
     pub(super) passes: u64,
-}
-
-impl CollectionState {
-    /// Holds `index` as the catalogue; `stamp` is when it was fetched, if known.
-    pub(super) fn install_catalog(
-        &mut self,
-        index: Arc<CatalogIndex>,
-        stamp: Option<u64>,
-        via: Via,
-    ) {
-        self.items.catalog_stamp = stamp;
-        self.items.catalog_via = Some(via);
-        if self
-            .catalog
-            .as_ref()
-            .is_none_or(|held| !Arc::ptr_eq(held, &index))
-        {
-            self.items.ducats = Some(Arc::new(index.ducat_table()));
-            self.catalog = Some(index);
-        }
-    }
 }
 
 fn now(backend: &Arc<dyn InventoryBackend>) -> u64 {
@@ -328,11 +308,10 @@ fn older(stamp: Option<u64>, now: u64, max: u64) -> bool {
 fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
     match kind {
         ItemKind::Catalog => catalog_is_stale(state.items.catalog_stamp, now),
-        ItemKind::Relics => older(
-            state.items.relics.as_ref().map(|r| r.fetched_unix),
-            now,
-            RELIC_CATALOG_MAX_AGE,
-        ),
+        ItemKind::Relics => state.items.relics.as_ref().is_none_or(|read| {
+            read.snapshot_date.as_deref() == Some("2026-07-24")
+                || older(Some(read.fetched_unix), now, RELIC_CATALOG_MAX_AGE)
+        }),
         ItemKind::Recipes => older(
             state.items.recipes.as_ref().map(|r| r.fetched_unix),
             now,
@@ -426,13 +405,14 @@ pub(super) fn on_cached(
         CachedValue::Catalog(Some(CatalogRead {
             index: Some(index),
             fetched_unix,
+            coverage,
             ..
         })) if state
             .items
             .catalog_stamp
             .is_none_or(|held| fetched_unix > held) =>
         {
-            state.install_catalog(index, Some(fetched_unix), Via::Cache);
+            state.install_catalog(index, Some(fetched_unix), Via::Cache, coverage);
             state.describe();
         }
         CachedValue::Relics(Some(read)) if state.items.relics.is_none() => {
@@ -440,6 +420,7 @@ pub(super) fn on_cached(
         }
         CachedValue::Recipes(Some(read)) if state.items.recipes.is_none() => {
             state.items.recipes = Some(read);
+            state.merge_recipe_components();
         }
         CachedValue::Prices(Some(table)) if state.items.prices.is_none() => {
             state.items.prices_ok = table.fetched_unix();
@@ -694,6 +675,7 @@ pub(super) fn on_fetched(
         }
         Fetched::Recipes(Ok(read)) => {
             state.items.recipes = Some(read);
+            state.merge_recipe_components();
             state.items.recipes_error = None;
             None
         }

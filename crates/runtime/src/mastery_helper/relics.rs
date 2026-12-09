@@ -87,12 +87,7 @@ impl Routes {
 /// item's own blueprint is a different item from the built equipment consumed by a recipe.
 fn canonical<'a>(catalog: &'a CatalogIndex, path: &'a str) -> &'a str {
     catalog.part_parent(path).map_or(path, |(_, slot)| {
-        if slot.kind == ComponentKind::Part
-            && slot
-                .path
-                .strip_suffix("Component")
-                .is_some_and(|stem| path.strip_suffix("Blueprint") == Some(stem))
-        {
+        if slot.kind == ComponentKind::Part {
             &slot.path
         } else {
             path

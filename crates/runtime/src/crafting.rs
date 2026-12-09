@@ -229,18 +229,22 @@ impl<'a> Projector<'a> {
     }
 
     fn name(&self, path: &str, fallback: &str) -> String {
-        self.catalog
-            .and_then(|catalog| catalog.resolve(path))
-            .map_or_else(
-                || fallback.to_owned(),
-                |metadata| {
-                    if metadata.name() == "Blueprint" && fallback.ends_with("Blueprint") {
-                        fallback.to_owned()
-                    } else {
-                        metadata.name().to_owned()
-                    }
-                },
-            )
+        let name = self.catalog.and_then(|catalog| {
+            catalog
+                .resolve(path)
+                .map(|metadata| metadata.name())
+                .or_else(|| catalog.component_name(path))
+        });
+        name.map_or_else(
+            || fallback.to_owned(),
+            |name| {
+                if name == "Blueprint" && fallback.ends_with("Blueprint") {
+                    fallback.to_owned()
+                } else {
+                    name.to_owned()
+                }
+            },
+        )
     }
 
     fn complete(&self, category: Option<&str>, blueprint: bool) -> bool {

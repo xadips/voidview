@@ -74,7 +74,7 @@ impl CollectionState {
             ..Self::default()
         };
         if let Some(index) = catalog {
-            state.install_catalog(index, None, item_data::Via::Cache);
+            state.install_catalog(index, None, item_data::Via::Cache, None);
         }
         state.set_raw(saved.rows);
         state.refresh_view();

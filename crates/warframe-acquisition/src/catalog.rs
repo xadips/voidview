@@ -5,6 +5,7 @@ mod artwork;
 mod checklist;
 mod companion;
 mod equipment;
+mod public_export;
 mod reward;
 mod validation;
 mod wiki;
@@ -144,6 +145,7 @@ pub struct CatalogIndex {
     items: BTreeMap<String, CatalogMetadata>,
     component_art: BTreeMap<String, Option<String>>,
     component_names: BTreeMap<String, Option<String>>,
+    public_component_ducats: BTreeMap<String, u32>,
     component_wiki_owners: BTreeMap<String, Option<String>>,
     item_wiki_urls: BTreeMap<String, Option<String>>,
     inventory_weapon_sections: BTreeMap<String, Option<InventoryWeaponSection>>,
@@ -155,6 +157,8 @@ pub struct CatalogIndex {
     /// Real WFCD item and component paths, excluding synthetic inventory aliases.
     classified_paths: BTreeSet<String>,
     recipes: BTreeMap<String, Recipe>,
+    public_recipe_parents: BTreeSet<String>,
+    public_recipe_items: BTreeSet<String>,
     /// Ordinary equipment projections used only by the mastery helper.
     helper_recipes: BTreeMap<String, Recipe>,
     /// Exact market names for ordinary tradable weapon slots. Conflicting parents are unknown.

@@ -198,3 +198,220 @@ fn older_fallback_does_not_displace_current_held_index() {
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
+
+#[test]
+fn repeated_public_only_refreshes_publish_and_restore_newer_items() {
+    fn compressed(text: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        lzma_rs::lzma_compress(&mut std::io::BufReader::new(text.as_bytes()), &mut bytes).unwrap();
+        bytes
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let frames = "ExportWarframes_en.json!00_a";
+    let next_frames = "ExportWarframes_en.json!00_b";
+    let weapons = "ExportWeapons_en.json!00_c";
+    let resources = "ExportResources_en.json!00_d";
+    let old_index = server
+        .mock("GET", "/index")
+        .with_status(200)
+        .with_body(compressed(&[frames, weapons, resources].join("\n")))
+        .create();
+    let _frames = server.mock("GET", format!("/m/{frames}").as_str()).with_body(
+        r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/Old","name":"Old","productCategory":"Suits"}]}"#).create();
+    let _weapons = server.mock("GET", format!("/m/{weapons}").as_str()).with_body(
+        r#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/Old","name":"Weapon","productCategory":"LongGuns"}]}"#).create();
+    let _resources = server
+        .mock("GET", format!("/m/{resources}").as_str())
+        .with_body(r#"{"ExportResources":[{"uniqueName":"/Lotus/Items/A","name":"Material"}]}"#)
+        .create();
+    let calls = Arc::default();
+    let mut data = live(dir.path(), vec![], &calls).with_clock(|| 100);
+    data.recipes_enabled = true;
+    data.public_catalog = crate::public_catalog::PublicCatalogSource::new(dir.path().to_owned())
+        .with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+    let cancel = CancelToken::new();
+    let first = data.fetch_catalog(100, &cancel).unwrap();
+    assert_eq!(first.source, CatalogLoadSource::StaleCache);
+    assert_eq!(first.fetched_unix, 100);
+    assert!(
+        first
+            .index
+            .as_ref()
+            .unwrap()
+            .resolve("/Lotus/Powersuits/Old")
+            .is_some()
+    );
+    drop(old_index);
+    let _new_index = server
+        .mock("GET", "/index")
+        .with_status(200)
+        .with_body(compressed(&[next_frames, weapons, resources].join("\n")))
+        .create();
+    let _new_frames = server.mock("GET", format!("/m/{next_frames}").as_str()).with_body(
+        r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/New","name":"New","productCategory":"Suits"}]}"#).create();
+    let second = data.fetch_catalog(100, &cancel).unwrap();
+    assert!(second.fetched_unix > first.fetched_unix);
+    assert!(
+        second
+            .index
+            .as_ref()
+            .unwrap()
+            .resolve("/Lotus/Powersuits/New")
+            .is_some()
+    );
+    let restored = LiveItemData::offline(dir.path(), dir.path())
+        .cached_catalog()
+        .unwrap();
+    assert_eq!(restored.fetched_unix, second.fetched_unix);
+    assert!(
+        restored
+            .index
+            .unwrap()
+            .resolve("/Lotus/Powersuits/New")
+            .is_some()
+    );
+}
+
+#[test]
+fn restarted_combined_catalog_uses_the_public_check_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let names = [
+        "ExportWarframes_en.json!00_a",
+        "ExportWeapons_en.json!00_b",
+        "ExportResources_en.json!00_c",
+    ];
+    let mut compressed = Vec::new();
+    lzma_rs::lzma_compress(
+        &mut std::io::BufReader::new(names.join("\n").as_bytes()),
+        &mut compressed,
+    )
+    .unwrap();
+    let _index = server.mock("GET", "/index").with_body(compressed).create();
+    let _frames = server.mock("GET", format!("/m/{}", names[0]).as_str()).with_body(r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/New","name":"New","productCategory":"Suits"}]}"#).create();
+    let _weapons = server.mock("GET", format!("/m/{}", names[1]).as_str()).with_body(r#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/New","name":"Weapon","productCategory":"LongGuns"}]}"#).create();
+    let _resources = server
+        .mock("GET", format!("/m/{}", names[2]).as_str())
+        .with_body(r#"{"ExportResources":[{"uniqueName":"/Lotus/Items/A","name":"Material"}]}"#)
+        .create();
+    let calls = Arc::default();
+    let mut data = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 1_000_000);
+    data.recipes_enabled = true;
+    data.public_catalog =
+        crate::public_catalog::PublicCatalogSource::new(dir.path().join("catalog")).with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+    data.fetch_catalog(1_000_000, &CancelToken::new()).unwrap();
+    data.public_catalog.refresh(
+        &mut warframe_acquisition::CatalogIndex::default(),
+        &CancelToken::new(),
+        1_025_200,
+    );
+    drop(data);
+    let mut restarted = live(dir.path(), vec![], &calls).with_clock(|| 1_025_200);
+    restarted.recipes_enabled = true;
+    let cached = restarted.cached_catalog().unwrap();
+    assert_eq!(cached.fetched_unix, 1_025_200);
+    assert_eq!(cached.coverage.as_deref(), Some("00_a / 00_b / 00_c"));
+    drop(_index);
+    let next_names = ["ExportWarframes_en.json!00_next", names[1], names[2]];
+    let mut compressed = Vec::new();
+    lzma_rs::lzma_compress(
+        &mut std::io::BufReader::new(next_names.join("\n").as_bytes()),
+        &mut compressed,
+    )
+    .unwrap();
+    let _next_index = server.mock("GET", "/index").with_body(compressed).create();
+    let _next_frames = server.mock("GET", format!("/m/{}", next_names[0]).as_str()).with_body(r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/Next","name":"Next","productCategory":"Suits"}]}"#).create();
+    let mut partial =
+        live(dir.path(), vec![Err(CatalogFetch::Unavailable)], &calls).with_clock(|| 1_700_000);
+    partial.recipes_enabled = true;
+    partial.public_catalog =
+        crate::public_catalog::PublicCatalogSource::new(dir.path().join("catalog")).with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+    let read = partial
+        .fetch_catalog(1_700_000, &CancelToken::new())
+        .unwrap();
+    assert_eq!(read.source, CatalogLoadSource::StaleCache);
+    assert!(read.fetched_unix > cached.fetched_unix);
+    assert_eq!(read.coverage.as_deref(), Some("00_next / 00_b / 00_c"));
+    assert!(
+        read.index
+            .unwrap()
+            .resolve("/Lotus/Powersuits/Next")
+            .is_some()
+    );
+}
+
+#[test]
+fn existing_wfcd_cache_without_public_generation_requests_backfill() {
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::default();
+    let data = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 1_000_000);
+    data.fetch_catalog(1_000_000, &CancelToken::new()).unwrap();
+
+    let mut restarted = live(dir.path(), vec![], &calls).with_clock(|| 1_000_000);
+    restarted.recipes_enabled = true;
+    let read = restarted.cached_catalog().unwrap();
+    assert!(
+        read.index
+            .unwrap()
+            .resolve("/Lotus/Weapons/Tenno/Rifle/Braton")
+            .is_some()
+    );
+    assert!(runtime::collection::catalog_is_stale(
+        Some(read.fetched_unix),
+        1_000_000
+    ));
+}
+
+#[test]
+fn cancel_during_public_export_finishes_the_catalog_observation() {
+    use runtime::collection::CatalogObservation;
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let (entered, waiting) = mpsc::sync_channel(0);
+    let (release, blocked) = mpsc::sync_channel(0);
+    let blocked = Mutex::new(blocked);
+    let _index = server
+        .mock("GET", "/index")
+        .with_status(200)
+        .with_chunked_body(move |_| {
+            let _ = entered.send(());
+            let _ = blocked.lock().unwrap().recv();
+            Ok(())
+        })
+        .create();
+    let calls = Arc::default();
+    let mut data = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 100);
+    data.recipes_enabled = true;
+    data.public_catalog = crate::public_catalog::PublicCatalogSource::new(dir.path().to_owned())
+        .with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+    let cancel = CancelToken::new();
+    let (events, received) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let task = scope.spawn(|| {
+            data.fetch_catalog_tracked(100, &cancel, &|event| {
+                events.send(event).unwrap();
+            })
+        });
+        waiting.recv_timeout(Duration::from_secs(30)).unwrap();
+        cancel.cancel();
+        assert!(matches!(task.join().unwrap(), Err(BackendError::Cancelled)));
+        release.send(()).unwrap();
+    });
+    let events: Vec<_> = received.try_iter().collect();
+    assert_eq!(events.len(), 2);
+    assert!(matches!(events[0], CatalogObservation::Started { .. }));
+    assert!(matches!(events[1], CatalogObservation::Cancelled { .. }));
+}

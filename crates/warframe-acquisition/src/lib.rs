@@ -57,7 +57,10 @@ pub use mastery::{Holdings, MasteryEvidence, MasteryLedger};
 pub use memory_access::memory_access_preflight;
 pub use memory_access::{MemoryAccess, parse_ptrace_scope};
 pub use orchestrator::{AcquisitionFailure, InventoryAcquirer};
-pub use relic_catalog::{RelicDrop, RelicDropTable, RelicRewardIndex};
+pub use relic_catalog::{
+    OfficialRelic, OfficialRelicReward, RelicDrop, RelicDropTable, RelicRewardIndex,
+    parse_official_relics,
+};
 #[cfg(all(feature = "live", windows))]
 pub use windows_proc::WindowsProc;
 

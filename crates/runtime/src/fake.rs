@@ -233,6 +233,7 @@ impl FakeBackend {
             index: Some(index),
             source: CatalogLoadSource::StaleCache,
             fetched_unix,
+            coverage: None,
         });
         self.with_item_data()
     }

@@ -139,15 +139,15 @@ fn datasets(slices: &Slices, now: u64) -> [Dataset; 6] {
     [
         Dataset {
             name: "ITEM CATALOGUE",
-            source: "WFCD items",
+            source: "DE Public Export and WFCD items",
             coverage_label: "upstream date",
             stale: stale(catalog.success_unix, CATALOG_MAX_AGE, now),
             data: catalog,
         },
         Dataset {
             name: "RELICS",
-            source: "WFCD pinned Relics catalogue",
-            coverage_label: "pinned snapshot",
+            source: "DE Public Export and WFCD relics",
+            coverage_label: "source",
             stale: stale(relics.success_unix, RELIC_CATALOG_MAX_AGE, now),
             data: relics,
         },
@@ -201,7 +201,7 @@ pub(crate) fn header_datasets(slices: &Slices, now: u64) -> [HeaderDataset; 6] {
         coverage: match (dataset.name, dataset.data.coverage.as_deref()) {
             ("BULK PLATINUM", Some(date)) => format!("Prices cover {date}"),
             ("BULK PLATINUM", None) if dataset.data.available => "Price coverage unknown".into(),
-            ("RELICS", Some(date)) => format!("Snapshot {date}"),
+            ("RELICS", Some(date)) => format!("Source {date}"),
             ("RELICS", None) if dataset.data.available => "Snapshot date unknown".into(),
             ("RIVEN EXPORT", Some(_)) => {
                 let [upgrades, weapons] = slices.rivens.export.export_modified_unix;

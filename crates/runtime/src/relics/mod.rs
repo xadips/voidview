@@ -77,7 +77,7 @@ fn tier(name: &str) -> Option<(&str, usize)> {
         })
 }
 
-type TableGroups<'a> = BTreeMap<&'a str, [Vec<&'a RelicDropTable>; 4]>;
+type TableGroups<'a> = BTreeMap<(&'a str, &'a str), [Vec<&'a RelicDropTable>; 4]>;
 
 fn group_tables<'a>(tables: impl IntoIterator<Item = &'a RelicDropTable>) -> TableGroups<'a> {
     let mut grouped = TableGroups::new();
@@ -89,7 +89,11 @@ fn group_tables<'a>(tables: impl IntoIterator<Item = &'a RelicDropTable>) -> Tab
                 .map(|base| (base, 0))
         });
         if let Some((base, refinement)) = group {
-            grouped.entry(base).or_default()[refinement].push(table);
+            let family = ["Bronze", "Silver", "Gold", "Platinum"]
+                .iter()
+                .find_map(|suffix| table.path.strip_suffix(suffix))
+                .unwrap_or(base);
+            grouped.entry((base, family)).or_default()[refinement].push(table);
         }
     }
     grouped
@@ -248,7 +252,7 @@ pub fn query(
         counts
     });
     let mut rows = Vec::new();
-    for (name, tables) in grouped {
+    for ((name, _family), tables) in grouped {
         if query
             .era
             .as_deref()
@@ -581,6 +585,24 @@ mod tests {
         );
         assert_eq!(rows[0].values[0], Some(5.0));
     }
+    #[test]
+    fn same_named_projection_families_stay_distinct() {
+        let index = RelicRewardIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Types/Game/Projections/FamilyABronze","name":"Lith Z1 Intact","rewards":[{"chance":100,"item":{"name":"Cheap Prime Part"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/FamilyAPlatinum","name":"Lith Z1 Radiant","rewards":[{"chance":100,"item":{"name":"Cheap Prime Part"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/FamilyBBronze","name":"Lith Z1 Intact","rewards":[{"chance":100,"item":{"name":"Expensive Prime Blueprint"}}]}
+        ]"#).unwrap();
+        let grouped = super::group_tables(index.tables());
+        assert_eq!(grouped.len(), 2);
+        assert!(
+            grouped
+                .values()
+                .any(|tiers| !tiers[0].is_empty() && !tiers[3].is_empty())
+        );
+        let rows = super::query(&index, None, Some(&prices()), None, &Query::default());
+        assert_eq!(rows.len(), 2);
+    }
+
     #[test]
     fn conflicting_duplicate_tables_have_unknown_value() {
         let index = RelicRewardIndex::from_wfcd_json(br#"[

@@ -316,6 +316,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
             index: Some(catalogue),
             source: CatalogLoadSource::Network,
             fetched_unix: 1,
+            coverage: None,
         }),
         ..Default::default()
     });

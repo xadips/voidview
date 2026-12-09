@@ -1,13 +1,87 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::CatalogError;
+
+/// One reward as published by Digital Extremes for a projection.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfficialRelicReward {
+    pub reward_name: String,
+    pub item_count: u32,
+    pub rarity: String,
+}
+
+/// A projection and its rewards from the public export.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfficialRelic {
+    pub unique_name: String,
+    pub name: String,
+    #[serde(default)]
+    pub relic_rewards: Vec<OfficialRelicReward>,
+}
+
+#[derive(Deserialize)]
+struct OfficialExport {
+    #[serde(rename = "ExportRelicArcane")]
+    relics: Vec<OfficialRelic>,
+}
+
+/// Read reward-bearing projections from a validated public export.
+pub fn parse_official_relics(bytes: &[u8]) -> Result<Vec<OfficialRelic>, CatalogError> {
+    let export: OfficialExport =
+        serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
+    if export.relics.len() > 20_000 {
+        return Err(CatalogError::InvalidMetadata);
+    }
+    let mut paths = BTreeSet::new();
+    let mut relics = Vec::new();
+    for relic in export.relics {
+        if !relic
+            .unique_name
+            .starts_with("/Lotus/Types/Game/Projections/")
+            || relic.relic_rewards.is_empty()
+        {
+            continue;
+        }
+        if relic.unique_name.len() > 512
+            || relic.unique_name.chars().any(char::is_control)
+            || relic.name.trim().is_empty()
+            || relic.name.len() > 256
+            || relic.name.chars().any(char::is_control)
+            || !paths.insert(relic.unique_name.clone())
+            || relic.relic_rewards.len() > 32
+            || relic.relic_rewards.iter().any(|reward| {
+                !reward.reward_name.starts_with("/Lotus/")
+                    || reward.reward_name.len() > 512
+                    || reward.reward_name.chars().any(char::is_control)
+                    || reward.item_count == 0
+                    || reward.item_count > 1_000_000
+                    || !matches!(
+                        reward.rarity.as_str(),
+                        "COMMON" | "UNCOMMON" | "RARE" | "LEGENDARY"
+                    )
+            })
+        {
+            return Err(CatalogError::InvalidMetadata);
+        }
+        relics.push(relic);
+    }
+    if relics.is_empty() {
+        return Err(CatalogError::InvalidMetadata);
+    }
+    Ok(relics)
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct RelicRewardIndex {
     rewards: BTreeMap<String, BTreeSet<String>>,
     records: Vec<RelicDropTable>,
+    evidence: BTreeMap<(String, String), (String, u32, String)>,
+    missions: BTreeMap<String, Vec<String>>,
+    source_revision: Option<String>,
 }
 
 impl RelicRewardIndex {
@@ -20,7 +94,14 @@ impl RelicRewardIndex {
     pub(crate) fn from_records(records: Vec<RelicRecord>) -> Self {
         let mut rewards = BTreeMap::new();
         let mut tables = Vec::new();
+        let mut evidence = BTreeMap::new();
+        let mut missions = BTreeMap::new();
+        let mut source_revision = None;
         for record in records {
+            if record.unique_name == "/Voidview/RelicSource" {
+                source_revision = record.source_revision.clone();
+                continue;
+            }
             if !record
                 .unique_name
                 .starts_with("/Lotus/Types/Game/Projections/")
@@ -35,6 +116,19 @@ impl RelicRewardIndex {
                 .collect::<BTreeSet<_>>();
             if !names.is_empty() {
                 rewards.insert(record.unique_name.clone(), names);
+            }
+            if !record.missions.is_empty() {
+                missions.insert(record.unique_name.clone(), record.missions.clone());
+            }
+            for reward in &record.rewards {
+                if let (Some(path), Some(rarity), Some(count)) =
+                    (&reward.item.unique_name, &reward.rarity, reward.count)
+                {
+                    evidence.insert(
+                        (record.unique_name.clone(), reward.item.name.clone()),
+                        (path.clone(), count, rarity.clone()),
+                    );
+                }
             }
             tables.push(RelicDropTable {
                 path: record.unique_name,
@@ -54,12 +148,30 @@ impl RelicRewardIndex {
         Self {
             rewards,
             records: tables,
+            evidence,
+            missions,
+            source_revision,
         }
     }
 
     /// The original per-refinement tables, including incomplete metadata when the source omitted it.
     pub fn tables(&self) -> &[RelicDropTable] {
         &self.records
+    }
+
+    pub fn source_revision(&self) -> Option<&str> {
+        self.source_revision.as_deref()
+    }
+
+    pub fn missions(&self, projection: &str) -> &[String] {
+        self.missions.get(projection).map_or(&[], Vec::as_slice)
+    }
+
+    /// Reward identity, quantity and intrinsic rarity, when the source supplied them.
+    pub fn reward_evidence(&self, projection: &str, name: &str) -> Option<(&str, u32, &str)> {
+        self.evidence
+            .get(&(projection.to_owned(), name.to_owned()))
+            .map(|(path, count, rarity)| (path.as_str(), *count, rarity.as_str()))
     }
 
     /// Every reward a relic in the index can drop, spelled as the relic tables and the reward
@@ -100,7 +212,7 @@ pub struct RelicDrop {
     pub chance_percent: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RelicRecord {
     unique_name: String,
@@ -112,18 +224,64 @@ pub(crate) struct RelicRecord {
     image_name: Option<String>,
     #[serde(default)]
     rewards: Vec<RelicReward>,
+    #[serde(default)]
+    missions: Vec<String>,
+    #[serde(default)]
+    source_revision: Option<String>,
 }
 
-#[derive(Deserialize)]
+impl RelicRecord {
+    pub(crate) fn is_bounded(&self) -> bool {
+        fn text(value: &str, limit: usize) -> bool {
+            value.len() <= limit && !value.chars().any(char::is_control)
+        }
+        text(&self.unique_name, 512)
+            && text(&self.name, 256)
+            && self
+                .image_name
+                .as_deref()
+                .is_none_or(|value| text(value, 256))
+            && self
+                .source_revision
+                .as_deref()
+                .is_none_or(|value| text(value, 512))
+            && self.rewards.len() <= 32
+            && self.missions.len() <= 32
+            && self.missions.iter().all(|value| text(value, 256))
+            && self.rewards.iter().all(|reward| {
+                text(&reward.item.name, 256)
+                    && reward
+                        .chance
+                        .is_none_or(|chance| chance.is_finite() && (0.0..=100.0).contains(&chance))
+                    && reward
+                        .count
+                        .is_none_or(|count| (1..=1_000_000).contains(&count))
+                    && reward
+                        .item
+                        .unique_name
+                        .as_deref()
+                        .is_none_or(|value| text(value, 512))
+                    && reward.rarity.as_deref().is_none_or(|value| text(value, 32))
+            })
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 struct RelicReward {
     item: RelicRewardItem,
     #[serde(default)]
     chance: Option<f64>,
+    #[serde(default)]
+    rarity: Option<String>,
+    #[serde(default)]
+    count: Option<u32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RelicRewardItem {
     name: String,
+    #[serde(default, rename = "uniqueName")]
+    unique_name: Option<String>,
 }
 
 /// Only a filename from WFCD can be appended to the fixed artwork origin.

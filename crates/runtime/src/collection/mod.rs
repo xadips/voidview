@@ -205,6 +205,7 @@ pub struct CatalogRead {
     pub index: Option<Arc<CatalogIndex>>,
     pub source: CatalogLoadSource,
     pub fetched_unix: u64,
+    pub coverage: Option<String>,
 }
 
 /// A collection as a backend reports it: the saved one at startup, or a read from the game.

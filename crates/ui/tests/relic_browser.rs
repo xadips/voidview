@@ -103,6 +103,9 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
                 "uniqueName":format!("/Lotus/Types/Game/Projections/{number}{suffix}"),
                 "name":format!("Lith {number:02} {tier}"),
                 "imageName":"RelicLith.png",
+                "missions": if number == 28 {
+                    (0..60).map(|i| format!("Void/Node {i} (Capture) · 6.25%")).collect::<Vec<_>>()
+                } else { Vec::new() },
                 "rewards":rewards
             }));
         }
@@ -402,6 +405,22 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
         }
         assert!(text[0].size().height <= label.size().height, "{name} fits");
     }
+    harness::click(ui, "Show relic sources for Lith 28");
+    ui.window().take_snapshot().unwrap();
+    let sources = ElementHandle::find_by_accessible_label(
+        ui,
+        "Relic sources for Lith 28. Use arrow keys, Page Up, Page Down, Home and End to scroll",
+    )
+    .next()
+    .expect("expanded sources are keyboard scrollable");
+    assert!(sources.size().height <= 140.0);
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(ui, "2X Forma Blueprint, Common · 25.33% Intact")
+            .count(),
+        1
+    );
+    harness::click(ui, "Hide relic sources for Lith 28");
+    ui.window().take_snapshot().unwrap();
     save(ui, "relic-browser-six-drops-1500");
     for (index, expected) in [
         (0, [182, 129, 89]),
@@ -431,7 +450,7 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
         .find_all();
     assert_eq!(compact_tiles.len(), 6);
     assert!(
-        ElementHandle::find_by_accessible_label(ui, "2X Forma Blueprint, Common")
+        ElementHandle::find_by_accessible_label(ui, "2X Forma Blueprint, Common · 25.33% Intact")
             .next()
             .is_some(),
         "compact accessibility keeps reward quantity and rarity"
@@ -753,9 +772,12 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
             save(ui, "relic-browser-focus-eight-drops-900");
             press(ui, Key::Tab);
             ui.window().take_snapshot().unwrap();
-            let last = ElementHandle::find_by_accessible_label(ui, "Part 29, Rarity unknown")
-                .next()
-                .expect("last reward is reachable by keyboard");
+            let last = ElementHandle::find_by_accessible_label(
+                ui,
+                "Part 29, Rarity unknown · 100.00% Intact",
+            )
+            .next()
+            .expect("last reward is reachable by keyboard");
             assert!(
                 last.absolute_position().y >= viewport.absolute_position().y
                     && last.absolute_position().y + last.size().height

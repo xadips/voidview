@@ -1,5 +1,5 @@
 import { Pager } from "pager.slint";
-import { ComboBox, LineEdit } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit } from "std-widgets.slint";
 import { KeyboardScroll, Label, Stamp } from "components.slint";
 import { Tokens } from "tokens.slint";
 import { ReadingType } from "reading-type.slint";
@@ -22,6 +22,7 @@ export struct RelicBrowseCard {
     name: string,
     ownership: string,
     availability: string,
+    missions: string,
     rewards: [RelicBrowseDrop],
     artwork: [RelicBrowseArtwork],
     accessible-detail: string,
@@ -108,6 +109,7 @@ component BrowseCard inherits Rectangle {
     in property <RelicBrowseCard> card;
     in property <length> column-width;
     in property <bool> compact;
+    property <bool> sources-expanded: false;
     property <int> reward-columns: 2;
     property <length> reward-width: max(1px, (root.column-width - 3 * Tokens.tight) / 2);
     callback hover-detail(string, bool);
@@ -168,6 +170,26 @@ component BrowseCard inherits Rectangle {
                     hover-detail(detail, active) => { root.hover-detail(detail, active); }
                     focus-detail(detail, active) => { root.focus-detail(detail, active); }
                     reveal(y, height) => { root.reveal(y, height); }
+                }
+            }
+        }
+        if root.card.missions != "": Button {
+            text: root.sources-expanded ? "Hide relic sources" : "Show relic sources";
+            accessible-label: self.text + " for " + root.card.name;
+            clicked => { root.sources-expanded = !root.sources-expanded; }
+        }
+        if root.sources-expanded && root.card.missions != "": KeyboardScroll {
+            height: 140px;
+            vertical-stretch: 0;
+            label: "Relic sources for " + root.card.name;
+            VerticalLayout {
+                alignment: start;
+                Label {
+                    text: root.card.missions;
+                    tint: Tokens.platinum-dim;
+                    wrap: true;
+                    accessible-role: text;
+                    accessible-label: self.text;
                 }
             }
         }

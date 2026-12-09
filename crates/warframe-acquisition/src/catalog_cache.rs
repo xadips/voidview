@@ -22,6 +22,12 @@ pub trait RelicCatalogSource {
         self.fetch()
             .map(|body| Box::new(Cursor::new(body)) as Box<dyn Read + Send>)
     }
+    fn open_cancellable(
+        &self,
+        _cancelled: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<Box<dyn Read + Send>, CatalogFetch> {
+        self.open()
+    }
     /// Publication date of this source's pinned snapshot, when verified.
     fn snapshot_date(&self) -> Option<&'static str> {
         None
@@ -269,7 +275,10 @@ impl RelicCatalogCache {
             if index.reward_names().next().is_none() {
                 return self.load_cached();
             }
-            let snapshot_date = source.snapshot_date().map(str::to_owned);
+            let snapshot_date = index
+                .source_revision()
+                .map(str::to_owned)
+                .or_else(|| source.snapshot_date().map(str::to_owned));
             let now_unix = clock();
             catalog_generation::store(
                 catalog,
@@ -286,6 +295,24 @@ impl RelicCatalogCache {
             ));
         }
         self.load_cached()
+    }
+
+    /// Return the same validated generation used for historical enrichment.
+    pub fn validated_rows(&self) -> Result<Vec<u8>, CatalogCacheError> {
+        let loaded: catalog_generation::LoadedGeneration<crate::relic_catalog::RelicRecord> =
+            catalog_generation::load(
+                &self.directory,
+                &mut 0,
+                catalog_generation::GenerationKind::Relics,
+            )?;
+        if loaded.items.len() > 20_000 || loaded.items.iter().any(|record| !record.is_bounded()) {
+            return Err(CatalogCacheError::Unavailable);
+        }
+        let index = RelicRewardIndex::from_records(loaded.items.clone());
+        if index.reward_names().next().is_none() {
+            return Err(CatalogCacheError::Unavailable);
+        }
+        serde_json::to_vec(&loaded.items).map_err(|_| CatalogCacheError::Unavailable)
     }
 
     pub fn load_cached(&self) -> Result<RelicCatalogLoad, CatalogCacheError> {

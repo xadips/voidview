@@ -79,6 +79,7 @@ fn part_colors_use_held_evidence_not_pending_builds() {
         missing: Some(0),
         unit_price: None,
         tradable: true,
+        trade_unknown: false,
     };
     assert_eq!(part_card(&part, &routes, None).ingredient.availability, 1);
     part.held = Some(1);

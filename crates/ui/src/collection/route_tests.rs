@@ -254,6 +254,7 @@ fn artwork_is_shared_across_startup_and_routes_and_outlives_recent_cache() {
 
     let mut relics = RelicBrowserView::default();
     relics.set_rows(vec![BrowseRow {
+        missions: Vec::new(),
         name: "Fixture relic".into(),
         refinement_paths: Vec::new(),
         image_name: name.clone(),
@@ -262,6 +263,7 @@ fn artwork_is_shared_across_startup_and_routes_and_outlives_recent_cache() {
         drops: vec![BrowseDrop {
             name: "Fixture reward".into(),
             rarity: Rarity::Unknown,
+            intact_chance: None,
             path: None,
             image_name: name,
         }],

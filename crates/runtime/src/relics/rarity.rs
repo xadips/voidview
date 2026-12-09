@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
-use warframe_acquisition::RelicDropTable;
+use warframe_acquisition::{RelicDropTable, RelicRewardIndex};
 
 /// Rarity advertised by the game's relic reward export.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -97,7 +97,10 @@ fn validated_image(name: &str) -> Option<String> {
         .then(|| name.to_owned())
 }
 
-pub(super) fn table_evidence(table: &RelicDropTable) -> Vec<Evidence> {
+pub(super) fn table_evidence(
+    table: &RelicDropTable,
+    index: Option<&RelicRewardIndex>,
+) -> Vec<Evidence> {
     let fallback = probability_rarities(table);
     let source = baseline().and_then(|index| {
         index
@@ -109,7 +112,18 @@ pub(super) fn table_evidence(table: &RelicDropTable) -> Vec<Evidence> {
         .rewards
         .iter()
         .enumerate()
-        .map(|(index, reward)| {
+        .map(|(position, reward)| {
+            if let Some((path, count, rarity)) =
+                index.and_then(|index| index.reward_evidence(&table.path, &reward.name))
+                && count == super::quantity(&reward.name).0
+            {
+                return Evidence {
+                    rarity: from_str(rarity),
+                    path: Some(path.to_owned()),
+                    image_name: None,
+                    conflict: false,
+                };
+            }
             let matching = source
                 .into_iter()
                 .flatten()
@@ -120,7 +134,7 @@ pub(super) fn table_evidence(table: &RelicDropTable) -> Vec<Evidence> {
             let matching = if matching.len() > 1 {
                 matching
                     .into_iter()
-                    .filter(|entry| from_str(&entry.3) == fallback[index])
+                    .filter(|entry| from_str(&entry.3) == fallback[position])
                     .collect::<Vec<_>>()
             } else {
                 matching
@@ -133,7 +147,7 @@ pub(super) fn table_evidence(table: &RelicDropTable) -> Vec<Evidence> {
                     conflict: false,
                 },
                 [] if source.is_none() => Evidence {
-                    rarity: fallback[index],
+                    rarity: fallback[position],
                     path: None,
                     image_name: None,
                     conflict: false,
@@ -193,7 +207,7 @@ mod tests {
                 ("2X Forma Blueprint", 25.33),
             ],
         );
-        let evidence = table_evidence(&meso);
+        let evidence = table_evidence(&meso, None);
         assert_eq!(evidence[1].rarity, Rarity::Uncommon);
         assert_eq!(evidence[5].rarity, Rarity::Common);
         assert_eq!(evidence[1].path, evidence[5].path);
@@ -201,7 +215,10 @@ mod tests {
 
         let mut wrong_count = meso.clone();
         wrong_count.rewards[1].name = "3X Forma Blueprint".into();
-        assert_eq!(table_evidence(&wrong_count)[1].rarity, Rarity::Unknown);
+        assert_eq!(
+            table_evidence(&wrong_count, None)[1].rarity,
+            Rarity::Unknown
+        );
     }
 
     #[test]
@@ -220,7 +237,7 @@ mod tests {
                 ("Khra", 9.5),
             ],
         );
-        let evidence = table_evidence(&relic);
+        let evidence = table_evidence(&relic, None);
         assert_eq!(evidence.len(), 8);
         assert!(
             evidence
@@ -244,7 +261,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            table_evidence(&table)
+            table_evidence(&table, None)
                 .iter()
                 .map(|item| item.rarity)
                 .collect::<Vec<_>>(),
@@ -259,7 +276,7 @@ mod tests {
         );
         table.rewards[0].chance_percent = Some(9.0);
         assert!(
-            table_evidence(&table)
+            table_evidence(&table, None)
                 .iter()
                 .all(|item| item.rarity == Rarity::Unknown)
         );

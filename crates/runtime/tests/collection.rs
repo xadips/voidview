@@ -531,6 +531,7 @@ fn catalog_read(json: &[u8], fetched_unix: u64, source: CatalogLoadSource) -> Ca
         index: Some(catalog(json)),
         source,
         fetched_unix,
+        coverage: None,
     }
 }
 
@@ -1755,7 +1756,7 @@ fn fresh_caches_are_read_and_not_refetched() {
     let fake = all_item_data_fake()
         .with_saved_read(saved(vec![row(BRATON, "Braton", Category::Weapon, 1)]))
         .with_cached_catalog(catalog(DUCAT_CATALOG), NOW - HOUR)
-        .with_cached_relic_catalog(relic_index(), NOW - 2 * DAY)
+        .with_cached_relic_catalog(relic_index(), NOW - 2 * HOUR)
         .with_cached_prices(current_table(DUMP));
     let mut session = Session::start(fake);
 
@@ -1775,7 +1776,7 @@ fn fresh_caches_are_read_and_not_refetched() {
     assert_eq!(health.prices.state, HealthState::Ready);
     let freshness = session.collection();
     assert_eq!(freshness.catalog_freshness.success_unix, Some(NOW - HOUR));
-    assert_eq!(freshness.relic_freshness.success_unix, Some(NOW - 2 * DAY));
+    assert_eq!(freshness.relic_freshness.success_unix, Some(NOW - 2 * HOUR));
     assert_eq!(freshness.prices_freshness.success_unix, Some(NOW));
     assert_eq!(freshness.catalog_freshness.attempt_unix, None);
     assert_eq!(freshness.relic_freshness.attempt_unix, None);
@@ -2257,8 +2258,8 @@ fn an_inventory_read_refreshes_what_has_gone_stale() {
     });
     assert_eq!(
         session.fake.fetch_count(ItemKind::Relics),
-        0,
-        "30 days have not passed"
+        1,
+        "the relic refresh is due after six hours"
     );
 }
 

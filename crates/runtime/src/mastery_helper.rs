@@ -35,6 +35,7 @@ pub struct MissingComponent {
     pub missing: Option<u32>,
     pub unit_price: Option<u32>,
     pub tradable: bool,
+    pub trade_unknown: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -203,7 +204,9 @@ fn estimate_parts(components: &[MissingComponent]) -> Estimate {
         return Estimate::Unavailable;
     }
     let mut total = 0_u64;
-    let mut partial = false;
+    let mut partial = components
+        .iter()
+        .any(|slot| slot.trade_unknown && slot.missing != Some(0));
     let mut priced = false;
     for slot in components.iter().filter(|slot| slot.tradable) {
         match (slot.missing, slot.unit_price) {
@@ -233,13 +236,20 @@ fn component(
     crafting: Option<&CraftCatalog>,
     ordinary_weapon_recipe: bool,
 ) -> MissingComponent {
-    let alias = (slot.kind == ComponentKind::Part)
-        .then(|| {
-            slot.path
-                .strip_suffix("Component")
-                .map(|stem| format!("{stem}Blueprint"))
-        })
-        .flatten();
+    let parent = catalog.part_parent(&slot.path).map(|(parent, _)| parent);
+    let synthetic = parent.is_some_and(|parent| catalog.recipe_is_synthetic(&parent.parent));
+    let alias = parent
+        .and_then(|parent| catalog.recipe_component_alias(&parent.parent, &slot.path))
+        .map(str::to_owned)
+        .or_else(|| {
+            (slot.kind == ComponentKind::Part)
+                .then(|| {
+                    slot.path
+                        .strip_suffix("Component")
+                        .map(|stem| format!("{stem}Blueprint"))
+                })
+                .flatten()
+        });
     let observed_held = quantity(&slot.path).saturating_add(alias.as_deref().map_or(0, quantity));
     // Recipe stacks include pending builds; subtracting only a partial PendingRecipes section
     // cannot prove how many copies are held. These stacks have no independent source provenance.
@@ -295,7 +305,9 @@ fn component(
         str::to_owned,
     );
     // Generic slot labels such as "Blueprint" are not an unambiguous market identity.
-    let unit_price = if !slot.tradable {
+    let unit_price = if synthetic {
+        metadata.and_then(|meta| prices.and_then(|prices| prices.mastery_price_for(meta.name())))
+    } else if !slot.tradable {
         None
     } else if ordinary_weapon_recipe
         && matches!(slot.kind, ComponentKind::Blueprint | ComponentKind::Part)
@@ -316,7 +328,8 @@ fn component(
         foundry_complete,
         missing,
         unit_price,
-        tradable: slot.tradable,
+        tradable: slot.tradable || (synthetic && unit_price.is_some()),
+        trade_unknown: synthetic && unit_price.is_none(),
     }
 }
 

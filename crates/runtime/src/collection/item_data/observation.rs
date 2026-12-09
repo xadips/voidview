@@ -76,13 +76,14 @@ pub(crate) fn on_catalog_observation(
                     index: Some(index),
                     source,
                     fetched_unix,
+                    coverage,
                 }) = read
                 && state.items.catalog_stamp.is_none_or(|old| {
                     fetched_unix > old
                         || (newest && source == CatalogLoadSource::Network && fetched_unix == old)
                 })
             {
-                state.install_catalog(index, Some(fetched_unix), Via::from(source));
+                state.install_catalog(index, Some(fetched_unix), Via::from(source), coverage);
                 state.describe();
             }
             if newest {

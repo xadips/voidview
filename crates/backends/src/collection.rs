@@ -2,7 +2,7 @@
 //! requests only when requested; inventory reads use the local store and game acquisition.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -17,7 +17,7 @@ use warframe_acquisition::{
     InventoryAcquirer, InventoryAuthorization, InventoryHttpTransport, InventoryTransport,
     MarketPriceSource, MemoryReader, PriceFetch, PriceLookup, PriceTable, ProcessDiscovery,
     RelicCatalogCache, RelicCatalogSource, RelicsRunHttp, WarframeMarketHttp, WfcdCatalogHttp,
-    WfcdRelicCatalogHttp, latest_dump,
+    latest_dump,
 };
 
 use crate::rivens::LiveRivenData;
@@ -30,6 +30,7 @@ use runtime::rivens::RivenData;
 use runtime::{BackendError, BackendIssue};
 use runtime::{StoreCallError, StoreThread};
 
+mod public_catalog_load;
 mod public_read;
 
 use public_read::{CancellableCatalog, open_catalog, public_read};
@@ -78,7 +79,10 @@ impl RelicCatalogSource for CancellableRelics<'_> {
 
     fn open(&self) -> Result<Box<dyn std::io::Read + Send>, CatalogFetch> {
         let source = Arc::clone(&self.source);
-        open_catalog(self.cancel, move || source.open())
+        let cancel = self.cancel.clone();
+        open_catalog(self.cancel, move || {
+            source.open_cancellable(Arc::new(move || cancel.is_cancelled()))
+        })
     }
 }
 
@@ -96,34 +100,13 @@ impl CollectionPriceSource for CancellableDump<'_> {
     }
 }
 
-struct HeldCatalog {
-    index: Weak<warframe_acquisition::CatalogIndex>,
-    source: CatalogLoadSource,
-    fetched_unix: u64,
-}
-
-impl HeldCatalog {
-    fn from_read(read: &CatalogRead) -> Option<Self> {
-        Some(Self {
-            index: Arc::downgrade(read.index.as_ref()?),
-            source: read.source,
-            fetched_unix: read.fetched_unix,
-        })
-    }
-
-    fn upgrade(&self) -> Option<CatalogRead> {
-        Some(CatalogRead {
-            index: Some(self.index.upgrade()?),
-            source: self.source,
-            fetched_unix: self.fetched_unix,
-        })
-    }
-}
+use public_catalog_load::HeldCatalog;
 
 pub struct LiveItemData {
     catalog: CatalogCache,
     catalog_lock: Mutex<Option<HeldCatalog>>,
     recipes: crate::crafting::RecipeSource,
+    public_catalog: crate::public_catalog::PublicCatalogSource,
     recipes_enabled: bool,
     freshness_dir: PathBuf,
     relics: RelicCatalogCache,
@@ -141,15 +124,16 @@ impl LiveItemData {
     /// `catalog_dir` holds the catalogue and relic catalogue generations; `prices_dir` the parsed
     /// price table.
     pub fn new(catalog_dir: impl Into<PathBuf>, prices_dir: impl Into<PathBuf>) -> Self {
+        let catalog_dir = catalog_dir.into();
         Self::with_parts(
-            catalog_dir.into(),
+            catalog_dir.clone(),
             prices_dir.into(),
             WfcdCatalogHttp::new().map_or_else(
                 |_| Arc::new(Unavailable) as Arc<dyn CatalogSource + Send + Sync>,
                 |http| Arc::new(http),
             ),
-            WfcdRelicCatalogHttp::new().map_or_else(
-                |_| Arc::new(Unavailable) as Arc<dyn RelicCatalogSource + Send + Sync>,
+            crate::public_relics::PublicRelics::new(catalog_dir).map_or_else(
+                || Arc::new(Unavailable) as Arc<dyn RelicCatalogSource + Send + Sync>,
                 |http| Arc::new(http),
             ),
             RelicsRunHttp::new().map_or_else(
@@ -174,6 +158,7 @@ impl LiveItemData {
         Self {
             catalog: CatalogCache::new(catalog_dir.clone()),
             recipes: crate::crafting::RecipeSource::new(catalog_dir.clone()),
+            public_catalog: crate::public_catalog::PublicCatalogSource::new(catalog_dir.clone()),
             recipes_enabled: true,
             catalog_lock: Mutex::new(None),
             freshness_dir: catalog_dir.clone(),
@@ -255,6 +240,7 @@ impl LiveItemData {
         LiveInventory::check(cancel)?;
         if reuse
             && let Some(read) = guard.as_ref().and_then(HeldCatalog::upgrade)
+            && read.source == CatalogLoadSource::Network
             && !runtime::collection::catalog_is_stale(
                 Some(read.fetched_unix),
                 self.now_unix().max(now_unix),
@@ -279,24 +265,13 @@ impl LiveItemData {
                 sequence,
             });
         }
-        let load = self.catalog.load_with_clock(
-            &CancellableCatalog {
-                source: Arc::clone(&self.catalog_source),
-                cancel,
-            },
-            &|| self.now_unix(),
-        );
+        let result = self.load_combined_catalog(now_unix, cancel);
         if cancel.is_cancelled() {
             if let (Some(sequence), Some(report)) = (sequence, report) {
                 report(CatalogObservation::Cancelled { sequence });
             }
             return Err(BackendError::Cancelled);
         }
-        let result = load.map_err(catalog_error).map(|load| CatalogRead {
-            source: load.source(),
-            fetched_unix: load.fetched_unix(),
-            index: Some(Arc::new(load.into_index())),
-        });
         if let Ok(read) = &result {
             let retain_held = guard
                 .as_ref()
@@ -397,12 +372,37 @@ impl ItemData for LiveItemData {
             read.source = CatalogLoadSource::StaleCache;
             return Some(read);
         }
-        let load = self.catalog.load_cached().ok()?;
-        let fetched_unix = load.fetched_unix();
+        let cached = self.catalog.load_cached().ok();
+        let mut fetched_unix = cached.as_ref().map_or(0, |load| load.fetched_unix());
+        let has_catalog = cached.is_some();
+        let mut index = cached.map_or_else(warframe_acquisition::CatalogIndex::default, |load| {
+            load.into_index()
+        });
+        let public_fetched = self
+            .recipes_enabled
+            .then(|| self.public_catalog.apply_cached(&mut index))
+            .flatten();
+        if !has_catalog && public_fetched.is_none() {
+            return None;
+        }
+        if self.recipes_enabled && (!self.offline || public_fetched.is_some()) {
+            fetched_unix = match (has_catalog, public_fetched.as_ref()) {
+                (true, Some(public_fetched)) => {
+                    if self.now_unix().saturating_sub(fetched_unix) >= 7 * 24 * 3600 {
+                        0
+                    } else {
+                        public_fetched.fetched_unix
+                    }
+                }
+                (false, Some(public_fetched)) => public_fetched.fetched_unix,
+                _ => 0,
+            };
+        }
         let read = CatalogRead {
-            index: Some(Arc::new(load.into_index())),
+            index: Some(Arc::new(index)),
             source: CatalogLoadSource::StaleCache,
             fetched_unix,
+            coverage: public_fetched.map(|read| read.coverage),
         };
         *guard = HeldCatalog::from_read(&read);
         Some(read)
@@ -410,8 +410,8 @@ impl ItemData for LiveItemData {
 
     fn cached_relic_catalog(&self) -> Option<RelicCatalogRead> {
         let load = self.relics.load_cached().ok()?;
-        let fetched_unix = load.fetched_unix();
         let snapshot_date = load.snapshot_date().map(str::to_owned);
+        let fetched_unix = load.fetched_unix();
         Some(RelicCatalogRead {
             index: Arc::new(load.into_index()),
             source: CatalogLoadSource::StaleCache,

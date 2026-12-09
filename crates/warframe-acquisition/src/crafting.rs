@@ -18,6 +18,7 @@ pub struct CraftRecipe {
     pub blueprint: String,
     pub result: String,
     pub output: u32,
+    pub prime_selling_price: Option<u32>,
     pub consumes_blueprint: bool,
     pub always_available: bool,
     pub ingredients: Vec<CraftIngredient>,
@@ -45,6 +46,8 @@ struct ExportRecipe {
     unique_name: String,
     result_type: String,
     num: u32,
+    #[serde(default)]
+    prime_selling_price: Option<u32>,
     consume_on_use: bool,
     #[serde(default)]
     always_available: bool,
@@ -116,6 +119,7 @@ impl CraftCatalog {
                 blueprint: raw.unique_name,
                 result: raw.result_type.clone(),
                 output: raw.num,
+                prime_selling_price: raw.prime_selling_price,
                 consumes_blueprint: raw.consume_on_use,
                 always_available: raw.always_available,
                 ingredients: ingredients.into_values().collect(),

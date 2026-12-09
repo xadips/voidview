@@ -10,6 +10,7 @@ use warframe_acquisition::{CatalogIndex, RelicDropTable, RelicRewardIndex};
 pub struct BrowseDrop {
     pub name: String,
     pub rarity: Rarity,
+    pub intact_chance: Option<String>,
     pub path: Option<String>,
     pub image_name: Option<String>,
 }
@@ -24,6 +25,7 @@ pub struct BrowseRow {
     /// The total is exact only if all refinement paths and inventory absence are known.
     pub owned: Option<OwnedCount>,
     pub drops: Vec<BrowseDrop>,
+    pub missions: Vec<String>,
 }
 
 fn owned_total(
@@ -55,6 +57,7 @@ fn row(
     tables: &[Vec<&RelicDropTable>; 4],
     holdings: Option<(&BTreeMap<&str, u32>, bool)>,
     catalog: Option<&CatalogIndex>,
+    index: Option<&RelicRewardIndex>,
 ) -> BrowseRow {
     let mut drops = BTreeMap::<(String, usize), (BrowseDrop, bool)>::new();
     let mut vaulted = None;
@@ -70,16 +73,28 @@ fn row(
         if image_name.is_none() {
             image_name = table.image_name.clone();
         }
-        let evidence = table_evidence(table);
+        let evidence = table_evidence(table, index);
         let mut occurrences = BTreeMap::<&str, Vec<_>>::new();
         for (drop, evidence) in table.rewards.iter().zip(evidence) {
             if !drop.name.is_empty() {
-                occurrences.entry(&drop.name).or_default().push(evidence);
+                occurrences
+                    .entry(&drop.name)
+                    .or_default()
+                    .push((evidence, drop.chance_percent));
             }
         }
         for (name, mut evidence) in occurrences {
-            evidence.sort_by_key(|value| value.rarity);
-            for (index, mut value) in evidence.into_iter().enumerate() {
+            evidence.sort_by_key(|(value, _)| value.rarity);
+            for (index, (mut value, chance)) in evidence.into_iter().enumerate() {
+                let chance = table
+                    .name
+                    .ends_with(" Intact")
+                    .then(|| {
+                        chance
+                            .filter(|value| value.is_finite())
+                            .map(|value| format!("{value:.2}% Intact"))
+                    })
+                    .flatten();
                 if let Some(paths) =
                     catalog.and_then(|catalog| catalog.relic_reward_paths(&table.path, name))
                 {
@@ -128,6 +143,13 @@ fn row(
                             drop.path = None;
                             drop.image_name = None;
                         } else {
+                            if let Some(chance) = &chance {
+                                if drop.intact_chance.as_ref().is_some_and(|old| old != chance) {
+                                    drop.intact_chance = None;
+                                } else {
+                                    drop.intact_chance = Some(chance.clone());
+                                }
+                            }
                             if drop.rarity == Rarity::Unknown {
                                 drop.rarity = value.rarity;
                             }
@@ -143,6 +165,7 @@ fn row(
                         BrowseDrop {
                             name: name.to_owned(),
                             rarity: value.rarity,
+                            intact_chance: chance,
                             path: value.path,
                             image_name: value.image_name,
                         },
@@ -162,6 +185,18 @@ fn row(
             .collect(),
         image_name,
         vaulted,
+        missions: tables
+            .iter()
+            .flatten()
+            .flat_map(|table| {
+                index
+                    .into_iter()
+                    .flat_map(|index| index.missions(&table.path))
+            })
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
         owned: owned_total(tables, holdings),
         drops: {
             let mut result = drops
@@ -222,7 +257,7 @@ pub fn browse_with_catalog(
     });
     group_tables(tables)
         .into_iter()
-        .filter_map(|(name, tables)| {
+        .filter_map(|((name, _family), tables)| {
             let matches = needle.is_empty()
                 || name.to_lowercase().contains(&needle)
                 || tables.iter().flatten().any(|table| {
@@ -241,6 +276,7 @@ pub fn browse_with_catalog(
                     .as_ref()
                     .map(|(counts, complete)| (counts, *complete)),
                 catalog,
+                index,
             );
             (!row.drops.is_empty()).then_some(row)
         })
@@ -252,6 +288,24 @@ mod tests {
     use super::*;
     use crate::collection::CollectionRow;
     use std::sync::Arc;
+
+    #[test]
+    fn new_projection_exposes_published_chance_rarity_and_sources() {
+        let index = RelicRewardIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Types/Game/Projections/FutureBronze","name":"Neo Z99 Intact",
+           "missions":["Void/Test (Capture) - 6.25%"],
+           "rewards":[{"item":{"name":"Future Prime Blueprint","uniqueName":"/Lotus/Recipes/Future"},
+                       "chance":2.0,"rarity":"RARE","count":1}]}
+        ]"#).unwrap();
+        let rows = browse(&index, None, "Future Prime");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].drops[0].rarity, Rarity::Rare);
+        assert_eq!(
+            rows[0].drops[0].intact_chance.as_deref(),
+            Some("2.00% Intact")
+        );
+        assert_eq!(rows[0].missions, ["Void/Test (Capture) - 6.25%"]);
+    }
 
     #[test]
     fn conflicting_refinements_remain_neutral_after_third_observation() {

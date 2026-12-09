@@ -10,6 +10,9 @@ pub mod market;
 mod ocr_text;
 #[cfg(any(target_os = "linux", windows))]
 pub mod overlay_host;
+mod public_catalog;
+mod public_drops;
+mod public_relics;
 mod regular_file;
 mod reward_session;
 #[cfg(any(target_os = "linux", windows))]

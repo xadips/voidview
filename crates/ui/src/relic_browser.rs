@@ -64,7 +64,14 @@ fn card(
             };
             RelicBrowseDrop {
                 name: drop.name.clone().into(),
-                rarity: rarity.into(),
+                rarity: drop
+                    .intact_chance
+                    .as_ref()
+                    .map_or_else(
+                        || rarity.to_owned(),
+                        |chance| format!("{rarity} · {chance}"),
+                    )
+                    .into(),
                 rarity_code,
                 original_index: index as i32,
                 match_kind: if needle.is_empty() {
@@ -100,8 +107,13 @@ fn card(
         })
         .collect::<Vec<_>>()
         .join("; ");
+    let sources = if row.missions.is_empty() {
+        String::new()
+    } else {
+        format!("; relic sources: {}", row.missions.join("; "))
+    };
     let detail = format!(
-        "{}; {ownership}; {availability}; {}possible drops: {drops}",
+        "{}; {ownership}; {availability}; {}possible drops: {drops}{sources}",
         row.name,
         selected.map_or_else(String::new, |(_, name)| format!("selected {name}; ")),
     );
@@ -109,6 +121,7 @@ fn card(
         name: row.name.clone().into(),
         ownership: ownership.into(),
         availability: availability.into(),
+        missions: row.missions.join("\n").into(),
         artwork,
         rewards: ModelRc::new(VecModel::from(rewards)),
         accessible_detail: detail.into(),
@@ -272,12 +285,14 @@ mod tests {
         BrowseRow {
             name: name.into(),
             refinement_paths: Vec::new(),
+            missions: Vec::new(),
             image_name: Some(image_name.into()),
             vaulted: None,
             owned: None,
             drops: vec![BrowseDrop {
                 name: "Example reward".into(),
                 rarity: Rarity::Unknown,
+                intact_chance: None,
                 path: None,
                 image_name: Some(image_name.into()),
             }],
@@ -316,6 +331,7 @@ mod tests {
         entry.drops.push(BrowseDrop {
             name: "Example reward blueprint".into(),
             rarity: Rarity::Rare,
+            intact_chance: None,
             path: None,
             image_name: None,
         });
@@ -445,6 +461,7 @@ mod tests {
             .map(|i| BrowseDrop {
                 name: format!("Reward {i}"),
                 rarity: Rarity::Unknown,
+                intact_chance: None,
                 path: None,
                 image_name: Some(format!("many{i}.png")),
             })
@@ -459,6 +476,7 @@ mod tests {
             .map(|name| BrowseDrop {
                 name: name.into(),
                 rarity: Rarity::Unknown,
+                intact_chance: None,
                 path: None,
                 image_name: Some(format!("{name}.png")),
             })
