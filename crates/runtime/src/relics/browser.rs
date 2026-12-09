@@ -52,6 +52,112 @@ fn owned_total(
     })
 }
 
+fn add_table_drops(
+    drops: &mut BTreeMap<(String, usize), (BrowseDrop, bool)>,
+    table: &RelicDropTable,
+    catalog: Option<&CatalogIndex>,
+    index: Option<&RelicRewardIndex>,
+) {
+    let evidence = table_evidence(table, index);
+    let mut occurrences = BTreeMap::<&str, Vec<_>>::new();
+    for (drop, evidence) in table.rewards.iter().zip(evidence) {
+        if !drop.name.is_empty() {
+            occurrences
+                .entry(&drop.name)
+                .or_default()
+                .push((evidence, drop.chance_percent));
+        }
+    }
+    for (name, mut evidence) in occurrences {
+        evidence.sort_by_key(|(value, _)| value.rarity);
+        for (index, (mut value, chance)) in evidence.into_iter().enumerate() {
+            let chance = table
+                .name
+                .ends_with(" Intact")
+                .then(|| {
+                    chance
+                        .filter(|value| value.is_finite())
+                        .map(|value| format!("{value:.2}% Intact"))
+                })
+                .flatten();
+            if let Some(paths) =
+                catalog.and_then(|catalog| catalog.relic_reward_paths(&table.path, name))
+            {
+                if paths.len() == 1 {
+                    let path = paths.first().expect("one path");
+                    if value.path.as_ref().is_some_and(|known| known != path) {
+                        value.rarity = Rarity::Unknown;
+                        value.path = None;
+                        value.image_name = None;
+                        value.conflict = true;
+                    } else {
+                        value.path = Some(path.clone());
+                    }
+                } else {
+                    value.rarity = Rarity::Unknown;
+                    value.path = None;
+                    value.image_name = None;
+                    value.conflict = true;
+                }
+            }
+            if let Some(art) = value
+                .path
+                .as_ref()
+                .and_then(|path| catalog.and_then(|catalog| catalog.artwork_name(path)))
+                && (!art.eq_ignore_ascii_case("blueprint.png") || value.image_name.is_none())
+            {
+                value.image_name = Some(art.to_owned());
+            }
+            let key = (name.to_owned(), index);
+            drops
+                .entry(key)
+                .and_modify(|(drop, conflict)| {
+                    if *conflict {
+                        return;
+                    }
+                    if value.conflict
+                        || (value.rarity != Rarity::Unknown
+                            && drop.rarity != Rarity::Unknown
+                            && value.rarity != drop.rarity)
+                        || (value.path.is_some() && drop.path.is_some() && value.path != drop.path)
+                    {
+                        *conflict = true;
+                        drop.rarity = Rarity::Unknown;
+                        drop.path = None;
+                        drop.image_name = None;
+                    } else {
+                        if let Some(chance) = &chance {
+                            if drop.intact_chance.as_ref().is_some_and(|old| old != chance) {
+                                drop.intact_chance = None;
+                            } else {
+                                drop.intact_chance = Some(chance.clone());
+                            }
+                        }
+                        if drop.rarity == Rarity::Unknown {
+                            drop.rarity = value.rarity;
+                        }
+                        if drop.path.is_none() {
+                            drop.path = value.path.clone();
+                        }
+                        if drop.image_name.is_none() {
+                            drop.image_name = value.image_name.clone();
+                        }
+                    }
+                })
+                .or_insert((
+                    BrowseDrop {
+                        name: name.to_owned(),
+                        rarity: value.rarity,
+                        intact_chance: chance,
+                        path: value.path,
+                        image_name: value.image_name,
+                    },
+                    value.conflict,
+                ));
+        }
+    }
+}
+
 fn row(
     name: &str,
     tables: &[Vec<&RelicDropTable>; 4],
@@ -73,106 +179,7 @@ fn row(
         if image_name.is_none() {
             image_name = table.image_name.clone();
         }
-        let evidence = table_evidence(table, index);
-        let mut occurrences = BTreeMap::<&str, Vec<_>>::new();
-        for (drop, evidence) in table.rewards.iter().zip(evidence) {
-            if !drop.name.is_empty() {
-                occurrences
-                    .entry(&drop.name)
-                    .or_default()
-                    .push((evidence, drop.chance_percent));
-            }
-        }
-        for (name, mut evidence) in occurrences {
-            evidence.sort_by_key(|(value, _)| value.rarity);
-            for (index, (mut value, chance)) in evidence.into_iter().enumerate() {
-                let chance = table
-                    .name
-                    .ends_with(" Intact")
-                    .then(|| {
-                        chance
-                            .filter(|value| value.is_finite())
-                            .map(|value| format!("{value:.2}% Intact"))
-                    })
-                    .flatten();
-                if let Some(paths) =
-                    catalog.and_then(|catalog| catalog.relic_reward_paths(&table.path, name))
-                {
-                    if paths.len() == 1 {
-                        let path = paths.first().expect("one path");
-                        if value.path.as_ref().is_some_and(|known| known != path) {
-                            value.rarity = Rarity::Unknown;
-                            value.path = None;
-                            value.image_name = None;
-                            value.conflict = true;
-                        } else {
-                            value.path = Some(path.clone());
-                        }
-                    } else {
-                        value.rarity = Rarity::Unknown;
-                        value.path = None;
-                        value.image_name = None;
-                        value.conflict = true;
-                    }
-                }
-                if let Some(art) = value
-                    .path
-                    .as_ref()
-                    .and_then(|path| catalog.and_then(|catalog| catalog.artwork_name(path)))
-                    && (!art.eq_ignore_ascii_case("blueprint.png") || value.image_name.is_none())
-                {
-                    value.image_name = Some(art.to_owned());
-                }
-                let key = (name.to_owned(), index);
-                drops
-                    .entry(key)
-                    .and_modify(|(drop, conflict)| {
-                        if *conflict {
-                            return;
-                        }
-                        if value.conflict
-                            || (value.rarity != Rarity::Unknown
-                                && drop.rarity != Rarity::Unknown
-                                && value.rarity != drop.rarity)
-                            || (value.path.is_some()
-                                && drop.path.is_some()
-                                && value.path != drop.path)
-                        {
-                            *conflict = true;
-                            drop.rarity = Rarity::Unknown;
-                            drop.path = None;
-                            drop.image_name = None;
-                        } else {
-                            if let Some(chance) = &chance {
-                                if drop.intact_chance.as_ref().is_some_and(|old| old != chance) {
-                                    drop.intact_chance = None;
-                                } else {
-                                    drop.intact_chance = Some(chance.clone());
-                                }
-                            }
-                            if drop.rarity == Rarity::Unknown {
-                                drop.rarity = value.rarity;
-                            }
-                            if drop.path.is_none() {
-                                drop.path = value.path.clone();
-                            }
-                            if drop.image_name.is_none() {
-                                drop.image_name = value.image_name.clone();
-                            }
-                        }
-                    })
-                    .or_insert((
-                        BrowseDrop {
-                            name: name.to_owned(),
-                            rarity: value.rarity,
-                            intact_chance: chance,
-                            path: value.path,
-                            image_name: value.image_name,
-                        },
-                        value.conflict,
-                    ));
-            }
-        }
+        add_table_drops(&mut drops, table, catalog, index);
     }
     BrowseRow {
         name: name.to_owned(),
