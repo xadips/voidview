@@ -172,7 +172,7 @@ impl Installation {
     }
 
     /// Starts the unchanged release again after an installation failed once the app had
-    /// closed. The new process shows `failure_notice` in About.
+    /// closed. The new process shows `failure_notice` in Settings.
     pub(crate) fn restart_after_failure(&self) -> UpdateResult<()> {
         self.launch(true)
     }

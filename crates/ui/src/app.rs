@@ -175,7 +175,7 @@ fn session(
     let _startup = crate::startup::start(&shell);
     #[cfg(any(windows, target_os = "linux"))]
     let update = (!args.fake && !cfg!(feature = "live-checks"))
-        .then(|| crate::update_platform::start(shell.window()))
+        .then(|| crate::update_platform::start(shell.window(), paths))
         .flatten();
     #[cfg(target_os = "linux")]
     let result = match desktop {

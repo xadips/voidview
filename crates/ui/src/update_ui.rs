@@ -1,4 +1,4 @@
-//! The About window's update flow, shared by every platform that can update itself.
+//! The Settings update flow, shared by every platform that can update itself.
 
 use std::sync::{
     Arc, Mutex,
@@ -7,7 +7,9 @@ use std::sync::{
 };
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
+use std::{io::Read, path::Path};
 
+use platform::paths::Paths;
 use slint::{ComponentHandle, Weak};
 
 use crate::MainWindow;
@@ -71,7 +73,25 @@ pub(crate) fn start<P: Platform>(
     platform: P,
     feed: &'static str,
     notice: Option<String>,
+    paths: &Paths,
 ) -> Option<UpdateWorker> {
+    let directory = paths.config.clone();
+    ui.set_update_dismissed_version(load_dismissed(&directory).unwrap_or_default().into());
+    ui.on_update_dismissed({
+        let window = ui.as_weak();
+        move || {
+            if let Some(ui) = window.upgrade() {
+                let version = ui.get_update_notice_version();
+                if version.is_empty() {
+                    return;
+                }
+                ui.set_update_dismissed_version(version.clone());
+                if let Err(error) = save_dismissed(&directory, version.as_str()) {
+                    tracing::warn!(%error, "could not save update notification dismissal");
+                }
+            }
+        }
+    });
     let (request, requests) = mpsc::sync_channel(1);
     let window = ui.as_weak();
     let ready = Arc::new(Mutex::new(None));
@@ -83,14 +103,14 @@ pub(crate) fn start<P: Platform>(
             // After a failed installation the notice stays until the user asks for a check.
             let mut available = match notice {
                 Some(notice) => {
-                    display(&window, notice, "Check for updates");
+                    display(&window, notice, "Check for updates", None);
                     None
                 }
                 None => check(&window, feed, &*platform),
             };
             while requests.recv().is_ok() {
                 if let Some(update) = available.take() {
-                    display(&window, "Downloading the update…", "");
+                    display(&window, "Downloading the update…", "", None);
                     let (commit, consent) = mpsc::channel();
                     let ui = window.clone();
                     let queue = Arc::clone(&pending);
@@ -135,6 +155,7 @@ pub(crate) fn start<P: Platform>(
                                 &window,
                                 "The update could not be installed.",
                                 "Check for updates",
+                                None,
                             );
                             // The callback owner is dropped when the shell closes. In that case
                             // there is no further request and teardown can collect the worker.
@@ -170,18 +191,25 @@ pub(crate) fn start<P: Platform>(
 }
 
 fn check<P: Platform>(window: &Weak<MainWindow>, feed: &str, platform: &P) -> Option<P::Update> {
-    display(window, "Checking for updates…", "");
+    display(window, "Checking for updates…", "", Some(String::new()));
     match platform.check(feed) {
         Ok(Some(update)) => {
+            let version = P::version(&update);
             display(
                 window,
-                format!("Version {} is available.", P::version(&update)),
+                format!("Version {version} is available."),
                 "Update and restart",
+                Some(version),
             );
             Some(update)
         }
         Ok(None) => {
-            display(window, "Voidview is up to date.", "Check for updates");
+            display(
+                window,
+                "Voidview is up to date.",
+                "Check for updates",
+                Some(String::new()),
+            );
             None
         }
         Err(error) => {
@@ -192,16 +220,78 @@ fn check<P: Platform>(window: &Weak<MainWindow>, feed: &str, platform: &P) -> Op
                 }
             };
             tracing::warn!(%error, "update check failed");
-            display(window, status, "Check for updates");
+            display(window, status, "Check for updates", Some(String::new()));
             None
         }
     }
 }
 
-fn display(window: &Weak<MainWindow>, status: impl Into<String>, action: &'static str) {
+const DISMISSED_FILE: &str = "update-dismissed-version";
+
+fn load_dismissed(directory: &Path) -> Option<String> {
+    let mut text = String::new();
+    let path = directory.join(DISMISSED_FILE);
+    if !crate::storage::regular_file(&path).ok()? {
+        return None;
+    }
+    std::fs::File::open(path)
+        .ok()?
+        .take(130)
+        .read_to_string(&mut text)
+        .ok()?;
+    if text.len() > 129 {
+        return None;
+    }
+    let version = text.strip_suffix('\n')?;
+    (version.len() <= 128 && semver::Version::parse(version).is_ok()).then(|| version.to_owned())
+}
+
+fn save_dismissed(directory: &Path, version: &str) -> std::io::Result<()> {
+    if version.len() > 128 || semver::Version::parse(version).is_err() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid update version",
+        ));
+    }
+    crate::shell::column_preferences::save_at(directory, DISMISSED_FILE, version)
+}
+
+fn display(
+    window: &Weak<MainWindow>,
+    status: impl Into<String>,
+    action: &'static str,
+    version: Option<String>,
+) {
     let status = status.into();
     let _ = window.upgrade_in_event_loop(move |ui| {
         ui.set_update_status(status.into());
         ui.set_update_action_label(action.into());
+        if let Some(version) = version {
+            ui.set_update_notice_version(version.into());
+        }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dismissed_version_is_saved_and_invalid_data_is_ignored() {
+        let directory = tempfile::tempdir().unwrap();
+        assert_eq!(load_dismissed(directory.path()), None);
+        save_dismissed(directory.path(), "9.0.0").unwrap();
+        assert_eq!(load_dismissed(directory.path()).as_deref(), Some("9.0.0"));
+        save_dismissed(directory.path(), "9.1.0").unwrap();
+        assert_eq!(load_dismissed(directory.path()).as_deref(), Some("9.1.0"));
+        assert!(save_dismissed(directory.path(), "../bad").is_err());
+        std::fs::write(directory.path().join(DISMISSED_FILE), "x".repeat(130)).unwrap();
+        assert_eq!(load_dismissed(directory.path()), None);
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(directory.path().join(DISMISSED_FILE)).unwrap();
+            std::os::unix::fs::symlink("missing", directory.path().join(DISMISSED_FILE)).unwrap();
+            assert_eq!(load_dismissed(directory.path()), None);
+        }
+    }
 }

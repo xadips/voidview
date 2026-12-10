@@ -115,7 +115,11 @@ export component MainWindow inherits Window {
     in-out property <bool> about-open;
     in property <string> update-status;
     in property <string> update-action-label;
+    in-out property <string> update-notice-version;
+    in property <string> update-dismissed-version;
+    property <bool> show-update-notice: root.update-notice-version != "" && root.update-notice-version != root.update-dismissed-version && (root.page >= root.pages.length || root.pages[root.page].route != "setup");
     callback update-action();
+    callback update-dismissed();
     in property <int> state-tone: 1;
     in property <string> state-name: "STARTING";
     in property <string> state-detail;
@@ -811,12 +815,9 @@ export component MainWindow inherits Window {
                             root.page-action(root.page);
                         }
                     }
-                    status: root.about-open ? root.update-status : "";
-                    secondary-action-label: root.about-open ? root.update-action-label : self.data.secondary_action;
+                    secondary-action-label: root.about-open ? "" : self.data.secondary_action;
                     secondary-action => {
-                        if root.about-open {
-                            root.update-action();
-                        } else {
+                        if !root.about-open {
                             root.page-secondary-action(root.page);
                         }
                     }
@@ -1127,6 +1128,9 @@ export component MainWindow inherits Window {
                 }
                 if root.page < root.pages.length && root.pages[root.page].route == "setup": SetupPage {
                     data: root.pages[root.page];
+                    update-status: root.update-status;
+                    update-action-label: root.update-action-label;
+                    update-action => { root.update-action(); }
                     selected: root.setup-selected;
                     effective: root.setup-effective;
                     configured: root.setup-configured;
@@ -1183,6 +1187,36 @@ export component MainWindow inherits Window {
             }
         }
 
+        if root.show-update-notice: Rule { }
+        if root.show-update-notice: Rectangle {
+            height: 48px;
+            background: Tokens.raised;
+            HorizontalLayout {
+                padding-left: Tokens.step;
+                padding-right: Tokens.step;
+                spacing: Tokens.step;
+                Label {
+                    text: root.update-status;
+                    font-family: ReadingType.sans;
+                    font-size: ReadingType.label-size;
+                    tint: Tokens.platinum;
+                    v-align: center;
+                    elide: true;
+                    horizontal-stretch: 1;
+                    accessible-role: text;
+                    accessible-label: root.update-status;
+                }
+                if root.update-action-label != "": Stamp {
+                    text: root.update-action-label;
+                    clicked => { root.update-action(); }
+                }
+                Stamp {
+                    text: "Dismiss";
+                    accessible-label: "Dismiss update notification";
+                    clicked => { root.update-dismissed(); }
+                }
+            }
+        }
         if root.footer-visible: Rule { }
         if root.footer-visible: Rectangle {
             height: Tokens.footer-height;
