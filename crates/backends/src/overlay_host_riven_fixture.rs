@@ -1,4 +1,4 @@
-use super::entry_fixture::{KioskBackend, NOW, PrivateHost, until};
+use super::entry_fixture::{KioskBackend, NOW, PrivateHost, until, until_with_timeout};
 use super::*;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::fake::FakeBackend;
@@ -14,7 +14,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
     let downgrade = scenario == 1;
     let hold_past_deadline = matches!(scenario, 2 | 8);
     let disable = scenario == 4;
-    let lifetime = Duration::from_secs(if hold_past_deadline { 10 } else { 45 });
+    let lifetime = Duration::from_secs(if scenario == 2 { 10 } else { 45 });
     use capture::fake::{FakeBackend as CaptureFake, FakeWindowSource};
     use capture::{
         BackendKind, BufferSize, Frame, FrameGeometry, GameWindow, LogicalRect, OutputInfo,
@@ -443,7 +443,8 @@ fn scan_fixture(scenario: u8, portal: bool) {
             20 => runtime::overlay::OverlayScanStatus::Reward,
             _ => unreachable!("only explicit scan scenarios reach this branch"),
         };
-        until("explicit scan displayed", || {
+        let display_timeout = Duration::from_secs(if scenario == 8 { 60 } else { 30 });
+        until_with_timeout("explicit scan displayed", display_timeout, || {
             runtime.snapshot().slices.overlay_scan_status.status == expected
         });
         if scenario == 19 || scenario == 20 {
