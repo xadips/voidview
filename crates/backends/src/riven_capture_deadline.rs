@@ -17,6 +17,16 @@ struct RivenValidation {
 }
 
 impl CaptureDeadline {
+    #[cfg(test)]
+    pub(super) fn recently_confirmed_for_test() -> Arc<Self> {
+        let now = Instant::now();
+        let deadline = Self::new(now - Duration::from_secs(1));
+        let validated = now - Duration::from_secs(2);
+        assert!(deadline.confirm_at(true, validated, validated));
+        assert!(deadline.expired(now));
+        deadline
+    }
+
     pub(super) fn new(scan_until: Instant) -> Arc<Self> {
         Arc::new(Self {
             scan_until,

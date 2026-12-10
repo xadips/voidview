@@ -464,6 +464,12 @@ impl Worker {
         )
     }
     #[cfg(test)]
+    pub(super) fn pending_past_deadline_for_test() -> (Self, mpsc::Sender<Message>) {
+        let (mut worker, send) = Self::pending_for_test();
+        worker.deadline = CaptureDeadline::recently_confirmed_for_test();
+        (worker, send)
+    }
+    #[cfg(test)]
     pub(super) fn finished_for_test() -> (Self, mpsc::Sender<Message>) {
         let (send, receive) = mpsc::channel();
         (
@@ -903,6 +909,147 @@ mod tests {
     use super::*;
     use riven::{Unit, Weapon, formula};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn capture_loop_revalidates_placed_riven_after_scan_deadline_and_observes_departure() {
+        use capture::{
+            BackendKind, BufferSize, Frame, FrameGeometry, GameWindow, LogicalRect, OutputInfo,
+            PixelLayout, Scale120, SourceKind, Transform, WindowHandle,
+        };
+
+        let selected = corpus_test_data::decode_png(include_bytes!(
+            "../../recognize/tests/fixtures/riven-cycle/before2.png"
+        ))
+        .unwrap();
+        let selected_pixels = selected.rgba().unwrap();
+        let image = ImageView::new(
+            selected.width,
+            selected.height,
+            selected.width as usize * 4,
+            PixelFormat::Rgba8,
+            &selected_pixels,
+        )
+        .unwrap();
+        let ink = cycle_fingerprint::CardInk::measure(&image, 1).unwrap();
+        let card = recognize::riven::Current {
+            text: "Ether Daggers Acri-tempiata\n+104.5% Critical Damage\n+178.8% Melee Damage"
+                .into(),
+            rank: Some(8),
+            complete: true,
+        };
+        let rect = LogicalRect::new(0, 0, selected.width, selected.height);
+        let output = OutputInfo {
+            name: "DP-1".into(),
+            logical_rect: rect,
+            scale: Scale120::ONE,
+        };
+        let geometry = FrameGeometry::new(
+            BufferSize::new(selected.width, selected.height),
+            rect,
+            output.clone(),
+            Scale120::ONE,
+            Transform::Normal,
+            SourceKind::Window,
+        )
+        .unwrap();
+        let frame = |pixels: Vec<u8>, sequence| {
+            Frame::new(
+                geometry.clone(),
+                PixelLayout::Abgr8888,
+                selected.width * 4,
+                pixels.into(),
+                sequence,
+                Instant::now(),
+                BackendKind::Fake,
+            )
+            .unwrap()
+        };
+        let departure = corpus_test_data::decode_png(include_bytes!(
+            "../../recognize/tests/fixtures/riven-cycle/mods.png"
+        ))
+        .unwrap();
+        let mut capture = capture::fake::FakeBackend::new();
+        capture.push_frame(frame(selected_pixels, 1));
+        capture.push_frame(frame(departure.rgba().unwrap(), 2));
+        let window = GameWindow {
+            handle: WindowHandle::Fake(1),
+            app_id: "warframe.x64.exe".into(),
+            title: "Warframe".into(),
+            pid: None,
+            logical_rect: rect,
+            output,
+            fullscreen: true,
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let cfg = temp.path().join("EE.cfg");
+        std::fs::write(&cfg, "Unrelated=1\n").unwrap();
+        let screen = Screen::new(
+            Box::new(capture),
+            Box::new(capture::fake::FakeWindowSource::fixed(window)),
+        )
+        .with_ee_cfg(move || Some(cfg.clone()));
+        let config = Config {
+            screen: Arc::new(screen),
+            models: recognize::choice::Locations::with_models(temp.path()),
+            export: LiveRivenData::offline(temp.path()),
+            lifetime: LIFETIME,
+        };
+        let (runtime, feed) = test_manual_feed();
+        runtime.dispatch(runtime::access::AccessIntent::SetRelicOverlay(false));
+        let until = Instant::now() + Duration::from_secs(30);
+        while feed.snapshot().slices.setup.preferences.relic_overlay {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (worker, _) = Worker::pending_past_deadline_for_test();
+        worker.set_riven_placed(true);
+        let deadline = Arc::clone(&worker.deadline);
+        // The probe is past the seeded grace period but inside a fresh one.
+        let probe = Instant::now() + Duration::from_secs(7);
+        assert!(
+            deadline.expired(probe),
+            "old validation must not reach the probe"
+        );
+        let (send, receive) = mpsc::channel();
+        let run = CaptureRun {
+            outer: CancelToken::new(),
+            worker_cancel: CancelToken::new(),
+            allowed: Arc::new(AtomicBool::new(true)),
+            send,
+            deadline: Arc::clone(&deadline),
+            manual_request: None,
+            snapshot: Some((card, ink, None)),
+            chat: None,
+        };
+        let mut engine = recognize::FakeEngine::always(Ok(recognize::OcrOutput {
+            lines: vec![],
+            elapsed: Duration::ZERO,
+        }));
+        capture_loop(&config, &feed, &run, &mut engine, None, None);
+        let messages: Vec<_> = receive.try_iter().collect();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::Shown(_, _))),
+            "Riven was not shown"
+        );
+        assert!(
+            messages.windows(2).any(|pair| matches!(
+                pair,
+                [
+                    Message::Hidden,
+                    Message::Status(OverlayScanStatus::NoSupportedScreen)
+                ]
+            )),
+            "departure must withdraw the Riven as an unsupported screen"
+        );
+        assert!(
+            !deadline.expired(probe),
+            "the post-cutoff read must refresh validation"
+        );
+        drop(worker);
+        assert!(runtime.shutdown_within(Duration::from_secs(5)));
+    }
 
     pub(crate) fn export() -> RivenExport {
         let old = Shape {
