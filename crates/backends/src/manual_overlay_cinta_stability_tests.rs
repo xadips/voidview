@@ -88,6 +88,7 @@ fn requires_models_a_verified_cinta_roll_survives_weak_rereads_and_artwork_motio
             .all(|stat| stat.grade.is_some() && stat.quality.is_some())
     );
 
+    let verified_cache = cache.clone();
     let mut weak = WeakZoom {
         inner: engine,
         weak_blocks: 0,
@@ -150,18 +151,7 @@ fn requires_models_a_verified_cinta_roll_survives_weak_rereads_and_artwork_motio
     // Start from a freshly verified roll and remove the entire Zoom OCR line on each
     // subsequent pass. Move the artwork band by dozens of pixels while the actual printed
     // title, both stat rows and rank stay untouched.
-    let mut cache = RivenCache::default();
-    let verified = cache
-        .read(
-            &image,
-            &mut *weak.inner,
-            Some(&export),
-            Some(&catalog),
-            || false,
-        )
-        .unwrap()
-        .expect("initial comparison before dropped rows");
-    assert!(verified.new_complete);
+    let mut cache = verified_cache;
     weak.drop_row = true;
     weak.weak_blocks = 0;
     for artwork_y in [885, 950] {

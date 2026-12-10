@@ -78,6 +78,7 @@ fn card_fingerprint(image: &ImageView<'_>, occupied: [bool; 3]) -> Option<CardFi
     Some(CardFingerprint { cards, rank })
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct RivenRead {
     fingerprint: CardFingerprint,
     occupied: [bool; 3],
@@ -95,6 +96,7 @@ pub(crate) type RivenSnapshot = (
     Option<(recognize::riven::Current, super::cycle_fingerprint::CardInk)>,
 );
 
+#[cfg_attr(test, derive(Clone))]
 #[derive(Default)]
 pub(super) struct RivenCache {
     sheet: Option<Arc<Sheet>>,

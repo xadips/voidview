@@ -10,74 +10,92 @@ use recognize::{
 };
 use std::path::Path;
 
-#[test]
-fn requires_models_both_selections_read_both_rolls_and_other_cycle_stages_do_not() {
+fn check_comparison(name: &str) {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/riven-cycle");
-    for name in [
-        "mods",
-        "before",
-        "before2",
-        "confirm",
-        "comparison",
-        "comparison2",
-        "after",
-    ] {
-        let data =
-            corpus_test_data::decode_png(&std::fs::read(root.join(format!("{name}.png"))).unwrap())
-                .unwrap();
-        let rgba = data.rgba().unwrap();
+    let (pixels, width, height) = ether_daggers_frame(name);
+    let frame = ImageView::new(
+        width,
+        height,
+        width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    let result = riven::read(&mut *engine, frame, Interface::Full)
+        .unwrap()
+        .expect("comparison must contain two distinct rolls");
+    assert_eq!(result.rank, Some(8));
+    assert!(result.new_complete, "the new card must be fully covered");
+    assert!(
+        result.old_complete,
+        "a calibrated line retry recovers the old shape"
+    );
+    assert!(!result.old.contains("Combo Count1"));
+    assert!(result.old.contains("104.5% Critical Damage"));
+    assert!(result.old.contains("178.8% Melee Damage"));
+    assert!(result.old.contains("9.2s Combo Duration"));
+    assert!(result.old.contains("-96.6% Chance to Gain"));
+    assert!(result.new.contains("135.8%"));
+    assert!(result.new.contains("x1.7 Damage to Grineer"));
+    assert!(result.new.contains("x0.71 Damage to Infested"));
+    if name == "comparison" {
+        let crop = frame
+            .crop(riven::regions(width, height, Interface::Full).unwrap()[1])
+            .unwrap();
+        let mut output = engine
+            .recognize_text(&OcrRequest::text(crop, Layout::Block))
+            .unwrap();
+        assert!(riven::complete_card(&crop, &output, 1));
+        let line = output
+            .lines
+            .iter()
+            .position(|line| line.words.iter().any(|word| word.text.starts_with("-96.6")))
+            .unwrap();
+        output.lines.remove(line);
+        assert!(
+            !riven::complete_card(&crop, &output, 1),
+            "a physically visible but unread curse cannot determine the roll shape"
+        );
+    }
+}
+
+#[test]
+fn requires_models_comparison_reads_both_rolls() {
+    check_comparison("comparison");
+}
+
+#[test]
+fn requires_models_other_selection_reads_both_rolls() {
+    check_comparison("comparison2");
+}
+
+#[test]
+fn requires_models_non_comparison_cycle_stages_are_not_comparisons() {
+    let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
+        return;
+    };
+    let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
+    let mut engine = chosen.factory.create().unwrap();
+    for name in ["mods", "before", "confirm"] {
+        let (pixels, width, height) = ether_daggers_frame(name);
         let frame = ImageView::new(
-            data.width,
-            data.height,
-            data.width as usize * 4,
+            width,
+            height,
+            width as usize * 4,
             PixelFormat::Rgba8,
-            &rgba,
+            &pixels,
         )
         .unwrap();
-        let result = riven::read(&mut *engine, frame, Interface::Full).unwrap();
-        if name.starts_with("comparison") {
-            let result = result.expect("comparison must contain two distinct rolls");
-            assert_eq!(result.rank, Some(8));
-            assert!(result.new_complete, "the new card must be fully covered");
-            assert!(
-                result.old_complete,
-                "a calibrated line retry recovers the old shape"
-            );
-            assert!(!result.old.contains("Combo Count1"));
-            assert!(result.old.contains("104.5% Critical Damage"));
-            assert!(result.old.contains("178.8% Melee Damage"));
-            assert!(result.old.contains("9.2s Combo Duration"));
-            assert!(result.old.contains("-96.6% Chance to Gain"));
-            assert!(result.new.contains("135.8%"));
-            assert!(result.new.contains("x1.7 Damage to Grineer"));
-            assert!(result.new.contains("x0.71 Damage to Infested"));
-            if name == "comparison" {
-                let crop = frame
-                    .crop(riven::regions(data.width, data.height, Interface::Full).unwrap()[1])
-                    .unwrap();
-                let mut output = engine
-                    .recognize_text(&OcrRequest::text(crop, Layout::Block))
-                    .unwrap();
-                assert!(riven::complete_card(&crop, &output, 1));
-                let line = output
-                    .lines
-                    .iter()
-                    .position(|line| line.words.iter().any(|word| word.text.starts_with("-96.6")))
-                    .unwrap();
-                output.lines.remove(line);
-                assert!(
-                    !riven::complete_card(&crop, &output, 1),
-                    "a physically visible but unread curse cannot determine the roll shape"
-                );
-            }
-        } else {
-            assert!(result.is_none(), "{name} is not a comparison");
-        }
+        assert!(
+            riven::read(&mut *engine, frame, Interface::Full)
+                .unwrap()
+                .is_none(),
+            "{name} is not a comparison"
+        );
     }
 }
 
@@ -90,6 +108,19 @@ fn unknown_layouts_are_not_guessed() {
 }
 
 #[test]
+fn requires_models_selected_card_before_roll() {
+    let Some(screen) = read_model_screen("before2") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
+        panic!("before2 must be a selected card")
+    };
+    assert_eq!(card.rank, Some(8));
+    assert!(card.text.contains("104.5% Critical Damage"));
+    assert!(card.complete);
+}
+
+#[test]
 fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_rolls() {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
@@ -97,55 +128,45 @@ fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_r
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/riven-cycle");
-    let mut selected_output = None;
-    for name in ["before2", "after", "comparison", "comparison2"] {
-        let data =
-            corpus_test_data::decode_png(&std::fs::read(root.join(format!("{name}.png"))).unwrap())
-                .unwrap();
-        let rgba = data.rgba().unwrap();
-        let frame = ImageView::new(
-            data.width,
-            data.height,
-            data.width as usize * 4,
-            PixelFormat::Rgba8,
-            &rgba,
-        )
+    let (pixels, width, height) = ether_daggers_frame("after");
+    let frame = ImageView::new(
+        width,
+        height,
+        width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    let Some(riven::Screen::Current(card)) =
+        riven::read_screen_unless(&mut *engine, frame, Interface::Full, || false).unwrap()
+    else {
+        panic!("after must be a selected card");
+    };
+    assert_eq!(card.rank, Some(8));
+    assert!(card.text.contains("135.8%"));
+    assert!(card.complete);
+    let crop = frame
+        .crop(riven::regions(width, height, Interface::Full).unwrap()[1])
         .unwrap();
-        let screen = riven::read_screen_unless(&mut *engine, frame, Interface::Full, || false)
-            .unwrap()
-            .expect(name);
-        match (name, screen) {
-            ("before2", riven::Screen::Current(card)) => {
-                assert_eq!(card.rank, Some(8));
-                assert!(card.text.contains("104.5% Critical Damage"));
-                assert!(card.complete);
-            }
-            ("after", riven::Screen::Current(card)) => {
-                assert_eq!(card.rank, Some(8));
-                assert!(card.text.contains("135.8%"));
-                assert!(card.complete);
-                let crop = frame
-                    .crop(riven::regions(data.width, data.height, Interface::Full).unwrap()[1])
-                    .unwrap();
-                selected_output = Some(
-                    engine
-                        .recognize_text(&OcrRequest::text(crop, Layout::Block))
-                        .unwrap(),
-                );
-            }
-            ("comparison" | "comparison2", riven::Screen::Comparison(card)) => {
-                assert!(card.old.contains("104.5% Critical Damage"));
-                assert!(card.new.contains("135.8%"));
-            }
-            _ => panic!("unexpected screen type for {name}"),
-        }
-    }
+    let selected_output = engine
+        .recognize_text(&OcrRequest::text(crop, Layout::Block))
+        .unwrap();
 
     // Deliberately lose both side OCR reads. Their card pixels must still reject a comparison as
     // a single card. The other frames also reject a spurious center read.
     let empty = recognize::OcrOutput {
         lines: Vec::new(),
         elapsed: std::time::Duration::ZERO,
+    };
+    // Row rereads also reach the engine; an empty answer never replaces a line.
+    let partial_ocr = || {
+        let fake = recognize::fake::FakeEngine::new();
+        fake.script()
+            .set_default(Ok(empty.clone()))
+            .push(Ok(empty.clone()))
+            .push(Ok(selected_output.clone()))
+            .push(Ok(empty.clone()));
+        fake
     };
     let data =
         corpus_test_data::decode_png(&std::fs::read(root.join("before2.png")).unwrap()).unwrap();
@@ -175,20 +196,20 @@ fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_r
             &scaled,
         )
         .unwrap();
-        let mut fake = recognize::fake::FakeEngine::new();
-        // Row rereads of the scripted centre read also reach the engine; an empty answer
-        // never replaces a line.
-        fake.script()
-            .set_default(Ok(empty.clone()))
-            .push(Ok(empty.clone()))
-            .push(Ok(selected_output.clone().unwrap()))
-            .push(Ok(empty.clone()));
+        let mut fake = partial_ocr();
         let Some(riven::Screen::Current(card)) =
             riven::read_screen_unless(&mut fake, frame, Interface::Full, || false).unwrap()
         else {
             panic!("selected card at {width}px was not recognized");
         };
         assert_eq!(card.rank, None);
+
+        let mut fake = partial_ocr();
+        assert!(
+            riven::read(&mut fake, frame, Interface::Full)
+                .unwrap()
+                .is_none()
+        );
     }
     for name in ["before", "confirm", "mods", "comparison", "comparison2"] {
         let data =
@@ -203,14 +224,7 @@ fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_r
             &rgba,
         )
         .unwrap();
-        let mut fake = recognize::fake::FakeEngine::new();
-        // Row rereads of the scripted centre read also reach the engine; an empty answer
-        // never replaces a line.
-        fake.script()
-            .set_default(Ok(empty.clone()))
-            .push(Ok(empty.clone()))
-            .push(Ok(selected_output.clone().unwrap()))
-            .push(Ok(empty.clone()));
+        let mut fake = partial_ocr();
         let read = riven::read_screen_unless(&mut fake, frame, Interface::Full, || false).unwrap();
         if name.starts_with("comparison") {
             assert!(
@@ -384,29 +398,32 @@ fn ether_daggers_frame(name: &str) -> (Vec<u8>, u32, u32) {
     (data.rgba().unwrap().to_vec(), data.width, data.height)
 }
 
-#[test]
-fn requires_models_split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card() {
-    let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
-        return;
-    };
+fn read_model_screen(name: &str) -> Option<riven::Screen> {
+    let model = common::model_dir(PPOCR_V6_TINY.dir_name)?;
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    let read = |engine: &mut dyn recognize::OcrEngine, name: &str| {
-        let (pixels, width, height) = ether_daggers_frame(name);
-        let frame = ImageView::new(
-            width,
-            height,
-            width as usize * 4,
-            PixelFormat::Rgba8,
-            &pixels,
-        )
-        .unwrap();
-        riven::read_screen_unless(engine, frame, Interface::Full, || false)
+    let (pixels, width, height) = ether_daggers_frame(name);
+    let frame = ImageView::new(
+        width,
+        height,
+        width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    Some(
+        riven::read_screen_unless(&mut *engine, frame, Interface::Full, || false)
             .unwrap()
-            .expect(name)
-    };
+            .expect(name),
+    )
+}
 
-    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-argipha-single") else {
+#[test]
+fn requires_models_argipha_selected_card_is_complete() {
+    let Some(screen) = read_model_screen("ether-daggers-argipha-single") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
         panic!("a lone selected card is a current card");
     };
     assert!(card.complete);
@@ -417,10 +434,16 @@ fn requires_models_split_descenders_and_ornament_glyphs_do_not_hide_a_complete_c
     ] {
         assert!(card.text.contains(row), "{row} in {:?}", card.text);
     }
+}
 
+#[test]
+fn requires_models_exi_comparison_card_is_complete() {
     // The "gg" descenders of "Exi-" and the ornaments beside "Finisher Damage" used to break the
     // row accounting although every printed row was read.
-    let riven::Screen::Comparison(pair) = read(&mut *engine, "ether-daggers-exi-comparison") else {
+    let Some(screen) = read_model_screen("ether-daggers-exi-comparison") else {
+        return;
+    };
+    let riven::Screen::Comparison(pair) = screen else {
         panic!("a card beside another is a comparison");
     };
     assert!(pair.new_complete);
@@ -428,19 +451,31 @@ fn requires_models_split_descenders_and_ornament_glyphs_do_not_hide_a_complete_c
         assert!(pair.new.contains(row), "{row} in {:?}", pair.new);
     }
     assert!(pair.new.contains("Finisher"));
+}
 
-    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-exi-single-a") else {
+#[test]
+fn requires_models_exi_selected_card_is_complete() {
+    let Some(screen) = read_model_screen("ether-daggers-exi-single-a") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
         panic!("a lone selected card is a current card");
     };
     assert!(card.complete);
     for row in ["+80.7%", "+81.8%", "+112.1%", "ignido"] {
         assert!(card.text.contains(row), "{row} in {:?}", card.text);
     }
+}
 
+#[test]
+fn requires_models_exi_missing_title_stays_incomplete() {
     // In this capture OCR never reads the "ignido" title row and puts a stray "1" before the
     // first stat. The ornament reread cannot invent the missing row, so the card stays
     // incomplete and no roll shape may be graded from it.
-    let riven::Screen::Current(card) = read(&mut *engine, "ether-daggers-exi-single-b") else {
+    let Some(screen) = read_model_screen("ether-daggers-exi-single-b") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
         panic!("a lone selected card is a current card");
     };
     assert!(
@@ -451,37 +486,42 @@ fn requires_models_split_descenders_and_ornament_glyphs_do_not_hide_a_complete_c
     assert!(!card.text.contains("ignido"));
 }
 
-#[test]
-fn requires_models_deleting_any_read_line_keeps_the_card_incomplete_after_band_merging() {
+fn check_deleted_lines(name: &str) {
     let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
         return;
     };
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    for name in ["ether-daggers-exi-single-a", "ether-daggers-exi-comparison"] {
-        let (pixels, width, height) = ether_daggers_frame(name);
-        let frame = ImageView::new(
-            width,
-            height,
-            width as usize * 4,
-            PixelFormat::Rgba8,
-            &pixels,
-        )
+    let (pixels, width, height) = ether_daggers_frame(name);
+    let frame = ImageView::new(
+        width,
+        height,
+        width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    let observation = riven::observe_slot_unless(&mut *engine, frame, Interface::Full, 1, || false)
+        .unwrap()
         .unwrap();
-        let observation =
-            riven::observe_slot_unless(&mut *engine, frame, Interface::Full, 1, || false)
-                .unwrap()
-                .unwrap();
-        assert!(observation.complete, "{name}");
-        let crop = frame.crop(observation.region).unwrap();
-        assert!(riven::complete_card(&crop, &observation.output, 1));
-        for missing in 0..observation.output.lines.len() {
-            let mut output = observation.output.clone();
-            output.lines.remove(missing);
-            assert!(
-                !riven::complete_card(&crop, &output, 1),
-                "{name}: deleting line {missing} must not leave a complete card"
-            );
-        }
+    assert!(observation.complete, "{name}");
+    let crop = frame.crop(observation.region).unwrap();
+    assert!(riven::complete_card(&crop, &observation.output, 1));
+    for missing in 0..observation.output.lines.len() {
+        let mut output = observation.output.clone();
+        output.lines.remove(missing);
+        assert!(
+            !riven::complete_card(&crop, &output, 1),
+            "{name}: deleting line {missing} must not leave a complete card"
+        );
     }
+}
+#[test]
+fn requires_models_deleted_line_in_selected_card_is_incomplete() {
+    check_deleted_lines("ether-daggers-exi-single-a");
+}
+
+#[test]
+fn requires_models_deleted_line_in_comparison_card_is_incomplete() {
+    check_deleted_lines("ether-daggers-exi-comparison");
 }

@@ -549,6 +549,7 @@ impl RowSession {
 }
 
 /// The row sessions of the cards currently on screen, by slot.
+#[cfg_attr(test, derive(Clone))]
 #[derive(Default)]
 pub(super) struct RowSessions {
     slots: [Option<RowSession>; 3],
