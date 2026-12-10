@@ -170,6 +170,7 @@ entry_backup=
 entry_tmp=
 icon_new=no
 icon_backup=
+icon_tmp_dir=
 activated=no
 release_new=no
 stage_new=no
@@ -182,14 +183,18 @@ cleanup() {
         fi
         [ "$entry_upgraded" = no ] || mv -f -- "$entry_backup" "$entry"
         [ "$entry_new" = no ] || rm -f "$entry"
-        [ "$icon_new" = no ] || rm -f "$icon"
-        [ -z "$icon_backup" ] || mv -f -- "$icon_backup" "$icon"
+        if [ "$(link_target "$icon")" = "$icon_target" ]; then
+            if [ -n "$icon_backup" ]; then mv -f -- "$icon_backup" "$icon"
+            elif [ "$icon_new" = yes ]; then rm -f "$icon"; fi
+        fi
         [ "$release_new" = no ] || rm -rf -- "$prefix/releases/$version"
         if [ "$backup_new" = yes ] && [ -d "$backup" ]; then mv -T -- "$backup" "$prefix/releases/$version"; fi
     fi
     [ "$stage_new" = no ] || rm -rf -- "$stage"
     [ -z "$entry_backup" ] || rm -f -- "$entry_backup"
     [ -z "$entry_tmp" ] || rm -f -- "$entry_tmp"
+    [ -z "$icon_backup" ] || rm -f -- "$icon_backup"
+    [ -z "$icon_tmp_dir" ] || rm -rf -- "$icon_tmp_dir"
     exit "$status"
 }
 trap cleanup EXIT
@@ -229,11 +234,15 @@ elif [ "$legacy_exec" != "$expected_exec" ] && grep -Fx -- "$legacy_exec" "$entr
     mv -f -- "$entry_tmp" "$entry"
 fi
 if [ "$icon_copy" = yes ]; then
-    icon_moved=$(mktemp "$icon.backup.XXXXXX")
-    mv -f -- "$icon" "$icon_moved" || { rm -f -- "$icon_moved"; exit 1; }
-    icon_backup=$icon_moved
+    icon_backup=$(mktemp "$icon.backup.XXXXXX")
+    cp -p -- "$icon" "$icon_backup"
+    icon_tmp_dir=$(mktemp -d "$icon.tmp.XXXXXX")
+    ln -s "$icon_target" "$icon_tmp_dir/icon"
+    mv -T -- "$icon_tmp_dir/icon" "$icon"
+elif [ ! -L "$icon" ]; then
+    icon_new=yes
+    ln -s "$icon_target" "$icon"
 fi
-if [ ! -L "$icon" ]; then ln -s "$icon_target" "$icon"; icon_new=yes; fi
 # Set rollback first; a failed activation leaves current unchanged.
 activated=yes
 if [ -n "$current" ]; then replace_link previous "$current"; else rm -f "$prefix/previous"; fi
@@ -243,4 +252,5 @@ trap - EXIT HUP INT TERM
 [ "$backup_new" = no ] || rm -rf -- "$backup" || echo 'Warning: could not remove old release backup' >&2
 [ -z "$entry_backup" ] || rm -f -- "$entry_backup" || echo 'Warning: could not remove desktop entry backup' >&2
 [ -z "$icon_backup" ] || rm -f -- "$icon_backup" || echo 'Warning: could not remove icon backup' >&2
+[ -z "$icon_tmp_dir" ] || rm -rf -- "$icon_tmp_dir" || echo 'Warning: could not remove icon staging directory' >&2
 echo "Installed Voidview $version in $prefix"

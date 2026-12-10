@@ -308,6 +308,54 @@ fn failed_install_restores_an_identical_icon_copy() {
 }
 
 #[test]
+fn interruption_during_icon_replacement_restores_the_original() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    copy_icon(&fixture, "icon");
+    let bin = fixture.temp.path().join("intercept");
+    fs::create_dir(&bin).unwrap();
+    let wrapper = bin.join("mv");
+    fs::write(
+        &wrapper,
+        r##"#!/bin/sh
+/usr/bin/mv "$@" || exit $?
+for arg do
+    if [ "$arg" = "$TEST_ICON" ] && [ ! -e "$TEST_MARKER" ]; then
+        : > "$TEST_MARKER"
+        kill -TERM "$PPID"
+    fi
+done
+"##,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let marker = fixture.temp.path().join("interrupted");
+    fails(
+        fixture
+            .installer()
+            .env("PATH", path)
+            .env("TEST_ICON", fixture.icon())
+            .env("TEST_MARKER", &marker),
+        143,
+        "",
+    );
+    assert!(marker.exists());
+    assert!(!fs::symlink_metadata(fixture.icon()).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(fixture.icon()).unwrap(), "icon");
+    assert_eq!(
+        fs::read_dir(fixture.icon().parent().unwrap())
+            .unwrap()
+            .count(),
+        1
+    );
+    absent(&fixture.root().join("current"));
+}
+
+#[test]
 fn custom_prefix_supports_installed_rollback_and_uninstall_after_extract_is_removed() {
     let fixture = Fixture::new();
     let custom = fixture.temp.path().join("custom install");
