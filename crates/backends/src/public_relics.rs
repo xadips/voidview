@@ -1,4 +1,5 @@
 //! Public relic projections resolved against DE's item and recipe exports.
+mod auxiliary;
 mod merge;
 mod probabilities;
 use merge::merge;
@@ -181,12 +182,7 @@ fn optional_export(
     fetched: Option<&[u8]>,
     prior: Option<(&str, &str)>,
 ) -> (Vec<u8>, String, bool) {
-    let valid = |bytes: &[u8]| {
-        serde_json::from_slice::<serde_json::Value>(bytes)
-            .ok()
-            .and_then(|value| value.get(name)?.as_array().map(|_| ()))
-            .is_some()
-    };
+    let valid = |bytes: &[u8]| auxiliary::read_rows(bytes, name, |_| {}).is_ok();
     if let Some(bytes) = fetched.filter(|bytes| valid(bytes)) {
         return (
             bytes.to_vec(),
@@ -219,6 +215,23 @@ mod tests {
         let (bytes, revision, partial) =
             optional_export("ExportSentinels", Some("new"), Some(b"broken"), None);
         assert_eq!(bytes, br#"{"ExportSentinels":[]}"#);
+        assert_eq!(revision, "");
+        assert!(partial);
+        let too_long = format!(
+            r#"{{"ExportSentinels":[{{"name":"{}"}}]}}"#,
+            "a".repeat(4097)
+        );
+        let (bytes, revision, partial) = optional_export(
+            "ExportSentinels",
+            Some("new"),
+            Some(too_long.as_bytes()),
+            Some(("old", cached)),
+        );
+        assert_eq!(bytes, cached.as_bytes());
+        assert_eq!(revision, "old");
+        assert!(partial);
+        let (_, revision, partial) =
+            optional_export("ExportSentinels", None, None, Some(("old", &too_long)));
         assert_eq!(revision, "");
         assert!(partial);
     }

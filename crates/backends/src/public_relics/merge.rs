@@ -321,40 +321,27 @@ fn reward_names(
         "ExportUpgrades",
         "ExportCustoms",
     ]) {
-        let value: Value = serde_json::from_slice(bytes).map_err(|_| CatalogFetch::Unavailable)?;
-        for item in value
-            .get(key)
-            .and_then(Value::as_array)
-            .ok_or(CatalogFetch::Unavailable)?
-        {
-            if let (Some(path), Some(name)) = (
-                item.get("uniqueName").and_then(Value::as_str),
-                item.get("name").and_then(Value::as_str),
-            ) && valid_path(path)
-                && valid_name(name)
+        super::auxiliary::read_rows(bytes, key, |item| {
+            if let (Some(path), Some(name)) = (item.unique_name, item.name)
+                && valid_path(&path)
+                && valid_name(&name)
             {
-                let label = name.strip_prefix("<ARCHWING> ").unwrap_or(name);
-                names.insert(path.to_owned(), label.to_owned());
+                let label = name.strip_prefix("<ARCHWING> ").unwrap_or(&name);
+                names.insert(path, label.to_owned());
             }
-        }
+        })
+        .map_err(|_| CatalogFetch::Unavailable)?;
     }
-    let recipes: Value =
-        serde_json::from_slice(&exports[1]).map_err(|_| CatalogFetch::Unavailable)?;
-    for recipe in recipes
-        .get("ExportRecipes")
-        .and_then(Value::as_array)
-        .ok_or(CatalogFetch::Unavailable)?
-    {
-        if let (Some(path), Some(result)) = (
-            recipe.get("uniqueName").and_then(Value::as_str),
-            recipe.get("resultType").and_then(Value::as_str),
-        ) && valid_path(path)
-            && valid_path(result)
-            && let Some(name) = names.get(result).cloned()
+    super::auxiliary::read_rows(&exports[1], "ExportRecipes", |recipe| {
+        if let (Some(path), Some(result)) = (recipe.unique_name, recipe.result_type)
+            && valid_path(&path)
+            && valid_path(&result)
+            && let Some(name) = names.get(&result).cloned()
         {
-            names.insert(path.to_owned(), format!("{name} Blueprint"));
+            names.insert(path, format!("{name} Blueprint"));
         }
-    }
+    })
+    .map_err(|_| CatalogFetch::Unavailable)?;
     let mut historical = BTreeMap::<String, BTreeSet<String>>::new();
     for row in rows {
         if let Some(rewards) = row.get("rewards").and_then(Value::as_array) {
