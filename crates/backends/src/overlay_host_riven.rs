@@ -899,6 +899,98 @@ fn frame_matches_window(
 mod tests {
     use super::*;
 
+    fn placed_riven_survives_expired_scan_until_departure(manual: bool) {
+        use crate::riven_overlay::{ManualEvidence, ManualRead, Message, Worker};
+
+        let (runtime, feed) = crate::riven_overlay::test_manual_feed();
+        let slices = feed.snapshot().slices;
+        let geometry = super::super::tests::geometry(0, 1600).with_win32_window(1, 1);
+        let tracked = placement::TrackedWindow {
+            #[cfg(target_os = "linux")]
+            hyprland_address: None,
+            #[cfg(target_os = "linux")]
+            foreign_toplevel: None,
+            #[cfg(target_os = "linux")]
+            x11_identity: None,
+            #[cfg(windows)]
+            win32_identity: (capture::WindowHandle::Win32 { hwnd: 1 }, Some(1)),
+            logical_rect: geometry.window_logical_rect(),
+            output: geometry.output().clone(),
+            fullscreen: true,
+            floating: false,
+        };
+        let mut host = RivenHost::new(None, &slices, Some(tracked.clone()));
+        host.active = Some(Visit {
+            expires: Instant::now() + Duration::from_secs(30),
+            kind: if manual {
+                VisitKind::Manual
+            } else {
+                VisitKind::Cycle
+            },
+        });
+        let (worker, send) = Worker::pending_past_deadline_for_test();
+        host.worker = Some(worker);
+        let view = RivenView {
+            single: manual,
+            ..Default::default()
+        };
+        let message = if manual {
+            Message::Manual(ManualRead::Riven(view), geometry)
+        } else {
+            Message::Shown(view, geometry)
+        };
+        send.send(message).unwrap();
+        let mut state = State::default();
+        let mut coordinator = OverlayCoordinator::new();
+        host.update_worker(
+            &mut state,
+            &slices,
+            Some(&tracked),
+            &mut coordinator,
+            &feed,
+            true,
+        );
+        assert!(
+            state.riven_view().is_some(),
+            "placed Riven must survive the expired scan window"
+        );
+        assert!(host.worker.as_mut().unwrap().poll().is_none());
+
+        let departure = if manual {
+            Message::ManualStatus(
+                OverlayScanStatus::NoSupportedScreen,
+                ManualEvidence::ValidatedLoss,
+            )
+        } else {
+            Message::Hidden
+        };
+        send.send(departure).unwrap();
+        host.update_worker(
+            &mut state,
+            &slices,
+            Some(&tracked),
+            &mut coordinator,
+            &feed,
+            true,
+        );
+        assert!(
+            state.riven_view().is_none(),
+            "departure must withdraw the Riven"
+        );
+        drop(host);
+        assert!(runtime.shutdown_within(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn automatic_riven_stays_after_scan_deadline_until_departure() {
+        placed_riven_survives_expired_scan_until_departure(false);
+    }
+
+    #[test]
+    fn manual_riven_stays_after_scan_deadline_until_departure() {
+        placed_riven_survives_expired_scan_until_departure(true);
+    }
+
     fn preview() -> crate::riven_chat_preview::Preview {
         crate::riven_chat_preview::Preview {
             title: "Example Critadex".into(),

@@ -1509,10 +1509,7 @@ mod entry_fixture {
         }
     }
     pub(super) fn until(what: &str, f: impl Fn() -> bool) {
-        until_with_timeout(what, Duration::from_secs(30), f);
-    }
-    pub(super) fn until_with_timeout(what: &str, timeout: Duration, f: impl Fn() -> bool) {
-        let deadline = Instant::now() + timeout;
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !f() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(10));

@@ -1,4 +1,4 @@
-use super::entry_fixture::{KioskBackend, NOW, PrivateHost, until, until_with_timeout};
+use super::entry_fixture::{KioskBackend, NOW, PrivateHost, until};
 use super::*;
 use runtime::access::{AccessMode, PersistedSetup, Preferences};
 use runtime::fake::FakeBackend;
@@ -12,9 +12,8 @@ fn riven_private_fixture(scenario: u8) {
 
 fn scan_fixture(scenario: u8, portal: bool) {
     let downgrade = scenario == 1;
-    let hold_past_deadline = matches!(scenario, 2 | 8);
     let disable = scenario == 4;
-    let lifetime = Duration::from_secs(if scenario == 2 { 10 } else { 45 });
+    let lifetime = Duration::from_secs(45);
     use capture::fake::{FakeBackend as CaptureFake, FakeWindowSource};
     use capture::{
         BackendKind, BufferSize, Frame, FrameGeometry, GameWindow, LogicalRect, OutputInfo,
@@ -114,22 +113,6 @@ fn scan_fixture(scenario: u8, portal: bool) {
         .unwrap()
     };
     let mut capture = CaptureFake::new();
-    let held = if hold_past_deadline {
-        let bytes = if scenario == 2 {
-            include_bytes!("../../recognize/tests/fixtures/riven-cycle/comparison.png").as_slice()
-        } else {
-            include_bytes!("../../recognize/tests/fixtures/riven-cycle/before2.png").as_slice()
-        };
-        Some((
-            frame(bytes, 1),
-            frame(
-                include_bytes!("../../recognize/tests/fixtures/riven-cycle/mods.png"),
-                2,
-            ),
-        ))
-    } else {
-        None
-    };
     if scenario == 28 {
         for sequence in 0..15 {
             capture.push_frame(frame(
@@ -182,13 +165,13 @@ fn scan_fixture(scenario: u8, portal: bool) {
         capture.push_error(capture::CaptureError::PermissionDenied("private detail"));
     } else if scenario == 10 {
         capture.push_error(capture::CaptureError::Timeout);
-    } else if !hold_past_deadline && !downgrade && !disable && scenario <= 7 {
+    } else if !downgrade && !disable && scenario <= 7 {
         capture.push_frame(frame(
             include_bytes!("../../recognize/tests/fixtures/riven-cycle/before2.png"),
             0,
         ));
     }
-    if !hold_past_deadline && (scenario < 7 || scenario == 10 || scenario == 17) {
+    if scenario < 7 || scenario == 10 || scenario == 17 {
         capture.push_frame(frame(
             include_bytes!("../../recognize/tests/fixtures/riven-cycle/comparison.png"),
             1,
@@ -201,14 +184,14 @@ fn scan_fixture(scenario: u8, portal: bool) {
                 sequence,
             ));
         }
-    } else if !hold_past_deadline && scenario >= 7 {
+    } else if scenario >= 7 {
         for sequence in 2..12 {
             capture.push_frame(frame(
                 include_bytes!("../../recognize/tests/fixtures/riven-cycle/mods.png"),
                 sequence,
             ));
         }
-    } else if !hold_past_deadline {
+    } else {
         capture.push_frame(frame(
             include_bytes!("../../recognize/tests/fixtures/riven-cycle/after.png"),
             2,
@@ -249,51 +232,13 @@ fn scan_fixture(scenario: u8, portal: bool) {
             self.inner.release();
         }
     }
-    struct HeldCardCapture {
-        inner: CaptureFake,
-        card: Frame,
-        departure: Frame,
-        departed: Arc<AtomicBool>,
-    }
-    impl capture::CaptureBackend for HeldCardCapture {
-        fn kind(&self) -> capture::BackendKind {
-            self.inner.kind()
-        }
-        fn status(&self) -> capture::CaptureStatus {
-            self.inner.status()
-        }
-        fn capture(
-            &mut self,
-            window: &GameWindow,
-            timeout: Duration,
-        ) -> Result<Frame, capture::CaptureError> {
-            let frame = if self.departed.load(Ordering::SeqCst) {
-                &self.departure
-            } else {
-                &self.card
-            };
-            self.inner.push_frame(frame.clone());
-            self.inner.capture(window, timeout)
-        }
-        fn release(&mut self) {
-            self.inner.release();
-        }
-    }
     let (entered_tx, entered) = std::sync::mpsc::channel();
     let (resume, resume_rx) = std::sync::mpsc::channel();
-    let departed = Arc::new(AtomicBool::new(false));
     let capture: Box<dyn capture::CaptureBackend> = if downgrade {
         Box::new(PendingCapture {
             inner: capture,
             entered: entered_tx,
             resume: resume_rx,
-        })
-    } else if let Some((card, departure)) = held {
-        Box::new(HeldCardCapture {
-            inner: capture,
-            card,
-            departure,
-            departed: Arc::clone(&departed),
         })
     } else {
         Box::new(capture)
@@ -421,7 +366,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
         assert!(runtime.shutdown_within(Duration::from_secs(15)));
         return;
     }
-    if matches!(scenario, 7 | 8)
+    if scenario == 7
         || (12..=14).contains(&scenario)
         || scenario == 17
         || scenario == 19
@@ -435,7 +380,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
             })
         });
         let expected = match scenario {
-            7 | 8 => runtime::overlay::OverlayScanStatus::Current,
+            7 => runtime::overlay::OverlayScanStatus::Current,
             12 => runtime::overlay::OverlayScanStatus::NoSupportedScreen,
             13 | 14 => runtime::overlay::OverlayScanStatus::CaptureUnavailable,
             17 => runtime::overlay::OverlayScanStatus::WindowUnavailable,
@@ -443,8 +388,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
             20 => runtime::overlay::OverlayScanStatus::Reward,
             _ => unreachable!("only explicit scan scenarios reach this branch"),
         };
-        let display_timeout = Duration::from_secs(if scenario == 8 { 60 } else { 30 });
-        until_with_timeout("explicit scan displayed", display_timeout, || {
+        until("explicit scan displayed", || {
             runtime.snapshot().slices.overlay_scan_status.status == expected
         });
         if scenario == 19 || scenario == 20 {
@@ -508,21 +452,12 @@ fn scan_fixture(scenario: u8, portal: bool) {
         );
     } else {
         until("Riven presentation", || {
-            if matches!(scenario, 7 | 8) {
+            if scenario == 7 {
                 evidence.shown.load(Ordering::SeqCst)
             } else {
                 evidence.presented.load(Ordering::SeqCst)
             }
         });
-        if hold_past_deadline {
-            let keep_until = Instant::now() + lifetime + Duration::from_secs(1);
-            while Instant::now() < keep_until {
-                assert!(!evidence.hidden.load(Ordering::SeqCst));
-                assert_eq!(counters.releases(), 0);
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            departed.store(true, Ordering::SeqCst);
-        }
         if disable {
             runtime.dispatch(runtime::access::AccessIntent::SetRivenOverlay(false));
             until("Riven feature disabled", || {
@@ -535,7 +470,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
         until("capture released after withdrawal", || {
             counters.releases() > 0
         });
-        if matches!(scenario, 7 | 8) {
+        if scenario == 7 {
             until("terminal status withdraws shown result", || {
                 runtime.snapshot().slices.overlay_scan_status.status
                     == runtime::overlay::OverlayScanStatus::NoSupportedScreen
@@ -554,13 +489,13 @@ fn scan_fixture(scenario: u8, portal: bool) {
                 "an old cue must not restart capture"
             );
         }
-        if scenario < 7 && !hold_past_deadline && !disable {
+        if scenario < 7 && !disable {
             assert!(
                 counters.captures() >= 3,
                 "initial negative frame must retry before showing comparison"
             );
         }
-        if scenario >= 7 && !hold_past_deadline {
+        if scenario >= 7 {
             assert!(
                 counters.captures() < 12,
                 "departure must release before consuming the full script"
@@ -589,16 +524,6 @@ fn riven_cycle_appears_with_grades_and_clears_on_a_private_compositor() {
 #[test]
 fn downgrade_joins_pending_riven_capture_and_discards_the_stale_result() {
     riven_private_fixture(1);
-}
-
-#[test]
-fn automatic_comparison_stays_visible_past_the_scan_deadline_until_departure() {
-    riven_private_fixture(2);
-}
-
-#[test]
-fn manual_selected_riven_stays_visible_past_the_scan_deadline_until_departure() {
-    riven_private_fixture(8);
 }
 
 #[test]
