@@ -57,6 +57,7 @@ debug = "line-tables-only"
 
 # Keep real-model fixtures within their deadlines on development and CI runners.
 [profile.test.package]
+rten-gemm = { opt-level = 3 }
 recognize = { opt-level = 2 }
 backends = { opt-level = 2 }
 scrypt = { opt-level = 3 }
