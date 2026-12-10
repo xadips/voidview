@@ -44,6 +44,7 @@ pub use query::{
     PAGE_SIZE, Sort, clamp_page, page_count, page_numbers,
 };
 pub use rows::ARTWORK_BASE_URL;
+pub use warframe_domain::artwork_url;
 
 /// Ownership established from the current live inventory response.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

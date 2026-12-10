@@ -32,6 +32,60 @@ struct Item {
 }
 
 impl CatalogIndex {
+    /// Fill missing artwork from the official manifest using exact item identities.
+    pub fn merge_public_artwork(&mut self, bytes: &[u8]) -> Result<(), CatalogError> {
+        #[derive(Deserialize)]
+        struct Manifest {
+            #[serde(rename = "Manifest")]
+            rows: Vec<Texture>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Texture {
+            unique_name: String,
+            texture_location: Option<String>,
+        }
+        let manifest: Manifest =
+            serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
+        let mut images = std::collections::BTreeMap::new();
+        for row in manifest.rows {
+            if !valid_unique_name(&row.unique_name) {
+                continue;
+            }
+            let Some(name) = row
+                .texture_location
+                .as_deref()
+                .and_then(warframe_domain::official_image_name)
+            else {
+                continue;
+            };
+            super::merge_unique(&mut images, &row.unique_name, Some(name));
+        }
+        for item in self.items.values_mut() {
+            if item
+                .image_name
+                .as_ref()
+                .is_some_and(|name| name.starts_with("deimg-"))
+            {
+                item.image_name = None;
+            }
+        }
+        self.public_art.clear();
+        for (path, image) in images {
+            let Some(image) = image else {
+                continue;
+            };
+            if let Some(item) = self.items.get_mut(&path)
+                && item.image_name.is_none()
+                && !self.component_art.get(&path).is_some_and(Option::is_some)
+            {
+                item.image_name = Some(image.clone());
+            }
+            self.public_art.insert(path, image);
+        }
+        Ok(())
+    }
+
     /// Add current public-export entries missing from the item catalogue.
     pub fn merge_public_exports(
         &mut self,
@@ -293,6 +347,48 @@ mod tests {
     const RESOURCES: &[u8] = br#"{"ExportResources":[
       {"uniqueName":"/Lotus/Recipes/ExampleComponent","name":"Example Neuroptics","excludeFromCodex":true},
       {"uniqueName":"/Lotus/Items/Card","name":"Card"}]}"#;
+
+    #[test]
+    fn official_artwork_uses_exact_ids_and_preserves_wfcd() {
+        let mut catalog = CatalogIndex::from_wfcd_json(br#"[{"uniqueName":"/Lotus/Powersuits/Existing","name":"Existing","type":"Warframe","category":"Warframes","masterable":true,"imageName":"Existing.png"}]"#).unwrap();
+        catalog
+            .merge_public_exports(FRAMES, WEAPONS, RESOURCES)
+            .unwrap();
+        catalog.merge_public_artwork(br#"{"Manifest":[
+            {"uniqueName":"/Lotus/Powersuits/Existing","textureLocation":"/Lotus/Icons/Existing.png!00_a"},
+            {"uniqueName":"/Lotus/Powersuits/New","textureLocation":"/Lotus/Icons/New.png!00_a"},
+            {"uniqueName":"/Lotus/Types/Recipes/Part","textureLocation":"/Lotus/Icons/Part.png!00_a"},
+            {"uniqueName":"/Lotus/Types/Recipes/Bad","textureLocation":"/Lotus/../Bad.png!00_a"}
+        ]}"#).unwrap();
+        assert_eq!(
+            catalog.artwork_name("/Lotus/Powersuits/Existing"),
+            Some("Existing.png")
+        );
+        assert!(
+            catalog
+                .artwork_name("/Lotus/Powersuits/New")
+                .unwrap()
+                .starts_with("deimg-")
+        );
+        assert!(
+            catalog
+                .artwork_name("/Lotus/Types/Recipes/Part")
+                .unwrap()
+                .starts_with("deimg-")
+        );
+        assert!(catalog.artwork_name("/Lotus/Types/Recipes/Bad").is_none());
+        assert_eq!(catalog.component_artwork_names().count(), 0);
+        catalog.merge_public_artwork(br#"{"Manifest":[
+            {"uniqueName":"/Lotus/Powersuits/New","textureLocation":"/Lotus/Icons/New.png!00_new"},
+            {"uniqueName":"/Lotus/Types/Recipes/Part","textureLocation":"/Lotus/Icons/Part.png!00_new"}
+        ]}"#).unwrap();
+        for path in ["/Lotus/Powersuits/New", "/Lotus/Types/Recipes/Part"] {
+            assert!(
+                warframe_domain::artwork_url(catalog.artwork_name(path).unwrap())
+                    .ends_with("!00_new")
+            );
+        }
+    }
 
     #[test]
     fn adds_missing_equipment_and_resolves_parts_without_promoting_resources() {

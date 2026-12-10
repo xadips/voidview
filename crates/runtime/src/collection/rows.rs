@@ -41,9 +41,7 @@ const fn earns_mastery(category: Category) -> bool {
 impl CollectionRow {
     /// The artwork's canonical URL, from the catalogue's image name.
     pub fn image_url(&self) -> Option<String> {
-        self.image_name
-            .as_deref()
-            .map(|name| format!("{ARTWORK_BASE_URL}{name}"))
+        self.image_name.as_deref().map(warframe_domain::artwork_url)
     }
 
     /// What the pile is worth, or `None` when the item has no price.

@@ -14,7 +14,8 @@ const EXPORTS: [&str; 3] = [
     "ExportResources_en.json",
 ];
 const MAX_EXPORT_BYTES: usize = 16 * 1024 * 1024;
-const MAX_CACHE_BYTES: u64 = 3 * MAX_EXPORT_BYTES as u64 * 2 + 4096;
+const MAX_CACHE_BYTES: u64 = 4 * MAX_EXPORT_BYTES as u64 * 2 + 4096;
+const ART_EXPORT: &str = "ExportManifest.json";
 
 #[derive(Serialize, Deserialize)]
 struct Cache {
@@ -22,6 +23,16 @@ struct Cache {
     fetched_unix: u64,
     manifests: [String; 3],
     payloads: [String; 3],
+    #[serde(default)]
+    artwork: Option<Artwork>,
+    #[serde(default)]
+    artwork_checked: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Artwork {
+    manifest: String,
+    payload: String,
 }
 
 impl Cache {
@@ -49,11 +60,19 @@ impl Cache {
                 self.payloads[1].as_bytes(),
                 self.payloads[2].as_bytes(),
             )
-            .map_err(|_| BackendError::Unavailable("Invalid public item export".into()))
+            .map_err(|_| BackendError::Unavailable("Invalid public item export".into()))?;
+        if let Some(art) = &self.artwork
+            && art.payload.len() <= MAX_EXPORT_BYTES
+            && riven::manifest_name(&art.manifest, ART_EXPORT).as_deref() == Some(&art.manifest)
+        {
+            let _ = index.merge_public_artwork(art.payload.as_bytes());
+        }
+        Ok(())
     }
     fn read(&self) -> PublicCatalogRead {
         PublicCatalogRead {
             fetched_unix: self.fetched_unix,
+            artwork_checked: self.artwork_checked,
             coverage: self
                 .manifests
                 .iter()
@@ -66,6 +85,7 @@ impl Cache {
 
 pub(crate) struct PublicCatalogRead {
     pub(crate) fetched_unix: u64,
+    pub(crate) artwork_checked: bool,
     pub(crate) coverage: String,
 }
 
@@ -171,8 +191,40 @@ impl PublicCatalogSource {
         if cancel.is_cancelled() {
             return Err(BackendError::Cancelled);
         }
+        let artwork = riven::manifest_name(text, ART_EXPORT).and_then(|manifest| {
+            if let Some(art) = previous.as_ref().and_then(|cache| cache.artwork.as_ref())
+                && art.manifest == manifest
+                && art.payload.len() <= MAX_EXPORT_BYTES
+                && CatalogIndex::default()
+                    .merge_public_artwork(art.payload.as_bytes())
+                    .is_ok()
+            {
+                return Some(Artwork {
+                    manifest,
+                    payload: art.payload.clone(),
+                });
+            }
+            let bytes = http
+                .get(
+                    &format!("{}{manifest}", self.manifest),
+                    MAX_EXPORT_BYTES,
+                    cancel,
+                )
+                .ok()?;
+            let payload = String::from_utf8(bytes).ok()?;
+            CatalogIndex::default()
+                .merge_public_artwork(payload.as_bytes())
+                .ok()?;
+            Some(Artwork { manifest, payload })
+        });
+        let artwork = artwork.or_else(|| previous.as_ref().and_then(|cache| cache.artwork.clone()));
+        if cancel.is_cancelled() {
+            return Err(BackendError::Cancelled);
+        }
         let cache = Cache {
             version: 1,
+            artwork,
+            artwork_checked: true,
             fetched_unix: previous.as_ref().map_or(now_unix, |cache| {
                 now_unix.max(cache.fetched_unix.saturating_add(1))
             }),
@@ -213,6 +265,57 @@ mod tests {
         let mut bytes = Vec::new();
         lzma_rs::lzma_compress(&mut std::io::BufReader::new(text.as_bytes()), &mut bytes).unwrap();
         bytes
+    }
+
+    #[test]
+    fn old_cache_enriches_and_reuses_official_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = PublicCatalogSource::new(dir.path().to_owned());
+        let old = serde_json::json!({"version":1, "fetched_unix":1, "manifests":NAMES, "payloads":BODIES});
+        std::fs::write(source.path(), serde_json::to_vec(&old).unwrap()).unwrap();
+        let mut offline = CatalogIndex::default();
+        assert!(source.apply_cached(&mut offline).is_some());
+        assert!(
+            offline
+                .resolve("/Lotus/Powersuits/New")
+                .unwrap()
+                .image_name()
+                .is_none()
+        );
+        let mut server = mockito::Server::new();
+        let names = format!("{}\nExportManifest.json!00_art", NAMES.join("\n"));
+        let _index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&names))
+            .expect(2)
+            .create();
+        let art = server.mock("GET", "/m/ExportManifest.json!00_art")
+            .with_body(r#"{"Manifest":[{"uniqueName":"/Lotus/Powersuits/New","textureLocation":"/Lotus/Icons/New.png!00_a+b"}]}"#)
+            .expect(1).create();
+        let source = source.with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+        for now in [2, 3] {
+            let mut catalog = CatalogIndex::default();
+            assert!(source.refresh(&mut catalog, &CancelToken::new(), now).1);
+            let name = catalog
+                .resolve("/Lotus/Powersuits/New")
+                .unwrap()
+                .image_name()
+                .unwrap();
+            assert!(name.starts_with("deimg-"));
+        }
+        art.assert();
+        let mut restored = CatalogIndex::default();
+        assert!(source.apply_cached(&mut restored).is_some());
+        assert!(
+            restored
+                .resolve("/Lotus/Powersuits/New")
+                .unwrap()
+                .image_name()
+                .is_some()
+        );
     }
 
     #[test]

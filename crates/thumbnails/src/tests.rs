@@ -797,3 +797,24 @@ fn rejects_redirects_and_oversized_or_invalid_images() {
         );
     }
 }
+
+#[test]
+fn official_artwork_accepts_only_bounded_texture_paths() {
+    let good = "https://content.warframe.com/PublicExport/Lotus/Icons/KullervoPrime.png!00_a+b";
+    assert!(validate_url(good).is_ok());
+    assert_eq!(
+        request_target(validate_url(good).unwrap(), None)
+            .unwrap()
+            .as_str(),
+        good
+    );
+    for bad in [
+        "https://content.warframe.com.evil/PublicExport/Lotus/Icons/x.png!00_a",
+        "https://content.warframe.com/PublicExport/Lotus/../x.png!00_a",
+        "https://content.warframe.com/PublicExport/Lotus/%2e%2e/x.png!00_a",
+        "https://content.warframe.com/PublicExport/Lotus/x.png!00_a?x=1",
+        "https://content.warframe.com/PublicExport/Lotus/x.svg!00_a",
+    ] {
+        assert!(validate_url(bad).is_err(), "{bad}");
+    }
+}

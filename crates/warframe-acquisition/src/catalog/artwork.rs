@@ -48,6 +48,7 @@ impl CatalogIndex {
                     .get(unique_name)
                     .and_then(Option::as_deref)
             })
+            .or_else(|| self.public_art.get(unique_name).map(String::as_str))
     }
 }
 

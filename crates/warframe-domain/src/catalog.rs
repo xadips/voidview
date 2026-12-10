@@ -115,7 +115,12 @@ impl CatalogItem {
     pub fn with_image_name(mut self, image_name: impl Into<String>) -> Result<Self, DomainError> {
         let image_name = image_name.into();
         if image_name.trim().is_empty()
-            || image_name.len() > 256
+            || image_name.len()
+                > if image_name.starts_with("deimg-") {
+                    1030
+                } else {
+                    256
+                }
             || image_name.contains('/')
             || image_name.contains('\\')
             || !image_name.bytes().all(|byte| {

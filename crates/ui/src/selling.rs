@@ -359,7 +359,7 @@ fn portrait(
         .or_else(|| {
             catalog
                 .and_then(|catalog| catalog.artwork_name(item.catalog_path()))
-                .map(|name| format!("{}{name}", runtime::collection::ARTWORK_BASE_URL))
+                .map(runtime::collection::artwork_url)
         })
         .unwrap_or_default();
     let fallback = if item.category == Some(runtime::collection::Category::Blueprint) {

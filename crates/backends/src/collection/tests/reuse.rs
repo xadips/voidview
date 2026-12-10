@@ -318,6 +318,22 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     let cached = restarted.cached_catalog().unwrap();
     assert_eq!(cached.fetched_unix, 1_025_200);
     assert_eq!(cached.coverage.as_deref(), Some("00_a / 00_b / 00_c"));
+    let cache_path = dir.path().join("catalog/public-equipment.json");
+    let mut legacy: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&cache_path).unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("artwork_checked");
+    std::fs::write(&cache_path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let mut legacy_restart = live(dir.path(), vec![], &calls).with_clock(|| 1_025_200);
+    legacy_restart.recipes_enabled = true;
+    let legacy_read = legacy_restart.cached_catalog().unwrap();
+    assert_eq!(legacy_read.fetched_unix, 0);
+    assert!(
+        legacy_read
+            .index
+            .unwrap()
+            .resolve("/Lotus/Powersuits/New")
+            .is_some()
+    );
     drop(_index);
     let next_names = ["ExportWarframes_en.json!00_next", names[1], names[2]];
     let mut compressed = Vec::new();

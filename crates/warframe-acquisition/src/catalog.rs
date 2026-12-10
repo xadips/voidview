@@ -144,6 +144,7 @@ pub enum CatalogError {
 pub struct CatalogIndex {
     items: BTreeMap<String, CatalogMetadata>,
     component_art: BTreeMap<String, Option<String>>,
+    public_art: BTreeMap<String, String>,
     component_names: BTreeMap<String, Option<String>>,
     public_component_ducats: BTreeMap<String, u32>,
     component_wiki_owners: BTreeMap<String, Option<String>>,

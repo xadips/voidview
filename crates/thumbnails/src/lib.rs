@@ -602,6 +602,33 @@ fn network_worker(
 }
 
 fn validate_url(url: &str) -> Result<&str, Error> {
+    const OFFICIAL: &str = "https://content.warframe.com/PublicExport/Lotus/";
+    if let Some(path) = url.strip_prefix(OFFICIAL) {
+        let Some((file, revision)) = path
+            .rsplit_once(".png!")
+            .or_else(|| path.rsplit_once(".jpg!"))
+        else {
+            return Err(Error::InvalidUrl);
+        };
+        if url.len() > 560
+            || revision.is_empty()
+            || revision.len() > 128
+            || !revision
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'+' | b'='))
+            || !file.split('/').all(|part| {
+                !part.is_empty()
+                    && part != "."
+                    && part != ".."
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+            })
+        {
+            return Err(Error::InvalidUrl);
+        }
+        return Ok(url);
+    }
     let name = url
         .strip_prefix(ARTWORK_BASE_URL)
         .ok_or(Error::InvalidUrl)?;
@@ -621,6 +648,17 @@ fn validate_url(url: &str) -> Result<&str, Error> {
 }
 
 fn request_target(name: &str, override_base: Option<&str>) -> Result<reqwest::Url, Error> {
+    if name.starts_with("https://content.warframe.com/PublicExport/Lotus/") {
+        if let Some(base) = override_base {
+            let mut target = reqwest::Url::parse(base).map_err(|_| Error::Network)?;
+            target.set_path(
+                name.strip_prefix("https://content.warframe.com")
+                    .ok_or(Error::InvalidUrl)?,
+            );
+            return Ok(target);
+        }
+        return reqwest::Url::parse(name).map_err(|_| Error::InvalidUrl);
+    }
     let mut target = reqwest::Url::parse(override_base.unwrap_or(ARTWORK_BASE_URL))
         .map_err(|_| Error::Network)?;
     target

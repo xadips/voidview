@@ -181,6 +181,15 @@ fn row(
         }
         add_table_drops(&mut drops, table, catalog, index);
     }
+    // Refinements are ordered Intact through Radiant; unrefinable relics also
+    // occupy the first slot. Only use artwork for paths actually in this group.
+    if image_name.is_none() {
+        image_name = tables
+            .iter()
+            .flatten()
+            .find_map(|table| catalog.and_then(|catalog| catalog.artwork_name(&table.path)))
+            .map(str::to_owned);
+    }
     BrowseRow {
         name: name.to_owned(),
         refinement_paths: tables
@@ -439,6 +448,38 @@ mod tests {
             "rewards": [{"item":{"name":"Requiem Reward"}}]
         }));
         RelicRewardIndex::from_wfcd_json(&serde_json::to_vec(&rows).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn grouped_relic_art_uses_known_paths_in_refinement_order() {
+        let index = RelicRewardIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Types/Game/Projections/TestBronze","name":"Axi Test Intact","rewards":[{"item":{"name":"Reward"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/TestGold","name":"Axi Test Flawless","rewards":[{"item":{"name":"Reward"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/OtherGold","name":"Axi Other Flawless","rewards":[{"item":{"name":"Reward"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/Eterna","name":"Requiem Eterna Relic","rewards":[{"item":{"name":"Reward"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/PinnedBronze","name":"Lith Pinned Intact","imageName":"pinned.png","rewards":[{"item":{"name":"Reward"}}]}
+        ]"#).unwrap();
+        let catalog = CatalogIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Parent","name":"Parent","type":"Warframe","category":"Warframes","masterable":true,"components":[
+            {"uniqueName":"/Lotus/Types/Game/Projections/TestBronze","name":"Test Intact","imageName":"intact.png"},
+            {"uniqueName":"/Lotus/Types/Game/Projections/TestGold","name":"Test Flawless","imageName":"flawless.png"},
+            {"uniqueName":"/Lotus/Types/Game/Projections/OtherGold","name":"Other Flawless","imageName":"other.png"},
+            {"uniqueName":"/Lotus/Types/Game/Projections/Eterna","name":"Eterna","imageName":"eterna.png"},
+            {"uniqueName":"/Lotus/Types/Game/Projections/PinnedBronze","name":"Pinned","imageName":"catalog.png"}
+          ]}
+        ]"#).unwrap();
+        let rows = browse_with_catalog(Some(&index), Some(&catalog), None, "");
+        let art = |name: &str| {
+            rows.iter()
+                .find(|row| row.name == name)
+                .unwrap()
+                .image_name
+                .as_deref()
+        };
+        assert_eq!(art("Axi Test"), Some("intact.png"));
+        assert_eq!(art("Axi Other"), Some("other.png"));
+        assert_eq!(art("Requiem Eterna"), Some("eterna.png"));
+        assert_eq!(art("Lith Pinned"), Some("pinned.png"));
     }
 
     fn holdings(complete: bool, rows: &[(&str, u32)]) -> RelicHoldings {

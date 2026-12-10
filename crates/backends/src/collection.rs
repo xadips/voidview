@@ -401,6 +401,13 @@ impl ItemData for LiveItemData {
                 _ => 0,
             };
         }
+        if !self.offline
+            && public_fetched
+                .as_ref()
+                .is_some_and(|read| !read.artwork_checked)
+        {
+            fetched_unix = 0;
+        }
         let read = CatalogRead {
             index: Some(Arc::new(index)),
             source: CatalogLoadSource::StaleCache,

@@ -3,12 +3,11 @@
 use std::fmt::Display;
 
 use slint::{ModelRc, VecModel};
-use thumbnails::ARTWORK_BASE_URL;
 use warframe_acquisition::CatalogIndex;
 
 /// The artwork URL for a catalogue image name.
 pub(crate) fn artwork_url(name: &str) -> String {
-    format!("{ARTWORK_BASE_URL}{name}")
+    runtime::collection::artwork_url(name)
 }
 
 /// The artwork URL of the item at `path`, or an empty string when the catalogue has none.
