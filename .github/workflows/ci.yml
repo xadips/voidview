@@ -85,11 +85,13 @@ jobs:
           case "$(jq -er .mode <<< "$scope")" in
             full)
               shards='[1,2]'
-              if [[ "$OCR_REPLAY" == true ]]; then shards='[1,2,3,4]'; fi
+              if [[ "$OCR_REPLAY" == true ]]; then shards='[1,2,3,4,5,6]'; fi
               ;;
             packages)
               shards='[1]'
-              if [[ "$OCR_ONLY" != true ]] && jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
+              if [[ "$OCR_ONLY" == true ]]; then
+                shards='[1,2,3,4]'
+              elif jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
                 <<< "$scope" >/dev/null; then
                 shards='[1,2]'
               fi
@@ -315,18 +317,31 @@ jobs:
             fi
             # Integration tests embed Cargo executable paths at compile time.
             args=(--archive-file "$RUNNER_TEMP/ci-inputs/tests.tar.zst" --extract-to "$PWD" --extract-overwrite)
-            if [[ "$profile" == hosted-ocr ]] && jq -e '.mode == "full"' <<< "$TEST_SCOPE" >/dev/null; then
-              # Keep the largest model-backed cases on different runners. Shard 3 takes
-              # the complement so new tests still run exactly once.
+            cycle='package(=recognize) & binary(=riven_cycle)'
+            backend_cycle='package(=backends) & test(/^riven_overlay::manual_overlay::cycle_ocr_tests::/)'
+            if [[ "$OCR_ONLY" == true ]]; then
+              case "$TEST_SHARD" in
+                1) group="$cycle" ;;
+                2) group="$backend_cycle" ;;
+                3) group="package(=backends) & not ($backend_cycle)" ;;
+                4) group="not (($cycle) | package(=backends))" ;;
+                *) exit 1 ;;
+              esac
+              args+=(-E "(test(requires_models_) | package(=corpus-bench)) & ($group)")
+            elif [[ "$profile" == hosted-ocr ]] && jq -e '.mode == "full"' <<< "$TEST_SCOPE" >/dev/null; then
+              # Keep the expensive OCR suites off the shared workspace runner.
+              # Shard 3 takes the complement so new tests still run exactly once.
               faction='package(=backends) & test(/^riven_chat_preview::tests::ink_tests::faction_tests::/)'
               previews="package(=backends) & test(/^riven_chat_preview::tests::/) & not ($faction)"
-              replay="package(=recognize) | package(=warframe-acquisition) | package(=corpus-bench) | ($faction)"
+              replay="(package(=recognize) | package(=warframe-acquisition) | package(=corpus-bench) | ($faction)) & not ($cycle)"
               overlay='package(=backends) & test(/^overlay_host::riven_fixture::/)'
               case "$TEST_SHARD" in
                 1) args+=(-E "$previews") ;;
                 2) args+=(-E "$replay") ;;
-                3) args+=(-E "not (($previews) | ($replay) | ($overlay))") ;;
+                3) args+=(-E "not (($previews) | ($replay) | ($overlay) | ($cycle) | ($backend_cycle))") ;;
                 4) args+=(-E "$overlay") ;;
+                5) args+=(-E "$cycle") ;;
+                6) args+=(-E "$backend_cycle") ;;
                 *) exit 1 ;;
               esac
             else

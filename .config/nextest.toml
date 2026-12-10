@@ -1,11 +1,6 @@
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 2 }
 
-# This fixture holds the displayed result for the full capture lifetime after OCR.
-[[profile.default.overrides]]
-filter = 'package(=backends) & test(=overlay_host::riven_fixture::manual_selected_riven_stays_visible_past_the_scan_deadline_until_departure)'
-slow-timeout = { period = "60s", terminate-after = 3 }
-
 # Model-backed private compositor replays contend for CPU and have real lifecycle deadlines.
 [[profile.default.overrides]]
 filter = 'package(backends) & test(overlay_host::riven_fixture::)'
@@ -57,12 +52,7 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 slow-timeout = { period = "60s", terminate-after = 3 }
 default-filter = 'not (package(backends) & test(overlay_host::riven_fixture::))'
 
-# Give each multi-image replay the hosted runner to itself.
+# Give each Riven cycle model read the hosted runner to itself.
 [[profile.hosted-ocr.overrides]]
-filter = '''package(=recognize) & binary(=riven_cycle) & (
-  test(both_selections_read_both_rolls_and_other_cycle_stages_do_not)
-  | test(measured_cycle_screens_distinguish_a_selected_card_from_two_rolls)
-  | test(split_descenders_and_ornament_glyphs_do_not_hide_a_complete_card)
-)'''
+filter = 'package(=recognize) & binary(=riven_cycle) & test(/^requires_models_/)'
 threads-required = "num-test-threads"
-slow-timeout = { period = "60s", terminate-after = 10 }
