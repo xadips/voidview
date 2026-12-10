@@ -41,6 +41,12 @@ not (
 )
 '''
 
+# This model-backed comparison rereads several full cards on the same runner.
+[[profile.hosted.overrides]]
+filter = 'package(=backends) & test(=riven_overlay::manual_overlay::cycle_ocr_tests::cinta_stability::requires_models_a_verified_cinta_roll_survives_weak_rereads_and_artwork_motion)'
+threads-required = "num-test-threads"
+slow-timeout = { period = "60s", terminate-after = 3 }
+
 [profile.hosted-ocr]
 # Real-model OCR on hosted runners runs several times slower than on development machines.
 slow-timeout = { period = "60s", terminate-after = 3 }
