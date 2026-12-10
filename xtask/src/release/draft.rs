@@ -37,7 +37,6 @@ pub(super) struct Release {
     pub(super) id: u64,
     pub(super) tag_name: String,
     pub(super) draft: bool,
-    pub(super) target_commitish: String,
     html_url: String,
 }
 
@@ -112,8 +111,6 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
             &repo,
             "--verify-tag",
             "--draft",
-            "--target",
-            commit,
             "--title",
             &title,
             "--generate-notes",
@@ -129,11 +126,8 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
         return Err("expected exactly one release for tag after creation".into());
     }
     let release = &releases[0];
-    if !release.draft || release.target_commitish != commit {
-        return Err(format!(
-            "{tag} already has a published release or a draft for a different target"
-        )
-        .into());
+    if !release.draft {
+        return Err(format!("{tag} already has a published release").into());
     }
     let assets_url = format!("repos/{repo}/releases/{}/assets?per_page=100", release.id);
     let assets: Vec<Asset> = gh_list(root, &assets_url)?;

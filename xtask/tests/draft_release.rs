@@ -480,10 +480,10 @@ fn fake_gh() {
         ["release", "create", flags @ .., tag] => {
             assert!(flags.contains(&"--draft") && flags.contains(&"--verify-tag"));
             assert!(state["releases"].as_array().unwrap().is_empty());
-            let target = flags.windows(2).find(|pair| pair[0] == "--target").unwrap()[1];
+            assert!(!flags.contains(&"--target"));
             state["releases"] = json!([{
                 "id": 1, "tag_name": tag, "draft": true, "prerelease": flags.contains(&"--prerelease"),
-                "target_commitish": target, "html_url": "fixture draft",
+                "target_commitish": "main", "html_url": "fixture draft",
             }]);
             String::new()
         }

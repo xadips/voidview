@@ -57,6 +57,7 @@ struct Draft {
     repo: String,
     tag: String,
     commit: String,
+    annotation: String,
     version: Version,
     assets: Vec<Asset>,
     keys: TrustRoot,
@@ -92,8 +93,8 @@ fn open_draft(root: &Path, tag: &str) -> Result<Draft> {
     releases.retain(|release| release.tag_name == tag);
     let [release] = <[Release; 1]>::try_from(releases)
         .map_err(|_| format!("expected exactly one release for {tag}"))?;
-    if !release.draft || release.target_commitish != commit {
-        return Err(format!("{tag} is published or its draft targets a different commit").into());
+    if !release.draft {
+        return Err(format!("{tag} is published").into());
     }
     let assets = gh_list(
         root,
@@ -103,6 +104,7 @@ fn open_draft(root: &Path, tag: &str) -> Result<Draft> {
         repo,
         tag: tag.to_owned(),
         commit,
+        annotation: annotation.trim().to_owned(),
         version,
         assets,
         keys,
@@ -483,6 +485,13 @@ pub(super) fn publish(root: &Path, args: &PublishArgs) -> Result<()> {
     } else {
         edit.push("--prerelease=false");
     }
+    check_remote_tag(
+        root,
+        &draft.repo,
+        &draft.tag,
+        &draft.commit,
+        &draft.annotation,
+    )?;
     gh(root, &edit)?;
     println!("Published {}", draft.tag);
     Ok(())

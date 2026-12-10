@@ -164,8 +164,6 @@ impl Release {
             "-m".into(),
             "fixture".into(),
         ]));
-        let commit = repo.git(["rev-parse", "HEAD"]);
-
         let archive = format!("archive {version}");
         let others = [
             (format!("voidview-{version}-source.tar.gz"), "source"),
@@ -222,7 +220,7 @@ impl Release {
         fs::create_dir(release.dir().join("blobs")).unwrap();
         release.write(&json!({
             "releases": [{"id": 1, "tag_name": release.tag, "draft": true,
-                          "target_commitish": commit, "html_url": "fixture draft"}],
+                          "target_commitish": "main", "html_url": "fixture draft"}],
             "assets": [],
             "tag_ref": {"ref": format!("refs/tags/{}", release.tag),
                         "object": {"type": "tag", "sha": annotation}},
@@ -540,18 +538,13 @@ fn sign_refuses_unsigned_commits_and_unsigned_or_foreign_tags() {
 }
 
 #[test]
-fn sign_refuses_published_or_retargeted_releases() {
+fn sign_refuses_published_releases() {
     let release = Release::new();
     let mut state = release.read();
     state["releases"][0]["draft"] = json!(false);
     release.write(&state);
     rejected(release.sign(), "is published");
     assert!(!release.has("SHA256SUMS.minisig"));
-    state["releases"][0]["draft"] = json!(true);
-    state["releases"][0]["target_commitish"] = json!("f".repeat(40));
-    release.write(&state);
-    rejected(release.sign(), "targets a different commit");
-    assert!(!release.has("windows-update.json.minisig"));
 }
 
 #[test]
