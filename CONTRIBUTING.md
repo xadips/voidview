@@ -12,10 +12,11 @@ which scans for secrets with `gitleaks` and runs the checks affected by a push t
 
 For a test-only fix, run the **CI** workflow on the branch. An optional ancestor SHA selects
 affected packages. Enable **Include OCR accuracy and corpus replay** to exercise the pinned models.
-**OCR accuracy** runs the pinned fixtures and corpus tests on pull requests into `main` and pushes
-to `main` that touch OCR inputs, including recognition code, fixtures, and shared dependency pins.
-Every version tag and every two-platform **Release packages** rehearsal also runs these tests
-before assembling the release assets. Single-platform package rehearsals can opt in to OCR replay.
+**OCR accuracy** samples real reward, kiosk and Riven screens on pull requests into `main`
+and pushes to `main` that touch OCR inputs. To run every pinned fixture and corpus test on a
+branch, dispatch **CI** with **Run only pinned OCR fixtures and corpus tests**. Version tags
+and two-platform **Release packages** rehearsals run the full OCR replay before assembly.
+Single-platform package rehearsals can opt in to OCR replay.
 
 Reserve **Release packages** for checking the distributable archives. In the hosted workspace suite,
 prefix the name of a test or test module that needs pinned OCR data with `requires_models_`.

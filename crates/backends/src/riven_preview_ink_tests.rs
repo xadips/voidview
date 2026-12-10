@@ -712,7 +712,9 @@ fn requires_models_sparse_preview_titles_and_stats_are_verified() {
 
 #[test]
 fn requires_models_optional_preview_suffixes_do_not_gate_verified_grades() {
-    let Some(mut engine) = model() else { return };
+    let Some(mut engine) = replay_model() else {
+        return;
+    };
     let base = |value, unit| Base {
         value,
         unit,

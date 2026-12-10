@@ -56,3 +56,18 @@ default-filter = 'not (package(backends) & test(overlay_host::riven_fixture::))'
 [[profile.hosted-ocr.overrides]]
 filter = 'package(=recognize) & binary(=riven_cycle) & test(/^requires_models_/)'
 threads-required = "num-test-threads"
+
+# Representative real screens for OCR-related pushes and pull requests.
+[profile.ocr-smoke]
+test-threads = 2
+slow-timeout = { period = "60s", terminate-after = 3 }
+default-filter = '''
+binary(=ppocr)
+| test(=the_calibrated_geometry_reads_a_real_reward_screen)
+| test(=blank_and_kiosk_frames_publish_nothing_on_every_engine)
+| test(=kiosk::ocr::tests::requires_models_production_reader::reads_basket_rows_from_the_fixture)
+| test(=kiosk::ocr::tests::requires_models_production_reader::reads_known_grid_cells_from_the_fixture)
+| test(=requires_models_comparison_reads_both_rolls)
+| test(=riven_chat_preview::tests::fixture_tests::requires_models_native_preview_text_reaches_projection_with_all_signed_stats)
+| test(=riven_overlay::manual_overlay::extra_tests::tests::requires_models_real_selected_card_border_retry_produces_grades)
+'''

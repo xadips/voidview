@@ -1,6 +1,7 @@
 name: OCR accuracy
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths: &ocr-paths
@@ -48,3 +49,4 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ocr_only: true
+      ocr_smoke: true

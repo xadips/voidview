@@ -30,6 +30,10 @@ on:
       ocr_only:
         type: boolean
         default: false
+      ocr_smoke:
+        description: Use the per-change accuracy sample for an OCR-only run
+        type: boolean
+        default: false
   push:
     tags:
       - "milestone-*"
@@ -89,9 +93,7 @@ jobs:
               ;;
             packages)
               shards='[1]'
-              if [[ "$OCR_ONLY" == true ]]; then
-                shards='[1,2,3,4]'
-              elif jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
+              if [[ "$OCR_ONLY" != true ]] && jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
                 <<< "$scope" >/dev/null; then
                 shards='[1,2]'
               fi
@@ -265,6 +267,7 @@ jobs:
       USE_ARCHIVE: ${{ needs.build-tests.result == 'success' }}
       VOIDVIEW_OCR_REPLAY: ${{ inputs.ocr_replay || inputs.ocr_only }}
       OCR_ONLY: ${{ inputs.ocr_only }}
+      OCR_SMOKE: ${{ inputs.ocr_smoke }}
       REPLAY_FILTER: ${{ fromJSON(needs.scope.outputs.replay_filter) }}
     steps:
       - *arch-system
@@ -310,6 +313,9 @@ jobs:
           if [[ "$VOIDVIEW_OCR_REPLAY" == true || -n "$REPLAY_FILTER" ]]; then
             profile=hosted-ocr
           fi
+          if [[ "$OCR_ONLY" == true && "$OCR_SMOKE" == true ]]; then
+            profile=ocr-smoke
+          fi
           if [[ "$USE_ARCHIVE" == true ]]; then
             if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
               # Exercise checkout discovery as well as the explicit model override.
@@ -319,16 +325,7 @@ jobs:
             args=(--archive-file "$RUNNER_TEMP/ci-inputs/tests.tar.zst" --extract-to "$PWD" --extract-overwrite)
             cycle='package(=recognize) & binary(=riven_cycle)'
             backend_cycle='package(=backends) & test(/^riven_overlay::manual_overlay::cycle_ocr_tests::/)'
-            if [[ "$OCR_ONLY" == true ]]; then
-              case "$TEST_SHARD" in
-                1) group="$cycle" ;;
-                2) group="$backend_cycle" ;;
-                3) group="package(=backends) & not ($backend_cycle)" ;;
-                4) group="not (($cycle) | package(=backends))" ;;
-                *) exit 1 ;;
-              esac
-              args+=(-E "(test(requires_models_) | package(=corpus-bench)) & ($group)")
-            elif [[ "$profile" == hosted-ocr ]] && jq -e '.mode == "full"' <<< "$TEST_SCOPE" >/dev/null; then
+            if [[ "$profile" == hosted-ocr ]] && jq -e '.mode == "full"' <<< "$TEST_SCOPE" >/dev/null; then
               # Keep the expensive OCR suites off the shared workspace runner.
               # Shard 3 takes the complement so new tests still run exactly once.
               faction='package(=backends) & test(/^riven_chat_preview::tests::ink_tests::faction_tests::/)'
@@ -349,6 +346,9 @@ jobs:
             fi
           else
             args=(--locked)
+            if [[ "$profile" == ocr-smoke ]]; then
+              args+=(--lib --test ppocr --test riven_cycle --test reward_pipeline)
+            fi
             if [[ "$OCR_ONLY" == true ]]; then
               args+=(-E 'test(requires_models_) | package(=corpus-bench)')
             else
