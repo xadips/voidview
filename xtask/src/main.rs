@@ -13,6 +13,7 @@ mod guardrails;
 mod loc;
 mod package;
 mod process;
+mod registry;
 mod release;
 mod relic_index;
 mod scope;

@@ -1,5 +1,5 @@
 //! Select and execute local workspace checks.
-use super::{fetch, file_budget, guardrails, scope, target_dir};
+use super::{fetch, file_budget, guardrails, registry, scope, target_dir};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -90,7 +90,13 @@ pub(super) fn cargo_steps(locked: bool) -> Vec<Step> {
                 &with_lock(&["nextest", "run"], &["-p", "x11", "--run-ignored", "only"]),
             )
         },
-        step("deny", "cargo", &with_lock(&["deny"], &["check"])),
+        // The fresh registry check owns yank policy. cargo-deny's cached index can otherwise
+        // reject a version that has since been restored.
+        step(
+            "deny",
+            "cargo",
+            &["deny", "--locked", "check", "--allow", "yanked"],
+        ),
     ]
 }
 
@@ -307,7 +313,7 @@ fn affected_steps(root: &Path, scope: &scope::Scope) -> Vec<Step> {
                 {
                     return Some(step);
                 }
-                "deny" if scope.mode == scope::Mode::Full => return Some(step),
+                "deny" => return Some(step),
                 "windows" if scope.mode == scope::Mode::Full => {
                     step.args[1] = "check".into();
                     return Some(step);
@@ -474,6 +480,9 @@ fn run(root: &Path, step: &Step, log_path: &Path) -> io::Result<bool> {
     if let Some(check) = step.builtin {
         return check(root, &mut log);
     }
+    if step.name == "deny" && !registry::check(root, &mut log)? {
+        return Ok(false);
+    }
     let models = fetch::models_dir(&target_dir(root));
     let status = Command::new(step.program)
         .args(&step.args)
@@ -534,6 +543,23 @@ mod tests {
     }
 
     #[test]
+    fn affected_packages_also_check_current_dependency_policy() {
+        let scope = scope::Scope {
+            mode: scope::Mode::Packages,
+            packages: vec!["xtask".into()],
+            models: false,
+            has_library: false,
+            reason: String::new(),
+            checks: Vec::new(),
+            windows_packages: Vec::new(),
+            replay: Vec::new(),
+            replay_only: false,
+        };
+        let steps = affected_steps(Path::new("."), &scope);
+        assert_eq!(steps.iter().filter(|step| step.name == "deny").count(), 1);
+    }
+
+    #[test]
     fn full_fallback_includes_dependency_policy_and_windows() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let selected = scope::select(root, "bad-base", "bad-head");
@@ -549,6 +575,12 @@ mod tests {
         ] {
             assert_eq!(steps.iter().filter(|s| s.name == name).count(), 1, "{name}");
         }
+        let deny = steps.iter().find(|step| step.name == "deny").unwrap();
+        assert!(
+            deny.args
+                .windows(2)
+                .any(|args| args == ["--allow", "yanked"])
+        );
         let windows = steps.iter().find(|step| step.name == "windows").unwrap();
         assert!(windows.args.iter().any(|arg| arg == "--workspace"));
     }
