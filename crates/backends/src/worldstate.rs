@@ -10,6 +10,8 @@ use runtime::worldstate::{
 use serde::{Deserialize, Serialize};
 use warframe_worldstate::{Client, FetchError, MAX_BODY_BYTES, Worldstate};
 
+mod regions;
+
 /// A cached generation is the validated body plus a small metadata allowance.
 const GENERATION_LIMIT: u64 = (MAX_BODY_BYTES + 1024) as u64;
 
@@ -31,13 +33,16 @@ pub struct LiveWorldstate {
     client: Result<Client, FetchError>,
     timing: Timing,
     cache: Option<PathBuf>,
+    regions: regions::Regions,
 }
 
 impl LiveWorldstate {
     /// Against `https://api.warframe.com/cdn/worldState.php`. A client that cannot be built
     /// (TLS roots) is reported by every fetch instead of failing construction.
     pub fn new() -> Self {
-        Self::with_client(Client::live())
+        let mut source = Self::with_client(Client::live());
+        source.regions = regions::Regions::new(true);
+        source
     }
 
     /// Reads only the saved public generation, without constructing a network client.
@@ -55,6 +60,7 @@ impl LiveWorldstate {
             client,
             timing: Timing::default(),
             cache: None,
+            regions: regions::Regions::new(false),
         }
     }
 
@@ -65,7 +71,9 @@ impl LiveWorldstate {
 
     /// Saves validated public data under this directory for a later start.
     pub fn with_cache(mut self, directory: impl Into<PathBuf>) -> Self {
-        self.cache = Some(directory.into());
+        let directory = directory.into();
+        self.regions = self.regions.with_cache(directory.clone());
+        self.cache = Some(directory);
         self
     }
 
@@ -229,12 +237,14 @@ impl WorldstateBackend for LiveWorldstate {
 
     fn fetch_pending(&self) -> Result<PendingWorldstate, FetchError> {
         match &self.client {
-            Ok(client) => client
-                .fetch_with_body()
-                .map(|(state, body)| PendingWorldstate {
+            Ok(client) => client.fetch_with_body().map(|(mut state, body)| {
+                self.regions.refresh();
+                self.regions.enrich(&mut state);
+                PendingWorldstate {
                     state,
                     cache_payload: Some(body),
-                }),
+                }
+            }),
             Err(error) => Err(error.clone()),
         }
     }
@@ -255,7 +265,11 @@ impl WorldstateBackend for LiveWorldstate {
     }
 
     fn cached(&self) -> Option<CachedWorldstate> {
-        self.cache.as_deref().and_then(read_cached)
+        let mut cached = self.cache.as_deref().and_then(read_cached)?;
+        if let Some(state) = &mut cached.state {
+            self.regions.enrich(state);
+        }
+        Some(cached)
     }
 
     fn available(&self) -> bool {

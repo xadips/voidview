@@ -126,9 +126,13 @@ impl Http {
 
     /// Public exports use a fixed origin and do not follow redirects.
     pub(crate) fn export_only() -> Option<Self> {
+        Self::export_only_with_timeout(TOTAL_TIMEOUT)
+    }
+
+    pub(crate) fn export_only_with_timeout(timeout: Duration) -> Option<Self> {
         net::client_builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(TOTAL_TIMEOUT)
+            .timeout(timeout)
             .redirect(Policy::none())
             .build()
             .ok()
