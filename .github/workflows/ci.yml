@@ -161,6 +161,8 @@ jobs:
             test_features=()
             if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
               test_features=(--features ui/live-checks)
+            elif jq -e '.replay | index("backends/overlay_host_riven_fixture") != null' <<< "$TEST_SCOPE" >/dev/null; then
+              test_features=(--features backends/live-checks)
             fi
             cargo clippy --locked "${args[@]}" "${test_features[@]}" --all-targets -- -D warnings \
               2>&1 | tee target/test-output/verify-clippy.log
@@ -215,6 +217,8 @@ jobs:
             for package in "${packages[@]}"; do args+=(-p "$package"); done
             if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
               args+=(--features ui/live-checks)
+            elif jq -e '.replay | index("backends/overlay_host_riven_fixture") != null' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--features backends/live-checks)
             fi
           fi
           cargo nextest archive --locked "${args[@]}" --zstd-long \
@@ -340,6 +344,8 @@ jobs:
             for package in "${packages[@]}"; do args+=(-p "$package"); done
             if jq -e '.packages | index("ui")' <<< "$TEST_SCOPE" >/dev/null; then
               args+=(--features ui/live-checks)
+            elif jq -e '.replay | index("backends/overlay_host_riven_fixture") != null' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--features backends/live-checks)
             fi
             if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
               cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
