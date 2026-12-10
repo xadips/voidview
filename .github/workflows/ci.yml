@@ -85,7 +85,7 @@ jobs:
           case "$(jq -er .mode <<< "$scope")" in
             full)
               shards='[1,2]'
-              if [[ "$OCR_REPLAY" == true ]]; then shards='[1,2,3]'; fi
+              if [[ "$OCR_REPLAY" == true ]]; then shards='[1,2,3,4]'; fi
               ;;
             packages)
               shards='[1]'
@@ -98,19 +98,14 @@ jobs:
             *) exit 1 ;;
           esac
           parallel=$(jq 'length > 1' <<< "$shards")
-          # The tag hook already ran the portable workspace suite. For a broad stable
-          # release, spend the second Linux run on native desktop integration instead.
-          if [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_VERSION" != *.0.0 &&
-                "$OCR_REPLAY" != true && "$parallel" == true ]] &&
-             jq -e '.replay | length == 0' <<< "$scope" >/dev/null; then
-            scope='{"mode":"packages","packages":["capture-portal","capture-wayland","overlay-wayland","placement","placement-kde","platform","x11"],"models":false}'
-            shards='[1]'
-            parallel=false
-          fi
           printf 'scope=%s\nshards=%s\nparallel=%s\n' "$scope" "$shards" "$parallel" >> "$GITHUB_OUTPUT"
           filter=''
           if jq -e '.replay | length > 0' <<< "$scope" >/dev/null; then
             filter=$(cargo xtask replay-filter <<< "$scope")
+          fi
+          if jq -e '.replay | index("backends/overlay_host_riven_fixture") != null' <<< "$scope" >/dev/null; then
+            overlay='package(=backends) & test(/^overlay_host::riven_fixture::/)'
+            if [[ -n "$filter" ]]; then filter="($filter) | ($overlay)"; else filter="$overlay"; fi
           fi
           # Nextest expressions can span multiple lines in .config/nextest.toml.
           printf 'replay_filter=%s\n' "$(jq -cn --arg filter "$filter" '$filter')" >> "$GITHUB_OUTPUT"
@@ -250,7 +245,6 @@ jobs:
     if: >-
       !cancelled() && needs.scope.result == 'success' &&
       fromJSON(needs.scope.outputs.scope).mode != 'empty' &&
-      !fromJSON(needs.scope.outputs.scope).replay_only &&
       (needs.build-tests.result == 'success' || needs.build-tests.result == 'skipped')
     runs-on: ubuntu-24.04
     container: archlinux:latest
@@ -307,7 +301,7 @@ jobs:
             export VOIDVIEW_MODELS_DIR="$PWD/target/models"
           fi
           profile=hosted
-          if [[ "$VOIDVIEW_OCR_REPLAY" == true ]]; then
+          if [[ "$VOIDVIEW_OCR_REPLAY" == true || -n "$REPLAY_FILTER" ]]; then
             profile=hosted-ocr
           fi
           if [[ "$USE_ARCHIVE" == true ]]; then
@@ -317,16 +311,18 @@ jobs:
             fi
             # Integration tests embed Cargo executable paths at compile time.
             args=(--archive-file "$RUNNER_TEMP/ci-inputs/tests.tar.zst" --extract-to "$PWD" --extract-overwrite)
-            if [[ "$profile" == hosted-ocr ]]; then
-              # Keep the largest model-backed cases on different runners. The final shard
-              # takes the complement so new tests still run exactly once.
+            if [[ "$profile" == hosted-ocr ]] && jq -e '.mode == "full"' <<< "$TEST_SCOPE" >/dev/null; then
+              # Keep the largest model-backed cases on different runners. Shard 3 takes
+              # the complement so new tests still run exactly once.
               faction='package(=backends) & test(/^riven_chat_preview::tests::ink_tests::faction_tests::/)'
               previews="package(=backends) & test(/^riven_chat_preview::tests::/) & not ($faction)"
               replay="package(=recognize) | package(=warframe-acquisition) | package(=corpus-bench) | ($faction)"
+              overlay='package(=backends) & test(/^overlay_host::riven_fixture::/)'
               case "$TEST_SHARD" in
                 1) args+=(-E "$previews") ;;
                 2) args+=(-E "$replay") ;;
-                3) args+=(-E "not (($previews) | ($replay))") ;;
+                3) args+=(-E "not (($previews) | ($replay) | ($overlay))") ;;
+                4) args+=(-E "$overlay") ;;
                 *) exit 1 ;;
               esac
             else
@@ -349,8 +345,11 @@ jobs:
               cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
             fi
           fi
-          if [[ "$profile" == hosted && -n "$REPLAY_FILTER" ]]; then
-            args+=(--ignore-default-filter -E "$REPLAY_FILTER")
+          if [[ "$profile" == hosted-ocr && "$OCR_ONLY" != true ]]; then
+            args+=(--ignore-default-filter)
+            if jq -e .replay_only <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(-E "$REPLAY_FILTER")
+            fi
           fi
           # A selected test that requests missing pins must fail, even on a model-free shard.
           export VOIDVIEW_REQUIRE_MODELS=1

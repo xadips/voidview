@@ -29,8 +29,6 @@ jobs:
     outputs:
       version: ${{ steps.tag.outputs.version }}
       annotation: ${{ steps.tag.outputs.annotation }}
-      base: ${{ steps.tag.outputs.base }}
-      ocr_replay: ${{ steps.tag.outputs.ocr_replay }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
@@ -44,10 +42,7 @@ jobs:
           version=$(cargo xtask release check-tag --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA")
           annotation=$(git rev-parse --verify "refs/tags/$GITHUB_REF_NAME")
           printf 'annotation=%s\n' "$annotation" >> "$GITHUB_OUTPUT"
-          base=$(cargo xtask release-baseline "$version" "$GITHUB_SHA")
-          ocr_replay=false
-          if [[ "$version" =~ ^[0-9]+\.0\.0$ ]]; then ocr_replay=true; fi
-          printf 'version=%s\nbase=%s\nocr_replay=%s\n' "$version" "$base" "$ocr_replay" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   packaging-checks:
     if: github.event_name == 'push' || inputs.platform == 'both'
@@ -70,15 +65,14 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       packaging_checked: ${{ github.event_name == 'push' || inputs.platform == 'both' }}
-      base: ${{ needs.preflight.outputs.base }}
       release_version: ${{ needs.preflight.outputs.version }}
-      ocr_replay: ${{ needs.preflight.outputs.ocr_replay == 'true' || inputs.ocr_replay || inputs.platform == 'both' }}
+      ocr_replay: ${{ github.event_name == 'push' || inputs.ocr_replay || inputs.platform == 'both' }}
 
   candidate-ocr:
     needs: preflight
     if: >-
-      (github.event_name == 'push' && needs.preflight.outputs.ocr_replay != 'true') ||
-      (!inputs.verify && (inputs.platform == 'both' || inputs.ocr_replay))
+      github.event_name == 'workflow_dispatch' && !inputs.verify &&
+      (inputs.platform == 'both' || inputs.ocr_replay)
     uses: ./.github/workflows/ci.yml
     with:
       ocr_only: true
@@ -88,7 +82,6 @@ jobs:
     if: github.event_name == 'push' || inputs.verify
     uses: ./.github/workflows/windows.yml
     with:
-      base: ${{ needs.preflight.outputs.base }}
       release_version: ${{ needs.preflight.outputs.version }}
 
   linux:
