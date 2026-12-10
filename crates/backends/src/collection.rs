@@ -389,24 +389,13 @@ impl ItemData for LiveItemData {
             return None;
         }
         if self.recipes_enabled && (!self.offline || public_fetched.is_some()) {
-            fetched_unix = match (has_catalog, public_fetched.as_ref()) {
-                (true, Some(public_fetched)) => {
-                    if self.now_unix().saturating_sub(fetched_unix) >= 7 * 24 * 3600 {
-                        0
-                    } else {
-                        public_fetched.fetched_unix
-                    }
-                }
-                (false, Some(public_fetched)) => public_fetched.fetched_unix,
-                _ => 0,
-            };
-        }
-        if !self.offline
-            && public_fetched
+            fetched_unix = public_fetched
                 .as_ref()
-                .is_some_and(|read| !read.artwork_checked)
-        {
-            fetched_unix = 0;
+                .filter(|read| self.offline || read.artwork_checked)
+                .filter(|_| {
+                    !has_catalog || self.now_unix().saturating_sub(fetched_unix) < 7 * 24 * 3600
+                })
+                .map_or(0, |read| read.fetched_unix);
         }
         let read = CatalogRead {
             index: Some(Arc::new(index)),
