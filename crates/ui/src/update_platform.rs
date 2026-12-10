@@ -1,4 +1,4 @@
-//! Connects each platform's installer to the About window's update flow.
+//! Connects each platform's installer to the Settings update flow.
 
 use crate::MainWindow;
 use crate::update::feed::{DEFAULT_FEED, feeds_with_fallback};

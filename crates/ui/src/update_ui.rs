@@ -1,4 +1,4 @@
-//! The About window's update flow, shared by every platform that can update itself.
+//! The Settings update flow, shared by every platform that can update itself.
 
 use std::sync::{
     Arc, Mutex,

@@ -440,6 +440,17 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         assert!(shell.window().get_about_open());
         assert_eq!(shell.window().get_about_data().title, "ABOUT");
         assert_eq!(shell.window().get_about_data().route, "about");
+        shell
+            .window()
+            .set_update_status("Version 9.0.0 is available.".into());
+        shell
+            .window()
+            .set_update_action_label("Update and restart".into());
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Update and restart")
+                .next()
+                .is_none()
+        );
         let disclaimer = row(&shell.window().get_about_data(), "UNOFFICIAL")
             .expect("About carries the affiliation disclaimer");
         assert!(
@@ -466,6 +477,29 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         key(shell, Key::UpArrow);
         assert!(!shell.window().get_about_open());
         assert_eq!(shell.window().get_page(), Page::Setup.index() as i32);
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Version 9.0.0 is available.")
+                .next()
+                .is_some()
+        );
+        let window = shell.window().window();
+        let previous_size = window.size();
+        window.set_size(slint::LogicalSize::new(900.0, 700.0));
+        window.take_snapshot().unwrap();
+        let button = ElementHandle::find_by_accessible_label(shell.window(), "Update and restart")
+            .next()
+            .expect("update action is visible on the narrow window");
+        assert!(button.absolute_position().y + button.size().height <= 700.0);
+        let actions = Arc::new(AtomicUsize::new(0));
+        let handled = Arc::clone(&actions);
+        shell.window().on_update_action(move || {
+            handled.fetch_add(1, Ordering::SeqCst);
+        });
+        accessible_activate(shell, "Update and restart");
+        assert_eq!(actions.load(Ordering::SeqCst), 1);
+        shell.window().set_update_status("".into());
+        shell.window().set_update_action_label("".into());
+        window.set_size(previous_size);
         click_entry(shell, Page::Diagnostics.index());
 
         // Exercise accessible activation independently from pointer and key events.

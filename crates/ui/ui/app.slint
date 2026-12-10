@@ -811,12 +811,9 @@ export component MainWindow inherits Window {
                             root.page-action(root.page);
                         }
                     }
-                    status: root.about-open ? root.update-status : "";
-                    secondary-action-label: root.about-open ? root.update-action-label : self.data.secondary_action;
+                    secondary-action-label: root.about-open ? "" : self.data.secondary_action;
                     secondary-action => {
-                        if root.about-open {
-                            root.update-action();
-                        } else {
+                        if !root.about-open {
                             root.page-secondary-action(root.page);
                         }
                     }
@@ -1127,6 +1124,9 @@ export component MainWindow inherits Window {
                 }
                 if root.page < root.pages.length && root.pages[root.page].route == "setup": SetupPage {
                     data: root.pages[root.page];
+                    update-status: root.update-status;
+                    update-action-label: root.update-action-label;
+                    update-action => { root.update-action(); }
                     selected: root.setup-selected;
                     effective: root.setup-effective;
                     configured: root.setup-configured;

@@ -29,7 +29,7 @@ impl Channel {
         Self::parse(option_env!("VOIDVIEW_UPDATE_CHANNEL"))
     }
 
-    /// What About says when the channel forbids self-updates; `None` for the archive channel.
+    /// The Settings notice when the channel forbids self-updates; `None` for the archive channel.
     pub(crate) fn notice(self) -> Option<&'static str> {
         match self {
             Self::Archive => None,

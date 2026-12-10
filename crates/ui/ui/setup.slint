@@ -98,6 +98,8 @@ export component SetupButton inherits Rectangle {
 
 export component SetupPage inherits Rectangle {
     in property <PageData> data;
+    in property <string> update-status;
+    in property <string> update-action-label;
     in property <int> selected;
     in property <int> effective;
     in property <bool> configured;
@@ -128,6 +130,7 @@ export component SetupPage inherits Rectangle {
     callback recheck();
     callback authorize-capture();
     callback clear-storage(int);
+    callback update-action();
 
     function cancel-clear() {
         let previous = root.clear-confirmation;
@@ -171,6 +174,26 @@ export component SetupPage inherits Rectangle {
             padding-bottom: Tokens.course;
             spacing: Tokens.step;
             alignment: start;
+            if root.update-status != "" || root.update-action-label != "": VerticalLayout {
+                spacing: Tokens.tight;
+                Label { text: "UPDATES"; font-weight: 700; tint: Tokens.platinum; }
+                if root.update-status != "": Label {
+                    text: root.update-status;
+                    tint: Tokens.platinum-dim;
+                    wrap: true;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
+                if root.update-action-label != "": HorizontalLayout {
+                    alignment: start;
+                    SetupButton {
+                        text: root.update-action-label;
+                        clicked => { root.update-action(); }
+                        focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                    }
+                }
+                Rule { }
+            }
             Label { text: "ACCESS MODE"; font-weight: 700; tint: Tokens.platinum; }
             Label {
                 text: root.configured ? "Effective mode: " + ["Companion", "Overlay", "Full"][root.effective] : "Choose what Voidview may observe. Companion is in effect until you confirm.";
