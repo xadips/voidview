@@ -52,7 +52,7 @@ fn checked_directory(path: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn regular_file(path: &Path) -> io::Result<bool> {
+fn regular_file(path: &Path) -> io::Result<bool> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata)
             if metadata.is_file()
@@ -107,13 +107,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
                 files.push(std::path::PathBuf::from(name));
             }
             if config_exists {
-                for name in [
-                    "setup.json",
-                    "timer-columns",
-                    "riven-columns",
-                    "density",
-                    "update-dismissed-version",
-                ] {
+                for name in ["setup.json", "timer-columns", "riven-columns", "density"] {
                     files.push(paths.config.join(name));
                 }
             }
@@ -233,13 +227,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let paths = Paths::under(temp.path().canonicalize().unwrap());
         paths.ensure().unwrap();
-        for name in [
-            "setup.json",
-            "timer-columns",
-            "riven-columns",
-            "density",
-            "update-dismissed-version",
-        ] {
+        for name in ["setup.json", "timer-columns", "riven-columns", "density"] {
             fs::write(paths.config.join(name), "setting").unwrap();
         }
         fs::write(paths.models_dir().join("model"), "model").unwrap();
@@ -248,7 +236,6 @@ mod tests {
         assert!(!paths.config.join("timer-columns").exists());
         assert!(!paths.config.join("riven-columns").exists());
         assert!(!paths.config.join("density").exists());
-        assert!(!paths.config.join("update-dismissed-version").exists());
         assert!(paths.models_dir().join("model").is_file());
         assert!(!paths.database().exists());
         clear(&paths, ClearStorage::Data).unwrap();
