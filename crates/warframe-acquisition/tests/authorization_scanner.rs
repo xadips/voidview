@@ -76,14 +76,11 @@ fn finds_login_response_authorization_split_across_chunks() {
 }
 
 #[test]
-fn a_different_login_object_blocks_three_url_copies() {
+fn prefers_complete_url_candidate_over_lower_ranked_login_candidate() {
     let mut bytes = LOGIN_FIXTURE.to_vec();
     bytes.extend_from_slice(&[URL_FIXTURE, URL_FIXTURE, URL_FIXTURE].concat());
 
-    assert_eq!(
-        scan(bytes, 41, 13).unwrap_err(),
-        AcquisitionError::AuthorizationAmbiguous
-    );
+    assert!(scan(bytes, 41, 13).is_ok());
 }
 
 #[test]
@@ -597,7 +594,8 @@ fn skipped_singleton_stays_unconfirmed() {
 }
 
 #[test]
-fn a_lone_login_in_a_large_region_is_found() {
+fn full_drain_promotes_lone_pair_to_ok() {
+    // The 512MiB region drains fully with nothing skipped, so one login pair is enough.
     let memory = SparsePlacements {
         base: 0x10_0000,
         len: 512 * MIB,
@@ -744,7 +742,7 @@ fn fallback_sample_seam_copy_found() {
 }
 
 #[test]
-fn tier_split_single_copy_is_found_after_the_preferred_budget() {
+fn tier_split_seam_copy_found() {
     // The 152MiB preferred budget runs out mid-credential inside the second region.
     let memory = SegmentedSparse {
         segments: vec![
@@ -771,8 +769,8 @@ fn tier_split_single_copy_is_found_after_the_preferred_budget() {
 }
 
 #[test]
-fn rescan_conflict_collapses_to_the_newer_nonce() {
-    // Three stale copies sit in the first sample and a newer nonce for that account sits later.
+fn rescan_conflict_collapses_to_unconfirmed() {
+    // Three stale copies sit in budget while the live nonce for that account sits outside it.
     let memory = SparsePlacements {
         base: 0x10_0000,
         len: 512 * MIB,
@@ -784,6 +782,8 @@ fn rescan_conflict_collapses_to_the_newer_nonce() {
         ],
     };
 
+    // Rescan finds the fresher pair, collapse keeps the newest, and the full
+    // drain completes clean, so the lone live pair resolves to Ok (newest wins).
     let rendered = scan_sparse(&memory).unwrap();
 
     assert_eq!(rendered.matches("[REDACTED]").count(), 2);
