@@ -3,7 +3,7 @@ use crate::harness;
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use runtime::{
     Observation, Runtime,
-    access::{AccessMode, PersistedSetup, Preferences},
+    access::{AccessIntent, AccessMode, PersistedSetup, Preferences},
     collection::{CollectionIntent, fake_session},
     fake::FakeBackend,
 };
@@ -114,13 +114,30 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
     }));
     fake.set_game_read(fake_session::inventory());
     let runtime = Runtime::start(fake.backends()).unwrap();
-    let shell = Shell::new(runtime.clone(), ShellOptions::default()).unwrap();
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Timers,
+            ..ShellOptions::default()
+        },
+    )
+    .unwrap();
     let ui = shell.window();
     ui.window().set_size(PhysicalSize::new(900, 560));
     ui.window().dispatch_event(WindowEvent::Resized {
         size: LogicalSize::new(900.0, 560.0),
     });
     ui.show().unwrap();
+    assert_eq!(ui.get_page(), Page::Timers.index() as i32);
+    wait_for(&shell, || ui.get_collection_refresh_enabled().then_some(()));
+    runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
+    wait_for(&shell, || {
+        (!ui.get_collection_refresh_enabled()).then_some(())
+    });
+    assert_eq!(ui.get_page(), Page::Timers.index() as i32);
+    runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Full));
+    wait_for(&shell, || ui.get_collection_refresh_enabled().then_some(()));
+    assert_eq!(ui.get_page(), Page::Timers.index() as i32);
     check_game_transitions(&shell, &runtime, &fake);
     let inventory_calls = Rc::new(Cell::new(0));
     let item_calls = Rc::new(Cell::new(0));

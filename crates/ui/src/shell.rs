@@ -316,6 +316,10 @@ impl State {
         let context = self.context();
         let slices = self.slices.borrow();
         let first = self.pages.row_count() == 0;
+        ui.set_collection_refresh_enabled(
+            slices.collection.ownership_verified
+                && slices.collection.inventory != runtime::collection::RefreshState::Running,
+        );
         self.refresh_freshness(ui, &slices, context.now, first, dirty);
         for page in Page::ALL {
             if first

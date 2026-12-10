@@ -428,9 +428,6 @@ impl CollectionView {
             }
         });
         ui.set_collection_verified(checklist_available(collection));
-        ui.set_collection_refresh_enabled(
-            collection.ownership_verified && collection.inventory != RefreshState::Running,
-        );
         let summary = if checklist_available(collection) {
             let counts = collection.checklist_counts;
             let mastery = if counts.mastery_unknown > 0 && counts.mastery_known == 0 {
