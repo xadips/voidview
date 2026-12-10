@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn faction_zero_confusable_keeps_wrath_and_nukor_rolls_complete() {
+fn requires_models_faction_zero_confusable_keeps_wrath_and_nukor_rolls_complete() {
     let Some(mut engine) = model() else { return };
     let base = |value, unit| Base {
         value,

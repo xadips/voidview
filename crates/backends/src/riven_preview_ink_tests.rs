@@ -44,7 +44,7 @@ fn dual_data() -> RivenExport {
 }
 
 #[test]
-fn native_dual_toxocyst_filters_only_weak_off_band_noise() {
+fn requires_models_native_dual_toxocyst_filters_only_weak_off_band_noise() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/dual-toxocyst.png"
@@ -257,7 +257,8 @@ fn late_companion_labels_retry_without_replacing_body_and_stop_at_budget() {
 }
 
 #[test]
-fn malformed_multiplier_retry_requires_same_row_confidence_and_visible_characters() {
+fn requires_models_malformed_multiplier_retry_requires_same_row_confidence_and_visible_characters()
+{
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/ogris.png"
@@ -583,7 +584,7 @@ fn weak_signed_row_requires_bounded_confirming_read_and_exact_number() {
 }
 
 #[test]
-fn sparse_preview_titles_and_stats_are_verified() {
+fn requires_models_sparse_preview_titles_and_stats_are_verified() {
     let Some(mut engine) = replay_model() else {
         return;
     };
@@ -710,7 +711,7 @@ fn sparse_preview_titles_and_stats_are_verified() {
 }
 
 #[test]
-fn optional_preview_suffixes_do_not_gate_verified_grades() {
+fn requires_models_optional_preview_suffixes_do_not_gate_verified_grades() {
     let Some(mut engine) = model() else { return };
     let base = |value, unit| Base {
         value,

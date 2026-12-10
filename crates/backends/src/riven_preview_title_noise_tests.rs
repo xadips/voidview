@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn title_noise_preserves_the_corroborated_weapon_and_every_printed_stat() {
+fn requires_models_title_noise_preserves_the_corroborated_weapon_and_every_printed_stat() {
     let Some(mut engine) = replay_model() else {
         return;
     };

@@ -52,7 +52,7 @@ impl recognize::OcrEngine for WeakZoom {
 }
 
 #[test]
-fn a_verified_cinta_roll_survives_weak_rereads_and_artwork_motion() {
+fn requires_models_a_verified_cinta_roll_survives_weak_rereads_and_artwork_motion() {
     let Some(mut engine) = cycle_engine() else {
         return;
     };

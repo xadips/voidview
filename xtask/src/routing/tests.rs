@@ -430,7 +430,7 @@ fn docs_rename_and_non_rust_checks() {
     repo.write("SECURITY.md", "updated policy\n");
     repo.write("docs/reference/notes.md", "updated reference\n");
     repo.write(".githooks/pre-push", "hook\n");
-    repo.write("packaging/linux/install-release.sh", "packaging\n");
+    repo.write("packaging/linux/other.sh", "packaging\n");
     repo.commit();
     let scope = repo.scope_from(&before_tools);
     assert_eq!(scope.mode, Mode::Empty);
@@ -439,6 +439,37 @@ fn docs_rename_and_non_rust_checks() {
     repo.write("packaging/desktop.desktop", "shared resource\n");
     repo.commit();
     assert_eq!(repo.scope_from(&before_tools).mode, Mode::Full);
+}
+
+#[test]
+fn linux_installer_script_routes_packaging_and_ui_tests() {
+    let repo = Repo::new();
+    repo.package("ui", "ui", "");
+    repo.lock();
+    let installer = "packaging/linux/install-release.sh";
+    let other_script = "packaging/linux/other.sh";
+    repo.write(installer, "# installer\n");
+    repo.write(other_script, "# other script\n");
+    let base = repo.commit();
+
+    repo.write(installer, "# installer changed\n");
+    let installer_change = repo.commit();
+    let scope = repo.scope_from(&base);
+    assert_eq!(scope.mode, Mode::Packages);
+    assert_eq!(scope.packages, ["ui"]);
+    assert_eq!(scope.checks, ["packaging"]);
+    assert!(scope.has_library);
+    assert!(scope.windows_packages.is_empty());
+    assert!(scope.replay.is_empty());
+    assert!(!scope.replay_only);
+    assert!(!scope.models);
+
+    repo.write(other_script, "# other script changed\n");
+    repo.commit();
+    let scope = repo.scope_from(&installer_change);
+    assert_eq!(scope.mode, Mode::Empty);
+    assert!(scope.packages.is_empty());
+    assert_eq!(scope.checks, ["packaging"]);
 }
 
 #[test]

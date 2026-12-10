@@ -27,7 +27,7 @@ impl recognize::OcrEngine for DropFirstTitle {
 }
 
 #[test]
-fn missing_title_retries_one_measured_band_after_complete_body() {
+fn requires_models_missing_title_retries_one_measured_band_after_complete_body() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/shildeg-title-retry.png"

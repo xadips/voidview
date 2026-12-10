@@ -8,7 +8,7 @@ mod tests {
     use recognize::image::PixelRect;
 
     #[test]
-    fn real_focus_switch_reacquires_both_rolls_and_grades_independently() {
+    fn requires_models_real_focus_switch_reacquires_both_rolls_and_grades_independently() {
         let Some(mut engine) = crate::test_models::model() else {
             return;
         };
@@ -93,7 +93,7 @@ mod tests {
     }
 
     #[test]
-    fn real_selected_card_border_retry_produces_grades() {
+    fn requires_models_real_selected_card_border_retry_produces_grades() {
         let Some(mut engine) = crate::test_models::model() else {
             return;
         };
@@ -411,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn real_model_reads_proven_reward_corpus_frames() {
+    fn requires_models_real_model_reads_proven_reward_corpus_frames() {
         let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
             assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
             return;

@@ -196,7 +196,7 @@ fn wrong_tab_sheet_row_never_produces_a_verdict() {
 mod zaw_tests;
 
 #[test]
-fn cycle_slot_repair_replays_selected_title() {
+fn requires_models_cycle_slot_repair_replays_selected_title() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

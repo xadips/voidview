@@ -279,7 +279,7 @@ fn retained_selected_reads_only_the_incoming_card_when_ink_matches() {
 }
 
 #[test]
-fn independently_locked_new_survives_focus_change_and_old_recovers() {
+fn requires_models_independently_locked_new_survives_focus_change_and_old_recovers() {
     struct Selective {
         inner: Box<dyn recognize::OcrEngine>,
         reject_width: u32,
@@ -475,7 +475,7 @@ fn independently_locked_new_survives_focus_change_and_old_recovers() {
 }
 
 #[test]
-fn old_lock_survives_ambiguous_comparison_then_new_focus() {
+fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
     struct Selective {
         inner: Box<dyn recognize::OcrEngine>,
         empty_widths: Vec<u32>,

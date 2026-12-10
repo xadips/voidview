@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn ambassador_wrapped_title_fragment_is_reread_and_roll_is_graded() {
+fn requires_models_ambassador_wrapped_title_fragment_is_reread_and_roll_is_graded() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn native_dual_ichor_rereads_electricity_beside_lightning_icon() {
+fn requires_models_native_dual_ichor_rereads_electricity_beside_lightning_icon() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/dual-ichor-vexi-critatis.png"
@@ -46,7 +46,7 @@ fn native_dual_ichor_rereads_electricity_beside_lightning_icon() {
 }
 
 #[test]
-fn same_band_icon_retry_preserves_number_and_requires_label_agreement() {
+fn requires_models_same_band_icon_retry_preserves_number_and_requires_label_agreement() {
     let Some(mut engine) = model() else { return };
     let (width, height, rgba) = fixture(include_bytes!(
         "../../recognize/tests/fixtures/riven-preview/cedo-ignitox.png"

@@ -1,0 +1,50 @@
+name: OCR accuracy
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &ocr-paths
+      - '.github/workflows/ocr.yml'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/release.yml'
+      - '.config/nextest.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'crates/recognize/**'
+      - 'crates/corpus*/**'
+      - 'crates/hud-geometry/**'
+      - 'crates/riven/**'
+      - 'crates/capture/src/frame.rs'
+      - 'crates/capture/src/format.rs'
+      - 'crates/capture/src/geometry.rs'
+      - 'crates/backends/Cargo.toml'
+      - 'crates/backends/src/lib.rs'
+      - 'crates/backends/src/kiosk_poller.rs'
+      - 'crates/backends/src/manual_overlay*.rs'
+      - 'crates/backends/src/ocr_text.rs'
+      - 'crates/backends/src/overlay_host*.rs'
+      - 'crates/backends/src/reward_session.rs'
+      - 'crates/backends/src/riven_*.rs'
+      - 'crates/backends/src/screen.rs'
+      - 'crates/backends/src/test_fixtures.rs'
+      - 'crates/backends/src/test_models.rs'
+      - 'crates/platform/src/paths.rs'
+      - 'crates/runtime/src/kiosk_poller/**'
+      - 'crates/runtime/src/reward_session/**'
+      - 'crates/warframe-acquisition/src/catalog/reward.rs'
+      - 'crates/warframe-acquisition/src/relic_catalog.rs'
+      - 'crates/warframe-domain/src/reward_names.rs'
+      - 'xtask/src/fetch.rs'
+  push:
+    branches: [main]
+    paths: *ocr-paths
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ocr_only: true

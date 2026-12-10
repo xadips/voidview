@@ -10,6 +10,10 @@ on:
         description: Include OCR accuracy and corpus replay
         type: boolean
         default: false
+      ocr_only:
+        description: Run only pinned OCR fixtures and corpus tests
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       packaging_checked:
@@ -23,6 +27,9 @@ on:
       ocr_replay:
         type: boolean
         default: false
+      ocr_only:
+        type: boolean
+        default: false
   push:
     tags:
       - "milestone-*"
@@ -31,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ocr_only && 'ocr' || 'workspace' }}
   cancel-in-progress: true
 
 env:
@@ -59,12 +66,13 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           RELEASE_VERSION: ${{ inputs.release_version }}
+          OCR_ONLY: ${{ inputs.ocr_only }}
           OCR_REPLAY: ${{ inputs.ocr_replay }}
         run: |
           set -o pipefail
-          if [[ -z "$BASE" || "$OCR_REPLAY" == true ]]; then
-            # Real-model fixtures exceed hosted runner capacity outside the dedicated OCR shards;
-            # the tag hook's full local run covers them.
+          if [[ "$OCR_ONLY" == true ]]; then
+            scope='{"mode":"packages","packages":["backends","recognize","corpus-bench"],"models":true,"checks":[]}'
+          elif [[ -z "$BASE" || "$OCR_REPLAY" == true ]]; then
             models=false
             if [[ "$OCR_REPLAY" == true ]]; then models=true; fi
             scope=$(jq -cn --argjson models "$models" '{mode: "full", packages: [], models: $models, checks: []}')
@@ -81,7 +89,7 @@ jobs:
               ;;
             packages)
               shards='[1]'
-              if jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
+              if [[ "$OCR_ONLY" != true ]] && jq -e '.packages | length >= 12 or (index("backends") != null and index("recognize") != null)' \
                 <<< "$scope" >/dev/null; then
                 shards='[1,2]'
               fi
@@ -111,7 +119,7 @@ jobs:
   checks:
     name: Verify lints and dependency policy
     needs: scope
-    if: fromJSON(needs.scope.outputs.check_scope).mode != 'empty'
+    if: ${{ !inputs.ocr_only && fromJSON(needs.scope.outputs.check_scope).mode != 'empty' }}
     runs-on: ubuntu-24.04
     container: archlinux:latest
     steps:
@@ -255,7 +263,8 @@ jobs:
       TEST_SHARD: ${{ matrix.shard }}
       SHARD_COUNT: ${{ strategy.job-total }}
       USE_ARCHIVE: ${{ needs.build-tests.result == 'success' }}
-      VOIDVIEW_OCR_REPLAY: ${{ inputs.ocr_replay }}
+      VOIDVIEW_OCR_REPLAY: ${{ inputs.ocr_replay || inputs.ocr_only }}
+      OCR_ONLY: ${{ inputs.ocr_only }}
       REPLAY_FILTER: ${{ fromJSON(needs.scope.outputs.replay_filter) }}
     steps:
       - *arch-system
@@ -294,7 +303,6 @@ jobs:
           df -h .
           trap 'df -h .' EXIT
           mkdir -p target/test-output
-          # Model-backed tests skip only when no models directory is configured.
           if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
             export VOIDVIEW_MODELS_DIR="$PWD/target/models"
           fi
@@ -325,7 +333,12 @@ jobs:
               args+=(--partition "slice:$TEST_SHARD/$SHARD_COUNT")
             fi
           else
-            args=(--locked --no-tests=pass)
+            args=(--locked)
+            if [[ "$OCR_ONLY" == true ]]; then
+              args+=(-E 'test(requires_models_) | package(=corpus-bench)')
+            else
+              args+=(--no-tests=pass)
+            fi
             mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
             test "${#packages[@]}" -gt 0
             for package in "${packages[@]}"; do args+=(-p "$package"); done
@@ -336,11 +349,16 @@ jobs:
               cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
             fi
           fi
-          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
-            export VOIDVIEW_REQUIRE_MODELS=1
-          fi
           if [[ "$profile" == hosted && -n "$REPLAY_FILTER" ]]; then
             args+=(--ignore-default-filter -E "$REPLAY_FILTER")
+          fi
+          # A selected test that requests missing pins must fail, even on a model-free shard.
+          export VOIDVIEW_REQUIRE_MODELS=1
+          if jq -e .models <<< "$TEST_SCOPE" >/dev/null; then
+            echo "Pinned OCR models are required for the selected tests." >> "$GITHUB_STEP_SUMMARY"
+          else
+            args+=(-- --skip requires_models_)
+            echo "Pinned OCR tests are excluded. Enable OCR replay to run hosted model coverage." >> "$GITHUB_STEP_SUMMARY"
           fi
           cargo nextest run --no-fail-fast --profile "$profile" "${args[@]}" \
             2>&1 | tee target/test-output/verify-test.log
@@ -397,6 +415,7 @@ jobs:
         run: cargo xtask ci packaging
 
   gitleaks:
+    if: ${{ !inputs.ocr_only }}
     runs-on: ubuntu-24.04
     env:
       GITLEAKS_VERSION: 8.30.1

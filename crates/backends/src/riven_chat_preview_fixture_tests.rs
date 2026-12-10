@@ -186,7 +186,7 @@ fn unresolved_title_retries_and_can_be_corrected_on_the_same_card() {
 }
 
 #[test]
-fn native_preview_text_reaches_projection_with_all_signed_stats() {
+fn requires_models_native_preview_text_reaches_projection_with_all_signed_stats() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };
@@ -266,7 +266,7 @@ fn native_preview_text_reaches_projection_with_all_signed_stats() {
 }
 
 #[test]
-fn native_colored_damage_icon_reaches_preview_projection() {
+fn requires_models_native_colored_damage_icon_reaches_preview_projection() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };
@@ -448,7 +448,7 @@ fn supported_fire_rate_qualifier_preserves_verified_grade_and_shape() {
 }
 
 #[test]
-fn uncertain_wrapped_suffix_keeps_verified_body_grades_and_weapon() {
+fn requires_models_uncertain_wrapped_suffix_keeps_verified_body_grades_and_weapon() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };
@@ -678,7 +678,7 @@ fn uncertain_wrapped_suffix_keeps_verified_body_grades_and_weapon() {
 }
 
 #[test]
-fn native_inline_qualifier_keeps_all_boar_stats_and_verdict() {
+fn requires_models_native_inline_qualifier_keeps_all_boar_stats_and_verdict() {
     let Some(mut engine) = crate::test_models::model() else {
         return;
     };
