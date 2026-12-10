@@ -850,6 +850,9 @@ impl InventoryBackend for LiveInventory {
         cancel: &CancelToken,
         report: &dyn Fn(runtime::collection::CatalogObservation),
     ) -> Result<InventoryRead, BackendError> {
+        if self.items.offline {
+            return Err(BackendError::Unavailable("this run is offline".into()));
+        }
         Self::check(cancel)?;
         let observed_at = SnapshotInstant::from_system_time(SystemTime::now())
             .map_err(|_| BackendError::Unavailable("the system clock is not plausible".into()))?;
@@ -1164,6 +1167,35 @@ mod tests {
     }
 
     // ---- LiveInventory ----
+
+    #[test]
+    fn offline_inventory_denies_acquisition_and_loads_saved_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqliteStore::in_memory().unwrap();
+        let meta = SnapshotMeta::fake("saved").unwrap();
+        store
+            .replace_collection(
+                &runtime::collection::InventorySnapshot::coherent(vec![]).unwrap(),
+                &meta,
+            )
+            .unwrap();
+        let items = LiveItemData::offline(dir.path().join("catalog"), dir.path().join("prices"));
+        let backend = LiveInventory::with_store(store, items).unwrap().with_game(
+            Box::new(|| panic!("offline process factory invoked")),
+            Box::new(|| panic!("offline transport factory invoked")),
+        );
+
+        let saved = backend.load_saved().unwrap();
+        assert_eq!(saved.meta, Some(meta));
+        assert!(matches!(
+            backend.acquire_inventory(&CancelToken::new()),
+            Err(BackendError::Unavailable(message)) if message.to_string().contains("offline")
+        ));
+        assert!(matches!(
+            backend.acquire_inventory_tracked(&CancelToken::new(), &|_| panic!("offline catalog accessed")),
+            Err(BackendError::Unavailable(message)) if message.to_string().contains("offline")
+        ));
+    }
 
     use std::sync::atomic::AtomicBool;
     use std::time::{SystemTime, UNIX_EPOCH};
