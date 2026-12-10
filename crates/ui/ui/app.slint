@@ -1190,8 +1190,10 @@ export component MainWindow inherits Window {
         if root.show-update-notice: Rule { }
         if root.show-update-notice: Rectangle {
             height: 48px;
-            background: Tokens.raised;
+            background: #302a1d;
             HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
                 padding-left: Tokens.step;
                 padding-right: Tokens.step;
                 spacing: Tokens.step;
