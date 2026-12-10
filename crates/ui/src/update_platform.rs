@@ -4,6 +4,7 @@ use crate::MainWindow;
 use crate::update::feed::{DEFAULT_FEED, feeds_with_fallback};
 use crate::update::signature::embedded_keys;
 use crate::update_ui::{self, UpdateWorker};
+use ::platform::paths::Paths;
 
 /// `VOIDVIEW_UPDATE_FEED` names the release directory; the Windows-only name still works.
 const FEED: Option<&str> = match option_env!("VOIDVIEW_UPDATE_FEED") {
@@ -43,7 +44,7 @@ mod platform {
         }
     }
 
-    pub(crate) fn start(ui: &MainWindow) -> Option<UpdateWorker> {
+    pub(crate) fn start(ui: &MainWindow, paths: &Paths) -> Option<UpdateWorker> {
         // An empty feed is how a release build that must not update (a manual run) says so.
         let feed = FEED.unwrap_or(DEFAULT_FEED);
         if feed.is_empty() {
@@ -53,7 +54,7 @@ mod platform {
         let local_app_data = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
         let install =
             Installation::at(&executable, &local_app_data, env!("CARGO_PKG_VERSION")).ok()?;
-        update_ui::start(ui, Managed(install), feed, None)
+        update_ui::start(ui, Managed(install), feed, None, paths)
     }
 }
 
@@ -96,7 +97,7 @@ mod platform {
         }
     }
 
-    pub(crate) fn start(ui: &MainWindow) -> Option<UpdateWorker> {
+    pub(crate) fn start(ui: &MainWindow, paths: &Paths) -> Option<UpdateWorker> {
         let channel = Channel::built();
         let off = |notice: &str| -> Option<UpdateWorker> {
             ui.set_update_status(notice.into());
@@ -122,7 +123,7 @@ mod platform {
             Ok(install) => {
                 let notice = linux::previous_failure()
                     .then(|| linux::failure_notice(env!("CARGO_PKG_VERSION")));
-                update_ui::start(ui, Managed(install), feed, notice)
+                update_ui::start(ui, Managed(install), feed, notice, paths)
             }
             Err(notice) => off(notice),
         }

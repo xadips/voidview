@@ -497,6 +497,48 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         });
         accessible_activate(shell, "Update and restart");
         assert_eq!(actions.load(Ordering::SeqCst), 1);
+        shell.window().set_update_notice_version("9.0.0".into());
+        let weak = shell.window().as_weak();
+        shell.window().on_update_dismissed(move || {
+            if let Some(window) = weak.upgrade() {
+                window.set_update_dismissed_version(window.get_update_notice_version());
+            }
+        });
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Dismiss update notification")
+                .next()
+                .is_none()
+        );
+        click_entry(shell, Page::Diagnostics.index());
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Update and restart")
+                .next()
+                .is_some()
+        );
+        accessible_activate(shell, "Update and restart");
+        assert_eq!(actions.load(Ordering::SeqCst), 2);
+        accessible_activate(shell, "Dismiss update notification");
+        assert_eq!(shell.window().get_update_dismissed_version(), "9.0.0");
+        shell.window().set_update_notice_version("9.0.0".into());
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Dismiss update notification")
+                .next()
+                .is_none()
+        );
+        click_entry(shell, Page::Setup.index());
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Update and restart")
+                .next()
+                .is_some()
+        );
+        shell.window().set_update_notice_version("9.1.0".into());
+        click_entry(shell, Page::Diagnostics.index());
+        assert!(
+            ElementHandle::find_by_accessible_label(shell.window(), "Dismiss update notification")
+                .next()
+                .is_some()
+        );
+        shell.window().set_update_notice_version("".into());
         shell.window().set_update_status("".into());
         shell.window().set_update_action_label("".into());
         window.set_size(previous_size);

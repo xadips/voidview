@@ -4,7 +4,7 @@
 
 mod arbitrations;
 mod collection;
-mod column_preferences;
+pub(crate) mod column_preferences;
 mod crafting;
 mod diagnostics;
 mod freshness;

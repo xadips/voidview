@@ -37,7 +37,7 @@ fn save(paths: Option<&Paths>, name: &str, choices: &[i32], value: i32) -> io::R
     Ok(())
 }
 
-pub(super) fn save_at(
+pub(crate) fn save_at(
     directory: &Path,
     name: &str,
     value: impl std::fmt::Display,
