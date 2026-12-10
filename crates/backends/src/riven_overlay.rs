@@ -464,12 +464,6 @@ impl Worker {
         )
     }
     #[cfg(test)]
-    pub(super) fn pending_past_deadline_for_test() -> (Self, mpsc::Sender<Message>) {
-        let (mut worker, send) = Self::pending_for_test();
-        worker.deadline = CaptureDeadline::recently_confirmed_for_test();
-        (worker, send)
-    }
-    #[cfg(test)]
     pub(super) fn finished_for_test() -> (Self, mpsc::Sender<Message>) {
         let (send, receive) = mpsc::channel();
         (

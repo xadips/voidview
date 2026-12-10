@@ -91,6 +91,15 @@ impl super::Worker {
 mod tests {
     use super::*;
 
+    impl super::super::Worker {
+        pub(crate) fn pending_past_deadline_for_test()
+        -> (Self, std::sync::mpsc::Sender<super::super::Message>) {
+            let (mut worker, send) = Self::pending_for_test();
+            worker.deadline = CaptureDeadline::recently_confirmed_for_test();
+            (worker, send)
+        }
+    }
+
     #[test]
     fn only_fresh_riven_frames_extend_the_original_scan_window() {
         let start = Instant::now();
