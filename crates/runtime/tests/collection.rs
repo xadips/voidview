@@ -2273,9 +2273,10 @@ fn an_inventory_read_refreshes_what_has_gone_stale() {
         Outcome::Done
     );
 
-    wait_until("the catalogue refresh", || {
+    wait_until("the catalogue and relic refreshes", || {
         session.fake.fetch_count(ItemKind::Catalog) == 1
             && session.health().catalog.last_success == Some(NOW + 8 * DAY)
+            && session.fake.fetch_count(ItemKind::Relics) == 1
     });
     assert_eq!(
         session.fake.fetch_count(ItemKind::Relics),
