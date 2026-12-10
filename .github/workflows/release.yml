@@ -267,7 +267,11 @@ jobs:
           if-no-files-found: error
 
   draft:
-    if: github.event_name == 'push'
+    # The standalone OCR job is skipped on tags because verify runs the full suite.
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      needs.preflight.result == 'success' && needs.verify.result == 'success' &&
+      needs.windows-verify.result == 'success' && needs.assemble.result == 'success'
     needs: [preflight, verify, windows-verify, assemble]
     runs-on: ubuntu-24.04
     concurrency:
