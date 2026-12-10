@@ -48,9 +48,9 @@ Voidview is in development. It has read-only game access and no telemetry. Open 
 - **Overlay** adds game log and screen capture access for overlays.
 - **Full** adds read-only game memory access for live inventory and mastery information.
 
-In Full mode, refresh inventory in **Collection** to see your holdings. For overlays, enable the relevant features in Settings. Use **Scan Screen** when you want to scan the current game screen. Link your account in **Market → My orders** to manage your orders.
+In Full mode, use **Data freshness → Refresh inventory** to see your holdings. For overlays, enable the relevant features in Settings. Use **Scan Screen** when you want to scan the current game screen. Link your account in **Market → My orders** to manage your orders.
 
-Voidview checks Digital Extremes’ equipment, recipe and relic data on startup when the last check is six hours old. New Warframes, weapons and relics in supported categories can appear without an app update. To check after a game patch, use **Refresh data** in Relics. The data freshness panel shows the source revision, and the last usable catalogue stays available offline. Relic chances and farming locations come from the [official drop tables](https://www.warframe.com/droptables).
+Voidview checks Digital Extremes’ equipment, recipe and relic data on startup when the last check is six hours old. New Warframes, weapons and relics in supported categories can appear without an app update. To check after a game patch, use **Data freshness → Refresh item data**. The panel shows the source revision, and the last usable catalogue stays available offline. Relic chances and farming locations come from the [official drop tables](https://www.warframe.com/droptables).
 
 <details>
 <summary>Linux capture tips</summary>

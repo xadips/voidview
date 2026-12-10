@@ -364,6 +364,7 @@ export component Stamp inherits Rectangle {
     property <bool> ring: scope.has-focus && !root.pointer-focused;
     callback clicked;
     out property <bool> has-focus: scope.has-focus;
+    out property <bool> hovered: area.has-hover;
     public function focus-control() { scope.focus(); }
     height: 32px;
     min-width: 120px;

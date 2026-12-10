@@ -1,4 +1,4 @@
-import { Label, Rule } from "components.slint";
+import { Label, Rule, Stamp } from "components.slint";
 import { FreshnessIndicator, FreshnessTone } from "data.slint";
 import { Tokens } from "tokens.slint";
 import { ReadingType } from "reading-type.slint";
@@ -22,6 +22,7 @@ export component FreshnessButton inherits Rectangle {
     callback toggle();
     callback dismiss();
     callback focus-lost();
+    callback focus-panel();
     callback hover-changed(bool);
     public function focus-control() { focus.focus(); }
 
@@ -39,6 +40,8 @@ export component FreshnessButton inherits Rectangle {
     focus := FocusScope {
         changed has-focus => { if !self.has-focus { root.focus-lost(); } }
         key-pressed(event) => {
+            if event.text == Key.Tab && root.expanded { root.focus-panel(); return accept; }
+            if event.text == Key.Backtab && root.expanded { root.dismiss(); return reject; }
             if event.text == Key.Escape && root.expanded { root.dismiss(); return accept; }
             if event.text == Key.Return || event.text == " " {
                 if !event.repeat { root.toggle(); }
@@ -67,7 +70,7 @@ component FreshnessRow inherits Rectangle {
     property <string> age-label: root.item.age == ""
         ? (root.item.label == "Inventory" ? "Scan time unknown" : "Fetch time unknown")
         : (root.item.label == "Inventory" ? "Scanned " : "Fetched ") + root.item.age;
-    height: 50px;
+    height: 44px;
     accessible-role: list-item;
     accessible-label: root.item.label + ", " + root.item.status
         + (root.item.coverage == "" ? "" : ", " + root.item.coverage)
@@ -95,8 +98,18 @@ component FreshnessRow inherits Rectangle {
 
 export component FreshnessPanel inherits Rectangle {
     in property <[FreshnessIndicator]> rows;
-    out property <bool> hovered: area.has-hover;
+    out property <bool> hovered: area.has-hover || inventory-action.hovered || item-action.hovered;
+    changed hovered => { root.hover-changed(self.hovered); }
     callback hover-changed(bool);
+    callback refresh-inventory();
+    callback refresh-item-data();
+    callback dismiss();
+    callback focus-changed();
+    callback focus-chip();
+    out property <bool> focused: inventory-action.has-focus || item-action.has-focus;
+    changed focused => { root.focus-changed(); }
+    public function focus-first() { if root.refresh-enabled { inventory-action.focus-control(); } else { item-action.focus-control(); } }
+    in property <bool> refresh-enabled;
     width: 550px;
     height: 480px;
     background: Tokens.well;
@@ -105,6 +118,20 @@ export component FreshnessPanel inherits Rectangle {
     border-color: Tokens.rule-control;
     accessible-role: list;
     accessible-label: "Data freshness details";
+    area := TouchArea { }
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.dismiss(); return accept; }
+            if event.text == Key.Tab {
+                if inventory-action.has-focus { item-action.focus-control(); return accept; }
+                if item-action.has-focus { root.dismiss(); return reject; }
+            }
+            if event.text == Key.Backtab {
+                if item-action.has-focus && root.refresh-enabled { inventory-action.focus-control(); return accept; }
+                root.focus-chip(); return accept;
+            }
+            return reject;
+        }
     VerticalLayout {
         padding: 16px;
         spacing: 4px;
@@ -112,17 +139,21 @@ export component FreshnessPanel inherits Rectangle {
             Label { text: "DATA FRESHNESS"; font-family: Tokens.face-register; font-weight: 700; font-size: Tokens.size-body; letter-spacing: 0.8px; tint: Tokens.platinum; horizontal-stretch: 1; }
         }
         Rule { }
-        Label { text: "ACCOUNT"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; }
+        HorizontalLayout {
+            Label { text: "ACCOUNT"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; horizontal-stretch: 1; v-align: center; }
+            inventory-action := Stamp { text: "Refresh inventory"; enabled: root.refresh-enabled; clicked => { root.refresh-inventory(); } }
+        }
         if root.rows.length > 0: FreshnessRow { item: root.rows[0]; }
         Rule { }
-        Label { text: "PUBLIC DATA"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; }
+        HorizontalLayout {
+            Label { text: "PUBLIC DATA"; font-family: Tokens.face-register; font-size: Tokens.size-register; letter-spacing: 1px; tint: Tokens.platinum-deep; horizontal-stretch: 1; v-align: center; }
+            item-action := Stamp { text: "Refresh item data"; clicked => { root.refresh-item-data(); } }
+        }
         for item[i] in root.rows: Rectangle {
-            height: i == 0 ? 0px : 50px;
+            height: i == 0 ? 0px : 44px;
             if i > 0: FreshnessRow { width: parent.width; height: parent.height; item: item; }
         }
         Rectangle { vertical-stretch: 1; }
     }
-    area := TouchArea {
-        changed has-hover => { root.hover-changed(self.has-hover); }
     }
 }

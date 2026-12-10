@@ -236,7 +236,10 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Full));
     until(&|| shell.slices().collection.ownership_verified);
     assert!(!ui.get_collection_verified());
-    assert!(ui.get_collection_status().contains("Refresh Inventory"));
+    assert!(
+        ui.get_collection_status()
+            .contains("Data freshness → Refresh inventory")
+    );
     fake.fail_inventory(Some(BackendError::Unavailable(
         "secret fixture detail".into(),
     )));
@@ -284,7 +287,10 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         ui.get_collection_status()
             .contains("Item data is unavailable")
     );
-    assert!(ui.get_collection_status().contains("Refresh Inventory"));
+    assert!(
+        ui.get_collection_status()
+            .contains("then Refresh inventory")
+    );
     assert_eq!(
         ui.get_collection_mastery_action(),
         ui::MasteryAction::RefreshData
@@ -482,7 +488,6 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         find("PROGRESS"),
         find("MASTERY HELPER"),
         find("Search collection"),
-        find("REFRESH INVENTORY"),
         find(ui.get_collection_page_label().as_str()),
         find(ui.get_collection_catalogue_age().as_str()),
         find(ui.get_collection_inventory_age().as_str()),
@@ -797,7 +802,6 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
                 "Mastery: Mastered",
                 "Mastery: Unmastered",
             ][..],
-            &["REFRESH INVENTORY"][..],
         ] {
             let mut right = 0.0;
             for label in row {

@@ -584,6 +584,16 @@ export component MainWindow inherits Window {
             root.freshness-hover-open = true;
         }
     }
+    freshness-focus-timer := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.freshness-pinned && !freshness-chip.focused && !freshness-panel.focused {
+                root.dismiss-freshness();
+            }
+        }
+    }
     freshness-close-timer := Timer {
         interval: 120ms;
         running: false;
@@ -689,7 +699,8 @@ export component MainWindow inherits Window {
                             expanded: root.freshness-open;
                             toggle => { root.toggle-freshness(); }
                             dismiss => { root.dismiss-freshness(); }
-                            focus-lost => { if root.freshness-pinned { root.dismiss-freshness(); } }
+                            focus-lost => { if root.freshness-pinned { freshness-focus-timer.restart(); } }
+                            focus-panel => { freshness-panel.focus-first(); }
                             hover-changed(value) => { root.freshness-hover(true, value); }
                         }
                     }
@@ -890,7 +901,6 @@ export component MainWindow inherits Window {
                     verified: root.collection-verified;
                     can-previous: root.collection-can-previous;
                     can-next: root.collection-can-next;
-                    refresh-enabled: root.collection-refresh-enabled;
                     search(value) => { root.collection-search(value); }
                     ownership(index) => { root.collection-ownership(index); }
                     mastery-filter(index) => { root.collection-mastery-filter(index); }
@@ -898,7 +908,6 @@ export component MainWindow inherits Window {
                     mastery-action-clicked(action) => { root.collection-mastery-action-clicked(action); }
                     previous => { root.collection-previous(); }
                     next => { root.collection-next(); }
-                    refresh-inventory => { root.collection-refresh(); }
                     geometry(width, height, offset) => { if !self.foundry { root.collection-scroll-offset = offset; root.collection-geometry(width, height, offset); } }
                     craft-card-geometry(columns, height, offset) => { if self.foundry { root.craft-card-geometry(columns, height, offset); } }
                     grid-focus-changed(focused) => { root.collection-grid-focused = focused; }
@@ -1246,10 +1255,17 @@ export component MainWindow inherits Window {
             else { freshness-close-timer.running = true; }
         }
     }
-    if root.freshness-open: FreshnessPanel {
+    freshness-panel := FreshnessPanel {
+        visible: root.freshness-open;
         x: min(root.width - self.width - 8px, max(8px, freshness-chip.absolute-position.x + freshness-chip.width - self.width));
         y: Tokens.titlebar-height;
         rows: root.freshness-indicators;
+        refresh-enabled: root.collection-refresh-enabled;
+        refresh-inventory => { root.collection-refresh(); }
+        refresh-item-data => { root.collection-mastery-action-clicked(MasteryAction.refresh-data); }
+        dismiss => { root.dismiss-freshness(); freshness-chip.focus-control(); }
+        focus-changed => { if root.freshness-pinned { freshness-focus-timer.restart(); } }
+        focus-chip => { freshness-chip.focus-control(); }
         hover-changed(value) => { root.freshness-hover(false, value); }
     }
     if root.scan-explanation-visible: Rectangle {

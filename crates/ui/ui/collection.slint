@@ -195,7 +195,6 @@ export component CollectionPage inherits Rectangle {
     in property <bool> verified;
     in property <bool> can-previous;
     in property <bool> can-next;
-    in property <bool> refresh-enabled;
     callback craft-open(string);
     callback craft-close();
     callback craft-toggle(string);
@@ -208,7 +207,6 @@ export component CollectionPage inherits Rectangle {
     callback mastery-action-clicked(MasteryAction);
     callback previous();
     callback next();
-    callback refresh-inventory();
     callback geometry(float, float, float);
     callback craft-card-geometry(float, float, float);
     callback grid-focus-changed(bool);
@@ -499,30 +497,13 @@ export component CollectionPage inherits Rectangle {
                 }
             }
         }
-        if !root.foundry: HorizontalLayout {
-            spacing: 4px;
-            FilterControl { text: "Refresh inventory"; description: "REFRESH INVENTORY"; checkable: false; enabled: root.refresh-enabled; clicked => { root.refresh-inventory(); } }
-            if root.mastery-action != MasteryAction.hidden: FilterControl {
-                text: root.mastery-action == MasteryAction.setup ? "Open settings" : root.mastery-action == MasteryAction.refresh-data ? "Refresh item data" : "Open diagnostics";
-                checkable: false;
-                clicked => { root.mastery-action-clicked(root.mastery-action); }
+        HorizontalLayout {
+            if root.mastery-action == MasteryAction.diagnostics: Stamp {
+                text: "OPEN DIAGNOSTICS";
+                clicked => { root.mastery-action-clicked(MasteryAction.diagnostics); }
             }
             Pager {
-                context: "Collection"; range: root.page-label;
-                can-previous: root.can-previous; can-next: root.can-next;
-                previous => { root.previous(); } next => { root.next(); }
-            }
-        }
-        if root.foundry: HorizontalLayout {
-            spacing: Tokens.tight;
-            Stamp { text: "REFRESH ITEM DATA"; clicked => { root.mastery-action-clicked(MasteryAction.refresh-data); } }
-            Stamp { text: "REFRESH INVENTORY"; enabled: root.refresh-enabled; clicked => { root.refresh-inventory(); } }
-            if root.mastery-action != MasteryAction.hidden && root.mastery-action != MasteryAction.refresh-data: Stamp {
-                text: root.mastery-action == MasteryAction.setup ? "OPEN SETTINGS" : root.mastery-action == MasteryAction.refresh-data ? "REFRESH ITEM DATA" : "OPEN DIAGNOSTICS";
-                clicked => { root.mastery-action-clicked(root.mastery-action); }
-            }
-            Pager {
-                context: "Foundry"; range: root.page-label;
+                context: root.foundry ? "Foundry" : "Collection"; range: root.page-label;
                 can-previous: root.can-previous; can-next: root.can-next;
                 previous => { root.previous(); } next => { root.next(); }
             }

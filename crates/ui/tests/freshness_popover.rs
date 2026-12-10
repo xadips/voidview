@@ -11,10 +11,11 @@ use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, PhysicalSize, VecModel,
     platform::{Key, PointerEventButton, WindowEvent},
 };
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{cell::Cell, path::Path, rc::Rc, sync::Arc, time::Duration};
 use ui::{
     FreshnessIndicator, FreshnessTone,
     shell::{Shell, ShellOptions},
+    view::Page,
 };
 
 fn capture(shell: &Shell, name: &str) {
@@ -121,6 +122,35 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
     });
     ui.show().unwrap();
     check_game_transitions(&shell, &runtime, &fake);
+    let inventory_calls = Rc::new(Cell::new(0));
+    let item_calls = Rc::new(Cell::new(0));
+    let calls = inventory_calls.clone();
+    ui.on_collection_refresh(move || calls.set(calls.get() + 1));
+    let calls = item_calls.clone();
+    ui.on_collection_mastery_action_clicked(move |action| {
+        if action == ui::MasteryAction::RefreshData {
+            calls.set(calls.get() + 1);
+        }
+    });
+    for page in [Page::Collection, Page::Foundry] {
+        ui.set_page(page.index() as i32);
+        ui.window().take_snapshot().unwrap();
+        for label in [
+            "REFRESH INVENTORY",
+            "REFRESH ITEM DATA",
+            "OPEN SETTINGS",
+            "Refresh inventory",
+            "Refresh item data",
+            "Open settings",
+        ] {
+            assert!(
+                ElementHandle::find_by_accessible_label(ui, label)
+                    .next()
+                    .is_none(),
+                "duplicate {label}"
+            );
+        }
+    }
     let fixtures = [
         (
             "Inventory",
@@ -261,6 +291,43 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
     mock_elapsed_time(Duration::from_millis(250));
     ui.window().take_snapshot().unwrap();
     assert!(ui.get_freshness_open(), "hover crossing stays open");
+    let inventory_action = ElementHandle::find_by_accessible_label(ui, "Refresh inventory")
+        .next()
+        .unwrap();
+    let inventory_pos = inventory_action.absolute_position();
+    let inventory_target = LogicalPosition::new(
+        inventory_pos.x + inventory_action.size().width / 2.0,
+        inventory_pos.y + inventory_action.size().height / 2.0,
+    );
+    ui.set_collection_refresh_enabled(false);
+    click(&shell, inventory_target);
+    assert_eq!(
+        inventory_calls.get(),
+        0,
+        "disabled inventory cannot refresh"
+    );
+    ui.set_collection_refresh_enabled(true);
+    move_pointer(&shell, inventory_target);
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(ui.get_freshness_open(), "pointer reaches inventory action");
+    let action = ElementHandle::find_by_accessible_label(ui, "Refresh item data")
+        .next()
+        .unwrap();
+    let pos = action.absolute_position();
+    let target = LogicalPosition::new(
+        pos.x + action.size().width / 2.0,
+        pos.y + action.size().height / 2.0,
+    );
+    move_pointer(&shell, target);
+    mock_elapsed_time(Duration::from_millis(250));
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ui.get_freshness_open(),
+        "pointer can traverse into an action"
+    );
+    click(&shell, target);
+    assert_eq!(item_calls.get(), 1);
     move_pointer(&shell, LogicalPosition::new(80.0, 500.0));
     mock_elapsed_time(Duration::from_millis(250));
     ui.window().take_snapshot().unwrap();
@@ -283,10 +350,36 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
         .dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
     ui.window().take_snapshot().unwrap();
     assert!(ui.get_freshness_open(), "Space pins the panel");
+    ui.set_collection_refresh_enabled(true);
     key(&shell, Key::Tab);
+    assert!(ui.get_freshness_open(), "Tab enters the pinned panel");
+    key(&shell, Key::Return);
+    assert_eq!(
+        inventory_calls.get(),
+        1,
+        "keyboard activates inventory refresh"
+    );
+    key(&shell, Key::Tab);
+    key(&shell, Key::Return);
+    assert_eq!(item_calls.get(), 2, "keyboard activates item data refresh");
+    key(&shell, Key::Tab);
+    mock_elapsed_time(Duration::from_millis(10));
+    ui.window().take_snapshot().unwrap();
     assert!(
         !ui.get_freshness_open(),
-        "leaving the control dismisses the pinned panel"
+        "Tab leaving the group dismisses it"
+    );
+    click(&shell, chip);
+    key(&shell, Key::Tab);
+    key(&shell, Key::Escape);
+    assert!(!ui.get_freshness_open(), "Escape dismisses from an action");
+    click(&shell, chip);
+    key(&shell, Key::Backtab);
+    mock_elapsed_time(Duration::from_millis(10));
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        !ui.get_freshness_open(),
+        "Shift+Tab leaving the chip dismisses it"
     );
     move_pointer(&shell, chip);
     click(&shell, chip);

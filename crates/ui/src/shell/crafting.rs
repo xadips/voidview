@@ -584,7 +584,7 @@ impl CraftView {
             self.close();
         }
         let recipes = if collection.craft_catalog.is_none() {
-            "Recipe catalogue unavailable. Refresh item data."
+            "Recipe catalogue unavailable. Use Data freshness → Refresh item data."
         } else if collection.recipes_freshness.failed {
             "Recipe refresh failed. Showing the last validated recipes."
         } else {

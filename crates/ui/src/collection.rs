@@ -846,14 +846,14 @@ fn collection_status(
             } else {
                 MasteryAction::Diagnostics
             },
-            "Inventory read failed. Retry Refresh Inventory, check item data or open Diagnostics."
+            "Inventory read failed. Retry Refresh inventory in Data freshness, check item data or open Diagnostics."
                 .to_owned(),
         )
     } else if !collection.item_catalog_available && collection.item_catalog_loading {
         if !collection.ownership_verified {
             (MasteryAction::Setup, "Loading item data for the collection… Confirm Full access in Settings to verify ownership and mastery.".to_owned())
         } else if !collection.live_read {
-            (MasteryAction::Hidden, "Loading item data for the collection… Refresh Inventory while Warframe is running to verify ownership and mastery.".to_owned())
+            (MasteryAction::Hidden, "Loading item data for the collection… Use Data freshness → Refresh inventory while Warframe is running to verify ownership and mastery.".to_owned())
         } else {
             (
                 MasteryAction::Hidden,
@@ -862,9 +862,9 @@ fn collection_status(
         }
     } else if !collection.item_catalog_available {
         if !collection.ownership_verified {
-            (MasteryAction::RefreshData, "Item data is unavailable. Refresh item data. Confirm Full access in Settings to verify ownership and mastery.".to_owned())
+            (MasteryAction::RefreshData, "Item data is unavailable. Use Data freshness → Refresh item data. Confirm Full access in Settings to verify ownership and mastery.".to_owned())
         } else {
-            (MasteryAction::RefreshData, "Item data is unavailable. Refresh item data, then use Refresh Inventory while Warframe is running to verify ownership and mastery.".to_owned())
+            (MasteryAction::RefreshData, "Item data is unavailable. Use Data freshness → Refresh item data, then Refresh inventory while Warframe is running to verify ownership and mastery.".to_owned())
         }
     } else if !collection.ownership_verified {
         (
@@ -872,7 +872,7 @@ fn collection_status(
             "Confirm Full access in Settings to verify ownership and mastery.".to_owned(),
         )
     } else if !collection.live_read {
-        (MasteryAction::Hidden, "Refresh Inventory while Warframe is running to verify ownership and mastery this session.".to_owned())
+        (MasteryAction::Hidden, "Use Data freshness → Refresh inventory while Warframe is running to verify ownership and mastery this session.".to_owned())
     } else if collection.inventory == RefreshState::Failed {
         (
             MasteryAction::Diagnostics,
