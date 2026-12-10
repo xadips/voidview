@@ -480,6 +480,7 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
         inner: Box<dyn recognize::OcrEngine>,
         empty_widths: Vec<u32>,
         empty_all: bool,
+        scripted: bool,
     }
     impl recognize::OcrEngine for Selective {
         fn info(&self) -> &recognize::EngineInfo {
@@ -498,6 +499,11 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
                     elapsed: Duration::ZERO,
                 });
             }
+            if self.scripted {
+                return Ok(fixture_block(
+                    "Ether Daggers Argipha\n+135.8% Heat\nx1.7 Damage to Grineer",
+                ));
+            }
             self.inner.recognize(request)
         }
     }
@@ -508,6 +514,7 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
         inner,
         empty_widths: vec![420],
         empty_all: false,
+        scripted: false,
     };
     let export = super::super::tests::export();
     let mut cache = RivenCache::default();
@@ -530,6 +537,8 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
         .unwrap();
     assert!(first.old_complete && first.old.iter().any(|stat| stat.grade.is_some()));
     assert!(cache.comparison_locks[0].is_some());
+    // Keep transition timing independent of model inference; verify completeness with the model below.
+    engine.scripted = true;
     let mut transition = pixels.clone();
     for y in 915..950usize {
         for x in 1150..1250usize {
@@ -573,6 +582,7 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
             .is_none()
     );
     assert!(cache.deferred() && cache.ambiguous_until.is_some());
+    cache.ambiguous_until = Some(Instant::now() + Duration::from_secs(3600));
     // During motion both side silhouettes can be present at once, so occupancy is unknown.
     let mut ambiguous = transition_pixels;
     for y in 870..1050usize {
@@ -603,7 +613,7 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
     // A one-sided read must not consume a dormant lock when its card is obscured.
     engine.empty_all = false;
     engine.empty_widths = vec![450];
-    cache.ambiguous_until = Some(Instant::now() + Duration::from_secs(30));
+    cache.ambiguous_until = Some(Instant::now() + Duration::from_secs(3600));
     cache.current.as_mut().unwrap().next_attempt = Instant::now();
     assert!(
         cache
@@ -614,13 +624,14 @@ fn requires_models_old_lock_survives_ambiguous_comparison_then_new_focus() {
     assert!(cache.deferred());
     // Once the short grace expires the one-sided observation is published without
     // inventing Old values; the dormant lock can still be recovered by its own ink.
+    engine.scripted = false;
     cache.ambiguous_until = Some(Instant::now());
     cache.current.as_mut().unwrap().next_attempt = Instant::now();
     let partial = cache
         .read(&transition, &mut engine, Some(&export), None, || false)
         .unwrap()
         .unwrap();
-    assert!(!partial.old_complete && partial.new_complete);
+    assert!(!partial.old_complete && partial.new_complete, "{partial:?}");
     assert!(cache.comparison_locks[0].is_some());
     let next = corpus_test_data::decode_png(include_bytes!(
         "../../recognize/tests/fixtures/riven-cycle/comparison2.png"
