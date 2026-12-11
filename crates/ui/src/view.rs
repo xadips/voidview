@@ -635,6 +635,20 @@ fn diagnostics_issues(slices: &Slices, context: &ViewContext) -> Vec<Stat> {
     issues.into_iter().map(|(_, row)| row).collect()
 }
 
+fn application_section(context: &ViewContext) -> SectionData {
+    let mut app_rows = vec![
+        stat("BUILD", context.about.version.clone(), Tone::Plain),
+        stat("RENDERER", context.about.renderer.clone(), Tone::Plain),
+        stat("SCALE FACTOR", format!("{:.2}", context.scale), Tone::Plain),
+        stat("LOGS", context.about.logs_dir.clone(), Tone::Dim),
+        stat("DATA", context.about.data_dir.clone(), Tone::Dim),
+    ];
+    if !context.about.session.is_empty() {
+        app_rows.push(stat("SESSION", context.about.session.clone(), Tone::Gold));
+    }
+    section("APPLICATION", app_rows)
+}
+
 fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
     let health = &slices.health;
     let overall = overall(&slices.setup, health);
@@ -713,17 +727,7 @@ fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
         }));
         sections.push(section("LAST INVENTORY READ", history));
     }
-    let mut app_rows = vec![
-        stat("BUILD", context.about.version.clone(), Tone::Plain),
-        stat("RENDERER", context.about.renderer.clone(), Tone::Plain),
-        stat("SCALE FACTOR", format!("{:.2}", context.scale), Tone::Plain),
-        stat("LOGS", context.about.logs_dir.clone(), Tone::Dim),
-        stat("DATA", context.about.data_dir.clone(), Tone::Dim),
-    ];
-    if !context.about.session.is_empty() {
-        app_rows.push(stat("SESSION", context.about.session.clone(), Tone::Gold));
-    }
-    sections.push(section("APPLICATION", app_rows));
+    sections.push(application_section(context));
     let mut slice_rows = vec![stat("WAKE-UPS", context.wakeups.to_string(), Tone::Plain)];
     slice_rows.extend(SliceId::ALL.into_iter().enumerate().map(|(index, id)| {
         stat(
