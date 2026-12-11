@@ -118,6 +118,6 @@ session can read the keyring entry, so use it only on a machine you trust.
 Build-provenance attestations require a public repository, so signed releases do too.
 
 The app embeds the public keys at build time. When the signature is missing or does not
-verify, **About** shows "Update could not be verified." and nothing is downloaded. The
+verify, **Settings** shows "Update could not be verified." and nothing is downloaded. The
 fallback to GitHub is used only when the first feed cannot be reached or answers with an error
 status; a signature or policy rejection never falls back.
