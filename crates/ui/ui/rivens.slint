@@ -69,7 +69,7 @@ component RivenTile inherits Rectangle {
     preferred-width: 0px;
     horizontal-stretch: 1;
     min-height: root.public ? 75px + root.card.lines * 21px : card-content.preferred-height;
-    background: Tokens.raised;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px;
     border-color: Tokens.rule;
     accessible-role: list-item;

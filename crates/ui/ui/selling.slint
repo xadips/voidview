@@ -21,6 +21,7 @@ export global MarketCategoryIcons {
 
 // Compact controls keep their label available to assistive technology and their focus visible.
 export component SellingButton inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> label;
     in property <string> text;
     in property <string> hint;
@@ -138,7 +139,7 @@ component InventoryCard inherits Rectangle {
     callback view-orders();
     callback reveal(length, length);
 
-    background: Tokens.raised;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px;
     border-color: Tokens.rule-control;
     accessible-role: list-item;

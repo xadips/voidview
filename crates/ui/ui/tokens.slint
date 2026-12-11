@@ -7,6 +7,8 @@ import "../fonts/LiberationMono-Bold.ttf";
 import { ReadingType } from "reading-type.slint";
 
 export global Tokens {
+    in-out property <bool> rounded-corners: false;
+    out property <length> corner-radius: Tokens.rounded-corners ? 6px : 0px;
     out property <color> touchstone: #0b0c0e;
     out property <color> plate: #131417;
     out property <color> raised: #1a1c20;

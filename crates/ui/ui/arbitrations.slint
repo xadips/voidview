@@ -86,7 +86,7 @@ component ScheduleColumn inherits Rectangle {
             accessible-label: root.empty-message;
         }
         for row in root.rows: Rectangle {
-            background: Tokens.raised;
+            background: Tokens.raised; border-radius: Tokens.corner-radius;
             height: 56px;
             accessible-role: list-item;
             accessible-label: row.time + ", " + row.node + ", " + row.tier;
@@ -150,7 +150,7 @@ export component ArbitrationsPage inherits Rectangle {
             Stamp { text: root.filters-open ? "FILTERS ▲" : "FILTERS ▼"; clicked => { root.filters-open = !root.filters-open; } }
         }
         Rectangle {
-            background: Tokens.raised;
+            background: Tokens.raised; border-radius: Tokens.corner-radius;
             HorizontalLayout {
                 padding: Tokens.tight; spacing: Tokens.step;
                 VerticalLayout {

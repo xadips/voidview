@@ -316,7 +316,7 @@ export component MarketOrderRow inherits Rectangle {
     public function focus-remove() { root.remove-focus += 1; }
 
     vertical-stretch: 0;
-    background: Tokens.raised;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px; border-color: Tokens.rule-control;
     accessible-role: list-item; accessible-label: root.order.name + ", " + root.order.detail;
 

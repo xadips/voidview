@@ -14,6 +14,7 @@ global FreshnessColors {
 }
 
 export component FreshnessButton inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> status;
     in property <FreshnessTone> tone;
     in property <bool> expanded;

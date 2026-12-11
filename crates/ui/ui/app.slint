@@ -44,6 +44,7 @@ export { CollectionCard, CraftCard, CraftIngredient, CraftTreeLine } from "data.
 export { PageData, CheckItem, Stat, SectionData, RewardsAction } from "data.slint";
 
 component SectionTab inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> text;
     in property <string> description: root.text;
     in property <bool> selected;
@@ -151,6 +152,9 @@ export component MainWindow inherits Window {
     in property <bool> arbitrations-schedule-available;
     in-out property <string> arbitrations-search-text;
     in property <string> arbitrations-search-hint;
+    in-out property <bool> rounded-corners <=> Tokens.rounded-corners;
+    in property <string> setup-corners-result;
+    callback rounded-corners-selected(bool);
     in-out property <int> density-preference: 0;
     callback density-selected(int);
     in property <string> arbitrations-status;
@@ -1121,6 +1125,9 @@ export component MainWindow inherits Window {
                     configured: root.setup-configured;
                     mastery: root.setup-mastery;
                     density-preference: root.density-preference;
+                    rounded-corners: root.rounded-corners;
+                    corners-result: root.setup-corners-result;
+                    set-rounded-corners(value) => { root.rounded-corners-selected(value); }
                     set-density(value) => { root.density-selected(value); }
                     riven-overlay: root.setup-riven-overlay;
                     kiosk-overlay: root.setup-kiosk-overlay;

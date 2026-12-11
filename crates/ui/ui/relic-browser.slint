@@ -115,7 +115,7 @@ component BrowseCard inherits Rectangle {
     callback hover-detail(string, bool);
     callback focus-detail(string, bool);
     callback reveal(length, length);
-    background: Tokens.raised;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: root.card.highlighted ? 2px : 0px;
     border-color: Tokens.gold;
     min-width: 0px;

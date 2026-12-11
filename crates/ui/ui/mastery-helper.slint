@@ -136,7 +136,7 @@ component HelperCard inherits Rectangle {
     callback open-relic(string, string, string);
     callback open-foundry(string);
     height: content.preferred-height;
-    background: Tokens.raised;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px; border-color: Tokens.rule;
     accessible-role: list-item;
     accessible-label: root.card.name + "; " + root.card.state + "; " + root.card.rank-label + "; " + root.card.action;

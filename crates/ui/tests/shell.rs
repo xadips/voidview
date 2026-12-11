@@ -193,6 +193,9 @@ fn navigation_slice_delivery_and_intent_outcomes() {
     let temp = tempfile::tempdir().unwrap();
     let paths = Paths::under(temp.path());
     let data_dir = paths.data.clone();
+    std::fs::create_dir_all(&paths.config).unwrap();
+    std::fs::write(paths.config.join("rounded-corners"), "1\n").unwrap();
+    let corners_file = paths.config.join("rounded-corners");
     let fake = Arc::new(FakeBackend::new());
     let opens = Arc::new(AtomicUsize::new(0));
     let mut backends = fake.backends();
@@ -219,7 +222,7 @@ fn navigation_slice_delivery_and_intent_outcomes() {
     let driver_runtime = runtime.clone();
     let driver = std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            drive(driver_runtime, fake, data_dir, opens)
+            drive(driver_runtime, fake, data_dir, corners_file, opens)
         }));
         let _ = slint::quit_event_loop();
         if let Err(panic) = result {
@@ -231,10 +234,20 @@ fn navigation_slice_delivery_and_intent_outcomes() {
     runtime.shutdown();
 }
 
-fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc<AtomicUsize>) {
+fn drive(
+    runtime: Runtime,
+    fake: Arc<FakeBackend>,
+    data_dir: PathBuf,
+    corners_file: PathBuf,
+    opens: Arc<AtomicUsize>,
+) {
     // Every page was built from the slices the runtime had already published, and the window
     // read them once at start.
     on_ui(|shell| {
+        assert!(
+            shell.window().get_rounded_corners(),
+            "saved corners load at startup"
+        );
         assert_eq!(shell.window().get_pages().row_count(), Page::ALL.len());
         assert!(shell.wakeups() >= 1);
         assert_eq!(shell.window().get_page(), 0);
@@ -319,6 +332,42 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         screenshot(shell, "shell-diagnostics-minimum.png");
         click_entry(shell, Page::Setup.index());
         screenshot(shell, "shell-setup-minimum.png");
+        // Tab reveals the off-screen control through its normal focus handler.
+        for _ in 0..80 {
+            if ElementHandle::find_by_accessible_label(shell.window(), "Rounded corners")
+                .next()
+                .is_some_and(|switch| (45.0..480.0).contains(&switch.absolute_position().y))
+            {
+                break;
+            }
+            key(shell, Key::Tab);
+        }
+        let switch = ElementHandle::find_by_accessible_label(shell.window(), "Rounded corners")
+            .next()
+            .expect("rounded corners switch");
+        assert_eq!(switch.accessible_checked(), Some(true));
+        assert!((45.0..480.0).contains(&switch.absolute_position().y));
+        screenshot(shell, "corners-switch-900x560.png");
+        click_control(shell, "Rounded corners");
+        assert!(!shell.window().get_rounded_corners());
+        key_text(shell, " ");
+        assert!(
+            shell.window().get_rounded_corners(),
+            "Space activates focused switch"
+        );
+        assert_eq!(switch.accessible_checked(), Some(true));
+        click_entry(shell, Page::Collection.index());
+        screenshot(shell, "corners-rounded-900x560.png");
+        let rounded = window.take_snapshot().unwrap();
+        shell.window().invoke_rounded_corners_selected(false);
+        screenshot(shell, "corners-square-900x560.png");
+        let square = window.take_snapshot().unwrap();
+        assert_ne!(
+            rounded.as_bytes(),
+            square.as_bytes(),
+            "the preference changes rendered pixels"
+        );
+        click_entry(shell, Page::Setup.index());
         assert!(
             ElementHandle::find_by_accessible_label(
                 shell.window(),
@@ -329,6 +378,8 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         );
         window.set_size(previous);
     });
+
+    assert_eq!(std::fs::read_to_string(corners_file).unwrap(), "0\n");
 
     // The diagnostics page counts what was delivered and names the runtime's epochs.
     let collection_epoch = runtime.snapshot().epoch(SliceId::Collection).get();

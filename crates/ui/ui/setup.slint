@@ -18,6 +18,7 @@ export component SetupButton inherits Rectangle {
     callback focused();
     public function focus-control() { scope.focus(); }
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
+    border-radius: Tokens.corner-radius;
     height: 38px;
     min-width: 110px;
     preferred-width: label.preferred-width + (root.toggle ? 88px : 2 * Tokens.step);
@@ -105,6 +106,8 @@ export component SetupPage inherits Rectangle {
     in property <bool> configured;
     in property <bool> mastery;
     in property <int> density-preference;
+    in property <bool> rounded-corners;
+    in property <string> corners-result;
     in property <bool> riven-overlay;
     in property <bool> kiosk-overlay;
     in property <bool> relic-overlay;
@@ -125,6 +128,7 @@ export component SetupPage inherits Rectangle {
     callback confirm();
     callback set-mastery(bool);
     callback set-density(int);
+    callback set-rounded-corners(bool);
     callback set-riven-overlay(bool);
     callback set-kiosk-overlay(bool);
     callback set-relic-overlay(bool);
@@ -377,6 +381,16 @@ export component SetupPage inherits Rectangle {
             if root.result-target == 6 && root.result != "": Label {
                 text: root.result; tint: Tokens.gold; wrap: true;
             }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: "ROUNDED CORNERS"; description: "Rounded corners"; toggle: true;
+                    active: root.rounded-corners; checkable: true;
+                    clicked => { root.set-rounded-corners(!root.rounded-corners); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 40px); }
+                }
+            }
+            if root.corners-result != "": Label { text: root.corners-result; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text; }
             Label { text: "DENSITY"; font-weight: 700; }
             HorizontalLayout {
                 alignment: start;

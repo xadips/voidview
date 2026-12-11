@@ -9,6 +9,7 @@ use super::State;
 use crate::MainWindow;
 
 const DENSITY_FILE: &str = "density";
+const CORNERS_FILE: &str = "rounded-corners";
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 fn load(paths: Option<&Paths>, name: &str, choices: &[i32]) -> i32 {
@@ -28,7 +29,7 @@ fn save(paths: Option<&Paths>, name: &str, choices: &[i32], value: i32) -> io::R
     if !choices.contains(&value) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "invalid density preference",
+            "invalid display preference",
         ));
     }
     if let Some(paths) = paths {
@@ -70,6 +71,31 @@ pub(super) fn save_density(paths: Option<&Paths>, value: i32) -> io::Result<()> 
 
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     ui.set_density_preference(load_density(state.paths.as_ref()));
+    ui.set_rounded_corners(load(state.paths.as_ref(), CORNERS_FILE, &[1]) == 1);
+    ui.on_rounded_corners_selected({
+        let weak = Rc::downgrade(state);
+        move |value| {
+            if let Some(state) = weak.upgrade()
+                && let Some(ui) = state.ui.upgrade()
+            {
+                match save(
+                    state.paths.as_ref(),
+                    CORNERS_FILE,
+                    &[0, 1],
+                    i32::from(value),
+                ) {
+                    Ok(()) => {
+                        ui.set_rounded_corners(value);
+                        ui.set_setup_corners_result("".into());
+                    }
+                    Err(error) => {
+                        let message = format!("Corners could not be saved: {error}");
+                        ui.set_setup_corners_result(message.into());
+                    }
+                }
+            }
+        }
+    });
     ui.on_density_selected({
         let weak = Rc::downgrade(state);
         move |value| {
@@ -102,6 +128,19 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corners_default_off_and_restore_saved_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), 0);
+        for choice in [1, 0] {
+            save(Some(&paths), CORNERS_FILE, &[0, 1], choice).unwrap();
+            assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), choice);
+        }
+        std::fs::write(paths.config.join(CORNERS_FILE), "invalid").unwrap();
+        assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), 0);
+    }
 
     #[test]
     fn density_defaults_to_auto_and_restores_saved_choice() {

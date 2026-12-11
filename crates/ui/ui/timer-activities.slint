@@ -3,6 +3,7 @@ import { Tokens } from "tokens.slint";
 import { Label, Stamp, WindowControl } from "components.slint";
 
 component ActivityTab inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> text;
     in property <int> index;
     in property <int> selected;
@@ -42,7 +43,7 @@ component FissureTile inherits Rectangle {
     property <color> tier-color: root.card.tier-number == 1 ? #e59a51 : root.card.tier-number == 2 ? #a9bbc9
         : root.card.tier-number == 3 ? #e1c463 : root.card.tier-number == 4 ? #e6ad40
         : root.card.tier-number == 5 ? #b59af2 : root.card.tier-number == 6 ? #78d3c4 : Tokens.platinum-dim;
-    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-bright;
+    background: Tokens.raised; border-radius: Tokens.corner-radius; border-width: 1px; border-color: Tokens.rule-bright;
     accessible-role: text;
     accessible-label: root.card.tier + " " + root.card.mission + (root.card.storm-steel-path ? ", Steel Path" : "") + ", node faction " + root.card.faction + ", " + root.card.node + ", " + root.card.remaining + " remaining";
     VerticalLayout {
@@ -74,7 +75,7 @@ component FissureTile inherits Rectangle {
 
 component InvasionTile inherits Rectangle {
     in property <InvasionCard> card;
-    background: Tokens.raised; border-width: 1px; border-color: Tokens.rule-bright;
+    background: Tokens.raised; border-radius: Tokens.corner-radius; border-width: 1px; border-color: Tokens.rule-bright;
     accessible-role: text;
     accessible-label: root.card.node + ". " + root.card.progress-label + ". Attacker " + root.card.attacker + ": " + root.card.attacker-reward + ". Defender " + root.card.defender + ": " + root.card.defender-reward;
     VerticalLayout {

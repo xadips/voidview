@@ -351,6 +351,7 @@ export component Section inherits VerticalLayout {
 }
 
 export component Stamp inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
     in property <string> text;
     in property <bool> enabled: true;

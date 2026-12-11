@@ -11,6 +11,7 @@ import { RelicGlyph } from "rail.slint";
 // A filter control follows the same focus and activation behavior as Stamp while keeping
 // the selected state visible and accessible.
 component FilterControl inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> text;
     in property <string> description: root.text;
     in property <bool> active: false;
@@ -54,6 +55,7 @@ component FilterControl inherits Rectangle {
 
 // Destinations have a tab-like underline, distinct from bordered action buttons.
 component CollectionDestination inherits Rectangle {
+    border-radius: Tokens.corner-radius;
     in property <string> text;
     in property <string> description: root.text;
     in property <bool> current: false;
@@ -438,7 +440,7 @@ export component CollectionPage inherits Rectangle {
                         y: floor(i / grid.columns) * 190px;
                         width: root.collection-column-width - 6px;
                         height: 184px;
-                        background: Tokens.raised;
+                        background: Tokens.raised; border-radius: Tokens.corner-radius;
                         border-width: root.hair;
                         border-color: Tokens.rule;
                         accessible-role: list-item;

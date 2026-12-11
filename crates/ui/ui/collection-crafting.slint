@@ -116,7 +116,7 @@ export component CollectionCrafting inherits Rectangle {
                     : (card.full-y.length == 0 ? floor(i / grid.columns) * root.card-height : card.full-y[grid.columns - 1] * 1px);
                 width: root.column-width - 8px;
                 height: root.density-preference == 2 ? (card.compact-height > 0 ? card.compact-height * 1px : root.card-height) - 8px : (card.full-height > 0 ? card.full-height * 1px : root.card-height) - 8px;
-                background: Tokens.raised;
+                background: Tokens.raised; border-radius: Tokens.corner-radius;
                 border-width: card-focus.has-focus ? 2px : 1px;
                 border-color: card-focus.has-focus ? Tokens.gold : Tokens.rule;
                 accessible-role: button;

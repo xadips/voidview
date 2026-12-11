@@ -32,7 +32,7 @@ export component CollectionProgressPage inherits Rectangle {
                 VerticalLayout {
                     spacing: 4px;
                     for row in root.rows: Rectangle {
-                        min-height: 50px; vertical-stretch: 0; background: Tokens.raised;
+                        min-height: 50px; vertical-stretch: 0; background: Tokens.raised; border-radius: Tokens.corner-radius;
                         accessible-role: list-item;
                         accessible-label: row.category + "; owned " + row.ownership + "; " + row.ownership_detail + "; mastered " + row.mastery + "; " + row.mastery_detail;
                         HorizontalLayout {

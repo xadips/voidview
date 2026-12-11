@@ -158,7 +158,7 @@ export component RelicsPage inherits Rectangle {
             VerticalLayout {
                 spacing: 4px;
                 for row in root.rows: Rectangle {
-                    height: 64px; background: Tokens.raised;
+                    height: 64px; background: Tokens.raised; border-radius: Tokens.corner-radius;
                     accessible-role: list-item; accessible-label: row.detail;
                     HorizontalLayout {
                         padding-left: root.content-inset; padding-right: root.content-inset + root.scrollbar-gutter; spacing: 0px;
