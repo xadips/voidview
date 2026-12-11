@@ -328,7 +328,6 @@ fn page_data(
         sections: model(sections),
         action: SharedString::new(),
         secondary_action: SharedString::new(),
-        tertiary_action: SharedString::new(),
         rewards_action: crate::RewardsAction::None,
         timer_next: crate::TimerNext::default(),
     }
@@ -714,10 +713,18 @@ fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
         }));
         sections.push(section("LAST INVENTORY READ", history));
     }
-    let mut slice_rows = vec![
+    let mut app_rows = vec![
+        stat("BUILD", context.about.version.clone(), Tone::Plain),
         stat("RENDERER", context.about.renderer.clone(), Tone::Plain),
-        stat("WAKE-UPS", context.wakeups.to_string(), Tone::Plain),
+        stat("SCALE FACTOR", format!("{:.2}", context.scale), Tone::Plain),
+        stat("LOGS", context.about.logs_dir.clone(), Tone::Dim),
+        stat("DATA", context.about.data_dir.clone(), Tone::Dim),
     ];
+    if !context.about.session.is_empty() {
+        app_rows.push(stat("SESSION", context.about.session.clone(), Tone::Gold));
+    }
+    sections.push(section("APPLICATION", app_rows));
+    let mut slice_rows = vec![stat("WAKE-UPS", context.wakeups.to_string(), Tone::Plain)];
     slice_rows.extend(SliceId::ALL.into_iter().enumerate().map(|(index, id)| {
         stat(
             &slice_name(id).to_uppercase(),
@@ -748,50 +755,12 @@ fn page_diagnostics(slices: &Slices, context: &ViewContext) -> PageData {
         "COLLECT REPORT"
     }
     .into();
-    data.tertiary_action = "ABOUT".into();
     data.secondary_action = if matches!(context.models, ModelCheck::Checking) {
         "CHECKING MODELS…"
     } else {
         "RECHECK MODELS"
     }
     .into();
-    data
-}
-
-const DISCLAIMER: &str = "Voidview is an unofficial fan-made tool. It is not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market. Warframe and related names are trademarks of Digital Extremes Ltd.";
-
-pub fn about_page(context: &ViewContext) -> PageData {
-    let about = &context.about;
-    let mut rows = vec![
-        stat("VERSION", about.version.clone(), Tone::Plain),
-        stat("LICENSE", "GPL-3.0-only", Tone::Plain),
-        stat("SOURCE", "https://github.com/xadips/voidview", Tone::Plain),
-        stat("RENDERER", about.renderer.clone(), Tone::Plain),
-        stat("SCALE FACTOR", format!("{:.2}", context.scale), Tone::Plain),
-        stat("LOGS", about.logs_dir.clone(), Tone::Dim),
-        stat("DATA", about.data_dir.clone(), Tone::Dim),
-    ];
-    if !about.session.is_empty() {
-        rows.insert(2, stat("SESSION", about.session.clone(), Tone::Gold));
-    }
-    let mut data = page_data(
-        Page::Diagnostics,
-        context,
-        "Voidview is a read-only Warframe companion.",
-        String::new(),
-        vec![],
-        vec![
-            section("APPLICATION", rows),
-            section(
-                "DISCLAIMER",
-                vec![stat("UNOFFICIAL", DISCLAIMER, Tone::Plain)],
-            ),
-        ],
-    );
-    data.route = "about".into();
-    data.title = "ABOUT".into();
-    data.register = "".into();
-    data.action = "BACK TO DIAGNOSTICS".into();
     data
 }
 

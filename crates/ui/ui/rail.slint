@@ -157,6 +157,7 @@ export component NavRail inherits Rectangle {
     // A hairline is whole physical pixels thick and never thinner than one.
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
     in property <[PageData]> pages;
+    in property <string> version;
     // One more entry after the pages: the live check's page.
     in property <bool> extra;
     in-out property <int> current;
@@ -197,7 +198,7 @@ export component NavRail inherits Rectangle {
     // short for all of them.
     property <length> pitch: min(
         Tokens.rail-entry-height + Tokens.rail-gap,
-        (root.height - 2 * Tokens.rail-pad + Tokens.rail-gap) / max(1, root.count)
+        (root.height - 2 * Tokens.rail-pad - 22px + Tokens.rail-gap) / max(1, root.count)
     );
 
     // Geometry of entry `i` in the rail's own coordinates, edges on whole physical pixels.
@@ -294,6 +295,21 @@ export component NavRail inherits Rectangle {
                 scope.focus();
             }
         }
+    }
+
+    Label {
+        x: 2px;
+        y: root.height - 22px;
+        width: root.width - 4px;
+        height: 20px;
+        text: root.version;
+        font-size: Tokens.rail-label-size;
+        tint: Tokens.platinum-dim;
+        h-align: center;
+        v-align: center;
+        elide: true;
+        accessible-role: text;
+        accessible-label: "Version " + root.version;
     }
 
     // The edge beside the page.

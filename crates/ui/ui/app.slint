@@ -111,8 +111,7 @@ export component MainWindow inherits Window {
     property <bool> freshness-panel-hovered: false;
     property <bool> freshness-bridge-hovered: false;
     property <bool> freshness-dismissed: false;
-    in property <PageData> about-data;
-    in-out property <bool> about-open;
+    in property <string> app-version;
     in property <string> update-status;
     in property <string> update-action-label;
     in-out property <string> update-notice-version;
@@ -613,7 +612,6 @@ export component MainWindow inherits Window {
     changed page => {
         root.artwork-view-changed();
         root.relic-browse-search-pending = false;
-        root.about-open = false;
         root.page-changed(root.page);
     }
 
@@ -793,9 +791,7 @@ export component MainWindow inherits Window {
                 pages: root.pages;
                 extra: root.live-check;
                 current <=> root.page;
-                selected(index) => {
-                    if root.about-open && index == root.page { root.about-open = false; }
-                }
+                version: root.app-version;
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -807,21 +803,10 @@ export component MainWindow inherits Window {
                     dashboard-all: root.dashboard-all;
                     dashboard-toggle(index) => { root.dashboard-toggle(index); }
                     dashboard-more(index) => { root.dashboard-more(index); }
-                    data: root.about-open ? root.about-data : root.pages[root.page];
-                    action => {
-                        if root.about-open {
-                            root.about-open = false;
-                        } else {
-                            root.page-action(root.page);
-                        }
-                    }
-                    secondary-action-label: root.about-open ? "" : self.data.secondary_action;
-                    secondary-action => {
-                        if !root.about-open {
-                            root.page-secondary-action(root.page);
-                        }
-                    }
-                    tertiary-action => { root.about-open = true; }
+                    data: root.pages[root.page];
+                    action => { root.page-action(root.page); }
+                    secondary-action-label: self.data.secondary_action;
+                    secondary-action => { root.page-secondary-action(root.page); }
                 }
                 if root.page < root.pages.length && root.pages[root.page].route == "timers": VerticalLayout {
                     spacing: 0px;

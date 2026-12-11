@@ -216,7 +216,6 @@ export component PageView inherits Rectangle {
     changed page-identity => { flick.content-y = 0px; }
     callback action();
     callback secondary-action();
-    callback tertiary-action();
 
     property <int> pointer-dismiss-serial;
     flick := Flickable {
@@ -267,7 +266,7 @@ export component PageView inherits Rectangle {
                         wrap: true;
                     }
                 }
-                if root.data.action != "" || root.secondary-action-label != "" || root.data.tertiary_action != "": VerticalLayout {
+                if root.data.action != "" || root.secondary-action-label != "": VerticalLayout {
                     alignment: start;
                     padding-top: Tokens.tight;
                     spacing: Tokens.tight;
@@ -283,11 +282,7 @@ export component PageView inherits Rectangle {
                         text-face: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-register; text-size: root.data.route == "diagnostics" ? 13px : Tokens.size-register; text-tracking: root.data.route == "diagnostics" ? 0px : 1.3px;
                         clicked => { root.secondary-action(); }
                     }
-                    if root.data.tertiary_action != "": Stamp {
-                        text: root.data.tertiary_action;
-                        text-face: root.data.route == "diagnostics" ? ReadingType.sans : Tokens.face-register; text-size: root.data.route == "diagnostics" ? 13px : Tokens.size-register; text-tracking: root.data.route == "diagnostics" ? 0px : 1.3px;
-                        clicked => { root.tertiary-action(); }
-                    }
+
                 }
             }
 

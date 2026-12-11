@@ -353,7 +353,6 @@ impl State {
         self.refresh_selling_page(ui, &slices, context.now);
         self.refresh_market(ui, &slices, context.now);
         self.refresh_public_listings(ui, &slices, context.now);
-        ui.set_about_data(view::about_page(&context));
         let overall = view::overall(&slices.setup, &slices.health);
         self.refresh_setup(ui, &slices);
         ui.set_state_tone(overall.tone as i32);
@@ -478,6 +477,7 @@ impl Shell {
         let artwork_wake = artwork_wake(&ui);
         let graphics_api = Rc::new(RefCell::new(None));
         let inventory = selling::InventoryState::load(options.paths.as_ref());
+        ui.set_app_version(env!("CARGO_PKG_VERSION").into());
         let state = Rc::new(State {
             ui: ui.as_weak(),
             runtime,

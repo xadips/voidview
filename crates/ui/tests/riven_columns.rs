@@ -209,6 +209,12 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     ui.set_page(Page::Setup.index() as i32);
     resize(&ui, 1600, 900, 1.0);
     capture(&ui, "settings-wide.png");
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(500.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -500.0,
+    });
+    ui.window().take_snapshot().unwrap();
     let two = ElementHandle::find_by_accessible_label(&ui, "Compact density")
         .next()
         .unwrap();

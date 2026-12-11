@@ -203,7 +203,10 @@ fn navigation_slice_delivery_and_intent_outcomes() {
         ShellOptions {
             paths: Some(paths),
             about: About {
-                version: "test".into(),
+                version: "test-build-id".into(),
+                logs_dir: "/test/logs".into(),
+                data_dir: "/test/data".into(),
+                session: "test session".into(),
                 ..About::default()
             },
             ..ShellOptions::default()
@@ -290,6 +293,43 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         assert!(shell.slices().collection.total_entries > 0);
     });
 
+    // The package version remains visible and the rail stays usable at minimum size.
+    on_ui(|shell| {
+        let window = shell.window().window();
+        let previous = window.size();
+        window.set_size(slint::LogicalSize::new(900.0, 560.0));
+        for destination in Page::ALL {
+            click_entry(shell, destination.index());
+            window.take_snapshot().unwrap();
+            assert_eq!(shell.window().get_page(), destination.index() as i32);
+            let version = ElementHandle::find_by_accessible_label(
+                shell.window(),
+                &format!("Version {}", env!("CARGO_PKG_VERSION")),
+            )
+            .next()
+            .expect("package version in the rail");
+            assert!(version.absolute_position().y + version.size().height <= 560.0);
+            assert!(
+                shell
+                    .window()
+                    .invoke_rail_centre_y(destination.index() as i32)
+                    < version.absolute_position().y
+            );
+        }
+        screenshot(shell, "shell-diagnostics-minimum.png");
+        click_entry(shell, Page::Setup.index());
+        screenshot(shell, "shell-setup-minimum.png");
+        assert!(
+            ElementHandle::find_by_accessible_label(
+                shell.window(),
+                "Open Voidview source on GitHub"
+            )
+            .next()
+            .is_some()
+        );
+        window.set_size(previous);
+    });
+
     // The diagnostics page counts what was delivered and names the runtime's epochs.
     let collection_epoch = runtime.snapshot().epoch(SliceId::Collection).get();
     assert!(collection_epoch >= 2, "published at start and by the load");
@@ -315,10 +355,10 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         let shown: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
         assert!(shown >= 2, "{line}");
         assert!(!line.contains("0 delivered"), "{line}");
-        assert_eq!(
-            row(&shell.window().get_about_data(), "VERSION").as_deref(),
-            Some("test")
-        );
+        assert_eq!(row(&data, "BUILD").as_deref(), Some("test-build-id"));
+        assert_eq!(row(&data, "LOGS").as_deref(), Some("/test/logs"));
+        assert_eq!(row(&data, "DATA").as_deref(), Some("/test/data"));
+        assert_eq!(row(&data, "SESSION").as_deref(), Some("test session"));
         assert!(
             data.register.contains("COLLECTION e"),
             "the register line shows epochs: {}",
@@ -369,6 +409,9 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
             panic!("{label} did not scroll into the Diagnostics viewport");
         };
         reveal("Minimize SLICES", false);
+        click_control(shell, "Show all APPLICATION");
+        screenshot(shell, "shell-diagnostics-application.png");
+        click_control(shell, "Show less APPLICATION");
         click_control(shell, "Minimize SLICES");
         assert!(
             ElementHandle::find_by_accessible_label(shell.window(), "Minimize BACKENDS")
@@ -432,51 +475,14 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         row(&page(shell, Page::Diagnostics), "OCR MODELS").is_some_and(|value| value != "checking…")
     });
 
-    // Tab reaches About, and Return opens it. The selected rail entry closes it too.
     on_ui(|shell| {
-        key(shell, Key::Tab);
-        assert_focus_ring(shell, "ABOUT");
-        key(shell, Key::Return);
-        assert!(shell.window().get_about_open());
-        assert_eq!(shell.window().get_about_data().title, "ABOUT");
-        assert_eq!(shell.window().get_about_data().route, "about");
         shell
             .window()
             .set_update_status("Version 9.0.0 is available.".into());
         shell
             .window()
             .set_update_action_label("Update and restart".into());
-        assert!(
-            ElementHandle::find_by_accessible_label(shell.window(), "Update and restart")
-                .next()
-                .is_none()
-        );
-        let disclaimer = row(&shell.window().get_about_data(), "UNOFFICIAL")
-            .expect("About carries the affiliation disclaimer");
-        assert!(
-            disclaimer.contains("not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market")
-                && disclaimer.contains("trademarks of Digital Extremes Ltd."),
-            "{disclaimer}"
-        );
-        assert_eq!(page(shell, Page::Diagnostics).route, "diagnostics");
-        click_entry(shell, Page::Diagnostics.index());
-        assert!(!shell.window().get_about_open());
-
-        // The rail retains focus while accessibility opens About. End selects the same
-        // Diagnostics entry and must navigate back just like a pointer selection.
-        accessible_activate(shell, "ABOUT");
-        assert!(shell.window().get_about_open());
-        key(shell, Key::End);
-        assert!(!shell.window().get_about_open());
-        assert_eq!(shell.window().get_page(), Page::Diagnostics.index() as i32);
-        accessible_activate(shell, "ABOUT");
-        key(shell, Key::DownArrow);
-        assert!(!shell.window().get_about_open());
-        assert_eq!(shell.window().get_page(), Page::Diagnostics.index() as i32);
-        accessible_activate(shell, "ABOUT");
-        key(shell, Key::UpArrow);
-        assert!(!shell.window().get_about_open());
-        assert_eq!(shell.window().get_page(), Page::Setup.index() as i32);
+        click_entry(shell, Page::Setup.index());
         assert!(
             ElementHandle::find_by_accessible_label(shell.window(), "Version 9.0.0 is available.")
                 .next()
@@ -543,22 +549,6 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         shell.window().set_update_action_label("".into());
         window.set_size(previous_size);
         click_entry(shell, Page::Diagnostics.index());
-
-        // Exercise accessible activation independently from pointer and key events.
-        accessible_activate(shell, "ABOUT");
-        assert!(shell.window().get_about_open());
-        accessible_activate(shell, "BACK TO DIAGNOSTICS");
-        assert!(!shell.window().get_about_open());
-        accessible_activate(shell, "ABOUT");
-        assert!(shell.window().get_about_open());
-        key(shell, Key::Tab);
-        assert_focus_ring(shell, "BACK TO DIAGNOSTICS");
-        key_text(shell, " ");
-        assert!(!shell.window().get_about_open());
-        accessible_activate(shell, "ABOUT");
-        click_entry(shell, Page::Setup.index());
-        assert!(!shell.window().get_about_open());
-        assert_eq!(shell.window().get_page(), Page::Setup.index() as i32);
     });
 
     // An intent is fire-and-forget; its outcome comes back through the slices' wake-up.
@@ -957,7 +947,7 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         screenshot(shell, "shell-collection.png");
     });
 
-    // A scale change reaches the About section without a restart.
+    // A scale change reaches Diagnostics without a restart.
     on_ui(|shell| {
         let window = shell.window().window();
         window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.6 });
@@ -971,8 +961,8 @@ fn drive(runtime: Runtime, fake: Arc<FakeBackend>, data_dir: PathBuf, opens: Arc
         window.take_snapshot().unwrap();
         screenshot(shell, "shell-diagnostics-1.6.png");
     });
-    until("the scale factor in the About section", |shell| {
-        row(&shell.window().get_about_data(), "SCALE FACTOR").as_deref() == Some("1.60")
+    until("the scale factor in Diagnostics", |shell| {
+        row(&page(shell, Page::Diagnostics), "SCALE FACTOR").as_deref() == Some("1.60")
     });
 
     on_ui(|_| {

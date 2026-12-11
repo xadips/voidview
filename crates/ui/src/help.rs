@@ -139,7 +139,7 @@ LIVE CHECK: shell (Hyprland; about 10 minutes)
 
   1. Renderer. Diagnostics and the LIVE CHECK header must name
      \"FemtoVG on wgpu\" with your Vulkan adapter. Mark `renderer_wgpu` PASS. If it says the
-     software renderer, wgpu did not start: copy the reason from DIAGNOSTICS > ABOUT into the
+     software renderer, wgpu did not start: copy the reason from DIAGNOSTICS into the
      notes and mark FAIL.
   2. Scale 1.0. Set the monitor the window is on to scale 1.0:
        hyprctl eval \"hl.monitor({ output = 'DP-1', mode = '2560x1440@164.958', position = '0x0', scale = 1 })\"
