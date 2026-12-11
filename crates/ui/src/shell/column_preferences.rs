@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,8 +14,7 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 fn load(paths: Option<&Paths>, name: &str, choices: &[i32]) -> i32 {
     let Some(paths) = paths else { return 0 };
-    std::fs::read_to_string(paths.config.join(name))
-        .ok()
+    read_preference(&paths.config.join(name))
         .and_then(|text| {
             choices
                 .iter()
@@ -23,6 +22,43 @@ fn load(paths: Option<&Paths>, name: &str, choices: &[i32]) -> i32 {
                 .copied()
         })
         .unwrap_or(0)
+}
+
+fn read_preference(path: &Path) -> Option<String> {
+    fn regular(metadata: &std::fs::Metadata) -> bool {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return false;
+            }
+        }
+        metadata.is_file() && !metadata.file_type().is_symlink()
+    }
+
+    if !regular(&std::fs::symlink_metadata(path).ok()?) {
+        return None;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOFOLLOW | O_NONBLOCK: reject swapped symlinks and never wait on a FIFO.
+        options.custom_flags(0x20000 | 0x800);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path).ok()?;
+    if !regular(&file.metadata().ok()?) {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(3).read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 fn save(paths: Option<&Paths>, name: &str, choices: &[i32], value: i32) -> io::Result<()> {
@@ -139,6 +175,27 @@ mod tests {
             assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), choice);
         }
         std::fs::write(paths.config.join(CORNERS_FILE), "invalid").unwrap();
+        assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), 0);
+    }
+
+    #[test]
+    fn corners_reject_oversized_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        std::fs::create_dir_all(&paths.config).unwrap();
+        std::fs::write(paths.config.join(CORNERS_FILE), b"1\nextra").unwrap();
+        assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn corners_reject_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path());
+        std::fs::create_dir_all(&paths.config).unwrap();
+        let target = dir.path().join("target");
+        std::fs::write(&target, b"1\n").unwrap();
+        std::os::unix::fs::symlink(target, paths.config.join(CORNERS_FILE)).unwrap();
         assert_eq!(load(Some(&paths), CORNERS_FILE, &[1]), 0);
     }
 

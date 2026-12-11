@@ -112,6 +112,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
                     "timer-columns",
                     "riven-columns",
                     "density",
+                    "rounded-corners",
                     "update-dismissed-version",
                 ] {
                     files.push(paths.config.join(name));
@@ -238,6 +239,7 @@ mod tests {
             "timer-columns",
             "riven-columns",
             "density",
+            "rounded-corners",
             "update-dismissed-version",
         ] {
             fs::write(paths.config.join(name), "setting").unwrap();
@@ -248,6 +250,7 @@ mod tests {
         assert!(!paths.config.join("timer-columns").exists());
         assert!(!paths.config.join("riven-columns").exists());
         assert!(!paths.config.join("density").exists());
+        assert!(!paths.config.join("rounded-corners").exists());
         assert!(!paths.config.join("update-dismissed-version").exists());
         assert!(paths.models_dir().join("model").is_file());
         assert!(!paths.database().exists());
