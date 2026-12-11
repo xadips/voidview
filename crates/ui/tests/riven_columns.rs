@@ -71,6 +71,51 @@ fn click(ui: &ui::MainWindow, label: &str) {
     harness::click_at(ui, harness::center(&harness::element(ui, label)), false);
 }
 
+// Scroll until the actual pointer target is visible, regardless of preceding Settings controls.
+fn reveal(ui: &ui::MainWindow, label: &str, height: f32) {
+    for _ in 0..40 {
+        let target = ElementHandle::find_by_accessible_label(ui, label).next();
+        let delta = if let Some(target) = target {
+            let y = target.absolute_position().y;
+            if y >= 40.0 && y + target.size().height <= height - 26.0 {
+                return;
+            }
+            if y < 40.0 { 120.0 } else { -120.0 }
+        } else {
+            -120.0
+        };
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(500.0, height / 2.0),
+            delta_x: 0.0,
+            delta_y: delta,
+        });
+        ui.window().take_snapshot().unwrap();
+    }
+    panic!("could not reveal {label}");
+}
+
+// SetupButton draws a platinum border for keyboard focus; unfocused density controls use
+// gold when selected and gray otherwise. Inspect the rendered border while traversing Tab stops.
+fn tab_to_density(ui: &ui::MainWindow, label: &str, height: f32) {
+    for _ in 0..80 {
+        press(ui, Key::Tab);
+        let image = ui.window().take_snapshot().unwrap();
+        if let Some(target) = ElementHandle::find_by_accessible_label(ui, label).next() {
+            let p = target.absolute_position();
+            let size = target.size();
+            if p.y >= 40.0 && p.y + size.height <= height - 26.0 {
+                let x = (p.x + size.width / 2.0).round() as usize;
+                let y = p.y.round() as usize;
+                let pixel = image.as_slice()[y * image.width() as usize + x];
+                if [pixel.r, pixel.g, pixel.b] == [0xe8, 0xeb, 0xef] {
+                    return;
+                }
+            }
+        }
+    }
+    panic!("Tab did not focus {label}");
+}
+
 fn capture(ui: &ui::MainWindow, name: &str) {
     let Some(directory) = std::env::var_os("VOIDVIEW_DENSITY_CAPTURE_DIR") else {
         return;
@@ -209,12 +254,7 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     ui.set_page(Page::Setup.index() as i32);
     resize(&ui, 1600, 900, 1.0);
     capture(&ui, "settings-wide.png");
-    ui.window().dispatch_event(WindowEvent::PointerScrolled {
-        position: LogicalPosition::new(500.0, 500.0),
-        delta_x: 0.0,
-        delta_y: -500.0,
-    });
-    ui.window().take_snapshot().unwrap();
+    reveal(&ui, "Spacious density", 900.0);
     let two = ElementHandle::find_by_accessible_label(&ui, "Compact density")
         .next()
         .unwrap();
@@ -294,9 +334,7 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     ui.set_page(Page::Setup.index() as i32);
     ui.window().take_snapshot().unwrap();
     click(&ui, "FULL");
-    for _ in 0..8 {
-        press(&ui, Key::Tab);
-    }
+    tab_to_density(&ui, "Automatic density", 560.0);
     press(&ui, Key::Home);
     assert_eq!(ui.get_density_preference(), 0);
     press(&ui, Key::RightArrow);
@@ -320,9 +358,11 @@ fn owned_columns_reflow_and_restore_the_saved_setting() {
     let shell = Shell::new(runtime.clone(), options.clone()).unwrap();
     assert_eq!(shell.window().get_density_preference(), 0);
     shell.window().invoke_density_selected(2);
+    shell.window().invoke_rounded_corners_selected(true);
     drop(shell);
     let reopened = Shell::new(runtime.clone(), options).unwrap();
     assert_eq!(reopened.window().get_density_preference(), 2);
+    assert!(reopened.window().get_rounded_corners());
     drop(reopened);
     runtime.shutdown();
 }
