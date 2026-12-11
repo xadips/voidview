@@ -7037,6 +7037,7 @@ dependencies = [
  "flate2",
  "hashlink",
  "i-slint-backend-testing",
+ "libc",
  "minisign",
  "minisign-verify",
  "net",

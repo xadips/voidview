@@ -1,5 +1,5 @@
 //! User-requested local maintenance, run after the application workers have stopped.
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path};
 
 use platform::paths::Paths;
@@ -68,6 +68,36 @@ pub(crate) fn regular_file(path: &Path) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(at(path, error)),
     }
+}
+
+pub(crate) fn read_bounded_text(path: &Path, limit: u64) -> Option<String> {
+    fn regular(metadata: &std::fs::Metadata) -> bool {
+        metadata.is_file() && !metadata.file_type().is_symlink() && !is_reparse(metadata)
+    }
+
+    if !regular(&std::fs::symlink_metadata(path).ok()?) {
+        return None;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOFOLLOW | O_NONBLOCK: reject swapped symlinks and never wait on a FIFO.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path).ok()?;
+    if !regular(&file.metadata().ok()?) {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(limit).read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 fn remove_file(path: &Path) -> io::Result<()> {

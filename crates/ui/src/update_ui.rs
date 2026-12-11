@@ -1,5 +1,6 @@
 //! The Settings update flow, shared by every platform that can update itself.
 
+use std::path::Path;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -7,7 +8,6 @@ use std::sync::{
 };
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use std::{io::Read, path::Path};
 
 use platform::paths::Paths;
 use slint::{ComponentHandle, Weak};
@@ -229,16 +229,7 @@ fn check<P: Platform>(window: &Weak<MainWindow>, feed: &str, platform: &P) -> Op
 const DISMISSED_FILE: &str = "update-dismissed-version";
 
 fn load_dismissed(directory: &Path) -> Option<String> {
-    let mut text = String::new();
-    let path = directory.join(DISMISSED_FILE);
-    if !crate::storage::regular_file(&path).ok()? {
-        return None;
-    }
-    std::fs::File::open(path)
-        .ok()?
-        .take(130)
-        .read_to_string(&mut text)
-        .ok()?;
+    let text = crate::storage::read_bounded_text(&directory.join(DISMISSED_FILE), 130)?;
     if text.len() > 129 {
         return None;
     }
@@ -290,7 +281,9 @@ mod tests {
         #[cfg(unix)]
         {
             std::fs::remove_file(directory.path().join(DISMISSED_FILE)).unwrap();
-            std::os::unix::fs::symlink("missing", directory.path().join(DISMISSED_FILE)).unwrap();
+            let target = directory.path().join("target");
+            std::fs::write(&target, "9.0.0\n").unwrap();
+            std::os::unix::fs::symlink(target, directory.path().join(DISMISSED_FILE)).unwrap();
             assert_eq!(load_dismissed(directory.path()), None);
         }
     }
