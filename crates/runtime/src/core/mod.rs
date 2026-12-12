@@ -171,9 +171,10 @@ impl Ctx<'_> {
         policy: AccessPolicy,
         mode_change: bool,
         retire_capture: bool,
+        retire_overlay: bool,
     ) -> crate::worker::Retiring {
         self.workers
-            .retire(retains(policy, mode_change, retire_capture))
+            .retire(retains(policy, mode_change, retire_capture, retire_overlay))
     }
 
     pub(crate) fn restore_retired(&mut self, retiring: crate::worker::Retiring) {
@@ -185,9 +186,10 @@ impl Ctx<'_> {
         policy: AccessPolicy,
         mode_change: bool,
         retire_capture: bool,
+        retire_overlay: bool,
     ) {
         self.workers
-            .cancel_retained(retains(policy, mode_change, retire_capture));
+            .cancel_retained(retains(policy, mode_change, retire_capture, retire_overlay));
     }
 
     /// Cancels and joins every worker of `capability`, whatever the policy says.
@@ -221,6 +223,7 @@ struct Core {
     overlay_auto: bool,
     overlay_generation: u64,
     overlay_ready: bool,
+    overlay_restart: bool,
     overlay_pending: Vec<IntentId>,
     workers: Workers,
     health: HealthSlice,
@@ -249,11 +252,13 @@ fn retains(
     policy: AccessPolicy,
     mode_change: bool,
     retire_capture: bool,
+    retire_overlay: bool,
 ) -> impl FnMut(Capability) -> bool {
     move |capability| {
         !policy.allows(capability)
             || (mode_change && capability == Capability::ProcessPresence)
             || (retire_capture && capability == Capability::Capture)
+            || (retire_overlay && capability == Capability::Overlay)
     }
 }
 
@@ -297,6 +302,7 @@ impl Core {
             overlay_auto,
             overlay_generation: 0,
             overlay_ready: false,
+            overlay_restart: false,
             overlay_pending: Vec::new(),
             workers: Workers::default(),
             health,

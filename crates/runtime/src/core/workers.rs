@@ -24,6 +24,11 @@ impl Core {
                 "the current access mode prohibits overlays",
             ));
         }
+        if self.access.transition_pending() || self.access.suspended() {
+            return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                "overlay is unavailable during an access transition",
+            )));
+        }
         let Some(backend) = self.overlay.clone() else {
             return Outcome::Failed(IntentError::Backend(BackendError::Refused(
                 "overlay is unavailable",

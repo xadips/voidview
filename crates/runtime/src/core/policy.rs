@@ -13,6 +13,10 @@ impl Core {
     pub(super) fn apply_policy_change(&mut self, before: AccessPolicy) {
         let after = self.access.policy();
         if after != before {
+            if before.acquire_inventory && !after.acquire_inventory && after.show_overlays {
+                self.overlay_restart = self.overlay_ready || !self.overlay_pending.is_empty();
+                self.reset_overlay();
+            }
             if (before.acquire_inventory && !after.acquire_inventory)
                 || (before.observe_process_presence && !after.observe_process_presence)
                 || (before.capture_screen && !after.capture_screen)
@@ -30,12 +34,8 @@ impl Core {
         let policy = self.access.policy();
         let backend = self.backends.inventory.clone();
         if !policy.show_overlays {
-            self.overlay_generation = self.overlay_generation.wrapping_add(1);
-            self.overlay_ready = false;
-            for id in self.overlay_pending.drain(..) {
-                self.outcomes
-                    .push((id, Outcome::Failed(IntentError::Cancelled)));
-            }
+            self.overlay_restart = false;
+            self.reset_overlay();
         }
         let mut ctx = ctx!(self);
         ctx.update_health(|health| {
@@ -53,6 +53,15 @@ impl Core {
         slices::on_policy(&mut self.cache, policy);
     }
 
+    fn reset_overlay(&mut self) {
+        self.overlay_generation = self.overlay_generation.wrapping_add(1);
+        self.overlay_ready = false;
+        for id in self.overlay_pending.drain(..) {
+            self.outcomes
+                .push((id, Outcome::Failed(IntentError::Cancelled)));
+        }
+    }
+
     pub(super) fn apply_policy(&mut self) {
         let policy = self.access.policy();
         let backends = self.backends.clone();
@@ -67,7 +76,8 @@ impl Core {
         reward_session::on_policy(&mut self.reward_session, policy, &mut ctx);
         kiosk_poller::on_policy(&mut self.kiosk_poller, policy, &mut ctx);
         slices::on_policy(&mut self.cache, policy);
-        if self.overlay_auto && policy.show_overlays {
+        if (self.overlay_auto || self.overlay_restart) && policy.show_overlays {
+            self.overlay_restart = false;
             let _ = self.start_overlay(None, false);
         }
     }

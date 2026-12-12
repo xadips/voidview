@@ -124,6 +124,44 @@ fn preview_reuses_host_and_downgrade_waits_for_join() {
 }
 
 #[test]
+fn full_to_overlay_joins_and_restarts_the_host() {
+    let (runtime, _, started, cancelled, release) = rig(AccessMode::Full, false);
+    let sub = runtime.subscribe(|| {});
+    assert_eq!(
+        wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
+        Outcome::Done
+    );
+    started.recv_timeout(Duration::from_secs(30)).unwrap();
+
+    let downgrade = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Overlay));
+    cancelled.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert!(matches!(
+        wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
+        Outcome::Failed(_)
+    ));
+    assert!(started.try_recv().is_err());
+    assert!(
+        !sub.changes()
+            .outcomes
+            .iter()
+            .any(|(candidate, outcome)| *candidate == downgrade && outcome.is_final())
+    );
+    release.send(()).unwrap();
+    assert_eq!(wait_outcome(&sub, downgrade), Outcome::Done);
+    started.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!(
+        wait_outcome(&sub, runtime.dispatch(OverlayIntent::Start)),
+        Outcome::Done
+    );
+    assert!(started.try_recv().is_err());
+
+    let shutdown = std::thread::spawn(move || runtime.shutdown());
+    cancelled.recv_timeout(Duration::from_secs(30)).unwrap();
+    release.send(()).unwrap();
+    shutdown.join().unwrap();
+}
+
+#[test]
 fn overlay_scan_requires_access_and_preference_and_is_invalidated_on_downgrade() {
     let (runtime, _, _, _, _) = rig(AccessMode::Companion, false);
     let sub = runtime.subscribe(|| {});

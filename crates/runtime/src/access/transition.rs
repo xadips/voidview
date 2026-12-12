@@ -107,6 +107,7 @@ fn save_setup(
     }
     let mode_change = setup.mode != current || state.suspended;
     let downgrade = setup.mode < current;
+    let retire_overlay = (downgrade && current.policy().acquire_inventory) || state.suspended;
     let retire_capture =
         (downgrade || state.suspended) && backend.portal_capture_status().is_some();
     let (send, receive) = mpsc::sync_channel(1);
@@ -168,7 +169,7 @@ fn save_setup(
             }
             state.suspended = true;
             state.note = Some("not saved, will return to the previous mode on restart: setup worker could not start".into());
-            ctx.cancel_retained(state.policy(), mode_change, retire_capture);
+            ctx.cancel_retained(state.policy(), mode_change, retire_capture, retire_overlay);
             if retire_capture {
                 backend.stop_screen_capture();
             }
@@ -191,6 +192,7 @@ fn save_setup(
         },
         mode_change,
         retire_capture,
+        retire_overlay,
     );
     if let Err(error) = send.send(retiring) {
         // Retain the handles if the receiver fails; their completions will be discarded.
@@ -273,7 +275,7 @@ pub(crate) fn on_upgrade_saved(state: &mut AccessState, id: IntentId, ctx: &mut 
         return;
     }
     state.monitor.retire();
-    let retiring = ctx.retire_for_transition(state.policy(), true, false);
+    let retiring = ctx.retire_for_transition(state.policy(), true, false, false);
     if let Err(error) = send.send(retiring) {
         ctx.restore_retired(error.0);
         state.suspended = true;
