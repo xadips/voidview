@@ -516,14 +516,25 @@ impl MarketState {
             let mut options: Vec<super::MarketItemOption> = items
                 .shapes()
                 .filter(|(_, shape)| !shape.star_counted)
-                .map(|(id, shape)| super::MarketItemOption {
-                    item_id: id.to_owned(),
-                    name: shape.name.to_owned(),
-                    slug: shape.slug.map(str::to_owned),
-                    max_rank: shape.max_rank,
-                    subtypes: shape.subtypes.into(),
-                    per_trade: shape.bulk_tradable.then_some(1),
-                    is_set: shape.is_set,
+                .filter_map(|(id, shape)| {
+                    let subtypes: Vec<_> = shape
+                        .subtypes
+                        .iter()
+                        .filter(|subtype| items.actionable_subtype(id, subtype))
+                        .cloned()
+                        .collect();
+                    if !shape.subtypes.is_empty() && subtypes.is_empty() {
+                        return None;
+                    }
+                    Some(super::MarketItemOption {
+                        item_id: id.to_owned(),
+                        name: shape.name.to_owned(),
+                        slug: shape.slug.map(str::to_owned),
+                        max_rank: shape.max_rank,
+                        subtypes: subtypes.into(),
+                        per_trade: shape.bulk_tradable.then_some(1),
+                        is_set: shape.is_set,
+                    })
                 })
                 .collect();
             options.sort_by(|a, b| {
@@ -600,6 +611,72 @@ pub(super) const NO_ACCOUNT: &str = "No warframe.market account linked";
 #[cfg(test)]
 mod input_generation_tests {
     use super::*;
+
+    #[test]
+    fn ambassador_composer_filters_crafted_and_rejects_buy_intents() {
+        let data = br#"{"data":[
+          {"id":"set","slug":"ambassador_set","gameRef":"/Lotus/Weapons/Corpus/LongGuns/CrpArSniper/CrpArSniperRifle","tags":["set"],"subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Ambassador Set"}}},
+          {"id":"barrel","slug":"ambassador_barrel","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperBarrel","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Barrel"}}},
+          {"id":"receiver","slug":"ambassador_receiver","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperReceiver","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Receiver"}}},
+          {"id":"stock","slug":"ambassador_stock","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperStock","subtypes":["crafted"],"i18n":{"en":{"name":"Stock"}}},
+          {"id":"other","slug":"other_barrel","gameRef":"/Lotus/Other","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Other"}}}
+        ]}"#;
+        let items = Arc::new(MarketItems::from_response(data).unwrap());
+        let mut state = MarketState::default();
+        state.refresh_item_options(Some(&items));
+        for id in ["set", "barrel", "receiver"] {
+            let option = state
+                .item_options
+                .iter()
+                .find(|option| option.item_id == id)
+                .unwrap();
+            assert_eq!(option.subtypes.as_ref(), ["blueprint"]);
+            assert!(
+                super::super::authorize::authorize_buy(
+                    &items,
+                    id,
+                    None,
+                    Some("blueprint"),
+                    None,
+                    1
+                )
+                .is_ok()
+            );
+            assert_eq!(
+                super::super::authorize::authorize_buy(&items, id, None, Some("crafted"), None, 1),
+                Err(super::super::authorize::BAD_SUBTYPE)
+            );
+            assert_eq!(items.shape(id).unwrap().subtypes.len(), 2);
+        }
+        assert!(
+            !state
+                .item_options
+                .iter()
+                .any(|option| option.item_id == "stock")
+        );
+        assert_eq!(
+            super::super::authorize::authorize_buy(&items, "stock", None, None, None, 1),
+            Err(super::super::authorize::BAD_SUBTYPE)
+        );
+        assert_eq!(
+            super::super::authorize::authorize_buy(&items, "stock", None, Some("crafted"), None, 1),
+            Err(super::super::authorize::BAD_SUBTYPE)
+        );
+        assert!(
+            super::super::authorize::authorize_buy(&items, "other", None, Some("crafted"), None, 1)
+                .is_ok()
+        );
+        assert_eq!(
+            state
+                .item_options
+                .iter()
+                .find(|option| option.item_id == "other")
+                .unwrap()
+                .subtypes
+                .len(),
+            2
+        );
+    }
 
     #[test]
     fn set_changes_invalidate_shared_reconciliation_inputs() {

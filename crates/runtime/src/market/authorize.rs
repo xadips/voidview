@@ -170,7 +170,9 @@ pub(crate) fn authorize_buy(
     }
     match (shape.subtypes.is_empty(), subtype) {
         (true, None) => {}
-        (false, Some(subtype)) if shape.subtypes.iter().any(|own| own == subtype) => {}
+        (false, Some(subtype))
+            if shape.subtypes.iter().any(|own| own == subtype)
+                && items.actionable_subtype(item_id, subtype) => {}
         _ => return Err(BAD_SUBTYPE),
     }
     match (shape.bulk_tradable, per_trade) {

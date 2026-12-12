@@ -22,6 +22,19 @@ const PARTS: [(&str, &str, &str); 3] = [
 ];
 
 impl MarketItems {
+    /// Whether a published subtype is actionable given verified in-game tradeability.
+    /// Public item shapes remain unchanged for quotes and parsing.
+    pub fn actionable_subtype(&self, id: &str, subtype: &str) -> bool {
+        if subtype != "crafted" {
+            return true;
+        }
+        let identity = (self.public_slug(id), self.catalog_path(id));
+        identity != (Some("ambassador_set"), Some(ROOT))
+            && !PARTS
+                .iter()
+                .any(|(slug, path, _)| identity == (Some(*slug), Some(*path)))
+    }
+
     pub(super) fn ambassador_holding(&self, path: &str) -> Option<Listing<'_>> {
         let (slug, market_path, _) = PARTS.iter().find(|(_, _, held)| *held == path)?;
         // A competing entry for the inventory path makes this association ambiguous.
