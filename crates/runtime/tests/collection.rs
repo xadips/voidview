@@ -1789,6 +1789,25 @@ fn fresh_caches_are_read_and_not_refetched() {
 }
 
 #[test]
+fn relic_cache_refreshes_only_after_24_hours() {
+    for (age, expected_fetches) in [(6 * HOUR, 0), (DAY, 0), (DAY + 1, 1)] {
+        let fake = all_item_data_fake()
+            .with_cached_catalog(catalog(DUCAT_CATALOG), NOW - HOUR)
+            .with_cached_relic_catalog(relic_index(), NOW - age)
+            .with_cached_prices(current_table(DUMP));
+        fake.script_relic_catalog(Ok(relic_read(NOW, CatalogLoadSource::Network)));
+        let mut session = Session::start(fake);
+        session.wait_for_item_data([0, expected_fetches, 0]);
+        session.quiesce();
+        assert_eq!(
+            session.fake.fetch_count(ItemKind::Relics),
+            expected_fetches,
+            "age {age}"
+        );
+    }
+}
+
+#[test]
 fn a_stale_cache_is_used_at_once_and_refetched_exactly_once() {
     let fake = all_item_data_fake()
         .with_saved_read(saved(vec![row(
@@ -2281,7 +2300,7 @@ fn an_inventory_read_refreshes_what_has_gone_stale() {
     assert_eq!(
         session.fake.fetch_count(ItemKind::Relics),
         1,
-        "the relic refresh is due after six hours"
+        "the relic refresh is due after 24 hours"
     );
 }
 

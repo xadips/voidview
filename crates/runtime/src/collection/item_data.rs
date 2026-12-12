@@ -24,8 +24,8 @@ pub use status::{DatasetAttempt, DatasetFreshness, PERSISTED_FAILURE};
 /// Check for new public equipment and recipe manifests every six hours.
 pub const CATALOG_MAX_AGE: u64 = 6 * 3600;
 
-/// Check for updated public relic data every six hours.
-pub const RELIC_CATALOG_MAX_AGE: u64 = 6 * 3600;
+/// Check for updated public relic data after 24 hours.
+pub const RELIC_CATALOG_MAX_AGE: u64 = 24 * 3600;
 
 /// What the collection's price health says about a checked price that could not be saved.
 const CHECKED_PRICES_UNSAVED: &str = "Checked prices could not be saved for the next start";
@@ -296,6 +296,11 @@ pub fn catalog_is_stale(stamp: Option<u64>, now: u64) -> bool {
     older(stamp, now, CATALOG_MAX_AGE)
 }
 
+/// Whether a relic catalogue fetch is unknown or more than 24 hours old.
+pub fn relic_catalog_is_stale(stamp: Option<u64>, now: u64) -> bool {
+    stamp.is_none_or(|at| now.saturating_sub(at) > RELIC_CATALOG_MAX_AGE)
+}
+
 /// Historical price dumps are published daily. Coverage dates describe the source data;
 /// the last successful fetch determines freshness.
 pub fn bulk_prices_are_stale(stamp: Option<u64>, now: u64) -> bool {
@@ -312,7 +317,7 @@ fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
     match kind {
         ItemKind::Catalog => catalog_is_stale(state.items.catalog_stamp, now),
         ItemKind::Relics => state.items.relics.as_ref().is_none_or(|read| {
-            read.requires_refresh || older(Some(read.fetched_unix), now, RELIC_CATALOG_MAX_AGE)
+            read.requires_refresh || relic_catalog_is_stale(Some(read.fetched_unix), now)
         }),
         ItemKind::Recipes => older(
             state.items.recipes.as_ref().map(|r| r.fetched_unix),

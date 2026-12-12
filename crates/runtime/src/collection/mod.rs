@@ -37,6 +37,7 @@ pub use item_data::{
     CATALOG_MAX_AGE, Cached, CatalogObservation, CraftCatalogRead, DatasetAttempt,
     DatasetFreshness, Fetched, ItemData, ItemKind, PERSISTED_FAILURE, RELIC_CATALOG_MAX_AGE,
     RelicCatalogRead, Via, bulk_prices_are_stale, catalog_is_stale, next_catalog_attempt,
+    relic_catalog_is_stale,
 };
 pub use pricing::PricingProgress;
 pub use query::{

@@ -1,5 +1,5 @@
 use runtime::collection::{
-    CATALOG_MAX_AGE, DatasetFreshness, RELIC_CATALOG_MAX_AGE, bulk_prices_are_stale,
+    CATALOG_MAX_AGE, DatasetFreshness, bulk_prices_are_stale, relic_catalog_is_stale,
 };
 use runtime::rivens::{DATA_MAX_AGE, DataStatus};
 use runtime::{HealthState, Slices};
@@ -157,7 +157,7 @@ fn datasets(slices: &Slices, now: u64) -> [Dataset; 6] {
             } else {
                 "source"
             },
-            stale: stale(relics.success_unix, RELIC_CATALOG_MAX_AGE, now),
+            stale: relic_catalog_is_stale(relics.success_unix, now),
             data: relics,
         },
         Dataset {
@@ -369,6 +369,26 @@ mod tests {
         catalog.refreshing = false;
         catalog.failed = false;
         assert_eq!(header_datasets(&slices, 101)[0].status, Status::Unavailable);
+    }
+
+    #[test]
+    fn relic_status_stays_fresh_through_24_hours() {
+        let mut slices = Slices::default();
+        Arc::make_mut(&mut slices.collection).relic_freshness = DatasetFreshness {
+            available: true,
+            success_unix: Some(100),
+            ..Default::default()
+        };
+        assert_eq!(
+            header_datasets(&slices, 100 + 24 * 3600)[1].status,
+            Status::Fresh
+        );
+        assert_eq!(rows(&slices, 100 + 24 * 3600)[1].1.status, "Fresh cache");
+        assert_eq!(
+            header_datasets(&slices, 101 + 24 * 3600)[1].status,
+            Status::Stale
+        );
+        assert_eq!(rows(&slices, 101 + 24 * 3600)[1].1.status, "Stale cache");
     }
 
     #[test]
