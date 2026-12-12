@@ -124,21 +124,22 @@ component OrderQuantity inherits VerticalLayout {
     width: 110px;
     alignment: center;
     spacing: 2px;
-    if !root.editing: Label { text: root.order.quantity + (root.order.buy ? " wanted" : " listed"); font-weight: 700; elide: true; }
-    if root.editing: OrderField {
-        text <=> root.edit-quantity; label: "Order quantity";
-        enabled: root.order.can-edit && !root.busy;
-        accepted => { root.save(); }
-        focused(y, height) => { root.focused(y, height); }
+    Rectangle {
+        height: 28px;
+        if !root.editing: Label { width: parent.width; height: parent.height; text: root.order.quantity + (root.order.buy ? " wanted" : " listed"); font-weight: 700; elide: true; v-align: center; }
+        if root.editing: OrderField {
+            width: parent.width;
+            text <=> root.edit-quantity; label: "Order quantity";
+            enabled: root.order.can-edit && !root.busy;
+            accepted => { root.save(); }
+            focused(y, height) => { root.focused(y, height); }
+        }
     }
     Label {
-        text: root.order.owned; font-size: Tokens.size-small;
+        height: 16px; text: root.order.owned + (root.order.add-hint != "" ? " · " + root.order.add-hint : ""); font-size: Tokens.size-small;
         tint: root.order.shortage ? Tokens.gold : Tokens.platinum-dim; elide: true;
-    }
-    if !root.editing && root.order.add-hint != "": Label {
-        text: root.order.add-hint; font-size: Tokens.size-small;
-        tint: Tokens.platinum-dim; wrap: true;
-        accessible-role: text; accessible-label: self.text;
+        accessible-role: text; accessible-label: root.order.add-hint != "" ? root.order.add-hint : root.order.owned;
+        Tooltip { Rectangle { visible: root.order.add-hint != ""; width: 220px; height: message.preferred-height + 16px; background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control; message := Label { x: 8px; y: 8px; width: parent.width - 16px; text: root.order.owned + " · " + root.order.add-hint; wrap: true; } } }
     }
 }
 
@@ -172,19 +173,21 @@ component OrderPrices inherits HorizontalLayout {
     VerticalLayout {
         width: root.compact ? 60px : 92px; spacing: 2px; alignment: center;
         if root.compact: Label { text: "Your price"; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
-        if !root.editing: PlatinumPrice { value: root.order.unit-price; description: "Your price"; }
-        if !root.editing && root.order.lot-price != "": Label { text: root.order.lot-price; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
-        if root.editing: HorizontalLayout {
-            spacing: 4px;
-            Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; }
-            OrderField {
-                text <=> root.edit-price; label: "Order platinum"; autofocus: true;
-                enabled: root.order.can-edit && !root.busy;
-                accepted => { root.save(); }
-                focused(y, height) => { root.focused(y, height); }
+        Rectangle {
+            height: 28px;
+            if !root.editing: PlatinumPrice { width: parent.width; height: parent.height; value: root.order.unit-price; description: "Your price"; }
+            if root.editing: HorizontalLayout {
+                width: parent.width; height: parent.height; spacing: 4px;
+                Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; }
+                OrderField {
+                    text <=> root.edit-price; label: "Order platinum"; autofocus: true;
+                    enabled: root.order.can-edit && !root.busy;
+                    accepted => { root.save(); }
+                    focused(y, height) => { root.focused(y, height); }
+                }
             }
         }
-        if root.editing && root.order.lot > 1: Label { text: "per " + root.order.lot; tint: Tokens.platinum-dim; font-size: Tokens.size-small; }
+        if root.order.lot > 1 || root.order.lot-price != "": Label { height: 16px; text: root.editing && root.order.lot > 1 ? "per " + root.order.lot : root.order.lot-price; tint: Tokens.platinum-dim; font-size: Tokens.size-small; elide: true; }
     }
     OrderIconButton {
         description: root.order.match-label;
@@ -319,6 +322,7 @@ export component MarketOrderRow inherits Rectangle {
     background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px; border-color: Tokens.rule-control;
     accessible-role: list-item; accessible-label: root.order.name + ", " + root.order.detail;
+    accessible-description: root.order.pending ? "Updating order…" : root.order.feedback;
 
     VerticalLayout {
         padding: 8px; spacing: 5px; alignment: start;
@@ -390,11 +394,6 @@ export component MarketOrderRow inherits Rectangle {
                     focused(y, height) => { root.focused(y, height); }
                 }
             }
-        }
-        if root.order.pending || root.order.feedback != "": Label {
-            text: root.order.pending ? "Updating order…" : root.order.feedback;
-            tint: Tokens.gold; wrap: true;
-            accessible-role: text; accessible-label: self.text;
         }
         @children
     }

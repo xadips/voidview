@@ -1274,3 +1274,90 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     ui.hide().unwrap();
     runtime.shutdown();
 }
+
+#[test]
+fn order_row_geometry_stays_stable_during_edit_and_save() {
+    use slint::{ModelRc, VecModel};
+    use ui::view::{ViewContext, pages};
+
+    harness::set_headless_platform(false);
+    let ui = ui::MainWindow::new().unwrap();
+    ui.set_pages(ModelRc::new(VecModel::from(pages(
+        &runtime::Slices::default(),
+        &ViewContext::default(),
+    ))));
+    ui.set_page(Page::Market.index() as i32);
+    ui.set_market_linked(true);
+    ui.set_market_show_orders(true);
+    let first = ui::MarketOrderCard {
+        id: "first".into(),
+        name: "First fixture".into(),
+        detail: "first order".into(),
+        quantity: 2,
+        lot: 2,
+        owned: "3 owned".into(),
+        unit_price: "12".into(),
+        lot_price: "24 per lot".into(),
+        add_hint: "+1: available to list".into(),
+        market_price: "13".into(),
+        visible: true,
+        can_edit: true,
+        ..Default::default()
+    };
+    let second = ui::MarketOrderCard {
+        id: "second".into(),
+        name: "Second fixture".into(),
+        detail: "second order".into(),
+        ..first.clone()
+    };
+    let set_rows = |first: ui::MarketOrderCard| {
+        ui.set_market_orders(ModelRc::new(VecModel::from(vec![first, second.clone()])))
+    };
+    set_rows(first.clone());
+    ui.show().unwrap();
+    for (width, height) in [(900, 560), (1600, 900)] {
+        ui.window()
+            .set_size(slint::PhysicalSize::new(width, height));
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::Resized {
+                size: slint::LogicalSize::new(width as f32, height as f32),
+            });
+        ui.set_market_order_mode(0);
+        ui.set_market_result("".into());
+        ui.set_market_busy(false);
+        set_rows(first.clone());
+        ui.window().take_snapshot().unwrap();
+        let geometry = || {
+            let row = harness::element(&ui, "First fixture, first order");
+            let neighbor = harness::element(&ui, "Second fixture, second order");
+            (
+                row.size().height,
+                row.absolute_position().y,
+                neighbor.absolute_position().y,
+            )
+        };
+        let baseline = geometry();
+        ui.set_market_selected_order("first".into());
+        ui.set_market_order_mode(1);
+        ui.window().take_snapshot().unwrap();
+        assert_eq!(geometry(), baseline, "edit at {width}");
+        let mut pending = first.clone();
+        pending.pending = true;
+        pending.add_hint = "+1: update in progress".into();
+        set_rows(pending);
+        ui.set_market_busy(true);
+        ui.set_market_result("Updating order…".into());
+        ui.window().take_snapshot().unwrap();
+        assert_eq!(geometry(), baseline, "pending at {width}");
+        let mut saved = first.clone();
+        saved.feedback = "Order updated successfully".into();
+        set_rows(saved);
+        ui.set_market_busy(false);
+        ui.set_market_selected_order("".into());
+        ui.set_market_order_mode(0);
+        ui.set_market_result("Order updated successfully".into());
+        ui.window().take_snapshot().unwrap();
+        assert_eq!(geometry(), baseline, "saved at {width}");
+    }
+    ui.hide().unwrap();
+}

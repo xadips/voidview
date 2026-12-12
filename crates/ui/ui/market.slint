@@ -330,7 +330,11 @@ export component MarketPage inherits Rectangle {
                 NavIcon { commands: "M 2 12 C 6 5 18 5 22 12 C 18 19 6 19 2 12 Z M 12 9 A 3 3 0 1 0 12 15 A 3 3 0 1 0 12 9"; tint: Tokens.platinum-dim; glyph-size: 15px; cross-axis-self-alignment: center; }
                 OrderTotal { text: root.order-visible-count + " visible"; Tooltip { text: @markdown("Visible out of matching orders before the visibility filter, across all pages or on the current page when marked page."); } }
             }
-            Rectangle { horizontal-stretch: 1; }
+            Label {
+                horizontal-stretch: 1; min-width: 0px; text: root.result; tint: Tokens.platinum-dim; elide: true; v-align: center;
+                accessible-role: text; accessible-label: self.text;
+                Tooltip { Rectangle { visible: root.result != ""; width: 360px; height: message.preferred-height + 16px; background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control; message := Label { x: 8px; y: 8px; width: parent.width - 16px; text: root.result; wrap: true; } } }
+            }
             OrderIconButton {
                 description: "Refresh orders"; enabled: !root.busy;
                 icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
@@ -400,7 +404,6 @@ export component MarketPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
         }
-        if root.linked && root.result != "": Label { text: root.result; tint: Tokens.platinum-dim; wrap: true; }
         if root.linked && root.order-incomplete: Label {
             text: "Public price coverage is incomplete"; tint: Tokens.platinum-dim; font-size: Tokens.size-small;
         }
