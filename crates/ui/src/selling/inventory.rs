@@ -251,6 +251,17 @@ pub(crate) fn set_limit(
     Some(limit)
 }
 
+fn set_stock(available: Option<u32>) -> Stock {
+    // Runtime's set quantity already accounts for all matching orders.
+    Stock {
+        eligible: available,
+        commitments: available.map(|_| 0),
+        set_commitments: available.map(|_| 0),
+        reserve_preview: available.map(|_| 0),
+        reserved: available.map(|_| 0),
+    }
+}
+
 pub(crate) fn build<'a>(inputs: Inputs<'a>, filters: Filters) -> (Vec<Entry<'a>>, usize, bool) {
     let Inputs {
         slice,
@@ -301,22 +312,14 @@ pub(crate) fn build<'a>(inputs: Inputs<'a>, filters: Filters) -> (Vec<Entry<'a>>
             .flatten()
             .or_else(|| eligible.filter(|n| *n == 0).map(|_| 0));
         let stock = if set {
-            // Runtime's set quantity already accounts for all matching orders.
-            let available = set_limit(
+            set_stock(set_limit(
                 slice,
                 market,
                 holdings,
                 evidence,
                 filters.crafting,
                 &row.item.id,
-            );
-            Stock {
-                eligible: available,
-                commitments: available.map(|_| 0),
-                set_commitments: available.map(|_| 0),
-                reserve_preview: available.map(|_| 0),
-                reserved: available.map(|_| 0),
-            }
+            ))
         } else {
             Stock {
                 eligible,
