@@ -36,6 +36,7 @@ pub use message::{
 pub use placement::{Placement, PlacementError, surface_buffer_size};
 pub use render::{CopyError, PixelOrder, RenderError, Renderer};
 pub use scene::kiosk::{KioskFrame, kiosk_scene};
+pub use scene::relic_picker::{RelicPickerRow, RelicPickerView, relic_picker_scene};
 pub use scene::reward::{reward_scene, strip_rect};
 pub use scene::riven::{RivenPreview, riven_preview_scene, riven_scene};
 pub use surface::{

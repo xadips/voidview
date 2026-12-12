@@ -871,7 +871,7 @@ impl Drop for RivenHost {
     }
 }
 
-fn frame_matches_window(
+pub(super) fn frame_matches_window(
     geometry: &capture::FrameGeometry,
     window: &placement::TrackedWindow,
 ) -> bool {

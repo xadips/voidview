@@ -11,7 +11,8 @@ use crate::kiosk_poller;
 use crate::market;
 use crate::monitor;
 use crate::overlay::{
-    OverlayScanRequest, OverlayScanResult, OverlayScanStatus, RivenChatCue, RivenCycleCue,
+    OverlayScanRequest, OverlayScanResult, OverlayScanStatus, RelicPickerCue, RivenChatCue,
+    RivenCycleCue,
 };
 use crate::reward_session;
 use crate::rivens;
@@ -39,13 +40,31 @@ fn riven_chat_cue(sequence: &mut u64, observed_at: Option<Instant>) -> SliceUpda
     }))
 }
 
+fn relic_picker_cue(sequence: &mut u64, cue: Option<runtime_api::LogStamp>) -> SliceUpdate {
+    *sequence = sequence.wrapping_add(1);
+    SliceUpdate::RelicPicker(Arc::new(RelicPickerCue {
+        sequence: *sequence,
+        observed_at: cue.map(|at| at.observed_at.unwrap_or_else(Instant::now)),
+        source: cue.map(|at| at.source).unwrap_or_default(),
+    }))
+}
+
 impl Core {
     pub(super) fn invalidate_overlay_scans(&mut self) {
+        self.invalidate_riven_scans();
+        self.invalidate_relic_picker();
+    }
+
+    fn invalidate_riven_scans(&mut self) {
         self.invalidate_screen_scan();
         let chat = riven_chat_cue(&mut self.riven_chat_sequence, None);
-        self.hub.publish([chat]);
         let cycle = riven_cycle_cue(&mut self.riven_cycle_sequence, None);
-        self.hub.publish([cycle]);
+        self.hub.publish([chat, cycle]);
+    }
+
+    fn invalidate_relic_picker(&mut self) {
+        let picker = relic_picker_cue(&mut self.relic_picker_sequence, None);
+        self.hub.publish([picker]);
     }
 
     fn invalidate_screen_scan(&mut self) {
@@ -101,22 +120,21 @@ impl Core {
     }
 
     fn invalidate_for_intent(&mut self, intent: &Intent) {
-        if matches!(
-            intent,
-            Intent::Access(
-                access::AccessIntent::SetAccessMode(_)
-                    | access::AccessIntent::SetRivenOverlay(false)
-            )
-        ) {
-            self.invalidate_overlay_scans();
-        } else if matches!(
-            intent,
-            Intent::Access(
-                access::AccessIntent::SetRelicOverlay(false)
-                    | access::AccessIntent::SetKioskOverlay(false)
-            )
-        ) {
-            self.invalidate_screen_scan();
+        match intent {
+            Intent::Access(access::AccessIntent::SetAccessMode(_)) => {
+                self.invalidate_overlay_scans();
+            }
+            Intent::Access(access::AccessIntent::SetRivenOverlay(false)) => {
+                self.invalidate_riven_scans();
+            }
+            Intent::Access(access::AccessIntent::SetRelicOverlay(false)) => {
+                self.invalidate_relic_picker();
+                self.invalidate_screen_scan();
+            }
+            Intent::Access(access::AccessIntent::SetKioskOverlay(false)) => {
+                self.invalidate_screen_scan();
+            }
+            _ => {}
         }
     }
 
@@ -307,6 +325,16 @@ impl Core {
                     self.collection.relic_index(),
                     &mut ctx,
                 );
+            }
+            Observation::RelicPicker { event, at } => {
+                let open = event == runtime_api::RelicPickerEvent::Opened;
+                // Buffered EE.log can arrive seconds late. The screen still has to verify it.
+                if ctx.policy().acquire_inventory && (!open || at.stale_ms <= 10_000) {
+                    ctx.publish(relic_picker_cue(
+                        &mut self.relic_picker_sequence,
+                        open.then_some(at),
+                    ));
+                }
             }
             Observation::RivenCycle { at } => {
                 if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 5_000 {

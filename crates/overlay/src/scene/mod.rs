@@ -8,6 +8,7 @@
 //! ([`snap_rect`]) are snapped to whole pixels.
 
 pub mod kiosk;
+pub mod relic_picker;
 pub mod reward;
 pub mod riven;
 pub mod theme;

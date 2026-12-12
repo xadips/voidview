@@ -5,7 +5,7 @@ use overlay::{
     BasketChip, ContentKind, CosmicText, Damage, DrawList, HideReason, KioskCell, KioskFrame,
     KioskMasteryStatus, KioskMotion, KioskView, OverlayCommand, OverlayContent, OverlaySurface,
     Placement, Presence, RewardCardView, RewardView, RivenView, SurfaceError, kiosk_scene,
-    reward_scene, riven_scene,
+    relic_picker_scene, reward_scene, riven_scene,
 };
 use placement::OverlayCoordinator;
 use runtime::{
@@ -29,6 +29,10 @@ mod manual;
 use manual::{manual_kiosk, manual_reward};
 #[path = "overlay_host_platform.rs"]
 mod platform_host;
+#[path = "overlay_host_relic_picker.rs"]
+mod relic_picker;
+#[path = "overlay_host_relic_picker_ocr.rs"]
+mod relic_picker_ocr;
 use platform_host::{HostSurface, HostTracker, start_host};
 #[path = "overlay_host_reward.rs"]
 mod reward;
@@ -66,6 +70,9 @@ pub trait Observer: Send + Sync {
     fn visibility(&self, _reward: bool, _kiosk: bool, _mapped: bool) {}
     fn riven_visibility(&self, _visible: bool, _mapped: bool) {}
     fn riven_presented(&self, _graded: bool) {}
+    fn relic_picker_opened(&self, _source: runtime::LogSource) {}
+    /// The rendered picker era, or None when the panel has been withdrawn.
+    fn relic_picker_presented(&self, _era: Option<&'static str>) {}
     fn stopped(&self, _exit: HostExit) {}
 }
 
@@ -75,6 +82,7 @@ pub struct OverlayHost {
     preview: AtomicBool,
     show_kiosk: bool,
     riven: Option<Arc<crate::riven_overlay::Config>>,
+    relic_picker: Option<Arc<relic_picker_ocr::Config>>,
     #[cfg(target_os = "linux")]
     portal: Option<Arc<crate::portal::DesktopPortal>>,
 }
@@ -85,6 +93,7 @@ impl OverlayHost {
             preview: AtomicBool::new(false),
             show_kiosk: true,
             riven: None,
+            relic_picker: None,
             #[cfg(target_os = "linux")]
             portal: None,
         }
@@ -243,6 +252,7 @@ impl OverlayHost {
             AutomaticViews::new(wake, self.show_kiosk, initial_slices.setup.preferences);
         let mut coordinator = OverlayCoordinator::new();
         let mut state = State::default();
+        let mut picker = relic_picker::Picker::default();
         let mut health_warnings = [false; 3];
         let mut measure = CosmicText::new();
         let mut previous: Option<DrawList> = None;
@@ -328,6 +338,13 @@ impl OverlayHost {
             });
             reward::refresh_manual_evidence(&mut state, &slices, evidence_changed);
             state.step(now);
+            picker.step(
+                self,
+                &slices,
+                tracked.as_ref().filter(|_| surface.is_some()),
+                cancel,
+                now,
+            );
             let Some(surface) = &mut surface else {
                 std::thread::park_timeout(POLL);
                 continue;
@@ -339,6 +356,7 @@ impl OverlayHost {
                     state: &state,
                     reward_interface: automatic.reward_interface,
                     kiosk_valid: automatic.kiosk.valid,
+                    picker: picker.panel.as_ref().filter(|_| state.manual.is_none()),
                     measure: &mut measure,
                     previous: &mut previous,
                     reward_session: slices.reward.session,
@@ -350,6 +368,7 @@ impl OverlayHost {
         }
         // Dropping the host joins a pending capture before shutdown is reported.
         drop(riven);
+        drop(picker);
         Ok(())
     }
 
@@ -363,7 +382,8 @@ impl OverlayHost {
         let active = frame.state.reward_presence.is_visible()
             || frame.state.kiosk_motion.is_visible()
             || frame.state.riven.is_some()
-            || frame.state.manual.is_some();
+            || frame.state.manual.is_some()
+            || frame.picker.is_some();
         frame
             .coordinator
             .sync_from_current(tracked, frame.surface)
@@ -378,6 +398,11 @@ impl OverlayHost {
             frame.state,
             frame.previous,
         )?;
+        if !frame.coordinator.is_mapped()
+            && let Some(observer) = &self.observer
+        {
+            observer.relic_picker_presented(None);
+        }
         if cancel.is_cancelled() {
             return Ok(());
         }
@@ -387,6 +412,15 @@ impl OverlayHost {
         if !platform_host::frame_current(self, tracker, frame.coordinator, frame.surface)? {
             return Ok(());
         }
+        #[cfg(target_os = "linux")]
+        let frame = HostFrame {
+            picker: frame.picker.filter(|panel| {
+                self.portal
+                    .as_ref()
+                    .is_none_or(|portal| portal.matches(&panel.geometry))
+            }),
+            ..frame
+        };
         self.render_frame(frame)
     }
 
@@ -440,6 +474,7 @@ impl OverlayHost {
             state,
             reward_interface,
             kiosk_valid,
+            picker,
             measure,
             previous,
             reward_session,
@@ -451,8 +486,10 @@ impl OverlayHost {
             let mut has_reward = false;
             let mut has_kiosk = false;
             let mut has_riven = false;
+            let mut picker_era = None;
             let placement_matches = platform_host::overlay_output_matches(self, cfg, tracked);
             if placement_matches
+                && picker.is_none()
                 && let Some(view) = &state.reward
                 && state.manual.is_none()
                 && let Some(interface) = reward_interface
@@ -507,6 +544,14 @@ impl OverlayHost {
                 let part = manual::scene(cfg.buffer_size(), &place.hud(), manual, measure);
                 list.append(part);
             }
+            if placement_matches
+                && let Some(panel) = picker
+                && let Ok(place) = Placement::from_frame(cfg.logical, cfg.scale, &panel.geometry)
+            {
+                let part = relic_picker_scene(cfg.buffer_size(), place.hud(), &panel.view, measure);
+                picker_era = (!part.is_blank()).then(|| panel.era.label());
+                list.append(part);
+            }
             let commits = surface.commits();
             if present_frame(
                 surface,
@@ -532,6 +577,7 @@ impl OverlayHost {
                 if surface.commits() > commits
                     && let Some(observer) = &self.observer
                 {
+                    observer.relic_picker_presented(picker_era);
                     let watch =
                         observer.presented(has_reward, has_kiosk, reward_session, Instant::now());
                     #[cfg(target_os = "linux")]
@@ -577,6 +623,7 @@ struct HostFrame<'a> {
     state: &'a State,
     reward_interface: Option<recognize::Interface>,
     kiosk_valid: bool,
+    picker: Option<&'a relic_picker::Panel>,
     measure: &'a mut CosmicText,
     previous: &'a mut Option<DrawList>,
     reward_session: Option<u64>,

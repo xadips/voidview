@@ -54,7 +54,9 @@ fn start_app_runtime(
     let overlay = live.then(|| {
         let host = ::backends::overlay_host::OverlayHost::new(observer);
         let host = match desktop {
-            Some((paths, options)) => host.with_riven(paths, options),
+            Some((paths, options)) => host
+                .with_riven(paths, options)
+                .with_relic_picker(paths, options),
             None => host,
         };
         std::sync::Arc::new(host) as std::sync::Arc<dyn runtime::overlay::OverlayBackend>

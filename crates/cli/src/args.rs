@@ -271,6 +271,8 @@ pub enum Check {
     Gamescope(ResultArgs),
     #[command(after_long_help = crate::overlay_wire::help())]
     OverlayWire(ResultArgs),
+    #[command(after_long_help = crate::relic_picker_check::HELP)]
+    RelicPicker(ResultArgs),
     #[command(after_long_help = crate::dataset_check::HELP)]
     DatasetFreshness(ResultArgs),
     #[command(after_long_help = crate::dataset_check::PROGRESS_HELP)]
@@ -306,7 +308,7 @@ enum Global {
 /// Every check's `(name, --offline, --timeout)`; one table drives both the help and the refusals,
 /// so the two cannot disagree.
 #[cfg(feature = "live-checks")]
-const CHECK_GLOBALS: [(&str, Global, Global); 16] = {
+const CHECK_GLOBALS: [(&str, Global, Global); 17] = {
     use Global::{HiddenAccepted as Hidden, HiddenRefused as Refused, Shown};
     [
         ("inventory-sync", Shown, Shown),
@@ -316,6 +318,7 @@ const CHECK_GLOBALS: [(&str, Global, Global); 16] = {
         ("wayland", Refused, Refused),
         ("gamescope", Refused, Shown),
         ("overlay-wire", Hidden, Hidden),
+        ("relic-picker", Refused, Refused),
         ("dataset-freshness", Refused, Refused),
         ("collection-progress", Refused, Refused),
         ("foundry", Refused, Refused),

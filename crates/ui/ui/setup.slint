@@ -354,7 +354,7 @@ export component SetupPage inherits Rectangle {
                 VerticalLayout {
                     spacing: Tokens.tight; alignment: start;
                     SetupButton {
-                        text: "RELIC REWARDS"; description: "Relic rewards overlay"; toggle: true;
+                        text: "RELIC OVERLAYS"; description: "Relic rewards and Full-mode recommendations"; toggle: true;
                         active: root.relic-overlay; checkable: true; enabled: !root.busy && root.configured;
                         clicked => { root.set-relic-overlay(!root.relic-overlay); }
                         focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }

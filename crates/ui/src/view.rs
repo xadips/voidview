@@ -60,6 +60,7 @@ pub fn slice_name(id: SliceId) -> &'static str {
         SliceId::Rivens => "rivens",
         SliceId::RivenCycle => "riven_cycle",
         SliceId::RivenChat => "riven_chat",
+        SliceId::RelicPicker => "relic_picker",
         SliceId::OverlayScan => "overlay_scan",
         SliceId::OverlayScanStatus => "overlay_scan_status",
     }

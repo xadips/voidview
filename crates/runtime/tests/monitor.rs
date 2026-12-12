@@ -420,3 +420,36 @@ fn chat_preview_cues_are_separate_and_retired_on_access_changes() {
     session.run(AccessIntent::SetAccessMode(AccessMode::Companion));
     assert!(session.snapshot().slices.riven_chat.observed_at.is_none());
 }
+
+#[test]
+fn relic_picker_cues_track_the_source_and_clear_on_access_downgrade() {
+    use runtime::{LogSource, RelicPickerEvent};
+
+    let mut session = Session::start(AccessMode::Full);
+    let picker = |event, stale_ms| Observation::RelicPicker {
+        event,
+        at: LogStamp {
+            source: LogSource::ProtonDebugStr,
+            stale_ms,
+            ..LogStamp::default()
+        },
+    };
+    session.observe(picker(RelicPickerEvent::Opened, 10_001));
+    assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+    session.observe(picker(RelicPickerEvent::Opened, 0));
+    let cue = session.snapshot().slices.relic_picker;
+    assert!(cue.observed_at.is_some());
+    assert_eq!(cue.source, LogSource::ProtonDebugStr);
+    session.run(AccessIntent::SetRivenOverlay(false));
+    assert_eq!(
+        session.snapshot().slices.relic_picker.sequence,
+        cue.sequence
+    );
+    session.observe(picker(RelicPickerEvent::Closed, 10_001));
+    assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+    session.observe(picker(RelicPickerEvent::Opened, 0));
+    session.run(AccessIntent::SetAccessMode(AccessMode::Overlay));
+    assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+    session.observe(picker(RelicPickerEvent::Opened, 0));
+    assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+}

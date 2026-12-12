@@ -11,7 +11,9 @@ use crate::intent::{IntentId, Outcome};
 use crate::kiosk_poller::KioskSlice;
 use crate::market::MarketSlice;
 use crate::model::HealthSlice;
-use crate::overlay::{OverlayScanRequest, OverlayScanResult, RivenChatCue, RivenCycleCue};
+use crate::overlay::{
+    OverlayScanRequest, OverlayScanResult, RelicPickerCue, RivenChatCue, RivenCycleCue,
+};
 use crate::reward_session::RewardSlice;
 use crate::rivens::RivensSlice;
 use crate::selling::SellingSlice;
@@ -118,6 +120,7 @@ define_slices! {
     Arbitrations => arbitrations: ArbitrationSlice,
     Rivens => rivens: RivensSlice,
     Selling => selling: SellingSlice,
+    RelicPicker => relic_picker: RelicPickerCue,
 }
 
 /// Every slice with its epoch, read atomically.

@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::model::{BackendHealth, HealthSlice, HealthState};
 
 pub use runtime_api::{
-    KioskEvent, LogSource, LogStamp, MonitorBackend, ObservationSink, PlayerKey, RewardEvent,
+    KioskEvent, LogSource, LogStamp, MonitorBackend, ObservationSink, PlayerKey, RelicPickerEvent,
+    RewardEvent,
 };
 
 /// Applies a log-monitor health report. Only `health.log_monitor` changes; a report without a

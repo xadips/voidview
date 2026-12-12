@@ -1,9 +1,11 @@
 //! Relic reward value queries over the public drop tables and verified holdings.
 
 mod browser;
+mod picker;
 mod rarity;
 
 pub use browser::{BrowseDrop, BrowseRow, browse, browse_with_catalog};
+pub use picker::{Recommendation, Recommendations, recommend};
 pub use rarity::Rarity;
 
 use crate::collection::RelicHoldings;

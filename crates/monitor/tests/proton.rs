@@ -790,3 +790,198 @@ fn ee_uptime_restart_forgets_prior_proton_observation() {
     world.append(&ee, b"1.000 Sys [Info]: new heartbeat\n");
     assert_eq!(health(&world.after(1)).unwrap().message, "Reading EE.log");
 }
+
+#[test]
+fn picker_proton_close_blocks_late_ee_open() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let open = "Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid";
+    let close = "Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter";
+    for line in [open, close] {
+        world.append(
+            &proton,
+            format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n").as_bytes(),
+        );
+    }
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events, [RelicPickerEvent::Opened, RelicPickerEvent::Closed]);
+    world.append(&ee, format!("10.000 {open}\n").as_bytes());
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|v| matches!(v, Observation::RelicPicker { .. }))
+    );
+}
+
+#[test]
+fn picker_falls_back_to_ee_and_closes_on_map() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    world.write(&ee, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n");
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, at } => Some((event, at.source)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            (RelicPickerEvent::Opened, LogSource::EeLog),
+            (RelicPickerEvent::Closed, LogSource::EeLog)
+        ]
+    );
+}
+
+#[test]
+fn picker_restart_keeps_fresh_proton_and_ignores_ee_echo() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"old");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"500.000 Sys [Info]: heartbeat\n");
+    world.after(1);
+    world.append(
+        &ee,
+        b"1.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n",
+    );
+    std::fs::rename(&proton, proton.with_extension("old")).unwrap();
+    world.write(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\"\n");
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, at } => Some((event, at.source)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [(RelicPickerEvent::Opened, LogSource::ProtonDebugStr)]
+    );
+}
+
+#[test]
+fn unrelated_proton_map_close_does_not_disable_ee_picker() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\"\n");
+    world.after(1);
+    world.append(
+        &ee,
+        b"10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n",
+    );
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, at } => Some((event, at.source)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events, [(RelicPickerEvent::Opened, LogSource::EeLog)]);
+}
+
+#[test]
+fn picker_returns_to_ee_when_no_recent_proton_picker_cue_arrives() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    let open = "Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid";
+    world.append(
+        &proton,
+        format!("0048:004c:warn:seh:OutputDebugStringA \"{open}\\n\"\n").as_bytes(),
+    );
+    let first = world.after(1);
+    assert!(first.iter().any(|entry| matches!(entry,
+        Observation::RelicPicker { event: RelicPickerEvent::Opened, at }
+        if at.source == LogSource::ProtonDebugStr)));
+    world.append(&ee, format!("40.000 {open}\n").as_bytes());
+    let later = world.after(31);
+    assert!(later.iter().any(|entry| matches!(entry,
+        Observation::RelicPicker { event: RelicPickerEvent::Opened, at }
+        if at.source == LogSource::EeLog)));
+}
+
+#[test]
+fn picker_ee_close_and_revisit_follow_partial_proton_open() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\"\n");
+    world.after(1);
+    world.append(&ee, b"10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n12.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events, [RelicPickerEvent::Closed, RelicPickerEvent::Opened]);
+}
+
+#[test]
+fn picker_timed_proton_rejects_old_ee_and_accepts_newer_visit() {
+    use runtime_api::RelicPickerEvent;
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let proton = world.home.join("steam-230410.log");
+    world.write(&ee, b"");
+    world.write(&proton, b"");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&proton, b"0048:004c:warn:seh:OutputDebugStringA \"10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\"\n0048:004c:warn:seh:OutputDebugStringA \"11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\"\n");
+    world.after(1);
+    world.append(&ee, b"10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n12.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
+    let events: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|v| match v {
+            Observation::RelicPicker { event, at } => Some((event, at.source)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events, [(RelicPickerEvent::Opened, LogSource::EeLog)]);
+}

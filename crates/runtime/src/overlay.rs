@@ -55,6 +55,14 @@ pub struct RivenCycleCue {
     pub observed_at: Option<std::time::Instant>,
 }
 
+/// Latest log cue for the mission relic picker. A missing timestamp closes the visit.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RelicPickerCue {
+    pub sequence: u64,
+    pub observed_at: Option<std::time::Instant>,
+    pub source: runtime_api::LogSource,
+}
+
 /// A correlated chat preview visit; close and replacement advance the sequence.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RivenChatCue {

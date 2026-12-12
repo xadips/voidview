@@ -18,6 +18,8 @@ mod market_buy_check;
 mod market_signin_check;
 mod overlay_wire;
 mod prompt;
+#[cfg(feature = "live-checks")]
+mod relic_picker_check;
 mod render;
 mod reward_session;
 mod rivens;
@@ -87,6 +89,10 @@ fn run(
         RuntimeCommand::Refresh { target } => commands::refresh(&paths, offline, &target, timeout),
         RuntimeCommand::Fake => commands::fake(&paths),
         RuntimeCommand::Overlay => overlay_wire::run(&paths, None, false),
+        #[cfg(feature = "live-checks")]
+        RuntimeCommand::Check {
+            check: Check::RelicPicker(ResultArgs { result }),
+        } => relic_picker_check::run(&paths, result),
         #[cfg(feature = "live-checks")]
         RuntimeCommand::Check {
             check: Check::OverlayWire(ResultArgs { result }),

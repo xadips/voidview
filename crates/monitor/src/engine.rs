@@ -25,6 +25,7 @@ use crate::lines::{
     is_inventory_sync_line, latest_session_start, leading_uptime_ms, rotation_keep_from,
     session_start_utc, stale_prefix_end,
 };
+use crate::picker_log::{PickerLog, PickerMarker};
 use crate::process::{Detection, GameProcess, ProcessProbe};
 use crate::proton;
 use crate::reward_log::{RewardLogEvent, RewardLogMachine};
@@ -102,6 +103,7 @@ struct Session {
     proton_observed: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
+    picker: PickerLog,
     reward: RewardLogMachine,
     kiosk: KioskLogMachine,
     uptime: UptimeTracker,
@@ -131,6 +133,7 @@ impl Session {
             read_failed: false,
             proton_observed: false,
             kiosk_proton: false,
+            picker: PickerLog::default(),
             reward: RewardLogMachine::default(),
             kiosk: KioskLogMachine::default(),
             uptime: UptimeTracker::default(),
@@ -161,6 +164,7 @@ impl Session {
                 at: stamp,
             });
         }
+        self.picker.reset(stamp, out);
         withdraw_chat(self, out);
         self.reward = RewardLogMachine::default();
         self.kiosk = KioskLogMachine::default();
@@ -352,6 +356,7 @@ fn step_session(
     }
     let mut proton_lines = VecDeque::new();
     let mut kiosk_lines = Vec::new();
+    let mut picker_lines = Vec::new();
     let mut riven_lines = Vec::new();
     let prior_identity = session.proton.identity().map(str::to_owned);
     let mut proton_new_file = false;
@@ -368,6 +373,7 @@ fn step_session(
             session.riven_echoes.clear();
             session.wine_wide.clear();
             session.kiosk_proton = false;
+            session.picker.proton_replaced();
         }
         for line in complete_lines(&chunk.bytes) {
             let record = std::str::from_utf8(line).ok().and_then(proton::parse);
@@ -403,6 +409,7 @@ fn step_session(
                         .filter(|line| is_kiosk_line(line))
                         .map(str::to_owned),
                 );
+                picker_lines.extend(record.text.lines().filter_map(PickerMarker::parse));
                 let remaining = 128 - riven_lines.len();
                 riven_lines.extend(
                     record
@@ -424,6 +431,7 @@ fn step_session(
         observe_proton_kiosk(session, &line, out);
     }
     let mut pending = PendingProton {
+        picker: picker_lines,
         rewards: proton_lines,
         riven: riven_lines,
         new_file: proton_new_file,
@@ -532,6 +540,7 @@ fn read_head_session_start(path: &Path) -> Option<u64> {
 }
 
 struct PendingProton {
+    picker: Vec<PickerMarker>,
     rewards: VecDeque<String>,
     riven: Vec<RivenMarker>,
     new_file: bool,
@@ -553,10 +562,14 @@ fn read_lines(
     // only a newly identified Proton file qualifies; otherwise EE supplies this batch.
     if restart_at.is_some() && !pending.new_file {
         pending.rewards.clear();
+        pending.picker.clear();
         pending
             .riven
             .retain(|marker| matches!(marker.kind, RivenKind::Chat(_)));
         session.proton.discard_pending();
+    }
+    if restart_at.is_none() {
+        session.picker.proton(&mut pending.picker, now.mono_ms, out);
     }
     select_realtime_authority(session, &pending.riven);
     let mut alignments = 0;
@@ -578,6 +591,9 @@ fn read_lines(
             session.wine_wide.clear();
             session.proton_observed = false;
             session.kiosk_proton = false;
+            let at = session.stamp(0);
+            session.picker.reset(at, out);
+            session.picker.proton(&mut pending.picker, now.mono_ms, out);
         }
         if uptime.is_some() {
             session.last_uptime_ms = uptime;
@@ -656,6 +672,9 @@ fn read_lines(
                 &mut riven_alignments,
                 out,
             );
+        }
+        if !pre_restart {
+            session.picker.ee(&text, at, now.mono_ms, out);
         }
         if !session.kiosk_proton {
             for event in session.kiosk.observe_line(&text) {

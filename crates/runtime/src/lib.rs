@@ -42,7 +42,7 @@ pub use model::{
 };
 pub use monitor::{
     KioskEvent, LogSource, LogStamp, MonitorBackend, MonitorGeneration, ObservationSink, PlayerKey,
-    RewardEvent,
+    RelicPickerEvent, RewardEvent,
 };
 pub use reward_session::RewardSlice;
 pub use secrets::{FallbackSecrets, SecretBacking, SecretError, SecretStore, SessionStore};

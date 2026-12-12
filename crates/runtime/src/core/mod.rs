@@ -235,6 +235,7 @@ struct Core {
     kiosk_poller: KioskPollerState,
     riven_cycle_sequence: u64,
     riven_chat_sequence: u64,
+    relic_picker_sequence: u64,
     overlay_scan_sequence: u64,
     cache: SliceCache,
     pending: Vec<SliceUpdate>,
@@ -310,6 +311,7 @@ impl Core {
             kiosk_poller: KioskPollerState::default(),
             riven_cycle_sequence: 0,
             riven_chat_sequence: 0,
+            relic_picker_sequence: 0,
             overlay_scan_sequence: 0,
             cache,
             pending: Vec::new(),
@@ -374,6 +376,7 @@ impl Core {
             SliceUpdate::Arbitrations(Arc::default()),
             SliceUpdate::Rivens(self.rivens.initial_slice()),
             SliceUpdate::Selling(self.selling.initial_slice()),
+            SliceUpdate::RelicPicker(Arc::default()),
         ]);
     }
 

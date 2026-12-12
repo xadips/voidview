@@ -260,6 +260,13 @@ pub enum KioskEvent {
     Closed,
 }
 
+/// A log cue for the mission's relic selection screen. Pixels verify the picker and its era.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RelicPickerEvent {
+    Opened,
+    Closed,
+}
+
 /// What the monitor thread reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Observation {
@@ -276,6 +283,11 @@ pub enum Observation {
     /// A relic reward screen event read from the log.
     RewardScreen {
         event: RewardEvent,
+        at: LogStamp,
+    },
+    /// A candidate relic picker lifecycle event from the log.
+    RelicPicker {
+        event: RelicPickerEvent,
         at: LogStamp,
     },
     /// A candidate Riven cycling cue. Pixels, not the log, decide whether a comparison exists.
