@@ -22,8 +22,8 @@ use crate::discovery::{self, Candidate};
 use crate::kiosk_log::{KioskLogEvent, KioskLogMachine, is_kiosk_line};
 use crate::lines::{
     ATTACH_GRACE_SECS, REWARD_STALE_LIMIT_MS, UptimeTracker, complete_lines,
-    is_inventory_sync_line, latest_session_start, leading_uptime_ms, rotation_keep_from,
-    session_start_utc, stale_prefix_end,
+    is_authoritative_uptime, is_inventory_sync_line, latest_session_start, leading_uptime_ms,
+    rotation_keep_from, session_start_utc, stale_prefix_end,
 };
 use crate::picker_log::{PickerLog, PickerMarker};
 use crate::process::{Detection, GameProcess, ProcessProbe};
@@ -622,7 +622,12 @@ fn read_lines(
     let lines = complete_lines(bytes);
     let was_open = session.reward.reward_window_open();
     let uptimes: Vec<Option<u64>> = lines.iter().map(|line| leading_uptime_ms(line)).collect();
-    let (staleness, restart_at) = session.uptime.observe_batch_split(&uptimes, now.mono_ms);
+    let (staleness, restart_at) =
+        session
+            .uptime
+            .observe_batch_split(&uptimes, now.mono_ms, |index| {
+                is_authoritative_uptime(lines[index])
+            });
     // Matching text cannot distinguish an old session from the new one. At a rollback,
     // only a newly identified Proton file qualifies; otherwise EE supplies this batch.
     if restart_at.is_some() && !pending.new_file {

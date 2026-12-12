@@ -95,18 +95,11 @@ impl PickerLog {
 
     /// Recover only mission context from a validated current-session tail.
     pub(crate) fn adopt_mission(&mut self, tail: &[u8]) {
-        let mut last_uptime = None;
         self.mission = None;
         self.reward_closed_at = None;
+        // The caller has selected and validated the latest session. EE.log can interleave
+        // delayed network records with older uptimes, so their order is not a restart signal.
         for line in crate::lines::complete_lines(tail) {
-            let uptime = crate::lines::leading_uptime_ms(line);
-            if uptime
-                .zip(last_uptime)
-                .is_some_and(|(now, previous)| now < previous)
-            {
-                self.mission = None;
-            }
-            last_uptime = uptime.or(last_uptime);
             let Ok(line) = std::str::from_utf8(line) else {
                 continue;
             };
@@ -323,14 +316,12 @@ mod tests {
     }
 
     #[test]
-    fn adoption_folds_mission_map_and_uptime_restart_without_opening_picker() {
+    fn adoption_folds_mission_and_map_without_opening_picker() {
         let mut picker = PickerLog::default();
         picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n12.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
         assert_eq!(picker.mission, Some(FissureEra::Axi));
         assert!(picker.opened_at.is_none());
         picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n");
-        assert_eq!(picker.mission, None);
-        picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n1.000 Sys [Info]: restart\n");
         assert_eq!(picker.mission, None);
     }
 }

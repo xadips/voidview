@@ -1210,3 +1210,128 @@ fn attaching_during_mission_recovers_only_current_session_context() {
         );
     }
 }
+
+#[test]
+fn attachment_recovers_mission_after_delayed_network_lines() {
+    use common::NOW_HEADER;
+    use runtime_api::{FissureEra, RelicPickerEvent};
+
+    for with_proton in [false, true] {
+        let mut world = World::new();
+        let ee = world.steam_log();
+        let proton = world.home.join("steam-230410.log");
+        let prior = format!(
+            "{NOW_HEADER}\n15853.172 Script [Info]: ProceduralLevel.lua: Got Mission: Lith Fissure difficulty: 1\n16152.189 Script [Info]: heartbeat\n16121.499 Net [Info]: delayed packet\n16152.311 Net [Info]: heartbeat\n16512.418 Script [Info]: heartbeat\n16495.697 Net [Info]: delayed packet\n16512.500 Net [Info]: heartbeat\n19179.000 Sys [Info]: heartbeat\n"
+        );
+        world.write(&ee, prior.as_bytes());
+        if with_proton {
+            world.write(&proton, b"");
+        }
+        world.advance(19179);
+        world.start_game(7, 100);
+        assert!(
+            !world
+                .tick()
+                .iter()
+                .any(|o| matches!(o, Observation::RelicPicker { .. }))
+        );
+        let lines = [
+            "19180.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+            "19180.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+        ];
+        let target = if with_proton { &proton } else { &ee };
+        for line in lines {
+            let formatted = if with_proton {
+                format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n")
+            } else {
+                format!("{line}\n")
+            };
+            world.append(target, formatted.as_bytes());
+        }
+        let got: Vec<_> = world
+            .after(1)
+            .into_iter()
+            .filter_map(|o| match o {
+                Observation::RelicPicker { event, .. } => Some(event),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [RelicPickerEvent::RoundOpened(FissureEra::Lith)],
+            "with_proton={with_proton}"
+        );
+    }
+}
+
+#[test]
+fn attachment_ignores_mission_before_latest_session_header() {
+    use common::{NOW_HEADER, STALE_HEADER};
+    use runtime_api::RelicPickerEvent;
+
+    let mut world = World::new();
+    let ee = world.steam_log();
+    let prior = format!(
+        "{STALE_HEADER}\n10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Lith Fissure difficulty: 1\n{NOW_HEADER}\n2.000 Sys [Info]: heartbeat\n"
+    );
+    world.write(&ee, prior.as_bytes());
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&ee, b"3.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down\n3.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
+    let got: Vec<_> = world
+        .after(1)
+        .into_iter()
+        .filter_map(|o| match o {
+            Observation::RelicPicker { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(got, [RelicPickerEvent::Opened]);
+}
+
+#[test]
+fn live_delayed_network_line_preserves_mission_for_next_picker() {
+    use runtime_api::{FissureEra, RelicPickerEvent};
+
+    for with_proton in [false, true] {
+        let mut world = World::new();
+        let ee = world.steam_log();
+        let proton = world.home.join("steam-230410.log");
+        world.write(&ee, b"");
+        if with_proton {
+            world.write(&proton, b"");
+        }
+        world.start_game(7, 100);
+        world.tick();
+        world.append(&ee, b"100.000 Script [Info]: ProceduralLevel.lua: Got Mission: Lith Fissure difficulty: 1\n");
+        world.after(1);
+        world.append(&ee, b"70.000 Net [Info]: delayed packet\n");
+        world.after(1);
+        let lines = [
+            "102.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+            "102.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+        ];
+        let target = if with_proton { &proton } else { &ee };
+        for line in lines {
+            let formatted = if with_proton {
+                format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n")
+            } else {
+                format!("{line}\n")
+            };
+            world.append(target, formatted.as_bytes());
+        }
+        let got: Vec<_> = world
+            .after(1)
+            .into_iter()
+            .filter_map(|o| match o {
+                Observation::RelicPicker { event, .. } => Some(event),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [RelicPickerEvent::RoundOpened(FissureEra::Lith)],
+            "with_proton={with_proton}"
+        );
+    }
+}

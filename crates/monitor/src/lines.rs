@@ -44,6 +44,14 @@ pub(crate) fn complete_lines(bytes: &[u8]) -> Vec<&[u8]> {
     lines
 }
 
+/// Network records can be flushed late with an older timestamp than adjacent engine lines.
+pub(crate) fn is_authoritative_uptime(line: &[u8]) -> bool {
+    line.split(|byte| byte.is_ascii_whitespace())
+        .filter(|part| !part.is_empty())
+        .nth(1)
+        != Some(b"Net".as_slice())
+}
+
 /// The engine uptime a line opens with, in milliseconds, when it opens with one at all.
 pub fn leading_uptime_ms(line: &[u8]) -> Option<u64> {
     let end = line
@@ -193,7 +201,7 @@ pub fn rotation_keep_from(
 #[derive(Debug, Default)]
 pub struct UptimeTracker {
     offset_ms: Option<i128>,
-    last_uptime_ms: u64,
+    last_authoritative_uptime_ms: Option<u64>,
     last_staleness_ms: u64,
 }
 
@@ -210,7 +218,7 @@ impl UptimeTracker {
     /// reader's monotonic clock when the batch was read.
     #[cfg(any(test, feature = "test-support"))]
     pub fn observe_batch(&mut self, uptimes: &[Option<u64>], now_ms: u64) -> Vec<u64> {
-        self.observe_batch_split(uptimes, now_ms).0
+        self.observe_batch_split(uptimes, now_ms, |_| true).0
     }
 
     /// Like `observe_batch`, also returning the index of the latest in-batch restart (`0`
@@ -220,19 +228,21 @@ impl UptimeTracker {
         &mut self,
         uptimes: &[Option<u64>],
         now_ms: u64,
+        authoritative: impl Fn(usize) -> bool,
     ) -> (Vec<u64>, Option<usize>) {
         let mut restart_at = None;
-        let mut previous = self.last_uptime_ms;
-        let mut previous_set = self.offset_ms.is_some();
+        let mut previous = self.last_authoritative_uptime_ms;
         for (index, uptime) in uptimes.iter().enumerate() {
-            let Some(uptime) = uptime else { continue };
-            if previous_set && *uptime + Self::RESTART_DROP_MS < previous {
+            let Some(uptime) = uptime.filter(|_| authoritative(index)) else {
+                continue;
+            };
+            if previous.is_some_and(|last| uptime.saturating_add(Self::RESTART_DROP_MS) < last) {
                 restart_at = Some(index);
                 self.offset_ms = None;
             }
-            previous = *uptime;
-            previous_set = true;
+            previous = Some(uptime);
         }
+        self.last_authoritative_uptime_ms = previous;
         let split = restart_at.unwrap_or(0);
         let drift = |uptime: u64| i128::from(now_ms) - i128::from(uptime);
         for uptime in uptimes[split..].iter().flatten() {
@@ -244,9 +254,6 @@ impl UptimeTracker {
         let mut stalenesses = Vec::with_capacity(uptimes.len());
         for (index, uptime) in uptimes.iter().enumerate() {
             if index < split {
-                if let Some(uptime) = uptime {
-                    self.last_uptime_ms = *uptime;
-                }
                 stalenesses.push(REWARD_STALE_LIMIT_MS + 1);
                 continue;
             }
@@ -255,7 +262,6 @@ impl UptimeTracker {
                     let base = self.offset_ms.unwrap_or_else(|| drift(*uptime));
                     let staleness = u64::try_from((drift(*uptime) - base).max(0)).unwrap_or(0);
                     self.last_staleness_ms = staleness;
-                    self.last_uptime_ms = *uptime;
                     stalenesses.push(staleness);
                 }
                 None => stalenesses.push(self.last_staleness_ms),
@@ -312,6 +318,27 @@ mod tests {
         tracker.observe_batch(&[Some(500_000)], 501_000);
         // The next process starts its uptime again, with a different offset from our clock.
         assert_eq!(tracker.observe_batch(&[Some(3_000)], 900_000), vec![0]);
+    }
+
+    #[test]
+    fn asynchronous_records_keep_their_staleness_without_masking_a_restart() {
+        let mut tracker = UptimeTracker::default();
+        assert_eq!(
+            tracker.observe_batch_split(&[Some(100_000)], 110_000, |_| true),
+            (vec![0], None)
+        );
+        assert_eq!(
+            tracker.observe_batch_split(&[Some(70_000)], 111_000, |_| false),
+            (vec![31_000], None)
+        );
+        assert_eq!(
+            tracker.observe_batch_split(&[Some(102_000)], 112_000, |_| true),
+            (vec![0], None)
+        );
+        assert_eq!(
+            tracker.observe_batch_split(&[Some(3_000)], 113_000, |_| true),
+            (vec![0], Some(0))
+        );
     }
 
     #[test]
