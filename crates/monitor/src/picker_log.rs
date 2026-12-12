@@ -1,18 +1,22 @@
 use std::collections::VecDeque;
 
+use crate::picker_spend::{SpendLog, SpendMarker};
+
 use runtime_api::{FissureEra, LogSource, LogStamp, Observation, RelicPickerEvent};
 
 const EE_ECHO_WINDOW_MS: u64 = 30_000;
 const ROUND_PICKER_WINDOW_MS: u64 = 30_000;
 const MAX_STALE_MS: u64 = 10_000;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Marker {
     Open,
     Close,
     Map,
     Mission(Option<FissureEra>),
     RewardClosed,
+    RewardInit,
+    Spend(SpendMarker),
 }
 
 #[derive(Default)]
@@ -22,6 +26,7 @@ pub(crate) struct PickerLog {
     opened_at: Option<u64>,
     mission: Option<FissureEra>,
     reward_closed_at: Option<u64>,
+    spend: SpendLog,
 }
 
 pub(crate) struct PickerMarker {
@@ -65,15 +70,16 @@ impl PickerMarker {
             && line_lower.contains("mapreduxinputfilter")
         {
             Marker::Map
-        } else if line_lower.contains("projectionrewardchoice.lua: relic rewards initialized")
-            || line_lower
-                .contains("themedprojectionmanager.lua: we got all the votes so we can close now!")
+        } else if line_lower.contains("projectionrewardchoice.lua: relic rewards initialized") {
+            Marker::RewardInit
+        } else if line_lower
+            .contains("themedprojectionmanager.lua: we got all the votes so we can close now!")
         {
             Marker::Close
         } else if line_lower.contains("projectionrewardchoice.lua: relic reward screen shut down") {
             Marker::RewardClosed
         } else {
-            return None;
+            Marker::Spend(SpendMarker::parse(line)?)
         };
         Some(Self {
             event,
@@ -94,7 +100,9 @@ impl PickerLog {
     }
 
     /// Recover only mission context from a validated current-session tail.
-    pub(crate) fn adopt_mission(&mut self, tail: &[u8]) {
+    pub(crate) fn adopt_mission(&mut self, tail: &[u8], started: u64) {
+        self.spend.reset();
+        self.spend.set_session_start(started);
         self.mission = None;
         self.reward_closed_at = None;
         // The caller has selected and validated the latest session. EE.log can interleave
@@ -103,6 +111,10 @@ impl PickerLog {
             let Ok(line) = std::str::from_utf8(line) else {
                 continue;
             };
+            if let Some(spend) = SpendMarker::parse(line) {
+                self.spend
+                    .observe(spend, crate::lines::leading_uptime_ms(line.as_bytes()));
+            }
             match PickerMarker::parse(line).map(|marker| marker.event) {
                 Some(Marker::Mission(era)) => self.mission = era,
                 Some(Marker::Map) => self.mission = None,
@@ -116,12 +128,29 @@ impl PickerLog {
         self.latest_proton_uptime = None;
         self.mission = None;
         self.reward_closed_at = None;
+        self.spend.reset();
     }
 
-    pub(crate) fn ee(&mut self, line: &str, at: LogStamp, now_ms: u64, out: &mut Vec<Observation>) {
+    pub(crate) fn ee(
+        &mut self,
+        line: &str,
+        at: LogStamp,
+        now_ms: u64,
+        unix: u64,
+        out: &mut Vec<Observation>,
+    ) {
         let Some(marker) = PickerMarker::parse(line) else {
             return;
         };
+        self.spend.anchor_live(marker.uptime_ms, unix, at.stale_ms);
+        if let Marker::Spend(spend) = marker.event {
+            self.spend.observe(spend, marker.uptime_ms);
+            return;
+        }
+        if marker.event == Marker::RewardInit {
+            self.spend
+                .observe(SpendMarker::RewardInit, marker.uptime_ms);
+        }
         self.echoes
             .retain(|(at, _, _)| now_ms.saturating_sub(*at) <= EE_ECHO_WINDOW_MS);
         if let (Some(ee), Some(proton)) = (marker.uptime_ms, self.latest_proton_uptime)
@@ -142,10 +171,22 @@ impl PickerLog {
         &mut self,
         pending: &mut Vec<PickerMarker>,
         now_ms: u64,
+        unix: u64,
         out: &mut Vec<Observation>,
     ) {
         for marker in std::mem::take(pending) {
-            if marker.event == Marker::Close && self.opened_at.is_none() {
+            self.spend.anchor_live(marker.uptime_ms, unix, 0);
+            if let Marker::Spend(spend) = marker.event {
+                self.spend.observe(spend, marker.uptime_ms);
+                continue;
+            }
+            if marker.event == Marker::RewardInit {
+                self.spend
+                    .observe(SpendMarker::RewardInit, marker.uptime_ms);
+            }
+            if matches!(marker.event, Marker::Close | Marker::RewardInit)
+                && self.opened_at.is_none()
+            {
                 continue;
             }
             // An unrelated map visit must not hide a later EE-only picker cue.
@@ -164,7 +205,7 @@ impl PickerLog {
                 self.echoes.pop_front();
             }
             self.echoes
-                .push_back((now_ms, marker.event, marker.uptime_ms));
+                .push_back((now_ms, marker.event.clone(), marker.uptime_ms));
             self.observe(
                 marker.event,
                 LogStamp {
@@ -179,7 +220,15 @@ impl PickerLog {
     }
 
     fn observe(&mut self, marker: Marker, at: LogStamp, now_ms: u64, out: &mut Vec<Observation>) {
+        if let Marker::Spend(spend) = marker {
+            self.spend.observe(spend, at.uptime_ms);
+            return;
+        }
+        if matches!(marker, Marker::Mission(_) | Marker::Map) {
+            self.spend.observe(SpendMarker::Reset, at.uptime_ms);
+        }
         let event = match marker {
+            Marker::Spend(_) => unreachable!(),
             Marker::Mission(era) => {
                 self.mission = if at.stale_ms <= MAX_STALE_MS {
                     era
@@ -198,7 +247,7 @@ impl PickerLog {
                 self.reward_closed_at = None;
                 RelicPickerEvent::Closed
             }
-            Marker::Close => RelicPickerEvent::Closed,
+            Marker::Close | Marker::RewardInit => RelicPickerEvent::Closed,
             Marker::Open => {
                 if self
                     .opened_at
@@ -212,7 +261,14 @@ impl PickerLog {
                     .take()
                     .is_some_and(|closed| now_ms.saturating_sub(closed) <= ROUND_PICKER_WINDOW_MS);
                 match (self.mission, recent_reward) {
-                    (Some(era), true) => RelicPickerEvent::RoundOpened(era),
+                    (Some(era), true) => {
+                        let spends = self.spend.spends();
+                        if spends.is_empty() {
+                            RelicPickerEvent::RoundOpened(era)
+                        } else {
+                            RelicPickerEvent::RoundOpenedWithSpends { era, spends }
+                        }
+                    }
                     _ => RelicPickerEvent::Opened,
                 }
             }
@@ -318,10 +374,30 @@ mod tests {
     #[test]
     fn adoption_folds_mission_and_map_without_opening_picker() {
         let mut picker = PickerLog::default();
-        picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n12.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
+        picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n12.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n", 0);
         assert_eq!(picker.mission, Some(FissureEra::Axi));
         assert!(picker.opened_at.is_none());
-        picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n");
+        picker.adopt_mission(b"10.000 Script [Info]: ProceduralLevel.lua: Got Mission: Axi Fissure difficulty: 2\n11.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter\n", 0);
         assert_eq!(picker.mission, None);
+    }
+    #[test]
+    fn adoption_replays_confirmed_spend_without_replaying_picker() {
+        let mut picker = PickerLog::default();
+        let tail = b"15853.172 Script [Info]: ProceduralLevel.lua: Got Mission: Lith Fissure difficulty: 1\n19112.572 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Lith R2 Relic [RADIANT] for this mission? further text)\n19113.689 Script [Info]: Dialog.lua: SendResult_MENU_SELECT\n19119.240 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n19336.047 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n19336.203 Sys [Info]: VoidProjections: local player gets reward /Lotus/Types/SomeReward\n";
+        picker.adopt_mission(tail, 1_000_000);
+        assert!(picker.opened_at.is_none());
+        let mut out = Vec::new();
+        let close = PickerMarker::parse(
+            "19351.237 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+        )
+        .unwrap();
+        let open = PickerMarker::parse(
+            "19351.262 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+        )
+        .unwrap();
+        picker.proton(&mut vec![close, open], 100, 1_019_351, &mut out);
+        assert!(
+            matches!(out.last(), Some(Observation::RelicPicker { event: RelicPickerEvent::RoundOpenedWithSpends { era: FissureEra::Lith, spends }, .. }) if spends.len() == 1 && spends[0].name == "Lith R2" && spends[0].consumed_unix == 1_019_336)
+        );
     }
 }

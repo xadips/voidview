@@ -374,7 +374,9 @@ fn step_session(
             session.riven_echoes.clear();
             session.wine_wide.clear();
             session.kiosk_proton = false;
-            session.picker.proton_replaced();
+            if prior_identity.is_some() {
+                session.picker.proton_replaced();
+            }
         }
         for line in complete_lines(&chunk.bytes) {
             let record = std::str::from_utf8(line).ok().and_then(proton::parse);
@@ -525,7 +527,7 @@ fn adopt_current_mission(session: &mut Session, candidate: &Candidate) {
     if observed_unix.abs_diff(session.attached_unix) > 120 {
         return;
     }
-    session.picker.adopt_mission(current);
+    session.picker.adopt_mission(current, started);
 }
 
 /// A kiosk already on screen when the monitor attached left its open marker in the past. Fold
@@ -601,7 +603,9 @@ fn reset_for_uptime_restart(
     session.kiosk_proton = false;
     let at = session.stamp(0);
     session.picker.reset(at, out);
-    session.picker.proton(&mut pending.picker, now.mono_ms, out);
+    session
+        .picker
+        .proton(&mut pending.picker, now.mono_ms, now.unix_secs, out);
 }
 
 struct PendingProton {
@@ -639,7 +643,9 @@ fn read_lines(
         session.proton.discard_pending();
     }
     if restart_at.is_none() {
-        session.picker.proton(&mut pending.picker, now.mono_ms, out);
+        session
+            .picker
+            .proton(&mut pending.picker, now.mono_ms, now.unix_secs, out);
     }
     select_realtime_authority(session, &pending.riven);
     let mut alignments = 0;
@@ -729,7 +735,9 @@ fn read_lines(
             );
         }
         if !pre_restart {
-            session.picker.ee(&text, at, now.mono_ms, out);
+            session
+                .picker
+                .ee(&text, at, now.mono_ms, now.unix_secs, out);
         }
         if !session.kiosk_proton {
             for event in session.kiosk.observe_line(&text) {

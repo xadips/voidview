@@ -62,6 +62,7 @@ pub struct RelicPickerCue {
     pub observed_at: Option<std::time::Instant>,
     pub source: runtime_api::LogSource,
     pub mission_era: Option<runtime_api::FissureEra>,
+    pub spends: std::sync::Arc<[runtime_api::RelicPickerSpend]>,
 }
 
 /// A correlated chat preview visit; close and replacement advance the sequence.

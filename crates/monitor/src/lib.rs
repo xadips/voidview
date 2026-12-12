@@ -18,6 +18,7 @@ pub mod lines;
 #[cfg(not(feature = "test-support"))]
 mod lines;
 mod picker_log;
+mod picker_spend;
 #[cfg(feature = "test-support")]
 pub mod process;
 #[cfg(not(feature = "test-support"))]

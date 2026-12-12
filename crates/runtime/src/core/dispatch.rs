@@ -44,6 +44,7 @@ fn relic_picker_cue(
     sequence: &mut u64,
     cue: Option<runtime_api::LogStamp>,
     mission_era: Option<runtime_api::FissureEra>,
+    spends: Arc<[runtime_api::RelicPickerSpend]>,
 ) -> SliceUpdate {
     *sequence = sequence.wrapping_add(1);
     SliceUpdate::RelicPicker(Arc::new(RelicPickerCue {
@@ -51,6 +52,7 @@ fn relic_picker_cue(
         observed_at: cue.map(|at| at.observed_at.unwrap_or_else(Instant::now)),
         source: cue.map(|at| at.source).unwrap_or_default(),
         mission_era,
+        spends,
     }))
 }
 
@@ -68,7 +70,7 @@ impl Core {
     }
 
     fn invalidate_relic_picker(&mut self) {
-        let picker = relic_picker_cue(&mut self.relic_picker_sequence, None, None);
+        let picker = relic_picker_cue(&mut self.relic_picker_sequence, None, None, Arc::default());
         self.hub.publish([picker]);
     }
 
@@ -332,10 +334,15 @@ impl Core {
                 );
             }
             Observation::RelicPicker { event, at } => {
-                let (open, mission_era) = match event {
-                    runtime_api::RelicPickerEvent::Opened => (true, None),
-                    runtime_api::RelicPickerEvent::RoundOpened(era) => (true, Some(era)),
-                    runtime_api::RelicPickerEvent::Closed => (false, None),
+                let (open, mission_era, spends) = match event {
+                    runtime_api::RelicPickerEvent::Opened => (true, None, Arc::default()),
+                    runtime_api::RelicPickerEvent::RoundOpened(era) => {
+                        (true, Some(era), Arc::default())
+                    }
+                    runtime_api::RelicPickerEvent::RoundOpenedWithSpends { era, spends } => {
+                        (true, Some(era), spends)
+                    }
+                    runtime_api::RelicPickerEvent::Closed => (false, None, Arc::default()),
                 };
                 // Buffered EE.log can arrive seconds late. The screen still has to verify it.
                 if ctx.policy().acquire_inventory && (!open || at.stale_ms <= 10_000) {
@@ -343,6 +350,7 @@ impl Core {
                         &mut self.relic_picker_sequence,
                         open.then_some(at),
                         mission_era,
+                        spends,
                     ));
                 }
             }

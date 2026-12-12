@@ -272,12 +272,24 @@ pub enum FissureEra {
     Vanguard,
 }
 
+/// A locally consumed relic, timestamped in the game session.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RelicPickerSpend {
+    pub name: String,
+    pub refinement: &'static str,
+    pub consumed_unix: u64,
+}
+
 /// A log cue for the mission's relic selection screen. Pixels verify the picker.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RelicPickerEvent {
     Opened,
     /// A picker opened immediately after an in-mission reward screen.
     RoundOpened(FissureEra),
+    RoundOpenedWithSpends {
+        era: FissureEra,
+        spends: Arc<[RelicPickerSpend]>,
+    },
     Closed,
 }
 

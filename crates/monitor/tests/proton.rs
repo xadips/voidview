@@ -1153,7 +1153,7 @@ fn endless_round_uses_current_mission_era_and_clears_on_map() {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(got, expected.iter().copied().collect::<Vec<_>>(), "{line}");
+            assert_eq!(got, expected.iter().cloned().collect::<Vec<_>>(), "{line}");
             if with_proton {
                 world.append(&ee, format!("{line}\n").as_bytes());
                 assert!(
