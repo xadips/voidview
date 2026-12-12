@@ -1,5 +1,5 @@
 //! Read-only selling candidates from current inventory evidence and public market identities.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use warframe_acquisition::{CatalogIndex, CraftCatalog, PriceTable};
@@ -392,20 +392,15 @@ pub(crate) fn start_set_fetch(
     let Some(items) = state.items.clone() else {
         return;
     };
-    let visible: HashSet<_> = state
-        .published
-        .iter()
-        .flat_map(|slice| slice.rows.iter())
-        .filter(|row| row.set != SetEvidence::None)
-        .map(|row| row.listing_id.as_str())
-        .collect();
-    let mut candidates: Vec<_> = state
+    // Candidates are sorted by public slug during discovery. Keep that order so
+    // request timing and interrupted batches do not reveal inventory holdings.
+    let candidates: Vec<_> = state
         .set_candidates
         .iter()
         .filter(|(id, _)| !state.set_details.contains_key(id))
+        .take(16)
+        .cloned()
         .collect();
-    candidates.sort_by_key(|(id, slug)| (!visible.contains(id.as_str()), slug));
-    let candidates: Vec<_> = candidates.into_iter().take(16).cloned().collect();
     if candidates.is_empty() {
         return;
     }
