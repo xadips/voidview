@@ -467,7 +467,7 @@ pub const COLLECTION_CHECKS: [Check; 8] = [
     Check {
         id: "collection_helper_prices",
         title: "Mastery Helper online part prices",
-        hint: "Sort by Missing parts cost before opening cards. Compare cached estimates with missing tradable parts and owned or pending quantities, including a two-copy requirement where available. Open a part and confirm the ranking stays stable; compare its live PC, crossplay-off quote with warframe.market sellers, including minimum lot, stock and age. Check the separate whole-set quote, no-ask and unavailable or stale states where observable, and that closing the Helper stops loading. Mark UNVERIFIED if comparison is unavailable; do not put item names, quantities or prices in notes.",
+        hint: "Sort by Missing parts cost before opening cards. Compare cached estimates with missing tradable parts and owned or pending quantities, including a two-copy requirement where available. Open a part and confirm the ranking stays stable; compare its live PC, crossplay-on quote with warframe.market sellers, including minimum lot, stock and age. Check the separate whole-set quote, no-ask and unavailable or stale states where observable, and that closing the Helper stops loading. Mark UNVERIFIED if comparison is unavailable; do not put item names, quantities or prices in notes.",
     },
     Check {
         id: "collection_mastery",

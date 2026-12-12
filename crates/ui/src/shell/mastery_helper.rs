@@ -447,8 +447,8 @@ fn card(
                 .as_ref()
                 .is_some_and(|parts| parts.iter().any(|part| part.tradable)),
             label: "Whole set · price when visible".into(),
-            detail: "PC, crossplay off".into(),
-            accessible: "Whole set: price when visible; PC, crossplay off".into(),
+            detail: "PC, crossplay on".into(),
+            accessible: "Whole set: price when visible; PC, crossplay on".into(),
         }])),
         ..Default::default()
     }

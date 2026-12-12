@@ -120,8 +120,8 @@ pub(super) fn part_card(
         quote: ModelRc::new(VecModel::from(vec![MasteryHelperPrice {
             visible: part.tradable,
             label: "Price when visible".into(),
-            detail: "PC, crossplay off".into(),
-            accessible: format!("{}: price when visible; PC, crossplay off", part.name).into(),
+            detail: "PC, crossplay on".into(),
+            accessible: format!("{}: price when visible; PC, crossplay on", part.name).into(),
         }])),
         artwork: empty_artwork(),
         route_badge: badge.into(),

@@ -150,8 +150,15 @@ impl MarketPriceSource for WarframeMarketHttp {
 
 #[cfg(feature = "live")]
 impl WarframeMarketHttp {
+    fn public_order_request(&self, url: &str) -> reqwest::blocking::RequestBuilder {
+        self.client
+            .get(url)
+            .header("Platform", "pc")
+            .header("Crossplay", "true")
+    }
+
     fn lowest_sell_at(&self, url: &str, subtype: Option<&str>) -> PriceLookup {
-        let Ok(response) = self.client.get(url).send() else {
+        let Ok(response) = self.public_order_request(url).send() else {
             return PriceLookup::Unavailable;
         };
         if response.status().is_redirection() {
@@ -277,6 +284,18 @@ mod tests {
             crate::test_http::assert_defaults(|url| market.lowest_sell_at(url, None)),
             super::PriceLookup::Unavailable
         );
+    }
+
+    #[test]
+    #[cfg(feature = "live")]
+    fn reward_quotes_request_crossplay_and_preserve_subtype() {
+        let market = super::WarframeMarketHttp::new().unwrap();
+        let url = "https://api.warframe.market/v2/orders/item/axi_a1_relic/top?subtype=radiant";
+        let request = market.public_order_request(url).build().unwrap();
+        assert_eq!(request.url().as_str(), url);
+        assert_eq!(request.headers()["platform"], "pc");
+        assert_eq!(request.headers()["crossplay"], "true");
+        assert!(!request.headers().contains_key("authorization"));
     }
 
     use super::slug_and_subtype;

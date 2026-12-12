@@ -202,7 +202,7 @@ fn present(
     let (label, detail) = if !selected.contains(key) {
         (
             format!("{prefix}Price not loaded"),
-            "PC, crossplay off · too many parts on this page".to_owned(),
+            "PC, crossplay on · too many parts on this page".to_owned(),
         )
     } else if let Some(item) = quotes.get(key) {
         let expired = item
@@ -228,7 +228,7 @@ fn present(
                 (
                     format!("{prefix}{stale}{approx}{value}p each"),
                     format!(
-                        "PC, crossplay off · {}p / {} · {} in stock · {}",
+                        "PC, crossplay on · {}p / {} · {} in stock · {}",
                         quote.platinum,
                         quote.per_trade,
                         quote.stock,
@@ -238,21 +238,21 @@ fn present(
             }
             (QuoteStatus::NoSellers, _) if !expired => (
                 format!("{prefix}No online asks"),
-                format!("PC, crossplay off · checked {}", age(item.fetched_at, now)),
+                format!("PC, crossplay on · checked {}", age(item.fetched_at, now)),
             ),
             (QuoteStatus::Unavailable, _) => (
                 format!("{prefix}Price unavailable"),
-                "PC, crossplay off · retry pending".to_owned(),
+                "PC, crossplay on · retry pending".to_owned(),
             ),
             _ => (
                 format!("{prefix}Checking price"),
-                "PC, crossplay off · online sellers".to_owned(),
+                "PC, crossplay on · online sellers".to_owned(),
             ),
         }
     } else {
         (
             format!("{prefix}Checking price"),
-            "PC, crossplay off · online sellers".to_owned(),
+            "PC, crossplay on · online sellers".to_owned(),
         )
     };
     MasteryHelperPrice {
@@ -288,7 +288,7 @@ mod tests {
         let quotes = [(&key, &item)].into_iter().collect();
         let price = present("Part", &key, &selected, &quotes, Some(190));
         assert_eq!(price.label, "Live · ≈1.17p each");
-        assert!(price.accessible.contains("PC, crossplay off"));
+        assert!(price.accessible.contains("PC, crossplay on"));
         assert!(price.detail.contains("7p / 6 · 12 in stock · 1m ago"));
         let stale = present("Part", &key, &selected, &quotes, Some(500));
         assert!(stale.label.starts_with("Stale"));

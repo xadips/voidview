@@ -170,7 +170,7 @@ fn visible_and_expanded_prices_preserve_models_and_withdraw() {
             .row_data(0)
             .unwrap()
             .accessible
-            .contains("PC, crossplay off")
+            .contains("PC, crossplay on")
     );
 
     ui.invoke_mastery_helper_search("".into());

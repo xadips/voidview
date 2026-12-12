@@ -94,6 +94,9 @@ impl MarketHttp {
             Method::Patch => client.patch(&request.url),
             Method::Delete => client.delete(&request.url),
         };
+        if is_crossplay_public_book(&request) {
+            builder = builder.header("Platform", "pc").header("Crossplay", "true");
+        }
         if let Some(header) = authorization_header(request.token.as_ref(), &request.url)? {
             builder = builder.header(reqwest::header::AUTHORIZATION, header);
         }
@@ -215,6 +218,29 @@ impl MarketTransport for MarketHttp {
     }
 }
 
+// These headers apply only to the anonymous public order-book endpoint.
+fn is_crossplay_public_book(request: &MarketRequest) -> bool {
+    if request.method != Method::Get || request.token.is_some() {
+        return false;
+    }
+    let Ok(url) = reqwest::Url::parse(&request.url) else {
+        return false;
+    };
+    if url.scheme() != "https"
+        || url.host_str() != Some("api.warframe.market")
+        || url.port_or_known_default() != Some(443)
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return false;
+    }
+    let Some(segments) = url.path_segments() else {
+        return false;
+    };
+    let segments: Vec<_> = segments.collect();
+    matches!(segments.as_slice(), ["v2", "orders", "itemId", id, "top"] if !id.is_empty())
+}
+
 /// Label the credential with the scheme the route being called expects.
 ///
 /// One token authenticates both versions, but under different names: v1 issued it and calls it
@@ -300,6 +326,51 @@ mod tests {
 
     fn loopback_transport(pacer: RequestPacer) -> MarketHttp {
         MarketHttp::with_clients(pacer, &|client| Ok(client.no_proxy())).unwrap()
+    }
+
+    #[test]
+    fn public_books_request_crossplay_without_affecting_other_routes() {
+        let client = net::async_client_builder().build().unwrap();
+        let top = "https://api.warframe.market/v2/orders/itemId/abc/top?rank=3&subtype=blueprint";
+        let request = |url: &str, method, token| MarketRequest {
+            method,
+            url: url.into(),
+            token,
+            body: None,
+        };
+        let built = MarketHttp::build_request(&client, request(top, Method::Get, None)).unwrap();
+        assert_eq!(built.url().as_str(), top);
+        assert_eq!(built.headers()["platform"], "pc");
+        assert_eq!(built.headers()["crossplay"], "true");
+        assert!(!built.headers().contains_key("authorization"));
+        for request in [
+            request(top, Method::Get, Some(MarketToken::new("test".into()))),
+            request(top, Method::Post, None),
+            request(
+                "https://api.warframe.market/v2/orders/itemId/abc",
+                Method::Get,
+                None,
+            ),
+            request(
+                "https://api.warframe.market/v2/orders/itemId/abc/top/extra",
+                Method::Get,
+                None,
+            ),
+            request(
+                "https://api.warframe.market:444/v2/orders/itemId/abc/top",
+                Method::Get,
+                None,
+            ),
+            request(
+                "https://example.com/v2/orders/itemId/abc/top",
+                Method::Get,
+                None,
+            ),
+        ] {
+            let built = MarketHttp::build_request(&client, request).unwrap();
+            assert!(!built.headers().contains_key("platform"));
+            assert!(!built.headers().contains_key("crossplay"));
+        }
     }
 
     #[test]

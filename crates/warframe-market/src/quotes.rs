@@ -126,7 +126,7 @@ struct User {
     ingame_name: Option<String>,
 }
 
-/// Fetch the top orders of both sides in one anonymous request using the API PC default scope.
+/// Fetch the top orders of both sides in one anonymous request for PC with cross-play enabled.
 pub fn public_order_book(
     transport: &dyn MarketTransport,
     listing: &Listing<'_>,

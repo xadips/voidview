@@ -308,7 +308,7 @@ LIVE CHECK: collection (native Hyprland, online then offline)
      and confirm Companion withdraws counts. Mark `foundry_relics` UNVERIFIED without a suitable example.
      Sort by Missing parts cost before opening cards. Compare cached estimates with missing
      tradable parts and owned or pending quantities, including a two-copy requirement if available.
-     Expand a tradable part and check ranking stays stable; compare its live PC, crossplay-off
+     Expand a tradable part and check ranking stays stable; compare its live PC, crossplay-on
      online ask, lot, stock and age with warframe.market. Check the separate whole-set quote. Mark
      `collection_helper_prices` UNVERIFIED if a comparison is unavailable; leave notes blank.
   2. Close the app, disconnect internet, then run the same binary command again. Open COLLECTION and
