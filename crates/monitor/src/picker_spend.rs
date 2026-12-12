@@ -49,15 +49,18 @@ impl SpendMarker {
                 return Some(Self::OtherDialog);
             };
             let mut words = name.split(' ');
+            let era = words.next();
             let valid_era = matches!(
-                words.next(),
+                era,
                 Some("Lith" | "Meso" | "Neo" | "Axi" | "Requiem" | "Vanguard")
             );
             let valid_code = words.next().is_some_and(|code| {
                 let b = code.as_bytes();
-                (2..=4).contains(&b.len())
+                ((2..=4).contains(&b.len())
                     && b[0].is_ascii_uppercase()
-                    && b[1..].iter().all(u8::is_ascii_digit)
+                    && b[1..].iter().all(u8::is_ascii_digit))
+                    || (era == Some("Requiem")
+                        && matches!(code, "I" | "II" | "III" | "IV" | "Eterna"))
             });
             let refinement = match refinement {
                 "INTACT" => "Intact",
@@ -207,7 +210,7 @@ mod tests {
                 log.observe(marker, Some(uptime));
             }
         }
-        // The reward is slightly over five seconds after initialization in this cadence.
+        // The local reward follows the genuine initialization by 156 ms.
         assert_eq!(
             log.spends().as_ref(),
             &[RelicPickerSpend {
@@ -243,5 +246,21 @@ mod tests {
             SpendMarker::parse("Sys [Info]: VoidProjections: another player gets reward /Lotus/A")
                 .is_none()
         );
+    }
+    #[test]
+    fn requiem_codes_are_parsed_only_for_requiem() {
+        for code in ["I", "II", "III", "IV", "Eterna"] {
+            let line = format!(
+                "Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Requiem {code} Relic [RADIANT] for this mission?)"
+            );
+            assert_eq!(
+                SpendMarker::parse(&line),
+                Some(SpendMarker::Equip(format!("Requiem {code}"), "Radiant"))
+            );
+            let other = line.replace("Requiem", "Lith");
+            assert_eq!(SpendMarker::parse(&other), Some(SpendMarker::OtherDialog));
+        }
+        let invalid = "Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Requiem V Relic [RADIANT] for this mission?)";
+        assert_eq!(SpendMarker::parse(invalid), Some(SpendMarker::OtherDialog));
     }
 }

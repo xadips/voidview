@@ -499,8 +499,8 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
     ));
 }
 
-/// Recover the mission type only from a log whose latest engine uptime agrees with its session
-/// clock and the attachment time. Picker and reward events are never replayed.
+/// Recover mission and relic-spend context from a validated current-session log.
+/// No picker or reward UI events are replayed.
 fn adopt_current_mission(session: &mut Session, candidate: &Candidate) {
     let modified = candidate
         .modified
@@ -733,8 +733,6 @@ fn read_lines(
                 &mut riven_alignments,
                 out,
             );
-        }
-        if !pre_restart {
             session
                 .picker
                 .ee(&text, at, now.mono_ms, now.unix_secs, out);
