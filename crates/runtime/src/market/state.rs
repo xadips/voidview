@@ -697,6 +697,7 @@ mod input_generation_tests {
         let mut sets = Arc::new(HashMap::new());
         let inputs = |sets: &Arc<crate::selling::SetDetails>| Inputs {
             link: LinkState::Unlinked,
+            verified: false,
             rows: None,
             observed: None,
             orders: None,
