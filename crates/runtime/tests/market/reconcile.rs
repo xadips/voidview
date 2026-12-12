@@ -242,3 +242,51 @@ fn exact_ranked_and_buy_holdings_are_projected_independently() {
     assert_eq!(h.orders()[0].owned, Some(3));
     assert!(!h.orders()[0].can_add_lot);
 }
+
+#[test]
+fn rank_specific_owned_counts_survive_a_newer_order_and_saved_inventory() {
+    let mut unranked = sell("000000000000000000000001", MOD_ID, 1);
+    unranked.rank = Some(0);
+    unranked.updated = Some("2026-08-01T10:00:00Z");
+    let mut maxed = sell("000000000000000000000002", MOD_ID, 1);
+    maxed.rank = Some(3);
+    maxed.updated = unranked.updated;
+    let mut unranked_holding = held(MOD_PATH, 3, None);
+    unranked_holding.equipped = Some(0);
+    let mut maxed_holding = held(MOD_PATH, 1, Some(3));
+    maxed_holding.max_rank = Some(3);
+    maxed_holding.equipped = Some(1);
+    let mut h = world().rows(vec![unranked_holding, maxed_holding]).build();
+    h.net.script(
+        "GET /v2/items",
+        ok(&ITEMS.replace("\"maxRank\":5", "\"maxRank\":3")),
+    );
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[unranked, maxed])));
+    assert_eq!(h.refresh(), Outcome::Done);
+
+    let orders = h.orders();
+    assert_eq!(orders[0].display_owned, Some(3));
+    assert_eq!(orders[1].display_owned, Some(1));
+    assert!(orders.iter().all(|order| order.owned.is_none()));
+    assert!(orders.iter().all(|order| order.owned_saved));
+    assert!(orders.iter().all(|order| !order.can_add_lot));
+    assert!(
+        orders
+            .iter()
+            .all(|order| order.status == OrderStatus::Unverifiable)
+    );
+
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    let orders = h.orders();
+    assert_eq!(orders[0].display_owned, Some(3));
+    assert_eq!(orders[1].display_owned, Some(1));
+    assert!(orders.iter().all(|order| order.owned.is_none()));
+    assert!(orders.iter().all(|order| !order.owned_saved));
+    assert!(orders.iter().all(|order| !order.can_add_lot));
+    assert!(
+        orders
+            .iter()
+            .all(|order| order.status == OrderStatus::Unverifiable)
+    );
+}

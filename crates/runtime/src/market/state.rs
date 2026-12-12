@@ -29,6 +29,7 @@ pub(super) struct ConnectGate {
 /// pointer match cannot be a different value at a reused address.
 pub(super) struct Inputs {
     pub(super) link: LinkState,
+    pub(super) verified: bool,
     pub(super) rows: Option<Arc<[CollectionRow]>>,
     pub(super) observed: Option<SnapshotInstant>,
     pub(super) orders: Option<Arc<[MarketOrder]>>,
@@ -42,6 +43,7 @@ impl Inputs {
             same_arc(a.as_ref(), b.as_ref())
         }
         self.link == other.link
+            && self.verified == other.verified
             && self.observed == other.observed
             && arcs(&self.rows, &other.rows)
             && arcs(&self.orders, &other.orders)
@@ -399,6 +401,7 @@ impl MarketState {
     pub(super) fn reconcile(
         &mut self,
         holdings: Holdings<'_>,
+        can_display_inventory: bool,
         evidence: bool,
         sets: &Arc<crate::selling::SetDetails>,
     ) {
@@ -406,10 +409,11 @@ impl MarketState {
         self.refresh_item_options(items.as_ref());
         let inputs = Inputs {
             link: self.link,
-            rows: evidence.then(|| Arc::clone(holdings.rows)),
+            verified: evidence,
+            rows: can_display_inventory.then(|| Arc::clone(holdings.rows)),
             observed: holdings
                 .snapshot
-                .filter(|_| evidence)
+                .filter(|_| can_display_inventory)
                 .map(local_store::SnapshotMeta::observed_at),
             orders: self.orders.clone(),
             items,
@@ -424,6 +428,12 @@ impl MarketState {
         }
         let rows: &[CollectionRow] = if evidence { holdings.rows } else { &[] };
         let snapshot = holdings.snapshot.filter(|_| evidence);
+        let display_rows: &[CollectionRow] =
+            if evidence || can_display_inventory && holdings.snapshot.is_some() {
+                holdings.rows
+            } else {
+                &[]
+            };
         self.reconciled = match (&inputs.orders, &inputs.items) {
             (Some(orders), Some(items)) => reconcile_orders(orders, items, rows, snapshot).into(),
             _ => Arc::default(),
@@ -435,7 +445,7 @@ impl MarketState {
                 .map(|entry| order_row(entry, items))
                 .collect();
             for row in &mut projected {
-                let mut exact = rows.iter().filter(|held| {
+                let mut exact = display_rows.iter().filter(|held| {
                     items.holding_listing(&held.id).is_some_and(|listing| {
                         listing.item_id == row.item_id
                             && listing.rank == row.rank
@@ -448,19 +458,23 @@ impl MarketState {
                         row.row_id = Some(held.id.clone());
                         row.category = held.category;
                         row.image_name = held.image_name.clone();
-                        if evidence
-                            && row.comparison_supported
-                            && snapshot
-                                .zip(row.updated_at)
-                                .is_some_and(|(snapshot, updated)| {
-                                    snapshot.observed_at().unix_seconds() > updated
-                                })
-                        {
-                            row.owned = Some(held.quantity);
+                        if row.comparison_supported && holdings.snapshot.is_some() {
+                            row.display_owned = Some(held.quantity);
+                            row.owned_saved = !evidence;
+                            if evidence
+                                && snapshot.zip(row.updated_at).is_some_and(
+                                    |(snapshot, updated)| {
+                                        snapshot.observed_at().unix_seconds() > updated
+                                    },
+                                )
+                            {
+                                row.owned = Some(held.quantity);
+                            }
                         }
                     } else if evidence && row.status == OrderStatus::Missing && row.row_id.is_some()
                     {
                         row.owned = Some(0);
+                        row.display_owned = Some(0);
                     }
                 }
             }

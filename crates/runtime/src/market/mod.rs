@@ -170,6 +170,10 @@ pub struct OrderRow {
     pub comparison_supported: bool,
     /// Exact owned copies when verified by a current inventory snapshot.
     pub owned: Option<u32>,
+    /// Exact owned copies in the most recent available inventory snapshot, for display.
+    pub display_owned: Option<u32>,
+    /// The displayed count comes from saved inventory rather than a verified live read.
+    pub owned_saved: bool,
     pub can_add_lot: bool,
     pub category: Option<warframe_domain::Category>,
     pub image_name: Option<String>,
@@ -466,6 +470,8 @@ fn order_row(entry: &ReconciledOrder, items: &warframe_market::MarketItems) -> O
         visible: order.visible,
         comparison_supported: order.comparison_supported,
         owned: None,
+        display_owned: None,
+        owned_saved: false,
         can_add_lot: false,
         category: None,
         image_name: None,
@@ -491,6 +497,7 @@ pub(crate) fn on_derived(
     state.follow_game();
     state.reconcile(
         holdings,
+        policy.acquire_inventory,
         policy.acquire_inventory && holdings.verified,
         sets,
     );

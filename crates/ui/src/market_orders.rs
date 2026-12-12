@@ -163,9 +163,15 @@ impl Row<'_> {
                 row.status,
                 OrderStatus::Missing | OrderStatus::Overshoot { .. }
             );
-        let owned = row.owned.map_or_else(
+        let owned = row.display_owned.map_or_else(
             || "Owned unknown".to_owned(),
-            |owned| format!("{owned} owned"),
+            |owned| {
+                if row.owned_saved {
+                    format!("{owned} owned (saved)")
+                } else {
+                    format!("{owned} owned")
+                }
+            },
         );
         let shortage_detail = if shortage {
             " · verified shortage"
@@ -649,14 +655,17 @@ mod tests {
 
     #[test]
     fn buy_card_reports_verified_or_unknown_stock_without_sell_actions() {
-        for (owned, expected) in [
-            (Some(3), "3 owned"),
-            (Some(0), "0 owned"),
-            (None, "Owned unknown"),
+        for (owned, saved, expected) in [
+            (Some(3), false, "3 owned"),
+            (Some(3), true, "3 owned (saved)"),
+            (Some(0), false, "0 owned"),
+            (None, false, "Owned unknown"),
         ] {
             let order = OrderRow {
                 side: OrderSide::Buy,
                 owned,
+                display_owned: owned,
+                owned_saved: saved,
                 quantity: 1,
                 per_trade: 1,
                 ..Default::default()
