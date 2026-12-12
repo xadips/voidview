@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+mod ambassador;
+
 use serde::Deserialize;
 
 use crate::{API_V2, MarketError, MarketRequest, MarketTransport, Method};
@@ -279,6 +281,11 @@ impl MarketItems {
             // nothing's listing, not the unranked stack's.
             Some((path, suffix)) => (path, Some(suffix.parse::<u32>().ok()?)),
         };
+        if row_rank.is_none()
+            && let Some(listing) = self.ambassador_holding(path)
+        {
+            return Some(listing);
+        }
         if let Some((item_id, entry)) = self.entry_for_path(path) {
             return entry.listing(item_id, row_rank, at_max);
         }
@@ -309,6 +316,11 @@ impl MarketItems {
             Some((path, rank)) => (path, Some(rank.parse::<u32>().ok()?)),
             None => (id, None),
         };
+        if rank.is_none()
+            && let Some(listing) = self.ambassador_holding(path)
+        {
+            return Some(listing);
+        }
         let (base, tier) =
             refinement_of(path).map_or((path, None), |(base, tier)| (base, Some(tier)));
         let mut matches = self
@@ -482,6 +494,12 @@ impl MarketItems {
 
     /// A distinct, unambiguous public set identity for a catalogue parent.
     pub fn set_listing(&self, path: &str) -> Option<Listing<'_>> {
+        if path == ambassador::ROOT
+            && let Some(listing) = self.set_listing_variant(path, Some("blueprint"))
+            && self.set_slug(listing.item_id) == Some("ambassador_set")
+        {
+            return Some(listing);
+        }
         self.set_listing_variant(path, None)
     }
 
@@ -584,6 +602,9 @@ impl MarketItems {
         rank: Option<u32>,
         subtype: Option<&str>,
     ) -> Option<String> {
+        if let Some(row) = self.ambassador_row(item_id, rank, subtype) {
+            return Some(row);
+        }
         let entry = self.entries.get(item_id)?;
         // Star counts are known only to the sculpture itself; its orders name no row.
         if entry.star_counted {

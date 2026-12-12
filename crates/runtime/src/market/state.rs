@@ -554,6 +554,7 @@ impl MarketState {
                         return None;
                     }
                     let (quantity, components) = super::intents::set_stock(
+                        id,
                         set,
                         rows,
                         &self.rows,

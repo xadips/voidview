@@ -301,6 +301,7 @@ fn refresh_orders(
 type SetStock = (u32, Vec<(String, u32, u32)>);
 
 pub(super) fn set_stock(
+    set_id: &str,
     set: &warframe_market::MarketSet,
     rows: &[crate::collection::CollectionRow],
     orders: &[super::OrderRow],
@@ -309,6 +310,12 @@ pub(super) fn set_stock(
     observed_at: Option<i64>,
 ) -> Option<SetStock> {
     if set.members.is_empty() {
+        return None;
+    }
+    let ambassador = items.set_slug(set_id) == Some("ambassador_set")
+        && items.catalog_path(set_id)
+            == Some("/Lotus/Weapons/Corpus/LongGuns/CrpArSniper/CrpArSniperRifle");
+    if ambassador && !items.ambassador_blueprint_members(set) {
         return None;
     }
     let mut copies = u32::MAX;
@@ -323,7 +330,8 @@ pub(super) fn set_stock(
                 .is_some_and(|listing| {
                     listing.item_id == member.item_id
                         && listing.rank.is_none()
-                        && listing.subtype.is_none()
+                        && (listing.subtype.is_none()
+                            || (ambassador && listing.subtype == Some("blueprint")))
                 })
         });
         let row = matching.next()?;
@@ -383,12 +391,14 @@ pub(super) fn set_commitment(
         if items.set_slug(&order.item_id).is_some() {
             let set = sets.get(&order.item_id)?.as_ref().ok()?;
             if listing.rank.is_none()
-                && listing.subtype.is_none()
                 && let Some(member) = set
                     .members
                     .iter()
                     .find(|member| member.item_id == listing.item_id)
             {
+                if !set_order_matches(order, set, items, listing.subtype) {
+                    return None;
+                }
                 if !order.comparison_supported
                     || order
                         .updated_at
@@ -403,6 +413,28 @@ pub(super) fn set_commitment(
         }
     }
     Some(reserved)
+}
+
+// Only the explicitly verified Ambassador set admits typed component commitments.
+// A different or missing order dimension is unknown, never free stock.
+fn set_order_matches(
+    order: &super::OrderRow,
+    set: &warframe_market::MarketSet,
+    items: &warframe_market::MarketItems,
+    component_subtype: Option<&str>,
+) -> bool {
+    if items.ambassador_blueprint_members(set) {
+        let Some(path) = items.catalog_path(&order.item_id) else {
+            return false;
+        };
+        return items.set_listing(path).is_some_and(|listing| {
+            listing.item_id == order.item_id
+                && listing.subtype == Some("blueprint")
+                && order.subtype.as_deref() == Some("blueprint")
+                && (component_subtype.is_none() || component_subtype == Some("blueprint"))
+        });
+    }
+    order.subtype.is_none() && component_subtype.is_none()
 }
 
 struct StockEvidence<'a> {
@@ -438,6 +470,10 @@ fn available_stock(
         if items.set_slug(&order.item_id).is_some() {
             let set = sets.get(&order.item_id)?.as_ref().ok()?;
             if let Some(member) = set.members.iter().find(|member| member.item_id == item_id) {
+                let subtype = items.holding_listing(row_id)?.subtype;
+                if !set_order_matches(order, set, items, subtype) {
+                    return None;
+                }
                 if !order.comparison_supported
                     || order
                         .updated_at
@@ -631,6 +667,103 @@ mod stock_tests {
     use warframe_market::{MarketItems, MarketSet, SetMember};
 
     #[test]
+    fn ambassador_blueprints_share_set_commitments_without_accepting_crafted_parts() {
+        let data = br#"{"data":[
+          {"id":"set","slug":"ambassador_set","gameRef":"/Lotus/Weapons/Corpus/LongGuns/CrpArSniper/CrpArSniperRifle","tags":["set"],"subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Ambassador Set"}}},
+          {"id":"main","slug":"ambassador_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/CrpArSniperBlueprint","i18n":{"en":{"name":"Blueprint"}}},
+          {"id":"barrel","slug":"ambassador_barrel","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperBarrel","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Barrel"}}},
+          {"id":"receiver","slug":"ambassador_receiver","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperReceiver","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Receiver"}}},
+          {"id":"stock","slug":"ambassador_stock","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperStock","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Stock"}}}
+        ]}"#;
+        let items = MarketItems::from_response(data).unwrap();
+        let set = MarketSet {
+            members: ["main", "barrel", "receiver", "stock"]
+                .into_iter()
+                .map(|id| SetMember {
+                    item_id: id.into(),
+                    quantity: 1,
+                })
+                .collect(),
+        };
+        let sets = [("set".into(), Ok(set.clone()))].into_iter().collect();
+        let paths = [
+            "/Lotus/Types/Recipes/Weapons/CrpArSniperBlueprint",
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/AmbassadorBarrelBlueprint",
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/AmbassadorReceiverBlueprint",
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/AmbassadorStockBlueprint",
+        ];
+        let rows: Vec<_> = paths
+            .iter()
+            .map(|path| CollectionRow {
+                id: (*path).into(),
+                quantity: 3,
+                ..Default::default()
+            })
+            .collect();
+        let order = OrderRow {
+            order_id: "order".into(),
+            item_id: "set".into(),
+            side: OrderSide::Sell,
+            subtype: Some("blueprint".into()),
+            quantity: 1,
+            updated_at: Some(1),
+            comparison_supported: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            items
+                .set_listing("/Lotus/Weapons/Corpus/LongGuns/CrpArSniper/CrpArSniperRifle")
+                .unwrap()
+                .subtype,
+            Some("blueprint")
+        );
+        assert_eq!(
+            items.row_of("barrel", None, Some("blueprint")).as_deref(),
+            Some(paths[1])
+        );
+        assert!(items.row_of("barrel", None, Some("crafted")).is_none());
+        assert_eq!(
+            set_stock(
+                "set",
+                &set,
+                &rows,
+                std::slice::from_ref(&order),
+                &items,
+                &sets,
+                Some(2)
+            )
+            .unwrap()
+            .0,
+            2
+        );
+        for row in &rows {
+            assert_eq!(
+                set_commitment(
+                    row,
+                    &rows,
+                    std::slice::from_ref(&order),
+                    &items,
+                    &sets,
+                    Some(2)
+                ),
+                Some(1)
+            );
+        }
+        let wrong_set = MarketSet {
+            members: vec![SetMember {
+                item_id: "main".into(),
+                quantity: 1,
+            }],
+        };
+        assert!(set_stock("set", &wrong_set, &rows, &[], &items, &sets, Some(2)).is_none());
+        let unknown = OrderRow {
+            subtype: Some("crafted".into()),
+            ..order
+        };
+        assert!(set_stock("set", &set, &rows, &[unknown], &items, &sets, Some(2)).is_none());
+    }
+
+    #[test]
     fn set_stock_accounts_for_component_and_set_commitments_and_missing_parts() {
         let items = MarketItems::from_response(br#"{"data":[{"id":"set","slug":"prime_set","gameRef":"/Lotus/Weapon","tags":["set"],"i18n":{"en":{"name":"Prime Set"}}},{"id":"a","gameRef":"/Lotus/A","i18n":{"en":{"name":"Part A"}}},{"id":"b","gameRef":"/Lotus/B","i18n":{"en":{"name":"Part B"}}}]}"#).unwrap();
         let set = MarketSet {
@@ -667,27 +800,38 @@ mod stock_tests {
             order("2", "set", None, 1),
         ];
         assert_eq!(
-            set_stock(&set, &rows, &orders, &items, &sets, Some(2))
+            set_stock("set", &set, &rows, &orders, &items, &sets, Some(2))
                 .unwrap()
                 .0,
             2
         );
-        assert!(set_stock(&set, &rows[..1], &orders, &items, &sets, Some(2)).is_none());
+        assert!(set_stock("set", &set, &rows[..1], &orders, &items, &sets, Some(2)).is_none());
         let zero = vec![row("/Lotus/A", 0), row("/Lotus/B", 6)];
         assert_eq!(
-            set_stock(&set, &zero, &orders, &items, &sets, Some(2))
+            set_stock("set", &set, &zero, &orders, &items, &sets, Some(2))
                 .unwrap()
                 .0,
             0
         );
         let over = vec![order("1", "a", Some("/Lotus/A"), 6)];
         assert_eq!(
-            set_stock(&set, &rows, &over, &items, &sets, Some(2))
+            set_stock("set", &set, &rows, &over, &items, &sets, Some(2))
                 .unwrap()
                 .0,
             0
         );
-        assert!(set_stock(&set, &rows, &orders, &items, &Default::default(), Some(2)).is_none());
+        assert!(
+            set_stock(
+                "set",
+                &set,
+                &rows,
+                &orders,
+                &items,
+                &Default::default(),
+                Some(2)
+            )
+            .is_none()
+        );
     }
     #[test]
     fn add_lot_and_set_commitments_use_exact_set_members() {

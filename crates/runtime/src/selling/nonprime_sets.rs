@@ -7,6 +7,12 @@ use warframe_market::{Listing, MarketError, MarketItems, MarketSet};
 use super::{Inputs, SellingRow, SetComponent, SetEvidence, selling_row};
 use crate::collection::CollectionRow;
 
+const AMBASSADOR_PATH: &str = "/Lotus/Weapons/Corpus/LongGuns/CrpArSniper/CrpArSniperRifle";
+
+fn unsupported_ambassador_variant(path: &str, slug: Option<&str>, variant: Option<&str>) -> bool {
+    path == AMBASSADOR_PATH && slug == Some("ambassador_set") && variant == Some("crafted")
+}
+
 pub(super) fn candidates(
     catalog: &warframe_acquisition::CatalogIndex,
     items: &MarketItems,
@@ -117,6 +123,10 @@ pub(super) fn rows(
             shape.subtypes.iter().map(|s| Some(s.as_str())).collect()
         };
         for variant in variants {
+            // In-game Ambassador components are tradable as blueprints only.
+            if unsupported_ambassador_variant(path, items.set_slug(id), variant) {
+                continue;
+            }
             let Some(listing) = items.set_listing_variant(path, variant) else {
                 continue;
             };
@@ -144,10 +154,17 @@ pub(super) fn rows(
                     || details.get(id).is_some_and(Result::is_err),
             );
             let base = CollectionRow {
-                id: variant.map_or_else(
-                    || format!("{path}#set"),
-                    |variant| format!("{path}#set:{variant}"),
-                ),
+                id: if items
+                    .set_listing(path)
+                    .is_some_and(|default| default.item_id == id && default.subtype == variant)
+                {
+                    format!("{path}#set")
+                } else {
+                    variant.map_or_else(
+                        || format!("{path}#set"),
+                        |variant| format!("{path}#set:{variant}"),
+                    )
+                },
                 name: items.name(id).unwrap_or(&recipe.parent_name).to_owned(),
                 image_name: catalog
                     .resolve(path)
@@ -350,6 +367,78 @@ mod tests {
             details,
             false,
         )
+    }
+
+    #[test]
+    fn ambassador_projects_only_blueprint_set_with_default_identity() {
+        let component = "/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperBarrel";
+        let blueprint = "/Lotus/Types/Recipes/Weapons/WeaponParts/AmbassadorBarrelBlueprint";
+        let catalog_json = format!(
+            r#"[{{"uniqueName":"{AMBASSADOR_PATH}","name":"Ambassador","type":"Rifle","category":"Primary","masterable":true,"components":[{{"uniqueName":"/Lotus/Types/Recipes/Weapons/CrpArSniperBlueprint","name":"Blueprint","tradable":false}},{{"uniqueName":"{component}","name":"Barrel","tradable":false}}]}}]"#
+        );
+        let catalog = Arc::new(CatalogIndex::from_wfcd_json(catalog_json.as_bytes()).unwrap());
+        let craft_json = format!(
+            r#"{{"ExportRecipes":[{{"uniqueName":"{blueprint}","resultType":"{component}","num":1,"consumeOnUse":true,"buildPrice":0,"buildTime":1,"ingredients":[]}}]}}"#
+        );
+        let crafts = Arc::new(CraftCatalog::from_export(craft_json.as_bytes()).unwrap());
+        let items_json = format!(
+            r#"{{"data":[{{"id":"set","slug":"ambassador_set","gameRef":"{AMBASSADOR_PATH}","tags":["set"],"subtypes":["blueprint","crafted"],"i18n":{{"en":{{"name":"Ambassador Set"}}}}}},{{"id":"barrel","slug":"ambassador_barrel","gameRef":"{component}","subtypes":["blueprint","crafted"],"i18n":{{"en":{{"name":"Barrel"}}}}}}]}}"#
+        );
+        let items = MarketItems::from_response(items_json.as_bytes()).unwrap();
+        let held: Arc<[CollectionRow]> = [
+            CollectionRow {
+                id: blueprint.into(),
+                quantity: 1,
+                ..Default::default()
+            },
+            CollectionRow {
+                id: component.into(),
+                quantity: 1,
+                ..Default::default()
+            },
+        ]
+        .into();
+        let details = bundle(&["barrel"]);
+        let projected = rows(
+            &Inputs {
+                rows: &held,
+                catalog: Some(&catalog),
+                crafts: Some(&crafts),
+                prices: None,
+                verified: true,
+                saved_at: None,
+            },
+            &items,
+            &details,
+            false,
+        );
+        assert_eq!(projected.len(), 1);
+        assert_eq!(projected[0].item.id, format!("{AMBASSADOR_PATH}#set"));
+        assert_eq!(projected[0].listing_subtype.as_deref(), Some("blueprint"));
+    }
+
+    #[test]
+    fn ambassador_crafted_components_are_not_tradable() {
+        assert!(unsupported_ambassador_variant(
+            AMBASSADOR_PATH,
+            Some("ambassador_set"),
+            Some("crafted")
+        ));
+        assert!(!unsupported_ambassador_variant(
+            AMBASSADOR_PATH,
+            Some("ambassador_set"),
+            Some("blueprint")
+        ));
+        assert!(!unsupported_ambassador_variant(
+            ROOT,
+            Some("example_set"),
+            Some("crafted")
+        ));
+        assert!(!unsupported_ambassador_variant(
+            AMBASSADOR_PATH,
+            Some("other_set"),
+            Some("crafted")
+        ));
     }
 
     #[test]

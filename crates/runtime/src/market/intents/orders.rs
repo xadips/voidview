@@ -368,6 +368,7 @@ pub(super) fn create_set_order(
         return refused("Set components are not verified");
     };
     let Some((available, _)) = set_stock(
+        listing.item_id,
         set,
         holdings.rows,
         &state.rows,
