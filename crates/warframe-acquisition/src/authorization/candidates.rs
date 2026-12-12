@@ -194,22 +194,12 @@ fn collect_login_candidates(bytes: &[u8], base: u64, output: &mut CandidateAccum
         else {
             continue;
         };
-        if !is_account_id(account) {
+        if !is_account_id(account) || !object_key(bytes, marker_start) {
             continue;
         }
 
-        let search_end = after_account
-            .saturating_add(LOGIN_SEARCH_DISTANCE)
-            .min(bytes.len());
-        let nonce_area = &bytes[after_account..search_end];
-        let Some(relative_nonce_marker) = find_all(nonce_area, LOGIN_NONCE_MARKER).next() else {
-            continue;
-        };
-        let nonce_marker_end = after_account + relative_nonce_marker + LOGIN_NONCE_MARKER.len();
-        let Some(nonce_start) = json_number_start(bytes, nonce_marker_end) else {
-            continue;
-        };
-        let Some(nonce_end) = numeric_value_end(bytes, nonce_start) else {
+        let Some((nonce_start, nonce_end)) = login_nonce_near(bytes, marker_start, after_account)
+        else {
             continue;
         };
         push_candidate(
@@ -220,6 +210,158 @@ fn collect_login_candidates(bytes: &[u8], base: u64, output: &mut CandidateAccum
             base.saturating_add(marker_start as u64),
         );
     }
+}
+
+/// One `"Nonce"` within [`LOGIN_SEARCH_DISTANCE`] of `"id"`, on either side, when no object
+/// boundary separates them. The live login object continues far past these two fields, so the
+/// pair does not require the rest of that object to fit in the window.
+fn login_nonce_near(
+    bytes: &[u8],
+    id_marker_start: usize,
+    after_account: usize,
+) -> Option<(usize, usize)> {
+    let forward_end = after_account
+        .saturating_add(LOGIN_SEARCH_DISTANCE)
+        .min(bytes.len());
+    let backward_start = id_marker_start.saturating_sub(LOGIN_SEARCH_DISTANCE);
+    let forward = nonces_after(bytes, after_account, forward_end);
+    let backward = nonces_before(bytes, backward_start, id_marker_start);
+    match (backward, forward) {
+        (NonceSide::One(bounds), NonceSide::None) => Some(bounds),
+        (NonceSide::None, NonceSide::One(bounds)) => Some(bounds),
+        _ => None,
+    }
+}
+
+enum NonceSide {
+    None,
+    One((usize, usize)),
+    Many,
+}
+
+fn nonces_after(bytes: &[u8], start: usize, end: usize) -> NonceSide {
+    let mut found = NonceSide::None;
+    let mut depth = 0_i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut cursor = start;
+    while cursor < end {
+        let byte = bytes[cursor];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            cursor += 1;
+            continue;
+        }
+        if depth == 0
+            && bytes[cursor..end].starts_with(LOGIN_NONCE_MARKER)
+            && object_key(bytes, cursor)
+            && let Some(bounds) = parse_login_nonce(bytes, cursor)
+        {
+            found = match found {
+                NonceSide::None => NonceSide::One(bounds),
+                _ => NonceSide::Many,
+            };
+            cursor = bounds.1;
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        cursor += 1;
+    }
+    found
+}
+
+fn nonces_before(bytes: &[u8], start: usize, id_marker_start: usize) -> NonceSide {
+    let Some(area) = bytes.get(start..id_marker_start) else {
+        return NonceSide::None;
+    };
+    let mut found = NonceSide::None;
+    for relative in find_all(area, LOGIN_NONCE_MARKER) {
+        let marker = start + relative;
+        if !object_key(bytes, marker) {
+            continue;
+        }
+        let Some(bounds) = parse_login_nonce(bytes, marker) else {
+            continue;
+        };
+        if !reaches_id_in_same_object(bytes, bounds.1, id_marker_start) {
+            continue;
+        }
+        found = match found {
+            NonceSide::None => NonceSide::One(bounds),
+            _ => NonceSide::Many,
+        };
+    }
+    found
+}
+
+fn reaches_id_in_same_object(bytes: &[u8], from: usize, id_marker_start: usize) -> bool {
+    let mut depth = 0_i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut cursor = from;
+    while cursor < id_marker_start {
+        let byte = bytes[cursor];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            cursor += 1;
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        cursor += 1;
+    }
+    depth == 0 && !in_string
+}
+
+fn object_key(bytes: &[u8], marker_start: usize) -> bool {
+    let mut index = marker_start;
+    while index > 0 {
+        index -= 1;
+        match bytes[index] {
+            b' ' | b'\t' | b'\n' | b'\r' => continue,
+            b'{' | b',' => return true,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn parse_login_nonce(bytes: &[u8], marker_start: usize) -> Option<(usize, usize)> {
+    let marker_end = marker_start + LOGIN_NONCE_MARKER.len();
+    let nonce_start = json_number_start(bytes, marker_end)?;
+    let nonce_end = numeric_value_end(bytes, nonce_start)?;
+    Some((nonce_start, nonce_end))
 }
 
 fn push_candidate(
@@ -336,8 +478,8 @@ pub(super) fn confident_or_agreed(
             return Some(Err(AcquisitionError::AuthorizationAmbiguous));
         }
         let conflict = candidates.login.candidates.iter().any(|candidate| {
-            candidate.authorization.account_id() == authorization.account_id()
-                && candidate.authorization.nonce() != authorization.nonce()
+            candidate.authorization.account_id() != authorization.account_id()
+                || candidate.authorization.nonce() != authorization.nonce()
         });
         if conflict {
             return Some(Err(AcquisitionError::AuthorizationAmbiguous));
@@ -388,7 +530,9 @@ pub(crate) fn select_with_coverage(
         if candidates.url.overflowed {
             return Err(AcquisitionError::AuthorizationAmbiguous);
         }
-        return if coverage.complete && coverage.skipped_bytes == 0 {
+        // The client keeps one login object. A finished scan confirms it; pages that return no
+        // bytes are normal and stay in skipped_bytes.
+        return if coverage.complete {
             Ok(candidate.authorization)
         } else {
             Err(AcquisitionError::AuthorizationUnconfirmed)
