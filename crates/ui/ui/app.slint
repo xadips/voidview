@@ -1007,6 +1007,10 @@ export component MainWindow inherits Window {
                                 }
                                 navigate => { inventory-tab.focus-control(); inventory-tab.clicked(); }
                             }
+                            if root.market-linked: Rectangle {
+                                width: 9px; height: 20px; cross-axis-self-alignment: center;
+                                Rectangle { x: 4px; width: 1px; height: parent.height; background: Tokens.rule-bright; }
+                            }
                             if root.market-linked: MarketPresenceControl {
                                 status: root.market-presence-name;
                                 summary: root.market-presence;

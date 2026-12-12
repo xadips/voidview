@@ -83,16 +83,8 @@ export component MarketPresenceControl inherits HorizontalLayout {
     spacing: Tokens.tight;
     alignment: center;
     horizontal-stretch: 0;
-    Rectangle {
-        width: 8px; height: 8px;
-        border-radius: 4px;
-        background: root.status-color(root.status == "In game" ? 2 : root.status == "Online" ? 1 : root.status == "Invisible" ? 3 : 0);
-        cross-axis-self-alignment: center;
-        accessible-role: text;
-        accessible-label: "Current market presence: " + root.status;
-    }
     control := Rectangle {
-        width: 160px; height: 32px;
+        width: 136px; height: 32px;
         border-radius: 3px;
         border-width: 1px;
         border-color: control-focus.has-focus ? Tokens.gold : Tokens.rule-control;
@@ -119,7 +111,15 @@ export component MarketPresenceControl inherits HorizontalLayout {
             TouchArea { clicked => { control-focus.focus(); root.open-menu(); } }
         }
         HorizontalLayout {
-            padding-left: 11px; padding-right: 11px; spacing: 8px;
+            padding-left: 9px; padding-right: 9px; spacing: 6px;
+            Rectangle {
+                width: 8px; height: 8px;
+                border-radius: 4px;
+                background: root.status-color(root.status == "In game" ? 2 : root.status == "Online" ? 1 : root.status == "Invisible" ? 3 : 0);
+                cross-axis-self-alignment: center;
+                accessible-role: text;
+                accessible-label: "Current market presence: " + root.status;
+            }
             Label { text: root.choices[max(0, min(4, root.selected-index))]; tint: root.status-color(root.selected-index); v-align: center; horizontal-stretch: 1; }
             Label { text: "▾"; tint: Tokens.platinum-dim; v-align: center; }
         }

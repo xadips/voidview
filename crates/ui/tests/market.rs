@@ -795,6 +795,36 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert_eq!(fixture.lock().unwrap().writes.last().unwrap().0, "delete");
     assert_eq!(ui.get_market_orders().row_count(), 1);
 
+    ui.window().set_size(slint::PhysicalSize::new(900, 560));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: slint::LogicalSize::new(900.0, 560.0),
+    });
+    shell.pump();
+    let orders_tab = ElementHandle::find_by_accessible_label(ui, "My orders")
+        .next()
+        .unwrap();
+    let presence = ElementHandle::find_by_accessible_label(ui, "Set market presence")
+        .next()
+        .unwrap();
+    let account = ElementHandle::find_by_accessible_label(ui, "Market account")
+        .next()
+        .unwrap();
+    assert!(presence.size().width <= 136.0);
+    assert!(
+        presence.absolute_position().x
+            - (orders_tab.absolute_position().x + orders_tab.size().width)
+            >= 16.0
+    );
+    assert!(
+        presence.absolute_position().x + presence.size().width <= account.absolute_position().x
+    );
+    assert!(account.absolute_position().x + account.size().width <= 900.0);
+    assert!(
+        presence
+            .accessible_description()
+            .unwrap()
+            .contains("Presence:")
+    );
     for (orders, expected) in [(false, "Online"), (true, "In game")] {
         ui.set_market_account_open(false);
         ui.set_market_show_orders(orders);
