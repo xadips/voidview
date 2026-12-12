@@ -254,6 +254,7 @@ impl CollectionState {
         crate::selling::Inputs {
             rows: &self.priced,
             catalog: self.catalog.as_ref(),
+            crafts: self.items.recipes.as_ref().map(|read| &read.index),
             prices: self.items.prices.as_ref(),
             verified: self.live_inventory_verified(),
             saved_at: self.saved_display_at(),

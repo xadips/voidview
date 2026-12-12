@@ -427,6 +427,11 @@ impl MarketItems {
         {
             return Err(MarketError::Malformed);
         }
+        let root = self.entries.get(root_id).ok_or(MarketError::Malformed)?;
+        let typed_root = supports_part_variants(root);
+        if !root.subtypes.is_empty() && !typed_root {
+            return Err(MarketError::Malformed);
+        }
         let mut ids = HashSet::new();
         let mut members = Vec::new();
         let mut root_parts = None;
@@ -449,11 +454,12 @@ impl MarketItems {
                 root_parts = Some(item.set_parts);
             } else {
                 let path = item.game_ref.as_deref().ok_or(MarketError::Malformed)?;
-                if entry.is_set
-                    || self
-                        .holding_listing(path)
-                        .is_none_or(|listing| listing.item_id != item.id)
-                {
+                let listing = if typed_root && supports_part_variants(entry) {
+                    self.component_listing_variant(path, "blueprint")
+                } else {
+                    self.holding_listing(path)
+                };
+                if entry.is_set || listing.is_none_or(|listing| listing.item_id != item.id) {
                     return Err(MarketError::Malformed);
                 }
                 let quantity = item
@@ -476,28 +482,64 @@ impl MarketItems {
 
     /// A distinct, unambiguous public set identity for a catalogue parent.
     pub fn set_listing(&self, path: &str) -> Option<Listing<'_>> {
+        self.set_listing_variant(path, None)
+    }
+
+    /// Resolve a set with a published blueprint or crafted subtype.
+    pub fn set_listing_variant(&self, path: &str, subtype: Option<&str>) -> Option<Listing<'_>> {
         let ids = self.by_path.get(path)?;
-        if ids.iter().any(|id| self.entries[id].name.is_none()) {
+        if ids.iter().any(|id| self.entries[id].name.is_none())
+            || (subtype.is_some() && ids.iter().filter(|id| self.entries[*id].is_set).count() != 1)
+        {
             return None;
         }
         let mut matches = ids.iter().filter_map(|id| {
             let entry = &self.entries[id];
-            if !entry.is_set
-                || entry.star_counted
-                || !entry.subtypes.is_empty()
-                || entry.max_rank.is_some()
-            {
+            if !entry.is_set || entry.star_counted || entry.max_rank.is_some() {
                 return None;
             }
+            let subtype = match subtype {
+                None if entry.subtypes.is_empty() => None,
+                Some(subtype) if supports_part_variants(entry) => Some(
+                    entry
+                        .subtypes
+                        .iter()
+                        .find(|value| value.as_str() == subtype)?
+                        .as_str(),
+                ),
+                _ => return None,
+            };
             Some(Listing {
                 item_id: id,
                 rank: None,
-                subtype: None,
+                subtype,
                 per_trade: entry.bulk_tradable.then_some(1),
             })
         });
         let one = matches.next()?;
         (matches.next().is_none() && self.name(one.item_id).is_some()).then_some(one)
+    }
+
+    /// Resolve a canonical market component path to one of its published part subtypes.
+    pub fn component_listing_variant(&self, path: &str, subtype: &str) -> Option<Listing<'_>> {
+        let (id, entry) = self.entry_for_path(path)?;
+        if entry.name.is_none()
+            || entry.star_counted
+            || entry.max_rank.is_some()
+            || !supports_part_variants(entry)
+        {
+            return None;
+        }
+        let subtype = entry
+            .subtypes
+            .iter()
+            .find(|value| value.as_str() == subtype)?;
+        Some(Listing {
+            item_id: id,
+            rank: None,
+            subtype: Some(subtype),
+            per_trade: entry.bulk_tradable.then_some(1),
+        })
     }
 
     /// Dump records use only the name and dimensions. Ambiguous identities cannot be priced.
@@ -617,6 +659,12 @@ impl MarketItems {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+}
+
+fn supports_part_variants(entry: &ItemEntry) -> bool {
+    entry.subtypes.len() == 2
+        && entry.subtypes.iter().any(|value| value == "blueprint")
+        && entry.subtypes.iter().any(|value| value == "crafted")
 }
 
 impl ItemEntry {

@@ -512,3 +512,79 @@ fn shared_paths_resolve_only_unique_non_set_holdings() {
     assert_eq!(items.listing_for("/Lotus/A#1", true), None);
     assert_eq!(items.listing_for("/Lotus/C#6", true), None);
 }
+
+#[test]
+fn typed_weapon_set_validates_published_blueprint_and_crafted_variants() {
+    let bulk = br#"{"data":[
+      {"id":"set","slug":"weapon_set","gameRef":"/Lotus/Weapon","tags":["set"],"subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Weapon Set"}}},
+      {"id":"part","slug":"weapon_part","gameRef":"/Lotus/Part","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Weapon Part"}}},
+      {"id":"bp","slug":"weapon_blueprint","gameRef":"/Lotus/Bp","i18n":{"en":{"name":"Weapon Blueprint"}}}
+    ]}"#;
+    let details = br#"{"data":{"id":"set","items":[
+      {"id":"set","slug":"weapon_set","gameRef":"/Lotus/Weapon","setRoot":true,"setParts":["set","part","bp"],"tradable":true},
+      {"id":"part","slug":"weapon_part","gameRef":"/Lotus/Part","quantityInSet":2,"tradable":true},
+      {"id":"bp","slug":"weapon_blueprint","gameRef":"/Lotus/Bp","quantityInSet":1,"tradable":true}
+    ]}}"#;
+    let items = MarketItems::from_response(bulk).unwrap();
+    assert!(items.set_listing("/Lotus/Weapon").is_none());
+    for variant in ["blueprint", "crafted"] {
+        let set = items
+            .set_listing_variant("/Lotus/Weapon", Some(variant))
+            .unwrap();
+        assert_eq!((set.item_id, set.subtype), ("set", Some(variant)));
+        let part = items
+            .component_listing_variant("/Lotus/Part", variant)
+            .unwrap();
+        assert_eq!((part.item_id, part.subtype), ("part", Some(variant)));
+    }
+    assert!(
+        items
+            .set_listing_variant("/Lotus/Weapon", Some("other"))
+            .is_none()
+    );
+    assert!(
+        items
+            .component_listing_variant("/Lotus/Part", "other")
+            .is_none()
+    );
+    assert!(items.holding_listing("/Lotus/Part").is_none());
+    assert!(items.row_of("part", None, Some("blueprint")).is_none());
+    assert_eq!(
+        items
+            .parse_set_response("set", "weapon_set", details)
+            .unwrap()
+            .members
+            .len(),
+        2
+    );
+    let untyped_root = String::from_utf8(bulk.to_vec()).unwrap().replacen(
+        ",\"subtypes\":[\"blueprint\",\"crafted\"]",
+        "",
+        1,
+    );
+    let untyped = MarketItems::from_response(untyped_root.as_bytes()).unwrap();
+    assert_eq!(
+        untyped.parse_set_response("set", "weapon_set", details),
+        Err(MarketError::Malformed)
+    );
+    let invalid = String::from_utf8(details.to_vec())
+        .unwrap()
+        .replace("\"quantityInSet\":2", "\"quantityInSet\":0");
+    assert_eq!(
+        items.parse_set_response("set", "weapon_set", invalid.as_bytes()),
+        Err(MarketError::Malformed)
+    );
+    let unsupported = String::from_utf8(bulk.to_vec())
+        .unwrap()
+        .replace("\"crafted\"", "\"other\"");
+    let unsupported = MarketItems::from_response(unsupported.as_bytes()).unwrap();
+    assert!(
+        unsupported
+            .set_listing_variant("/Lotus/Weapon", Some("blueprint"))
+            .is_none()
+    );
+    assert_eq!(
+        unsupported.parse_set_response("set", "weapon_set", details),
+        Err(MarketError::Malformed)
+    );
+}

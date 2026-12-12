@@ -2,7 +2,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use warframe_acquisition::{CatalogIndex, PriceTable};
+use warframe_acquisition::{CatalogIndex, CraftCatalog, PriceTable};
 use warframe_domain::Category;
 use warframe_market::{MarketError, MarketItems, MarketSet};
 
@@ -15,6 +15,7 @@ use crate::slices::same_arc;
 use crate::worker::{CancelToken, Capability};
 
 mod estimates;
+mod nonprime_sets;
 
 pub use estimates::DailyEstimates;
 use estimates::estimate;
@@ -58,6 +59,7 @@ pub struct SellingQuery {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SetComponent {
     pub item_id: String,
+    pub subtype: Option<String>,
     pub units_per_set: u32,
     pub owned: u32,
 }
@@ -126,6 +128,7 @@ pub enum Event {
 pub(crate) struct Inputs<'a> {
     pub rows: &'a Arc<[CollectionRow]>,
     pub catalog: Option<&'a Arc<CatalogIndex>>,
+    pub crafts: Option<&'a Arc<CraftCatalog>>,
     pub prices: Option<&'a Arc<PriceTable>>,
     pub verified: bool,
     pub saved_at: Option<u64>,
@@ -206,6 +209,7 @@ struct PublicSeen {
 struct Seen {
     rows: Arc<[CollectionRow]>,
     catalog: Option<Arc<CatalogIndex>>,
+    crafts: Option<Arc<CraftCatalog>>,
     prices: Option<Arc<PriceTable>>,
     items: Option<Arc<MarketItems>>,
     verified: bool,
@@ -388,13 +392,20 @@ pub(crate) fn start_set_fetch(
     let Some(items) = state.items.clone() else {
         return;
     };
-    let candidates: Vec<_> = state
+    let visible: HashSet<_> = state
+        .published
+        .iter()
+        .flat_map(|slice| slice.rows.iter())
+        .filter(|row| row.set != SetEvidence::None)
+        .map(|row| row.listing_id.as_str())
+        .collect();
+    let mut candidates: Vec<_> = state
         .set_candidates
         .iter()
         .filter(|(id, _)| !state.set_details.contains_key(id))
-        .take(16)
-        .cloned()
         .collect();
+    candidates.sort_by_key(|(id, slug)| (!visible.contains(id.as_str()), slug));
+    let candidates: Vec<_> = candidates.into_iter().take(16).cloned().collect();
     if candidates.is_empty() {
         return;
     }
@@ -534,6 +545,7 @@ fn set_rows(
                         insufficient |= owned < units_per_set;
                         components.push(SetComponent {
                             item_id: item_id.to_owned(),
+                            subtype: None,
                             units_per_set,
                             owned,
                         });
@@ -552,6 +564,7 @@ fn set_rows(
                         insufficient = true;
                         components.push(SetComponent {
                             item_id: item_id.to_owned(),
+                            subtype: None,
                             units_per_set,
                             owned: 0,
                         });
@@ -627,22 +640,42 @@ pub(crate) fn on_derived(
         });
         let mut seen_ids = HashSet::new();
         state.set_candidates = match (inputs.catalog, &state.items) {
-            (Some(catalog), Some(items)) => catalog
-                .recipes()
-                .filter_map(|recipe| {
-                    let listing = items.set_listing(&recipe.parent)?;
-                    let slug = items.set_slug(listing.item_id)?;
+            (Some(catalog), Some(items)) => items
+                .shapes()
+                .filter_map(|(id, shape)| {
+                    if !shape.is_set {
+                        return None;
+                    }
+                    let path = items.catalog_path(id)?;
+                    catalog.helper_recipe(path)?;
+                    let valid = if shape.subtypes.is_empty() {
+                        items
+                            .set_listing_variant(path, None)
+                            .is_some_and(|listing| listing.item_id == id)
+                    } else {
+                        shape.subtypes.iter().any(|variant| {
+                            items
+                                .set_listing_variant(path, Some(variant))
+                                .is_some_and(|listing| listing.item_id == id)
+                        })
+                    };
+                    if !valid {
+                        return None;
+                    }
+                    let slug = items.set_slug(id)?;
                     seen_ids
-                        .insert(listing.item_id.to_owned())
-                        .then(|| (listing.item_id.to_owned(), slug.to_owned()))
+                        .insert(id.to_owned())
+                        .then(|| (id.to_owned(), slug.to_owned()))
                 })
                 .collect(),
             _ => Vec::new(),
         };
+        state.set_candidates.sort_by(|a, b| a.1.cmp(&b.1));
     }
     if state.seen.as_ref().is_some_and(|seen| {
         Arc::ptr_eq(&seen.rows, inputs.rows)
             && same_arc(seen.catalog.as_ref(), inputs.catalog)
+            && same_arc(seen.crafts.as_ref(), inputs.crafts)
             && same_arc(seen.prices.as_ref(), inputs.prices)
             && same_arc(seen.items.as_ref(), state.items.as_ref())
             && seen.verified == inputs.verified
@@ -655,6 +688,7 @@ pub(crate) fn on_derived(
     state.seen = Some(Seen {
         rows: Arc::clone(inputs.rows),
         catalog: inputs.catalog.cloned(),
+        crafts: inputs.crafts.cloned(),
         prices: inputs.prices.cloned(),
         items: state.items.clone(),
         verified: inputs.verified,
@@ -729,6 +763,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
         let inputs = &Inputs {
             rows: &offered,
             catalog: inputs.catalog,
+            crafts: inputs.crafts,
             prices: inputs.prices,
             verified: inputs.verified,
             saved_at: inputs.saved_at,
@@ -769,13 +804,19 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             }
             rows.push(row);
         }
-        let sets = set_rows(
+        let mut sets = set_rows(
             inputs,
             items,
             &listings,
             &state.set_details,
             state.set_paused,
         );
+        sets.extend(nonprime_sets::rows(
+            inputs,
+            items,
+            &state.set_details,
+            state.set_paused,
+        ));
         rows.extend(sets.into_iter().filter(|row| {
             !state.query.duplicates_only || matches!(row.set, SetEvidence::Complete(n) if n >= 2)
         }));
@@ -930,6 +971,7 @@ mod tests {
             Inputs {
                 rows,
                 catalog,
+                crafts: None,
                 prices,
                 verified,
                 saved_at: None,
@@ -1101,6 +1143,7 @@ mod tests {
         let saved = Inputs {
             rows: &short,
             catalog: Some(&catalog),
+            crafts: None,
             prices: Some(&price),
             verified: false,
             saved_at: Some(123),
@@ -1289,6 +1332,7 @@ mod tests {
             &Inputs {
                 rows: &rows,
                 catalog: Some(&catalog),
+                crafts: None,
                 prices: None,
                 verified: false,
                 saved_at: None,
