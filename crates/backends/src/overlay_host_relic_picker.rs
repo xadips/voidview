@@ -182,7 +182,7 @@ impl Picker {
             self.withdraw();
             return;
         };
-        self.update_projection(*era, geometry.clone(), &slices.collection);
+        self.update_projection(*era, geometry.clone(), &slices.collection, &cue.spends);
     }
 
     fn update_projection(
@@ -190,6 +190,7 @@ impl Picker {
         era: Era,
         geometry: FrameGeometry,
         collection: &Arc<CollectionSlice>,
+        spends: &Arc<[runtime::RelicPickerSpend]>,
     ) {
         if self
             .projection
@@ -201,6 +202,7 @@ impl Picker {
                 era,
                 geometry.clone(),
                 collection,
+                spends,
                 Arc::clone(&self.presented),
             );
             if self.panel.is_none() {
@@ -257,6 +259,7 @@ fn project(
     era: Era,
     geometry: FrameGeometry,
     collection: &CollectionSlice,
+    spends: &[runtime::RelicPickerSpend],
     presented: Arc<AtomicBool>,
 ) -> Option<Panel> {
     let prices = collection.overlay_data.prices.as_deref()?;
@@ -266,7 +269,12 @@ fn project(
     } else {
         (collection.saved_relic_holdings.as_ref()?, true)
     };
-    let recommendations = runtime::relics::recommend(index, prices, holdings, era.label());
+    let snapshot_unix = collection
+        .snapshot
+        .as_ref()
+        .and_then(|meta| u64::try_from(meta.observed_at().unix_seconds()).ok());
+    let recommendations =
+        runtime::relics::recommend(index, prices, holdings, era.label(), spends, snapshot_unix);
     if recommendations.rows.is_empty() && !recommendations.unpriced {
         return None;
     }
@@ -287,6 +295,14 @@ fn project(
         (Some(inventory), Some(price)) => Some(format!("{inventory} · {price}")),
         (Some(note), None) | (None, Some(note)) => Some(note.to_owned()),
         (None, None) => None,
+    };
+    let note = if recommendations.adjusted {
+        Some(note.map_or_else(
+            || "Mission inventory estimate".to_owned(),
+            |note| format!("Mission inventory estimate · {note}"),
+        ))
+    } else {
+        note
     };
     Some(Panel {
         view: RelicPickerView {
