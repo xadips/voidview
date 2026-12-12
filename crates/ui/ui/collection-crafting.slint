@@ -151,7 +151,7 @@ export component CollectionCrafting inherits Rectangle {
                         }
                         Label { text: card.name; font-size: 14px; font-weight: 700; wrap: true; v-align: center; horizontal-stretch: 1; }
                     }
-                    Label { text: card.summary; font-size: 13px; tint: Tokens.platinum; wrap: true; }
+                    if !card.has-recipe: Label { text: "Recipe unavailable"; font-size: 13px; tint: Tokens.platinum; wrap: true; }
                     if root.density-preference == 2 && card.more != "": Label { text: card.more; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }
                     if root.density-preference != 2: VerticalLayout {
                         spacing: 2px;

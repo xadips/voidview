@@ -53,7 +53,6 @@ fn cards_and_nested_tree_are_reachable_at_minimum_and_fractional_scale() {
     ui.set_craft_cards(ModelRc::new(VecModel::from(vec![ui::CraftCard {
         path: "/Lotus/Frame/Fixture".into(),
         name: "Fixture frame".into(),
-        summary: "1 ready · 1 missing · 1 unknown".into(),
         accessible_detail: "Chassis, Held 0 · need 1".into(),
         has_recipe: true,
         ingredients: ModelRc::new(VecModel::from(vec![
@@ -550,8 +549,8 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
         ui.get_craft_cards()
             .row_data(0)
             .unwrap()
-            .summary
-            .contains("missing")
+            .accessible_detail
+            .contains("Fixture Chassis")
     );
     ui.invoke_collection_search("not found".into());
     until(&|| ui.get_craft_cards().row_count() == 0);

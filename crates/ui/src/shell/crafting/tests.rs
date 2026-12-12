@@ -245,41 +245,7 @@ fn tree_uses_scrubbed_inventory_evidence_for_disclosure_and_labels() {
 }
 
 #[test]
-fn summaries_count_each_alternative_and_keep_partial_shortages_unknown() {
-    let mut first = fixture_branch(
-        "First",
-        vec![
-            fixture_node("Ready lower bound", Some(2), false),
-            fixture_node("Missing", Some(1), true),
-            fixture_node("Unknown", Some(1), false),
-        ],
-    );
-    assert_eq!(decision_summary(&first), "1 ready · 1 missing · 2 unknown");
-    let all_saved = fixture_branch("Saved", vec![fixture_node("Saved zero", Some(0), false)]);
-    assert_eq!(
-        decision_summary(&all_saved),
-        "0 ready · 1 missing · 1 unknown"
-    );
-    let mixed = fixture_branch(
-        "Mixed",
-        vec![
-            fixture_node("Saved zero", Some(0), false),
-            fixture_node("Confirmed", Some(0), true),
-        ],
-    );
-    assert_eq!(decision_summary(&mixed), "0 ready · 2 missing · 1 unknown");
-    first.incomplete = true;
-    assert_eq!(
-        decision_summary(&first),
-        "1 ready · 1 missing · 2 unknown · additional requirements unknown"
-    );
-    let mut alternative = fixture_branch("Alternative", vec![fixture_node("Ready", Some(2), true)]);
-    alternative.always_available = true;
-    assert_eq!(
-        decision_summary(&alternative),
-        "2 ready · 0 missing · 0 unknown"
-    );
-
+fn alternatives_preserve_ingredient_details_without_totals() {
     let recipes = CraftCatalog::from_export(br#"{"ExportRecipes":[
         {"uniqueName":"/Lotus/Recipes/A","resultType":"/Lotus/Frame/Test","num":1,"consumeOnUse":true,"buildPrice":1,"buildTime":1,"ingredients":[{"ItemType":"/Lotus/Items/First","ItemCount":1,"ProductCategory":"MiscItems"}]},
         {"uniqueName":"/Lotus/Recipes/B","resultType":"/Lotus/Frame/Test","num":1,"consumeOnUse":true,"buildPrice":1,"buildTime":1,"ingredients":[{"ItemType":"/Lotus/Items/Second","ItemCount":1,"ProductCategory":"MiscItems"}]}
@@ -306,10 +272,6 @@ fn summaries_count_each_alternative_and_keep_partial_shortages_unknown() {
         &projector,
         None,
         None,
-    );
-    assert_eq!(
-        cards[0].summary,
-        "Option 1: 2 ready · 0 missing · 0 unknown\nOption 2: 0 ready · 2 missing · 0 unknown"
     );
     assert!(cards[0].more.contains("Option 1 shown"));
     assert!(cards[0].accessible_detail.contains("Option 2"));
@@ -410,7 +372,6 @@ fn saved_ash_component_with_blueprint_precedes_other_missing_requirements() {
     assert_eq!(first.status, "Built parts · Held 0 · need 1");
     assert_eq!(first.availability, 3);
     assert_eq!(first.blueprint_status, "Blueprint held at least 1");
-    assert_eq!(cards[0].summary, "0 ready · 5 missing · 1 unknown");
     assert_eq!(
         cards[0].compact_ingredients.row_data(1).unwrap().name,
         "Synthetic"

@@ -73,22 +73,6 @@ fn card(
     } else {
         "Recipe unavailable".to_owned()
     };
-    let summary = if available {
-        branches
-            .iter()
-            .enumerate()
-            .map(|(index, branch)| {
-                if branches.len() > 1 {
-                    format!("Option {}: {}", index + 1, decision_summary(branch))
-                } else {
-                    decision_summary(branch)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    } else {
-        "Recipe unavailable".to_owned()
-    };
     let mut full = Vec::new();
     let mut compact = Vec::new();
     let mut more = String::new();
@@ -131,21 +115,25 @@ fn card(
             }
         }
         full.extend(rows.drain(..).map(|(_, row)| row));
+        if branch.incomplete {
+            full.push(CraftIngredient {
+                heading: true,
+                name: "Additional requirements unknown".into(),
+                ..Default::default()
+            });
+        }
     }
-    let summary_height = branches.iter().map(|_| 48).sum::<usize>().max(24);
     let full_rows = full
         .iter()
         .map(|row| if row.heading { 42 } else { 70 })
         .sum::<usize>();
-    let full_height = (108 + summary_height + full_rows).max(200) as f32;
+    let full_height = (108 + full_rows).max(200) as f32;
     let compact_height =
-        (108 + summary_height + compact.len() * 50 + usize::from(!more.is_empty()) * 18).max(200)
-            as f32;
+        (108 + compact.len() * 50 + usize::from(!more.is_empty()) * 18).max(200) as f32;
     CraftCard {
         path: row.id.clone().into(),
         name: row.name.clone().into(),
-        accessible_detail: format!("{summary}. {accessible_detail}").into(),
-        summary: summary.into(),
+        accessible_detail: accessible_detail.into(),
         ingredients: ModelRc::new(VecModel::from(full)),
         compact_ingredients: ModelRc::new(VecModel::from(compact)),
         more: more.into(),
@@ -184,7 +172,6 @@ pub(super) fn unavailable_cards(rows: &[runtime::collection::CollectionRow]) -> 
         .map(|row| CraftCard {
             path: row.id.clone().into(),
             name: row.name.clone().into(),
-            summary: "Recipe catalogue unavailable".into(),
             accessible_detail: "Recipe catalogue unavailable".into(),
             full_height: 200.0,
             compact_height: 200.0,
@@ -198,6 +185,44 @@ pub(super) fn unavailable_cards(rows: &[runtime::collection::CollectionRow]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incomplete_recipe_retains_its_notice_without_totals() {
+        let branch = CraftBranch {
+            blueprint: CraftItem {
+                path: "blueprint".into(),
+                name: "Blueprint".into(),
+                required: 1,
+                held: None,
+                held_complete: false,
+                pending: None,
+                pending_complete: false,
+            },
+            reusable: false,
+            always_available: false,
+            output: 1,
+            credits: 0,
+            duration_seconds: 0,
+            ingredients: Vec::new(),
+            incomplete: true,
+        };
+        let card = card(
+            &runtime::collection::CollectionRow::default(),
+            &[branch],
+            None,
+            None,
+        );
+        assert!(
+            card.accessible_detail
+                .contains("Additional requirements unknown")
+        );
+        assert!(card.more.contains("Requirements incomplete"));
+        assert!(
+            card.ingredients
+                .iter()
+                .any(|row| row.name == "Additional requirements unknown")
+        );
+    }
 
     #[test]
     fn cold_unavailable_catalogue_still_projects_portrait_viewport_in_both_densities() {

@@ -184,7 +184,6 @@ fn saved_account_views_show_age_and_withdraw_hidden_models() {
         .iter()
         .find(|card| card.name == "Fixture frame")
         .unwrap();
-    assert_eq!(frame.summary, "1 ready · 1 missing · 0 unknown");
     assert!(frame.accessible_detail.contains("Missing 2"));
     ui.invoke_craft_open(frame.path);
     assert!(ui.get_craft_tree_open());

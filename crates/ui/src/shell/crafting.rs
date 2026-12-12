@@ -259,25 +259,6 @@ fn branch_summary(branch: &CraftBranch) -> String {
     lines.join("\n")
 }
 
-fn decision_summary(branch: &CraftBranch) -> String {
-    let mut counts = [0_usize; 4];
-    counts[blueprint_availability(branch) as usize] += 1;
-    for node in &branch.ingredients {
-        counts[availability(&node.item) as usize] += 1;
-    }
-    let extra = if branch.incomplete {
-        " · additional requirements unknown"
-    } else {
-        ""
-    };
-    format!(
-        "{} ready · {} missing · {} unknown{extra}",
-        counts[1],
-        counts[2] + counts[3],
-        counts[0]
-    )
-}
-
 fn ingredient_priority(node: &CraftNode, row: &CraftIngredient) -> u8 {
     match row.availability {
         3 if node.blueprint_held.is_some_and(|count| count > 0) => 0,
@@ -294,7 +275,6 @@ fn same_cards(current: ModelRc<CraftCard>, next: &[CraftCard]) -> bool {
         && current.iter().zip(next).all(|(old, new)| {
             old.path == new.path
                 && old.name == new.name
-                && old.summary == new.summary
                 && old.accessible_detail == new.accessible_detail
                 && old.more == new.more
                 && old.has_recipe == new.has_recipe
