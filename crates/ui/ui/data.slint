@@ -334,6 +334,8 @@ export struct RivenCard {
 export struct CraftCard {
     path: string,
     name: string,
+    owned: bool,
+    mastered: bool,
     accessible-detail: string,
     ingredients: [CraftIngredient],
     compact-ingredients: [CraftIngredient],

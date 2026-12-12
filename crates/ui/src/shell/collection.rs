@@ -290,6 +290,24 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         }
     });
     let weak = Rc::downgrade(state);
+    ui.on_foundry_status_filter(move |index| {
+        if let Some(state) = weak.upgrade() {
+            state.edit_collection_query(|q| {
+                q.page = 1;
+                q.ownership = if index == 1 || index == 3 {
+                    Ownership::Owned
+                } else {
+                    Ownership::All
+                };
+                q.mastery = if index == 2 || index == 3 {
+                    MasteryFilter::Mastered
+                } else {
+                    MasteryFilter::All
+                };
+            });
+        }
+    });
+    let weak = Rc::downgrade(state);
     ui.on_collection_ownership(move |index| {
         if let Some(state) = weak.upgrade()
             && crate::collection::checklist_available(&state.slices.borrow().collection)

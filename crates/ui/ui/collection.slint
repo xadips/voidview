@@ -203,6 +203,7 @@ export component CollectionPage inherits Rectangle {
     callback open-helper();
     callback open-progress();
     callback search(string);
+    callback foundry-status-filter(int);
     callback ownership(OwnershipFilter);
     callback mastery-filter(MasterySelection);
     callback category(int);
@@ -329,11 +330,11 @@ export component CollectionPage inherits Rectangle {
         }
         if root.foundry: HorizontalLayout {
             spacing: 2px;
-            for name[i] in ["Warframes", "Primary", "Secondary", "Melee", "Archwing", "Other weapons", "Companions"]: FilterControl {
+            for name[i] in ["All", "Warframes", "Primary", "Secondary", "Melee", "Archwing", "Other weapons", "Companions"]: FilterControl {
                 text: name;
                 description: "Foundry category: " + name;
-                active: root.category-index == i + 1;
-                clicked => { root.category(i + 1); }
+                active: root.category-index == i;
+                clicked => { root.category(i); }
             }
             Rectangle { horizontal-stretch: 1; }
         }
@@ -356,6 +357,14 @@ export component CollectionPage inherits Rectangle {
             FilterControl { text: "Any"; description: "Mastery: Any"; enabled: root.verified; active: root.mastery-filter-index == 0; clicked => { root.mastery-filter(MasterySelection.all); } }
             FilterControl { text: "Mastered"; description: "Mastery: Mastered"; enabled: root.verified; active: root.mastery-filter-index == 1; clicked => { root.mastery-filter(MasterySelection.mastered); } }
             FilterControl { text: "Unmastered"; description: "Mastery: Unmastered"; enabled: root.verified; active: root.mastery-filter-index == 2; clicked => { root.mastery-filter(MasterySelection.unmastered); } }
+        }
+        if root.foundry: HorizontalLayout {
+            spacing: 4px;
+            FilterControl { text: "All"; description: "Foundry ownership: All"; active: root.ownership-index == 0 && root.mastery-filter-index == 0; clicked => { root.foundry-status-filter(0); } }
+            FilterControl { text: "Owned"; description: "Foundry ownership: Owned"; active: root.ownership-index == 1 && root.mastery-filter-index == 0; clicked => { root.foundry-status-filter(1); } }
+            FilterControl { text: "Mastered"; description: "Foundry ownership: Mastered"; active: root.ownership-index == 0 && root.mastery-filter-index == 1; clicked => { root.foundry-status-filter(2); } }
+            FilterControl { text: "Owned or mastered"; description: "Foundry ownership: Owned or mastered"; active: root.ownership-index == 1 && root.mastery-filter-index == 1; clicked => { root.foundry-status-filter(3); } }
+            Rectangle { horizontal-stretch: 1; }
         }
         if root.foundry: Label { text: root.craft-status; font-family: ReadingType.sans; font-size: 12px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.craft-status; }
         if !root.foundry && root.status != "" && root.source-qualifier == "": Label { text: root.status; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.gold; wrap: true; }

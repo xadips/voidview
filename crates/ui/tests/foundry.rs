@@ -544,6 +544,35 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
     ui.invoke_collection_search("fixture".into());
     until(&|| shell.slices().collection.query.search == "fixture");
     ui.set_page(Page::Foundry.index() as i32);
+    ui.invoke_collection_search("fixture".into());
+    until(&|| ui.get_craft_cards().row_count() == 2);
+    ui.window().set_size(slint::PhysicalSize::new(900, 560));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: slint::LogicalSize::new(900.0, 560.0),
+    });
+    ui.window().take_snapshot().unwrap();
+    for label in [
+        "Foundry category: All",
+        "Foundry category: Companions",
+        "Foundry ownership: Owned or mastered",
+    ] {
+        let element = ElementHandle::find_by_accessible_label(ui, label)
+            .next()
+            .unwrap();
+        assert!(
+            element.absolute_position().x + element.size().width <= 900.0,
+            "{label} is clipped"
+        );
+    }
+    ui.window().set_size(slint::PhysicalSize::new(1600, 900));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: slint::LogicalSize::new(1600.0, 900.0),
+    });
+    ui.invoke_foundry_status_filter(1);
+    assert_eq!(ui.get_craft_cards().row_count(), 0);
+    ui.invoke_foundry_status_filter(0);
+    until(&|| ui.get_craft_cards().row_count() == 2);
+    ui.invoke_collection_category(1);
     until(&|| ui.get_craft_cards().row_count() == 1);
     assert!(
         ui.get_craft_cards()

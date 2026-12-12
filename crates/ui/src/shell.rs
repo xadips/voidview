@@ -526,7 +526,6 @@ impl Shell {
             collection_pending: Cell::new(None),
             foundry_query: RefCell::new(CollectionQuery {
                 catalogue: true,
-                checklist_group: Some(runtime::collection::ChecklistGroup::Warframes),
                 ..CollectionQuery::default()
             }),
             mastery_helper: mastery_helper::HelperState::default(),

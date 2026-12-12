@@ -133,6 +133,8 @@ fn card(
     CraftCard {
         path: row.id.clone().into(),
         name: row.name.clone().into(),
+        owned: row.checklist_ownership == runtime::collection::ChecklistOwnership::Owned,
+        mastered: row.checklist_mastery == runtime::collection::ChecklistMastery::Mastered,
         accessible_detail: accessible_detail.into(),
         ingredients: ModelRc::new(VecModel::from(full)),
         compact_ingredients: ModelRc::new(VecModel::from(compact)),
@@ -185,6 +187,21 @@ pub(super) fn unavailable_cards(rows: &[runtime::collection::CollectionRow]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owned_and_mastered_badges_are_independent() {
+        use runtime::collection::{ChecklistMastery, ChecklistOwnership, CollectionRow};
+        let mut row = CollectionRow {
+            checklist_ownership: ChecklistOwnership::Owned,
+            ..Default::default()
+        };
+        let owned = card(&row, &[], None, None);
+        assert!(owned.owned && !owned.mastered);
+        row.checklist_ownership = ChecklistOwnership::Unknown;
+        row.checklist_mastery = ChecklistMastery::Mastered;
+        let mastered = card(&row, &[], None, None);
+        assert!(!mastered.owned && mastered.mastered);
+    }
 
     #[test]
     fn incomplete_recipe_retains_its_notice_without_totals() {

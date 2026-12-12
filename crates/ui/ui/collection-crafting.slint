@@ -150,6 +150,8 @@ export component CollectionCrafting inherits Rectangle {
                             if !root.artwork[i].has-image: Label { text: "◇"; tint: Tokens.platinum-deep; width: parent.width; height: parent.height; h-align: center; v-align: center; }
                         }
                         Label { text: card.name; font-size: 14px; font-weight: 700; wrap: true; v-align: center; horizontal-stretch: 1; }
+                        if card.owned: Label { text: "✓"; tint: Tokens.gold; v-align: center; accessible-role: text; accessible-label: "Owned"; }
+                        if card.mastered: Label { text: "★"; tint: Tokens.gold; v-align: center; accessible-role: text; accessible-label: "Mastered"; }
                     }
                     if !card.has-recipe: Label { text: "Recipe unavailable"; font-size: 13px; tint: Tokens.platinum; wrap: true; }
                     if root.density-preference == 2 && card.more != "": Label { text: card.more; font-size: 12px; tint: Tokens.platinum-dim; elide: true; }

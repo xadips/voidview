@@ -40,6 +40,7 @@ pub(super) struct CraftView {
         Arc<warframe_acquisition::CraftCatalog>,
         runtime::collection::CollectionQuery,
     )>,
+    warm_holdings: Option<runtime::collection::MasteryHelperHoldings>,
     warm_current: Vec<String>,
     warm_projection: Option<FoundryProjection>,
 }
@@ -60,13 +61,14 @@ pub(super) fn foundry_slice(
 ) -> CollectionSlice {
     use runtime::collection::PAGE_SIZE;
     let mut result = source.clone();
-    let selection = runtime::crafting::catalogue_query(
+    let selection = runtime::crafting::catalogue_query_with_holdings(
         source.overlay_data.catalog.as_deref(),
         source
             .craft_catalog
             .as_ref()
             .map(|recipes| recipes.index.as_ref()),
         query,
+        crate::collection::helper_holdings(source),
     );
     result.matching = selection.matching();
     result.page_count = selection.page_count;
@@ -275,6 +277,8 @@ fn same_cards(current: ModelRc<CraftCard>, next: &[CraftCard]) -> bool {
         && current.iter().zip(next).all(|(old, new)| {
             old.path == new.path
                 && old.name == new.name
+                && old.owned == new.owned
+                && old.mastered == new.mastered
                 && old.accessible_detail == new.accessible_detail
                 && old.more == new.more
                 && old.has_recipe == new.has_recipe
@@ -321,22 +325,33 @@ impl CraftView {
         let (Some(catalog), Some(recipes)) = (&source.overlay_data.catalog, &source.craft_catalog)
         else {
             self.warm_source = None;
+            self.warm_holdings = None;
             self.warm_current.clear();
             self.warm_projection = None;
             return;
         };
-        if self
-            .warm_source
-            .as_ref()
-            .is_some_and(|(old_catalog, old_recipes, old_query)| {
-                Arc::ptr_eq(old_catalog, catalog)
-                    && Arc::ptr_eq(old_recipes, &recipes.index)
-                    && old_query == query
-            })
+        let holdings = crate::collection::helper_holdings(source);
+        let same_holdings = match (self.warm_holdings.as_ref(), holdings) {
+            (None, None) => true,
+            (Some(old), Some(new)) => {
+                Arc::ptr_eq(&old.rows, &new.rows) && Arc::ptr_eq(&old.facts, &new.facts)
+            }
+            _ => false,
+        };
+        if same_holdings
+            && self
+                .warm_source
+                .as_ref()
+                .is_some_and(|(old_catalog, old_recipes, old_query)| {
+                    Arc::ptr_eq(old_catalog, catalog)
+                        && Arc::ptr_eq(old_recipes, &recipes.index)
+                        && old_query == query
+                })
         {
             return;
         }
         self.warm_source = Some((catalog.clone(), recipes.index.clone(), query.clone()));
+        self.warm_holdings = holdings.cloned();
         let projected = foundry_slice(source, query);
         let projector = Projector::new(&recipes.index, Some(catalog), None);
         let mut current = Vec::new();

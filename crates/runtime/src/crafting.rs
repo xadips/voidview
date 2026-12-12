@@ -43,10 +43,29 @@ pub fn catalogue_query(
     recipes: Option<&CraftCatalog>,
     query: &crate::collection::CollectionQuery,
 ) -> CatalogueSelection {
-    use crate::collection::{Category, ChecklistGroup, CollectionRow, page_count};
+    catalogue_query_with_holdings(catalog, recipes, query, None)
+}
+
+/// Query Foundry against its displayed inventory, applying ownership before paging.
+pub fn catalogue_query_with_holdings(
+    catalog: Option<&CatalogIndex>,
+    recipes: Option<&CraftCatalog>,
+    query: &crate::collection::CollectionQuery,
+    holdings: Option<&MasteryHelperHoldings>,
+) -> CatalogueSelection {
+    use crate::collection::{
+        Category, ChecklistGroup, ChecklistMastery, ChecklistOwnership, CollectionRow,
+        MasteryFilter, Ownership, page_count,
+    };
     use warframe_acquisition::EquipmentGroup;
 
     let mut rows = Vec::new();
+    let owned: std::collections::HashSet<_> = holdings
+        .into_iter()
+        .flat_map(|holdings| holdings.rows.iter())
+        .filter(|row| row.quantity > 0)
+        .map(|row| row.catalog_path())
+        .collect();
     let mut total_entries = 0;
     let needle = query.search.trim().to_lowercase();
     if let (Some(catalog), Some(recipes)) = (catalog, recipes) {
@@ -80,11 +99,39 @@ pub fn catalogue_query(
                 }
                 None => continue,
             };
-            if Some(group) != query.checklist_group || recipes.recipes(path).is_empty() {
+            if query
+                .checklist_group
+                .is_some_and(|selected| selected != group)
+                || recipes.recipes(path).is_empty()
+            {
                 continue;
             }
             total_entries += 1;
             if !metadata.name().to_lowercase().contains(&needle) {
+                continue;
+            }
+            let is_owned = owned.contains(path);
+            let is_mastered = holdings.is_some_and(|holdings| {
+                metadata.masterable()
+                    && metadata.max_rank() > 0
+                    && metadata
+                        .category()
+                        .and_then(|category| {
+                            warframe_acquisition::mastery_rank(
+                                category,
+                                holdings.facts.xp(path),
+                                metadata.max_rank(),
+                            )
+                        })
+                        .is_some_and(|rank| rank >= metadata.max_rank())
+            });
+            let matches = match (query.ownership, query.mastery) {
+                (Ownership::Owned, MasteryFilter::Mastered) => is_owned || is_mastered,
+                (Ownership::Owned, _) => is_owned,
+                (_, MasteryFilter::Mastered) | (Ownership::Mastered, _) => is_mastered,
+                _ => true,
+            };
+            if !matches {
                 continue;
             }
             rows.push(CollectionRow {
@@ -92,6 +139,17 @@ pub fn catalogue_query(
                 name: metadata.name().to_owned(),
                 category: metadata.category(),
                 checklist_group: group,
+                checklist_ownership: if is_owned {
+                    ChecklistOwnership::Owned
+                } else {
+                    ChecklistOwnership::Unknown
+                },
+                checklist_mastery: if is_mastered {
+                    ChecklistMastery::Mastered
+                } else {
+                    ChecklistMastery::Unknown
+                },
+                mastered: is_mastered,
                 image_name: metadata.image_name().map(str::to_owned),
                 ..CollectionRow::default()
             });
@@ -625,6 +683,70 @@ mod tests {
         assert_eq!(secondary.page_rows()[0].id, "/Lotus/Weapons/Test/Pistol");
         query.page = 0;
         assert_eq!(catalogue_query(None, None, &query).query.page, 1);
+    }
+
+    #[test]
+    fn foundry_all_and_ownership_filter_before_paging() {
+        use crate::collection::{
+            ChecklistMastery, ChecklistOwnership, CollectionQuery, MasteryFilter, Ownership,
+        };
+        let catalog = CatalogIndex::from_wfcd_json(br#"[
+            {"uniqueName":"/Lotus/Weapons/Test/Owned","name":"Owned","category":"Primary","type":"Rifle","masterable":true},
+            {"uniqueName":"/Lotus/Weapons/Test/Mastered","name":"Mastered","category":"Secondary","type":"Pistol","masterable":true},
+            {"uniqueName":"/Lotus/Weapons/Test/Neither","name":"Neither","category":"Melee","type":"Melee","masterable":true}
+        ]"#).unwrap();
+        let recipes = CraftCatalog::from_export(br#"{"ExportRecipes":[
+            {"uniqueName":"/Lotus/Recipes/A","resultType":"/Lotus/Weapons/Test/Owned","num":1,"consumeOnUse":true,"buildPrice":0,"buildTime":1,"ingredients":[]},
+            {"uniqueName":"/Lotus/Recipes/B","resultType":"/Lotus/Weapons/Test/Mastered","num":1,"consumeOnUse":true,"buildPrice":0,"buildTime":1,"ingredients":[]},
+            {"uniqueName":"/Lotus/Recipes/C","resultType":"/Lotus/Weapons/Test/Neither","num":1,"consumeOnUse":true,"buildPrice":0,"buildTime":1,"ingredients":[]}
+        ]}"#).unwrap();
+        let (snapshot, facts) = InventoryJsonDecoder::default()
+            .decode_with_facts(
+                br#"{
+            "LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Test/Owned","XP":0}],
+            "XPInfo":[{"ItemType":"/Lotus/Weapons/Test/Mastered","XP":900000}]
+        }"#,
+            )
+            .unwrap();
+        let holdings = MasteryHelperHoldings {
+            rows: snapshot
+                .entries()
+                .iter()
+                .map(CollectionRow::from)
+                .collect::<Vec<_>>()
+                .into(),
+            facts: Arc::new(facts),
+        };
+        let mut query = CollectionQuery::default();
+        let scan = |query: &CollectionQuery, source| {
+            catalogue_query_with_holdings(Some(&catalog), Some(&recipes), query, source)
+        };
+        let all = scan(&query, Some(&holdings));
+        assert_eq!(all.matching(), 3);
+        assert_eq!(
+            all.rows()
+                .iter()
+                .find(|r| r.name == "Owned")
+                .unwrap()
+                .checklist_ownership,
+            ChecklistOwnership::Owned
+        );
+        assert_eq!(
+            all.rows()
+                .iter()
+                .find(|r| r.name == "Mastered")
+                .unwrap()
+                .checklist_mastery,
+            ChecklistMastery::Mastered
+        );
+        query.ownership = Ownership::Owned;
+        assert_eq!(scan(&query, Some(&holdings)).matching(), 1);
+        query.ownership = Ownership::All;
+        query.mastery = MasteryFilter::Mastered;
+        assert_eq!(scan(&query, Some(&holdings)).matching(), 1);
+        query.ownership = Ownership::Owned;
+        assert_eq!(scan(&query, Some(&holdings)).matching(), 2);
+        assert_eq!(scan(&query, None).matching(), 0);
     }
 
     #[test]

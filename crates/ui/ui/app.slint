@@ -257,6 +257,7 @@ export component MainWindow inherits Window {
     in property <bool> collection-can-next;
     in property <bool> collection-refresh-enabled;
     callback collection-search(string);
+    callback foundry-status-filter(int);
     callback collection-ownership(OwnershipFilter);
     callback collection-mastery-filter(MasterySelection);
     callback collection-category(int);
@@ -884,6 +885,7 @@ export component MainWindow inherits Window {
                     can-previous: root.collection-can-previous;
                     can-next: root.collection-can-next;
                     search(value) => { root.collection-search(value); }
+                    foundry-status-filter(index) => { root.foundry-status-filter(index); }
                     ownership(index) => { root.collection-ownership(index); }
                     mastery-filter(index) => { root.collection-mastery-filter(index); }
                     category(index) => { root.collection-category(index); }

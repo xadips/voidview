@@ -770,6 +770,35 @@ fn foundry_search_and_paging_use_full_catalogue_without_mutating_collection() {
     assert_eq!(filtered.query.page, 1);
     assert_eq!(filtered.rows[0].name, "Frame 54");
     assert_eq!(source.query.search, "collection query");
+    let live = runtime::collection::MasteryHelperHoldings {
+        rows: Arc::from([runtime::collection::CollectionRow {
+            id: "/Lotus/Powersuits/Test/Frame54#0".into(),
+            quantity: 1,
+            ..Default::default()
+        }]),
+        facts: Arc::new(warframe_acquisition::MasteryFacts::default()),
+    };
+    source.mastery_helper_holdings = Some(live.clone());
+    query.search.clear();
+    query.page = 2;
+    query.ownership = runtime::collection::Ownership::Owned;
+    view.update_warm_art(&source, &query);
+    assert_eq!(view.projected(&source, &query).rows.len(), 1);
+    assert_eq!(view.projected(&source, &query).query.page, 1);
+    assert_eq!(view.projected(&source, &query).rows[0].name, "Frame 54");
+    assert_eq!(
+        view.projected(&source, &query).rows[0].checklist_ownership,
+        runtime::collection::ChecklistOwnership::Owned
+    );
+    source.mastery_helper_holdings = None;
+    source.saved_mastery_helper_holdings = Some(live);
+    view.update_warm_art(&source, &query);
+    assert_eq!(view.projected(&source, &query).rows.len(), 1);
+    source.saved_mastery_helper_holdings = None;
+    view.update_warm_art(&source, &query);
+    assert!(view.projected(&source, &query).rows.is_empty());
+    assert!(view.warm_holdings.is_none());
+    query.ownership = runtime::collection::Ownership::All;
     query.checklist_group = Some(ChecklistGroup::Primary);
     assert!(foundry_slice(&source, &query).rows.is_empty());
 }
