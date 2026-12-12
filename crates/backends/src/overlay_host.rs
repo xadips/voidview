@@ -239,7 +239,7 @@ impl OverlayHost {
         mut surface: Option<&mut HostSurface>,
         tracker: &HostTracker,
     ) -> Result<(), BackendError> {
-        let (wake, subscription) = subscribe_host(&surface, &feed);
+        let (wake, subscription) = platform_host::subscribe(surface.as_deref(), &feed);
         let initial_slices = feed.snapshot().slices;
         let mut automatic =
             AutomaticViews::new(wake, self.show_kiosk, initial_slices.setup.preferences);
@@ -590,29 +590,6 @@ impl OverlayHost {
             }
         }
         Ok(())
-    }
-}
-
-fn subscribe_host(
-    surface: &Option<&mut HostSurface>,
-    feed: &OverlayFeed,
-) -> (Arc<dyn overlay::Wake>, runtime::Subscription) {
-    let wake = surface.as_ref().map_or_else(
-        || Arc::new(ThreadWake(std::thread::current())) as Arc<dyn overlay::Wake>,
-        |surface| surface.waker(),
-    );
-    let subscription = feed.subscribe({
-        let wake = Arc::clone(&wake);
-        move || wake.wake()
-    });
-    (wake, subscription)
-}
-
-struct ThreadWake(std::thread::Thread);
-
-impl overlay::Wake for ThreadWake {
-    fn wake(&self) {
-        self.0.unpark();
     }
 }
 

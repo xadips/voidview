@@ -3,14 +3,15 @@
 #[cfg(target_os = "linux")]
 use super::{AutomaticViews, Slices, State, unavailable};
 use super::{OverlayHost, surface_failure};
-use runtime::{BackendError, CancelToken};
+use overlay::{OverlaySurface, Wake};
+use runtime::{BackendError, CancelToken, overlay::OverlayFeed};
+use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
 use capture_wayland::HyprlandIpc;
 #[cfg(target_os = "linux")]
 use overlay::{
-    Damage, DrawList, OverlaySurface, SurfaceConfig, SurfaceError, SurfaceEvent, SurfaceKind,
-    SurfaceTarget, Wake,
+    Damage, DrawList, SurfaceConfig, SurfaceError, SurfaceEvent, SurfaceKind, SurfaceTarget,
 };
 #[cfg(target_os = "linux")]
 use overlay_wayland::LayerShellSurface;
@@ -19,15 +20,35 @@ pub(super) use overlay_windows::Win32Surface as HostSurface;
 #[cfg(target_os = "linux")]
 use placement::{GameMatch, HyprlandTracker, TrackTarget, TrackedWindow, TrackerOptions};
 #[cfg(target_os = "linux")]
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 pub(super) enum HostSurface {
     Wayland(Box<LayerShellSurface>),
     X11(Box<x11::X11Surface>),
+}
+
+pub(super) fn subscribe(
+    surface: Option<&HostSurface>,
+    feed: &OverlayFeed,
+) -> (Arc<dyn Wake>, runtime::Subscription) {
+    let wake = surface.map_or_else(
+        || Arc::new(ThreadWake(std::thread::current())) as Arc<dyn Wake>,
+        OverlaySurface::waker,
+    );
+    let subscription = feed.subscribe({
+        let wake = Arc::clone(&wake);
+        move || wake.wake()
+    });
+    (wake, subscription)
+}
+
+struct ThreadWake(std::thread::Thread);
+
+impl Wake for ThreadWake {
+    fn wake(&self) {
+        self.0.unpark();
+    }
 }
 
 #[cfg(target_os = "linux")]
