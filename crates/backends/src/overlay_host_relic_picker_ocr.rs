@@ -129,6 +129,14 @@ fn read_crop(
     )
 }
 
+fn optional_ocr<T>(hint: Option<Era>, load: impl FnOnce() -> Option<T>) -> Option<Option<T>> {
+    if hint.is_some() {
+        Some(None)
+    } else {
+        load().map(Some)
+    }
+}
+
 pub(super) struct Config {
     screen: Arc<crate::screen::Screen>,
     models: recognize::choice::Locations,
@@ -150,6 +158,7 @@ pub(super) struct Worker {
 impl Worker {
     pub(super) fn start(
         config: Arc<Config>,
+        hint: Option<Era>,
         allowed: impl Fn() -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -160,8 +169,10 @@ impl Worker {
             .spawn(move || {
                 let permitted = || !stopped.load(Ordering::Acquire) && allowed();
                 let result = || {
-                    let chosen = recognize::choice::reward(&config.models).ok()?;
-                    let mut engine = chosen.factory.create().ok()?;
+                    let mut engine = optional_ocr(hint, || {
+                        let chosen = recognize::choice::reward(&config.models).ok()?;
+                        chosen.factory.create().ok()
+                    })?;
                     let started = Instant::now();
                     let mut confirmed = false;
                     let mut pixels = Vec::new();
@@ -173,6 +184,11 @@ impl Worker {
                                 .grab_unless(crate::screen::GRAB_TIMEOUT, || !permitted())?
                                 .ok()?;
                             let geometry = frame.geometry().clone();
+                            if let Some(era) = hint {
+                                return (permitted() && config.screen.frame_current(&geometry))
+                                    .then_some((era, geometry));
+                            }
+                            let engine = engine.as_mut()?;
                             let size = geometry.buffer_px();
                             let label = read_crop(
                                 engine.as_mut(),
@@ -269,6 +285,13 @@ impl Drop for Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mission_hint_does_not_load_ocr() {
+        let engine: Option<Option<()>> = optional_ocr(Some(Era::Lith), || panic!("OCR was loaded"));
+        assert_eq!(engine, Some(None));
+        assert_eq!(optional_ocr(None, || Some(7)), Some(Some(7)));
+        assert_eq!(optional_ocr::<()>(None, || None), None);
+    }
     #[test]
     fn endless_picker_requires_a_unique_heading_era_and_picker_marker() {
         assert_eq!(

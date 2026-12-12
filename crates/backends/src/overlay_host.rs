@@ -561,6 +561,7 @@ impl OverlayHost {
             .map_err(surface_failure)?
             {
                 coordinator.mark_presented();
+                relic_picker::mark_presented(picker, picker_era, surface.commits() > commits);
                 if surface.commits() > commits
                     && has_riven
                     && let Some(observer) = &self.observer

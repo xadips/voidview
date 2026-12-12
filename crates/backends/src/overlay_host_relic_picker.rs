@@ -7,6 +7,7 @@ use runtime::collection::CollectionSlice;
 
 const START_WINDOW: Duration = Duration::from_secs(5);
 const RESUME_WINDOW: Duration = Duration::from_secs(30);
+const MISSION_WINDOW: Duration = Duration::from_secs(25);
 
 impl OverlayHost {
     /// Enable recommendations while the mission relic picker is on screen.
@@ -41,6 +42,7 @@ pub(super) struct Panel {
     pub(super) view: RelicPickerView,
     pub(super) geometry: FrameGeometry,
     pub(super) era: Era,
+    presented: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -53,6 +55,7 @@ pub(super) struct Picker {
     evidence: Option<(Era, FrameGeometry)>,
     pub(super) panel: Option<Panel>,
     projection: Option<(Era, Arc<CollectionSlice>)>,
+    presented: Arc<AtomicBool>,
 }
 
 impl Picker {
@@ -67,15 +70,25 @@ impl Picker {
         let cue = &slices.relic_picker;
         if self.sequence != cue.sequence {
             self.sequence = cue.sequence;
+            self.presented = Arc::new(AtomicBool::new(false));
             self.attempted = false;
             self.confirmed = false;
             self.resume_until = None;
             self.withdraw();
-            if cue.observed_at.is_some()
-                && let Some(observer) = &host.observer
-            {
-                observer.relic_picker_opened(cue.source);
+            if cue.observed_at.is_some() {
+                tracing::info!(mission_hint = cue.mission_era.is_some(), log_source = ?cue.source, "relic picker cue opened");
+                if let Some(observer) = &host.observer {
+                    observer.relic_picker_opened(cue.source);
+                }
             }
+        }
+        let hint = cue.mission_era.map(mission_era);
+        if hint.is_some() && !mission_visit_active(cue.observed_at, now) {
+            if self.read.take().is_some() {
+                tracing::info!("relic picker mission cue closed or expired");
+            }
+            self.withdraw();
+            return;
         }
         #[cfg(target_os = "linux")]
         let tracked = tracked.filter(|_| {
@@ -100,6 +113,7 @@ impl Picker {
                     self.resume_until = None;
                     self.confirmed = false;
                 }
+                tracing::info!("relic picker capture worker ended");
                 self.read = None;
                 self.withdraw();
             }
@@ -110,15 +124,19 @@ impl Picker {
         };
         if self.read.is_none()
             && !self.attempted
-            && may_start(cue.observed_at, self.resume_until, now)
+            && (hint.is_some() || may_start(cue.observed_at, self.resume_until, now))
         {
             self.attempted = true;
             let allowed = Arc::new(AtomicBool::new(true));
             let permit = Arc::clone(&allowed);
             let stop = cancel.clone();
-            if let Ok(worker) = Worker::start(Arc::clone(config), move || {
+            if let Ok(worker) = Worker::start(Arc::clone(config), hint, move || {
                 permit.load(Ordering::Acquire) && !stop.is_cancelled()
             }) {
+                tracing::info!(
+                    source = if hint.is_some() { "mission" } else { "heading" },
+                    "relic picker capture started"
+                );
                 self.read = Some(Read {
                     sequence: self.sequence,
                     window: window.clone(),
@@ -142,6 +160,12 @@ impl Picker {
         if let Some(result) = read_result {
             self.evidence = result.filter(|(_, geometry)| matches_window(host, geometry, window));
             if self.evidence.is_some() {
+                if !self.confirmed {
+                    tracing::info!(
+                        source = if hint.is_some() { "mission" } else { "heading" },
+                        "relic picker frame confirmed"
+                    );
+                }
                 self.confirmed = true;
                 self.resume_until = None;
             }
@@ -158,17 +182,32 @@ impl Picker {
             self.withdraw();
             return;
         };
+        self.update_projection(*era, geometry.clone(), &slices.collection);
+    }
+
+    fn update_projection(
+        &mut self,
+        era: Era,
+        geometry: FrameGeometry,
+        collection: &Arc<CollectionSlice>,
+    ) {
         if self
             .projection
             .as_ref()
-            .is_none_or(|(previous, collection)| {
-                previous != era || !Arc::ptr_eq(collection, &slices.collection)
-            })
+            .is_none_or(|(previous, cached)| *previous != era || !Arc::ptr_eq(cached, collection))
         {
-            self.projection = Some((*era, Arc::clone(&slices.collection)));
-            self.panel = project(*era, geometry.clone(), &slices.collection);
+            self.projection = Some((era, Arc::clone(collection)));
+            self.panel = project(
+                era,
+                geometry.clone(),
+                collection,
+                Arc::clone(&self.presented),
+            );
+            if self.panel.is_none() {
+                tracing::info!("relic picker has no eligible panel data");
+            }
         } else if let Some(panel) = &mut self.panel {
-            panel.geometry.clone_from(geometry);
+            panel.geometry.clone_from(&geometry);
         }
     }
 
@@ -177,6 +216,22 @@ impl Picker {
         self.panel = None;
         self.projection = None;
     }
+}
+
+fn mission_era(era: runtime::FissureEra) -> Era {
+    match era {
+        runtime::FissureEra::Lith => Era::Lith,
+        runtime::FissureEra::Meso => Era::Meso,
+        runtime::FissureEra::Neo => Era::Neo,
+        runtime::FissureEra::Axi => Era::Axi,
+        runtime::FissureEra::Requiem => Era::Requiem,
+        runtime::FissureEra::Omnia => Era::Omnia,
+        runtime::FissureEra::Vanguard => Era::Vanguard,
+    }
+}
+
+fn mission_visit_active(opened: Option<Instant>, now: Instant) -> bool {
+    opened.is_some_and(|at| now.saturating_duration_since(at) < MISSION_WINDOW)
 }
 
 fn may_start(opened: Option<Instant>, resume_until: Option<Instant>, now: Instant) -> bool {
@@ -198,7 +253,12 @@ fn matches_window(host: &OverlayHost, geometry: &FrameGeometry, window: &Tracked
     riven::frame_matches_window(geometry, window)
 }
 
-fn project(era: Era, geometry: FrameGeometry, collection: &CollectionSlice) -> Option<Panel> {
+fn project(
+    era: Era,
+    geometry: FrameGeometry,
+    collection: &CollectionSlice,
+    presented: Arc<AtomicBool>,
+) -> Option<Panel> {
     let prices = collection.overlay_data.prices.as_deref()?;
     let index = &collection.relic_catalog.as_ref()?.index;
     let (holdings, saved) = if let Some(live) = &collection.relic_holdings {
@@ -245,12 +305,24 @@ fn project(era: Era, geometry: FrameGeometry, collection: &CollectionSlice) -> O
         },
         geometry,
         era,
+        presented,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mission_hint_stays_active_without_ocr_until_close_or_deadline() {
+        let opened = Instant::now();
+        assert!(mission_visit_active(
+            Some(opened),
+            opened + Duration::from_secs(20)
+        ));
+        assert!(!mission_visit_active(Some(opened), opened + MISSION_WINDOW));
+        assert!(!mission_visit_active(None, opened));
+    }
 
     #[test]
     fn confirmed_interruption_has_a_bounded_resume_window() {
@@ -279,4 +351,12 @@ pub(super) fn append_scene(
     let era = (!part.is_blank()).then(|| panel.era.label());
     list.append(part);
     era
+}
+
+pub(super) fn mark_presented(panel: Option<&Panel>, era: Option<&str>, committed: bool) {
+    if let (Some(panel), Some(era), true) = (panel, era, committed)
+        && !panel.presented.swap(true, Ordering::Relaxed)
+    {
+        tracing::info!(era, "relic picker panel presented");
+    }
 }
