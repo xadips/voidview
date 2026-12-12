@@ -40,12 +40,17 @@ fn riven_chat_cue(sequence: &mut u64, observed_at: Option<Instant>) -> SliceUpda
     }))
 }
 
-fn relic_picker_cue(sequence: &mut u64, cue: Option<runtime_api::LogStamp>) -> SliceUpdate {
+fn relic_picker_cue(
+    sequence: &mut u64,
+    cue: Option<runtime_api::LogStamp>,
+    mission_era: Option<runtime_api::FissureEra>,
+) -> SliceUpdate {
     *sequence = sequence.wrapping_add(1);
     SliceUpdate::RelicPicker(Arc::new(RelicPickerCue {
         sequence: *sequence,
         observed_at: cue.map(|at| at.observed_at.unwrap_or_else(Instant::now)),
         source: cue.map(|at| at.source).unwrap_or_default(),
+        mission_era,
     }))
 }
 
@@ -63,7 +68,7 @@ impl Core {
     }
 
     fn invalidate_relic_picker(&mut self) {
-        let picker = relic_picker_cue(&mut self.relic_picker_sequence, None);
+        let picker = relic_picker_cue(&mut self.relic_picker_sequence, None, None);
         self.hub.publish([picker]);
     }
 
@@ -327,12 +332,17 @@ impl Core {
                 );
             }
             Observation::RelicPicker { event, at } => {
-                let open = event == runtime_api::RelicPickerEvent::Opened;
+                let (open, mission_era) = match event {
+                    runtime_api::RelicPickerEvent::Opened => (true, None),
+                    runtime_api::RelicPickerEvent::RoundOpened(era) => (true, Some(era)),
+                    runtime_api::RelicPickerEvent::Closed => (false, None),
+                };
                 // Buffered EE.log can arrive seconds late. The screen still has to verify it.
                 if ctx.policy().acquire_inventory && (!open || at.stale_ms <= 10_000) {
                     ctx.publish(relic_picker_cue(
                         &mut self.relic_picker_sequence,
                         open.then_some(at),
+                        mission_era,
                     ));
                 }
             }

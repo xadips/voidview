@@ -434,6 +434,21 @@ fn relic_picker_cues_track_the_source_and_clear_on_access_downgrade() {
             ..LogStamp::default()
         },
     };
+    session.observe(picker(
+        RelicPickerEvent::RoundOpened(runtime::FissureEra::Lith),
+        10_001,
+    ));
+    assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+    session.observe(picker(
+        RelicPickerEvent::RoundOpened(runtime::FissureEra::Lith),
+        0,
+    ));
+    assert_eq!(
+        session.snapshot().slices.relic_picker.mission_era,
+        Some(runtime::FissureEra::Lith)
+    );
+    session.observe(picker(RelicPickerEvent::Closed, 0));
+    assert_eq!(session.snapshot().slices.relic_picker.mission_era, None);
     session.observe(picker(RelicPickerEvent::Opened, 10_001));
     assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
     session.observe(picker(RelicPickerEvent::Opened, 0));

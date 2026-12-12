@@ -1093,3 +1093,120 @@ fn picker_reopens_after_each_endless_reward_with_or_without_proton() {
         assert_eq!(actual.len(), 6);
     }
 }
+
+#[test]
+fn endless_round_uses_current_mission_era_and_clears_on_map() {
+    use runtime_api::{FissureEra, RelicPickerEvent};
+    for with_proton in [false, true] {
+        let mut world = World::new();
+        let ee = world.steam_log();
+        let proton = world.home.join("steam-230410.log");
+        world.write(&ee, b"");
+        if with_proton {
+            world.write(&proton, b"");
+        }
+        world.start_game(7, 100);
+        world.tick();
+        let batches: &[(&str, Option<RelicPickerEvent>)] = &[
+            (
+                "100.000 Script [Info]: ProceduralLevel.lua: Got Mission: Lith Fissure difficulty: 1",
+                None,
+            ),
+            (
+                "300.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+                None,
+            ),
+            (
+                "300.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                Some(RelicPickerEvent::RoundOpened(FissureEra::Lith)),
+            ),
+            (
+                "315.000 Script [Info]: ThemedProjectionManager.lua: We got all the votes so we can close now!",
+                Some(RelicPickerEvent::Closed),
+            ),
+            (
+                "400.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter",
+                None,
+            ),
+            (
+                "500.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+                None,
+            ),
+            (
+                "500.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                Some(RelicPickerEvent::Opened),
+            ),
+        ];
+        for (line, expected) in batches {
+            let target = if with_proton { &proton } else { &ee };
+            let text = if with_proton {
+                format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n")
+            } else {
+                format!("{line}\n")
+            };
+            world.append(target, text.as_bytes());
+            let got: Vec<_> = world
+                .after(1)
+                .into_iter()
+                .filter_map(|o| match o {
+                    Observation::RelicPicker { event, .. } => Some(event),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(got, expected.iter().copied().collect::<Vec<_>>(), "{line}");
+            if with_proton {
+                world.append(&ee, format!("{line}\n").as_bytes());
+                assert!(
+                    !world
+                        .after(1)
+                        .iter()
+                        .any(|o| matches!(o, Observation::RelicPicker { .. }))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn attaching_during_mission_recovers_only_current_session_context() {
+    use common::NOW_HEADER;
+    use runtime_api::{FissureEra, RelicPickerEvent};
+
+    for current in [true, false] {
+        let mut world = World::new();
+        let ee = world.steam_log();
+        let header = if current {
+            NOW_HEADER
+        } else {
+            common::STALE_HEADER
+        };
+        let prior = format!(
+            "{header}\n1.000 Script [Info]: ProceduralLevel.lua: Got Mission: Omnia Fissure difficulty: 1\n2.000 Sys [Info]: heartbeat\n"
+        );
+        world.write(&ee, prior.as_bytes());
+        world.start_game(7, 100);
+        assert!(
+            !world
+                .tick()
+                .iter()
+                .any(|o| matches!(o, Observation::RelicPicker { .. }))
+        );
+        world.append(&ee, b"3.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down\n3.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid\n");
+        let got: Vec<_> = world
+            .after(1)
+            .into_iter()
+            .filter_map(|o| match o {
+                Observation::RelicPicker { event, .. } => Some(event),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [if current {
+                RelicPickerEvent::RoundOpened(FissureEra::Omnia)
+            } else {
+                RelicPickerEvent::Opened
+            }]
+        );
+    }
+}

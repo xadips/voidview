@@ -41,8 +41,8 @@ pub use model::{
     HealthSlice, HealthState, MemoryFix, MemoryFixKind, MemoryFixOption, RedactedCause,
 };
 pub use monitor::{
-    KioskEvent, LogSource, LogStamp, MonitorBackend, MonitorGeneration, ObservationSink, PlayerKey,
-    RelicPickerEvent, RewardEvent,
+    FissureEra, KioskEvent, LogSource, LogStamp, MonitorBackend, MonitorGeneration,
+    ObservationSink, PlayerKey, RelicPickerEvent, RewardEvent,
 };
 pub use reward_session::RewardSlice;
 pub use secrets::{FallbackSecrets, SecretBacking, SecretError, SecretStore, SessionStore};

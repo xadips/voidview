@@ -260,10 +260,24 @@ pub enum KioskEvent {
     Closed,
 }
 
-/// A log cue for the mission's relic selection screen. Pixels verify the picker and its era.
+/// The era announced by the current fissure mission.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FissureEra {
+    Lith,
+    Meso,
+    Neo,
+    Axi,
+    Requiem,
+    Omnia,
+    Vanguard,
+}
+
+/// A log cue for the mission's relic selection screen. Pixels verify the picker.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RelicPickerEvent {
     Opened,
+    /// A picker opened immediately after an in-mission reward screen.
+    RoundOpened(FissureEra),
     Closed,
 }
 

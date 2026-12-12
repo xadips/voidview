@@ -34,6 +34,7 @@ use crate::tail::{Chunk, Start, Tailer, read_tail};
 /// What a recovered kiosk visit may have scrolled out of: enough to carry a visit's open marker
 /// through the game's ordinary chatter, without replaying an evening into anything.
 const KIOSK_TAIL_SCAN: u64 = 1024 * 1024;
+const MISSION_TAIL_SCAN: u64 = 16 * 1024 * 1024;
 
 /// The moment of a tick, on both clocks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -486,6 +487,7 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
     };
     if first_look {
         adopt_open_kiosk(session, &candidate, out);
+        adopt_current_mission(session, &candidate);
     }
     session.read_failed = false;
     session.tailer = Some(Tailer::new(
@@ -493,6 +495,37 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
         start,
         Some(session.attached_unix),
     ));
+}
+
+/// Recover the mission type only from a log whose latest engine uptime agrees with its session
+/// clock and the attachment time. Picker and reward events are never replayed.
+fn adopt_current_mission(session: &mut Session, candidate: &Candidate) {
+    let modified = candidate
+        .modified
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    if modified < session.attached_unix.saturating_sub(120) {
+        return;
+    }
+    let tail = read_tail(&candidate.path, MISSION_TAIL_SCAN);
+    let Some((offset, started)) = latest_session_start(&tail)
+        .or_else(|| read_head_session_start(&candidate.path).map(|started| (0, started)))
+    else {
+        return;
+    };
+    let current = &tail[offset..];
+    let Some(uptime) = crate::lines::complete_lines(current)
+        .iter()
+        .rev()
+        .find_map(|line| leading_uptime_ms(line))
+    else {
+        return;
+    };
+    let observed_unix = started.saturating_add(uptime / 1000);
+    if observed_unix.abs_diff(session.attached_unix) > 120 {
+        return;
+    }
+    session.picker.adopt_mission(current);
 }
 
 /// A kiosk already on screen when the monitor attached left its open marker in the past. Fold

@@ -61,6 +61,7 @@ pub struct RelicPickerCue {
     pub sequence: u64,
     pub observed_at: Option<std::time::Instant>,
     pub source: runtime_api::LogSource,
+    pub mission_era: Option<runtime_api::FissureEra>,
 }
 
 /// A correlated chat preview visit; close and replacement advance the sequence.
