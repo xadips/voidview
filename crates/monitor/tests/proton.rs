@@ -985,3 +985,111 @@ fn picker_timed_proton_rejects_old_ee_and_accepts_newer_visit() {
         .collect();
     assert_eq!(events, [(RelicPickerEvent::Opened, LogSource::EeLog)]);
 }
+
+#[test]
+fn picker_reopens_after_each_endless_reward_with_or_without_proton() {
+    use runtime_api::RelicPickerEvent::{Closed, Opened};
+
+    for proton_enabled in [false, true] {
+        let mut world = World::new();
+        let ee = world.steam_log();
+        let proton = world.home.join("steam-230410.log");
+        world.write(&ee, b"");
+        if proton_enabled {
+            world.write(&proton, b"");
+        }
+        world.start_game(7, 100);
+        world.tick();
+        let source = if proton_enabled {
+            LogSource::ProtonDebugStr
+        } else {
+            LogSource::EeLog
+        };
+        let mut actual = Vec::new();
+        let batches: &[(&[&str], &[_])] = &[
+            (
+                &[
+                    "10.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                    "10.001 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGridEnd",
+                    "10.050 Script [Info]: ThemedProjectionManager.lua: LoadingComplete",
+                ],
+                &[(Opened, source)],
+            ),
+            (
+                &[
+                    "25.000 Sys [Info]: Subscribing for /Lotus/Interface/MapRedux.swf MapReduxInputFilter",
+                ],
+                &[(Closed, source)],
+            ),
+            (
+                &[
+                    "300.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized",
+                    "315.000 Script [Info]: ProjectionRewardChoice.lua: Selection countdown done",
+                    "315.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+                    "315.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                    "315.026 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGridEnd",
+                    "315.026 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                    "315.027 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGridEnd",
+                    "315.050 Script [Info]: ThemedProjectionManager.lua: LoadingComplete",
+                ],
+                &[(Opened, source)],
+            ),
+            (
+                &["330.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized"],
+                &[(Closed, source)],
+            ),
+            (
+                &[
+                    "600.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized",
+                    "615.000 Script [Info]: ProjectionRewardChoice.lua: Relic reward screen shut down",
+                    "615.025 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                    "615.026 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGridEnd",
+                    "615.026 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+                    "615.027 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGridEnd",
+                    "615.050 Script [Info]: ThemedProjectionManager.lua: LoadingComplete",
+                ],
+                &[(Opened, source)],
+            ),
+            (
+                &["630.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized"],
+                &[(Closed, source)],
+            ),
+        ];
+        for (lines, expected) in batches {
+            if proton_enabled {
+                for line in *lines {
+                    world.append(
+                        &proton,
+                        format!("0048:004c:warn:seh:OutputDebugStringA \"{line}\\n\"\n").as_bytes(),
+                    );
+                }
+            } else {
+                for line in *lines {
+                    world.append(&ee, format!("{line}\n").as_bytes());
+                }
+            }
+            let events: Vec<_> = world
+                .after(1)
+                .into_iter()
+                .filter_map(|observation| match observation {
+                    Observation::RelicPicker { event, at } => Some((event, at.source)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(events, *expected, "proton_enabled={proton_enabled}");
+            actual.extend(events);
+            if proton_enabled {
+                for line in *lines {
+                    world.append(&ee, format!("{line}\n").as_bytes());
+                }
+                assert!(
+                    world.after(2).into_iter().all(|observation| {
+                        !matches!(observation, Observation::RelicPicker { .. })
+                    }),
+                    "delayed EE echo replayed a picker event"
+                );
+            }
+        }
+        assert_eq!(actual.len(), 6);
+    }
+}
