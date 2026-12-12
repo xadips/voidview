@@ -352,15 +352,17 @@ export component SellingPage inherits Rectangle {
         { title: "Ducats", choices: ["Redeemable", "None"], values: [] },
     ];
     private property <bool> crafting-open;
+    private property <string> recipe-search;
+    pure function recipe-matches(name: string) -> bool {
+        return root.recipe-search == "" || name.to-lowercase().replace-all(root.recipe-search.to-lowercase(), "") != name.to-lowercase();
+    }
+    pure callback any-recipe-matches([string], string) -> bool;
     callback extra-filter(int, int);
     callback toggle-recipe(int);
     callback apply-crafting(bool);
     callback sort-indexed(int);
     callback reverse-sort();
     callback favorite(string);
-    changed height => {
-        if root.height < 550px && root.filters-open && root.crafting-open { root.crafting-open = false; }
-    }
     function chip(index: int) -> int { return index < root.inventory-filters.length ? root.inventory-filters[index] : 0; }
     in-out property <string> focused-card;
     in-out property <int> focused-action;
@@ -405,6 +407,51 @@ export component SellingPage inherits Rectangle {
     callback search(string); callback duplicate(bool); callback sort(bool); callback rank(int);
     callback clear-rank(); callback price(int); callback equipped(EquippedFilter); callback clear-filters(); callback previous();
     callback next(); callback refresh(); callback inventory(); callback retry-sets();
+    crafting-popup := PopupWindow {
+        x: min(craft-button.absolute-position.x - root.absolute-position.x, max(0px, root.width - self.width - 16px));
+        y: craft-button.absolute-position.y - root.absolute-position.y + craft-button.height + 4px;
+        width: min(440px, root.width);
+        height: min(320px, max(180px, root.height - self.y - 8px));
+        close-policy: close-on-click-outside;
+        forward-focus: popup-focus;
+        popup-focus := FocusScope {
+            forward-focus: recipe-search;
+            focus-changed-event => { root.crafting-open = self.has-focus; }
+            key-pressed(event) => { if event.text == Key.Escape { crafting-popup.close(); craft-button.focus-control(); return accept; } return reject; }
+            Rectangle {
+                background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-bright; border-radius: 4px;
+                VerticalLayout {
+                    padding: 10px; spacing: 4px;
+                    Label { text: "Reserved ingredients stay out of Safe to list."; tint: Tokens.platinum; font-weight: 700; }
+                    Label { height: root.craft-status == "Select outstanding recipes to preview the reserve." ? 16px : 32px; text: root.craft-status; tint: Tokens.platinum-dim; wrap: true; max-lines: 2; accessible-role: text; accessible-label: root.craft-status; }
+                    recipe-search := LineEdit { text <=> root.recipe-search; placeholder-text: "Search recipes"; accessible-label: "Search recipes"; }
+                    recipe-scroll := KeyboardScroll {
+                        min-height: 52px; label: "Recipes to reserve";
+                        VerticalLayout {
+                            alignment: start;
+                            if !root.any-recipe-matches(root.recipes, root.recipe-search): Label { text: "No matching recipes"; accessible-role: text; accessible-label: self.text; }
+                            for recipe[index] in root.recipes: Rectangle {
+                                height: root.recipe-matches(recipe) ? 26px : 0px; vertical-stretch: 0;
+                                if root.recipe-matches(recipe): CheckBox {
+                                    x: 0px; width: parent.width;
+                                    changed has-focus => { if self.has-focus { recipe-scroll.reveal(self.absolute-position.y, self.height); } }
+                                    height: 26px; vertical-stretch: 0;
+                                    text: recipe; checked: index < root.recipe-selected.length && root.recipe-selected[index];
+                                    toggled => { root.toggle-recipe(index); }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        SellingButton { text: root.crafting ? "Disable reserve" : "Apply reserve"; label: self.text; enabled: root.crafting || root.craft-status != "Select outstanding recipes to preview the reserve."; clicked => { root.apply-crafting(!root.crafting); } }
+                        SellingButton { text: "Done"; label: "Close crafting options"; clicked => { crafting-popup.close(); craft-button.focus-control(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+    }
     VerticalLayout {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         padding: Tokens.course; padding-top: Tokens.step; spacing: Tokens.tight;
@@ -441,27 +488,9 @@ export component SellingPage inherits Rectangle {
                 active: root.chip(0) == index;
                 clicked => { root.extra-filter(0, index); }
             }
+            Rectangle { width: 8px; }
+            craft-button := SellingButton { text: root.crafting ? "Keep for crafting ✓" : "Keep for crafting"; label: "Keep for crafting"; accessible-expanded: root.crafting-open; active: root.crafting || root.crafting-open; clicked => { if root.crafting-open { crafting-popup.close(); } else { root.recipe-search = ""; crafting-popup.show(); } } }
             Rectangle { horizontal-stretch: 1; }
-            SellingButton { text: root.crafting ? "Keep for crafting ✓" : "Keep for crafting"; label: "Keep for crafting"; accessible-expanded: root.crafting-open; active: root.crafting || root.crafting-open; clicked => { root.crafting-open = !root.crafting-open; if root.crafting-open && root.height < 550px { root.filters-open = false; } } }
-        }
-        if root.crafting-open: VerticalLayout {
-            spacing: 4px;
-            Label { text: root.craft-status; wrap: true; tint: Tokens.platinum-dim; }
-            if root.recipes.length > 0: KeyboardScroll {
-                height: 82px; label: "Recipes to reserve";
-                VerticalLayout {
-                    for recipe[index] in root.recipes: CheckBox {
-                        text: recipe; checked: index < root.recipe-selected.length && root.recipe-selected[index];
-                        toggled => { root.toggle-recipe(index); }
-                    }
-                }
-            }
-            HorizontalLayout {
-                spacing: 4px;
-                SellingButton { text: root.crafting ? "Disable reserve" : "Apply reserve"; label: self.text; enabled: root.crafting || root.craft-status != "Select outstanding recipes to preview the reserve."; clicked => { root.apply-crafting(!root.crafting); } }
-                SellingButton { text: "Done"; label: "Close crafting options"; clicked => { root.crafting-open = false; } }
-                Rectangle { horizontal-stretch: 1; }
-            }
         }
         HorizontalLayout {
             spacing: Tokens.tight;
@@ -479,7 +508,7 @@ export component SellingPage inherits Rectangle {
             }
             SellingButton { text: root.reverse ? "↑" : "↓"; label: "Reverse sorting direction"; hint: self.label; active: root.reverse; clicked => { root.reverse-sort(); } }
             duplicates := SellingCheckBox { label: "Duplicates only"; text: "Duplicates only"; hint: root.duplicate-rule; active: root.duplicate-index == 1; clicked => { root.duplicate(root.duplicate-index != 1); } }
-            SellingButton { label: "Filters"; text: root.filter-count == 0 ? "Filters" : "Filters (" + root.filter-count + ")"; icon: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; active: root.filters-open || root.filter-count > 0; accessible-expanded: root.filters-open; clicked => { root.filters-open = !root.filters-open; if root.filters-open && root.height < 550px { root.crafting-open = false; } } }
+            SellingButton { label: "Filters"; text: root.filter-count == 0 ? "Filters" : "Filters (" + root.filter-count + ")"; icon: "M 3 4 H 21 L 14 12 V 19 L 10 21 V 12 Z"; active: root.filters-open || root.filter-count > 0; accessible-expanded: root.filters-open; clicked => { root.filters-open = !root.filters-open; } }
         }
         if root.filter-count > 0: HorizontalLayout {
             spacing: Tokens.tight;

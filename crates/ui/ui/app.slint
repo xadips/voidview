@@ -356,6 +356,7 @@ export component MainWindow inherits Window {
     in-out property <int> selling-viewport-size;
     callback selling-inventory-filter(int, int);
     callback selling-recipe(int);
+    pure callback selling-recipe-matches([string], string) -> bool;
     callback selling-set-crafting(bool);
     callback selling-set-sort(int);
     callback selling-reverse-sort();
@@ -1055,6 +1056,7 @@ export component MainWindow inherits Window {
                                 viewport-size <=> root.selling-viewport-size;
                                 extra-filter(g, v) => { root.selling-inventory-filter(g, v); }
                                 toggle-recipe(i) => { root.selling-recipe(i); }
+                                any-recipe-matches(recipes, search) => { return root.selling-recipe-matches(recipes, search); }
                                 apply-crafting(v) => { root.selling-set-crafting(v); }
                                 sort-indexed(v) => { root.selling-set-sort(v); }
                                 reverse-sort => { root.selling-reverse-sort(); }

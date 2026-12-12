@@ -246,14 +246,12 @@ fn selling_controls_and_unavailable_states_are_visible_headlessly() {
     assert!(
         ElementHandle::find_by_accessible_label(ui, "Rank filter")
             .next()
-            .is_none()
-    );
-    assert!(
-        ElementHandle::find_by_accessible_label(ui, "Close crafting options")
-            .next()
             .is_some()
     );
-    click("Filters");
+    let close = ElementHandle::find_by_accessible_label(ui, "Close crafting options")
+        .next()
+        .unwrap();
+    close.invoke_accessible_default_action();
     assert!(
         ElementHandle::find_by_accessible_label(ui, "Rank filter")
             .next()
@@ -695,4 +693,164 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
     }
     ui.hide().unwrap();
     runtime.shutdown();
+}
+
+#[test]
+fn crafting_options_stay_compact_and_usable_at_narrow_and_wide_sizes() {
+    use slint::{ModelRc, VecModel};
+    use std::{cell::Cell, rc::Rc};
+    use ui::view::{ViewContext, pages};
+
+    harness::set_headless_platform(false);
+    let ui = ui::MainWindow::new().unwrap();
+    ui.set_pages(ModelRc::new(VecModel::from(pages(
+        &runtime::Slices::default(),
+        &ViewContext::default(),
+    ))));
+    ui.set_page(Page::Market.index() as i32);
+    ui.on_selling_recipe_matches(|recipes, search| {
+        let search = search.to_lowercase();
+        recipes
+            .iter()
+            .any(|recipe| recipe.to_lowercase().contains(&search))
+    });
+    ui.set_selling_recipes(ModelRc::new(VecModel::from(
+        (1..=12)
+            .map(|i| format!("Recipe {i}").into())
+            .collect::<Vec<slint::SharedString>>(),
+    )));
+    ui.set_selling_recipe_selected(ModelRc::new(VecModel::from(vec![false; 12])));
+    ui.set_selling_craft_status("Select outstanding recipes to preview the reserve.".into());
+    ui.set_selling_rows(ModelRc::new(VecModel::from(vec![ui::SellingCard {
+        id: "fixture".into(),
+        name: "Fixture part".into(),
+        ..Default::default()
+    }])));
+    let selected = Rc::new(Cell::new(-1));
+    let selection = selected.clone();
+    let weak = ui.as_weak();
+    ui.on_selling_recipe(move |index| {
+        selection.set(index);
+        if let Some(ui) = weak.upgrade() {
+            let mut rows = vec![false; 12];
+            rows[index as usize] = true;
+            ui.set_selling_recipe_selected(ModelRc::new(VecModel::from(rows)));
+            ui.set_selling_craft_status("1 recipe selected · 2 outstanding ingredients".into());
+        }
+    });
+    let applied = Rc::new(Cell::new(false));
+    let result = applied.clone();
+    let weak = ui.as_weak();
+    ui.on_selling_set_crafting(move |value| {
+        result.set(value);
+        if let Some(ui) = weak.upgrade() {
+            ui.set_selling_crafting(value);
+        }
+    });
+    ui.show().unwrap();
+    for (width, height) in [(900, 560), (2400, 900)] {
+        ui.window().set_size(PhysicalSize::new(width, height));
+        ui.window().dispatch_event(WindowEvent::Resized {
+            size: LogicalSize::new(width as f32, height as f32),
+        });
+        ui.window().take_snapshot().unwrap();
+        let results_y = harness::element(
+            &ui,
+            "Selling items. Use arrow keys, Page Up, Page Down, Home and End to scroll",
+        )
+        .absolute_position()
+        .y;
+        let pager_y = harness::element(&ui, "Selling pagination")
+            .absolute_position()
+            .y;
+        let search_y = harness::element(&ui, "Search selling items")
+            .absolute_position()
+            .y;
+        harness::click(&ui, "Keep for crafting");
+        let image = ui.window().take_snapshot().unwrap();
+        save_snapshot(&image, &format!("selling-crafting-{width}.png"));
+        let get = |label| harness::element(&ui, label);
+        let keep = get("Keep for crafting");
+        let preset = get("Overlisted");
+        let list =
+            get("Recipes to reserve. Use arrow keys, Page Up, Page Down, Home and End to scroll");
+        let first = get("Recipe 1");
+        let last_visible = get(if height == 560 {
+            "Recipe 3"
+        } else {
+            "Recipe 5"
+        });
+        let footer = get("Close crafting options");
+        let results =
+            get("Selling items. Use arrow keys, Page Up, Page Down, Home and End to scroll");
+        let pager = get("Selling pagination");
+        assert!(
+            keep.absolute_position().x - (preset.absolute_position().x + preset.size().width)
+                < 40.0
+        );
+        assert!(
+            list.size().width <= 440.0
+                && list.size().height >= if height == 560 { 75.0 } else { 125.0 }
+        );
+        assert!(first.absolute_position().y >= list.absolute_position().y);
+        assert!(
+            last_visible.absolute_position().y + last_visible.size().height
+                <= list.absolute_position().y + list.size().height + 1.0
+        );
+        assert!(footer.absolute_position().y + footer.size().height <= height as f32);
+        assert!(
+            results.size().height > 0.0
+                && results.absolute_position().y + results.size().height <= height as f32
+        );
+        assert!(pager.absolute_position().y + pager.size().height <= height as f32);
+        assert_eq!(results.absolute_position().y, results_y);
+        assert_eq!(pager.absolute_position().y, pager_y);
+        assert_eq!(get("Search selling items").absolute_position().y, search_y);
+        for character in "rEcIpE 10".chars() {
+            ui.window().dispatch_event(WindowEvent::KeyPressed {
+                text: character.to_string().into(),
+            });
+        }
+        ui.window().take_snapshot().unwrap();
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Recipe 1")
+                .next()
+                .is_none()
+        );
+        get("Recipe 10").invoke_accessible_default_action();
+        assert_eq!(selected.get(), 9);
+        ui.window().take_snapshot().unwrap();
+        assert!(
+            get("Selling pagination").absolute_position().y
+                + get("Selling pagination").size().height
+                <= height as f32
+        );
+        assert!(
+            get("Close crafting options").absolute_position().y
+                + get("Close crafting options").size().height
+                <= height as f32
+        );
+        get("Apply reserve").invoke_accessible_default_action();
+        assert!(applied.get());
+        if width == 900 {
+            harness::press(&ui, "z");
+            ui.window().take_snapshot().unwrap();
+            assert!(
+                ElementHandle::find_by_accessible_label(&ui, "No matching recipes")
+                    .next()
+                    .is_some()
+            );
+            harness::press(&ui, Key::Escape);
+        } else {
+            get("Close crafting options").invoke_accessible_default_action();
+        }
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Close crafting options")
+                .next()
+                .is_none()
+        );
+        ui.set_selling_crafting(false);
+        ui.set_selling_craft_status("Select outstanding recipes to preview the reserve.".into());
+    }
+    ui.hide().unwrap();
 }
