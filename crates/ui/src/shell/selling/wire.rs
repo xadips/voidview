@@ -1,12 +1,7 @@
 use super::*;
 
 pub(in crate::shell) fn wire(ui: &MainWindow, state: &Rc<State>) {
-    ui.on_selling_recipe_matches(|recipes, search| {
-        let search = search.to_lowercase();
-        recipes
-            .iter()
-            .any(|recipe| recipe.to_lowercase().contains(&search))
-    });
+    ui.on_selling_recipe_matches(recipe_matches);
     state.inventory.borrow().publish_controls(ui);
     wire_inventory(ui, state);
     let weak = Rc::downgrade(state);
@@ -242,4 +237,14 @@ fn wire_inventory(ui: &MainWindow, state: &Rc<State>) {
             state.refresh(&ui, &[]);
         }
     });
+}
+
+fn recipe_matches(
+    recipes: slint::ModelRc<slint::SharedString>,
+    search: slint::SharedString,
+) -> bool {
+    let search = search.to_lowercase();
+    recipes
+        .iter()
+        .any(|recipe| recipe.to_lowercase().contains(&search))
 }
