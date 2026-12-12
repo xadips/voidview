@@ -8,3 +8,11 @@ description = "Unsigned JWTs (header {\"alg\":\"none\"}) are synthetic test toke
 targetRules = ["jwt"]
 regexTarget = "secret"
 regexes = ['''^eyJhbGciOiJub25lIn0\.''']
+
+[[allowlists]]
+description = "Public order URL with an intentionally invalid port in a request test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^crates/warframe-market/src/http\.rs$''']
+regexTarget = "line"
+regexes = ['''^\s*"https://api\.warframe\.market:444/v2/orders/itemId/abc/top",\s*$''']
