@@ -818,9 +818,21 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert_eq!(fixture.lock().unwrap().writes.last().unwrap().0, "delete");
     assert_eq!(ui.get_market_orders().row_count(), 1);
 
-    ui.invoke_market_set_presence(ui::MarketPresence::Online);
-    wait(&shell, || !ui.get_market_busy());
-    wait(&shell, || ui.get_market_presence().contains("Online"));
+    for orders in [false, true] {
+        ui.set_market_account_open(false);
+        ui.set_market_show_orders(orders);
+        shell.pump();
+        assert!(
+            ElementHandle::find_by_accessible_label(ui, "Set market presence")
+                .next()
+                .is_some()
+        );
+        ui.invoke_market_set_presence(ui::MarketPresence::Online);
+        wait(&shell, || !ui.get_market_busy());
+        wait(&shell, || ui.get_market_presence().contains("Online"));
+        assert_eq!(ui.get_market_show_orders(), orders);
+        assert!(!ui.get_market_account_open());
+    }
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     fixture.lock().unwrap().hold_next_read = Some((entered_tx, release_rx));

@@ -33,7 +33,7 @@ import { RelicBrowseCard } from "relic-browser.slint";
 export { RelicBrowseCard } from "relic-browser.slint";
 import { RelicCard } from "data.slint";
 export { RelicCard } from "data.slint";
-import { MarketAccount, MarketPage } from "market.slint";
+import { MarketAccount, MarketPage, MarketPresenceControl } from "market.slint";
 import { MarketOrderCard, MarketListing } from "data.slint";
 export { MarketOrderCard, MarketListing } from "data.slint";
 import { SellingCard } from "data.slint";
@@ -1013,9 +1013,16 @@ export component MainWindow inherits Window {
                                 }
                                 navigate => { inventory-tab.focus-control(); inventory-tab.clicked(); }
                             }
+                            if root.market-linked: MarketPresenceControl {
+                                status: root.market-presence-name;
+                                summary: root.market-presence;
+                                selected-index: root.market-presence-index;
+                                busy: root.market-busy;
+                                set-presence(value) => { root.market-set-presence(value); }
+                            }
                             Rectangle { horizontal-stretch: 1; }
                             SectionTab {
-                                text: root.market-linked ? root.market-presence-name + " · Account" : "Signed out · Account";
+                                text: root.market-linked ? "Account" : "Signed out · Account";
                                 description: "Market account";
                                 selected: root.market-account-open;
                                 accessible-expanded: root.market-account-open;
@@ -1107,10 +1114,9 @@ export component MainWindow inherits Window {
                             if root.market-account-open: MarketAccount {
                                 width: parent.width; height: parent.height;
                                 linked: root.market-linked; can-sign-out: root.market-can-sign-out; busy: root.market-busy;
-                                account: root.market-account; result: root.market-result; presence: root.market-presence; presence-index: root.market-presence-index;
+                                account: root.market-account; result: root.market-result; presence: root.market-presence;
                                 email <=> root.market-email; password <=> root.market-password; token <=> root.market-token;
                                 action(v) => { root.market-action(v); }
-                                set-presence(v) => { root.market-set-presence(v); }
                             }
                         }
                     }

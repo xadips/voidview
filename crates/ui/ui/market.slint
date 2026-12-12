@@ -60,6 +60,34 @@ component MarketCombo inherits ComboBox {
     changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
 }
 
+export component MarketPresenceControl inherits HorizontalLayout {
+    in property <string> status;
+    in property <string> summary;
+    in property <int> selected-index;
+    in property <bool> busy;
+    callback set-presence(MarketPresence);
+
+    spacing: Tokens.tight;
+    alignment: center;
+    horizontal-stretch: 0;
+    Rectangle {
+        width: 8px; height: 8px;
+        border-radius: 4px;
+        background: root.status == "In game" ? #7fc98f : root.status == "Online" ? Tokens.timer-accent : Tokens.platinum-deep;
+        cross-axis-self-alignment: center;
+        accessible-role: text;
+        accessible-label: "Current market presence: " + root.status;
+    }
+    ComboBox {
+        model: ["Offline", "Online", "In game", "Invisible", "Follow game"];
+        current-index: root.selected-index;
+        accessible-label: "Set market presence";
+        accessible-description: root.summary;
+        enabled: !root.busy;
+        selected(_) => { root.set-presence(self.current-index == 1 ? MarketPresence.online : self.current-index == 2 ? MarketPresence.in-game : self.current-index == 3 ? MarketPresence.invisible : self.current-index == 4 ? MarketPresence.follow-game : MarketPresence.offline); }
+    }
+}
+
 export component MarketAccount inherits Rectangle {
     private property <bool> show-token: false;
     private property <bool> token-result: false;
@@ -69,12 +97,10 @@ export component MarketAccount inherits Rectangle {
     in property <string> account;
     in property <string> result;
     in property <string> presence;
-    in property <int> presence-index;
     in-out property <string> email;
     in-out property <string> password;
     in-out property <string> token;
     callback action(MarketAction);
-    callback set-presence(MarketPresence);
 
     background: Tokens.plate;
     VerticalLayout {
@@ -139,14 +165,6 @@ export component MarketAccount inherits Rectangle {
                     Label { text: root.presence; tint: Tokens.platinum-dim; wrap: true; }
                     HorizontalLayout {
                         spacing: Tokens.tight;
-                        MarketCombo {
-                            focused(y, height) => { scroll.reveal(y, height); }
-                            model: ["Offline", "Online", "In game", "Invisible", "Follow game"];
-                            current-index: root.presence-index;
-                            accessible-label: "Set market presence";
-                            enabled: !root.busy;
-                            selected(_) => { root.set-presence(self.current-index == 1 ? MarketPresence.online : self.current-index == 2 ? MarketPresence.in-game : self.current-index == 3 ? MarketPresence.invisible : self.current-index == 4 ? MarketPresence.follow-game : MarketPresence.offline); }
-                        }
                         MarketButton { text: "SIGN OUT"; clicked => { root.action(MarketAction.sign-out); } }
                         Rectangle { horizontal-stretch: 1; }
                     }
