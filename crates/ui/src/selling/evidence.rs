@@ -89,6 +89,13 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
             }
         }
     }
+    project_ordinary_parents(
+        &mut result,
+        slices,
+        catalog,
+        parent_holdings,
+        &parent_quantity,
+    );
     let (reserve, uncertain_prerequisites) =
         project_reserves(slices, catalog, holdings, selected, quantity);
     let selections_valid = selected
@@ -121,13 +128,6 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
                 }
             });
     }
-    project_ordinary_parents(
-        &mut result,
-        slices,
-        catalog,
-        parent_holdings,
-        &parent_quantity,
-    );
     result
 }
 
@@ -549,6 +549,9 @@ mod tests {
             {"uniqueName":"/Lotus/Weapons/Test/Rifle","name":"Test Rifle","category":"Primary","type":"Rifle","masterable":true,"components":[
                 {"uniqueName":"/Lotus/Types/Recipes/Weapons/TestRifleBlueprint","name":"Blueprint"},
                 {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/TestRifleBarrel","name":"Barrel","tradable":false}
+            ]},
+            {"uniqueName":"/Lotus/Weapons/Tenno/Pistol/TestPrime","name":"Test Prime","category":"Secondary","type":"Pistol","masterable":true,"components":[
+                {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/TestPrimeBarrel","name":"Barrel","tradable":true,"ducats":15}
             ]}
         ]"#).unwrap();
         let crafts = CraftCatalog::from_export(br#"{"ExportRecipes":[
@@ -581,9 +584,14 @@ mod tests {
         let owned = project(&slices, &HashSet::new());
         for path in [parent, part, blueprint] {
             assert_eq!(owned.items[path].parent, Some(true));
-            assert_eq!(owned.items[path].reserve, None);
+            assert_eq!(owned.items[path].reserve, Some(0));
         }
-        assert!(owned.recipes.is_empty());
+        assert!(owned.recipes.iter().any(|recipe| recipe.id == PARENT));
+        let unrelated = project(&slices, &[PARENT.to_owned()].into_iter().collect());
+        assert_eq!(unrelated.items[blueprint].reserve, Some(0));
+        assert_eq!(unrelated.items[PART].reserve, None);
+        let unknown_selection = project(&slices, &["unknown".to_owned()].into_iter().collect());
+        assert_eq!(unknown_selection.items[blueprint].reserve, None);
 
         // The owned filter sees saved parent evidence, but saved stock is never
         // eligible for the safe-to-list filter or market writes.
