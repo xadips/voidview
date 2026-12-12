@@ -413,6 +413,15 @@ fn complete_set_totals_distinguish_variants_and_share_common_parts() {
         book: None,
     };
     let cards = [entry("blueprint", 2, 20, 3), entry("crafted", 1, 30, 3)];
+    let portraits = HashMap::new();
+    assert_eq!(
+        inventory_card(&cards[0], &portraits, None, None).stock,
+        "2 complete sets"
+    );
+    assert_eq!(
+        inventory_card(&cards[1], &portraits, None, None).stock,
+        "1 complete set"
+    );
     assert_eq!(
         totals(&cards, true),
         "2 sets · Est. complete-set value 70p · Shared parts counted once"

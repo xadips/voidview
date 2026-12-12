@@ -19,6 +19,12 @@ pub(super) fn evaluate(
         );
     };
     let lot = row.listing_per_trade.unwrap_or(1).max(1);
+    if row.set != SetEvidence::None && row.listing_subtype.is_some() {
+        return (
+            lot,
+            Err("You can compare offers for this exact set variant here. List it on warframe.market.".into()),
+        );
+    }
     if !slices.selling.inventory_verified {
         return (
             lot,
@@ -139,4 +145,42 @@ fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_i
         limit = limit.min(available.saturating_sub(reserve) / *units_per_set);
     }
     limit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use runtime::collection::CollectionRow;
+    use runtime::selling::SellingRow;
+    use std::sync::Arc;
+
+    #[test]
+    fn typed_sets_explain_the_quote_only_boundary() {
+        let mut slices = runtime::Slices::default();
+        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
+            item: CollectionRow {
+                id: "test-set".into(),
+                quantity: 1,
+                ..Default::default()
+            },
+            set: SetEvidence::Complete(1),
+            listing_subtype: Some("blueprint".into()),
+            ..Default::default()
+        }]);
+        let inventory = InventoryState::load(None);
+        let (_, reason) = evaluate(&slices, &inventory, "test-set");
+        let reason = reason.unwrap_err();
+        assert!(reason.contains("compare offers"));
+        assert!(reason.contains("List it on warframe.market"));
+        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
+            item: CollectionRow {
+                id: "part".into(),
+                quantity: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        }]);
+        let (_, reason) = evaluate(&slices, &inventory, "part");
+        assert!(reason.unwrap_err().contains("Stock is not verified"));
+    }
 }

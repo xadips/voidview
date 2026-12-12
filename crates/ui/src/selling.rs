@@ -444,7 +444,8 @@ fn inventory_card(
         stock
     } else {
         match row.set {
-            SetEvidence::Complete(n) => format!("{n} craftable"),
+            SetEvidence::Complete(1) => "1 complete set".into(),
+            SetEvidence::Complete(n) => format!("{n} complete sets"),
             SetEvidence::Incomplete => "Missing components".into(),
             _ => "Set count unknown".into(),
         }

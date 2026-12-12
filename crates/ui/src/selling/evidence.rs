@@ -29,14 +29,17 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
     let Some(catalog) = slices.collection.overlay_data.catalog.as_ref() else {
         return result;
     };
+    // Reserve calculations require live holdings; parent badges may use the saved
+    // inventory currently being browsed when no live holdings are available.
     let holdings = slices.collection.mastery_helper_holdings.as_ref();
-    let mut quantity = HashMap::<&str, u32>::new();
-    if let Some(holdings) = holdings {
-        for row in holdings.rows.iter() {
-            let count = quantity.entry(row.catalog_path()).or_default();
-            *count = count.saturating_add(row.quantity);
-        }
-    }
+    let parent_holdings = holdings.or(slices.collection.saved_mastery_helper_holdings.as_ref());
+    let parent_quantity = quantities(parent_holdings);
+    let no_live_quantity = HashMap::new();
+    let quantity = if holdings.is_some() {
+        &parent_quantity
+    } else {
+        &no_live_quantity
+    };
     let mut routes: HashMap<String, HashMap<String, Option<bool>>> = HashMap::new();
     if let Some(relics) = &slices.collection.relic_catalog {
         for table in relics.index.tables() {
@@ -61,7 +64,7 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
             id: recipe.parent.clone(),
             name: recipe.parent_name.clone(),
         });
-        let parent = parent_evidence(catalog, holdings, &quantity, &recipe.parent);
+        let parent = parent_evidence(catalog, parent_holdings, &parent_quantity, &recipe.parent);
         for component in &recipe.components {
             let paths = std::iter::once(component.path.clone()).chain(
                 component
@@ -87,7 +90,7 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
         }
     }
     let (reserve, uncertain_prerequisites) =
-        project_reserves(slices, catalog, holdings, selected, &quantity);
+        project_reserves(slices, catalog, holdings, selected, quantity);
     let selections_valid = selected
         .iter()
         .all(|id| result.recipes.iter().any(|recipe| &recipe.id == id));
@@ -116,8 +119,25 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
                 }
             });
     }
-    project_ordinary_parents(&mut result, slices, catalog, holdings, &quantity);
+    project_ordinary_parents(
+        &mut result,
+        slices,
+        catalog,
+        parent_holdings,
+        &parent_quantity,
+    );
     result
+}
+
+fn quantities(holdings: Option<&runtime::collection::MasteryHelperHoldings>) -> HashMap<&str, u32> {
+    let mut quantity = HashMap::<&str, u32>::new();
+    if let Some(holdings) = holdings {
+        for row in holdings.rows.iter() {
+            let count = quantity.entry(row.catalog_path()).or_default();
+            *count = count.saturating_add(row.quantity);
+        }
+    }
+    quantity
 }
 
 fn parent_evidence(
@@ -545,22 +565,94 @@ mod tests {
         for path in [parent, part, blueprint] {
             assert_eq!(unknown.items[path].parent, None);
         }
-        Arc::make_mut(&mut slices.collection).mastery_helper_holdings =
+        Arc::make_mut(&mut slices.collection).saved_mastery_helper_holdings =
             Some(MasteryHelperHoldings {
                 rows: Arc::from([CollectionRow {
-                    id: parent.into(),
+                    id: format!("{parent}#0"),
                     quantity: 1,
                     rank: Some(0),
                     ..Default::default()
                 }]),
                 facts: Arc::new(MasteryFacts::default()),
             });
+        Arc::make_mut(&mut slices.selling).inventory_saved_at = Some(1);
         let owned = project(&slices, &HashSet::new());
         for path in [parent, part, blueprint] {
             assert_eq!(owned.items[path].parent, Some(true));
             assert_eq!(owned.items[path].reserve, None);
         }
         assert!(owned.recipes.is_empty());
+
+        // The owned filter sees saved parent evidence, but saved stock is never
+        // eligible for the safe-to-list filter or market writes.
+        use crate::selling::inventory::{Filters, Inputs, QuoteCache, build};
+        use runtime::selling::{SellingRow, SetEvidence};
+        let selling = Arc::make_mut(&mut slices.selling);
+        selling.rows = Arc::from([
+            SellingRow {
+                item: CollectionRow {
+                    id: format!("{parent}#set:blueprint"),
+                    quantity: 1,
+                    ..Default::default()
+                },
+                set: SetEvidence::Complete(1),
+                listing_subtype: Some("blueprint".into()),
+                ..Default::default()
+            },
+            SellingRow {
+                item: CollectionRow {
+                    id: blueprint.into(),
+                    quantity: 1,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ]);
+        let favorites = HashSet::new();
+        let quotes = QuoteCache::default();
+        let inputs = || Inputs {
+            slice: &slices.selling,
+            market: &slices.market,
+            evidence: &owned,
+            favorites: &favorites,
+            holdings: None,
+            quotes: &quotes,
+            now: 0,
+        };
+        let owned_filter = Filters {
+            parent: 1,
+            ..Default::default()
+        };
+        for category in [0, 6] {
+            let filters = Filters {
+                category,
+                ..owned_filter
+            };
+            assert_eq!(build(inputs(), filters).0.len(), 1);
+            let safe_filter = Filters {
+                stock: 1,
+                ..filters
+            };
+            assert!(build(inputs(), safe_filter).0.is_empty());
+        }
+
+        let live_owned = slices.collection.saved_mastery_helper_holdings.clone();
+        Arc::make_mut(&mut slices.collection).mastery_helper_holdings = live_owned;
+        assert_eq!(
+            project(&slices, &HashSet::new()).items[blueprint].parent,
+            Some(true)
+        );
+
+        // A newer live snapshot overrides a stale saved positive, even if its
+        // absence is unknown. The saved row must not leak into live evidence.
+        Arc::make_mut(&mut slices.collection).mastery_helper_holdings =
+            Some(MasteryHelperHoldings {
+                rows: Arc::from([]),
+                facts: Arc::new(MasteryFacts::default()),
+            });
+        for path in [parent, part, blueprint] {
+            assert_eq!(project(&slices, &HashSet::new()).items[path].parent, None);
+        }
     }
 
     #[test]
