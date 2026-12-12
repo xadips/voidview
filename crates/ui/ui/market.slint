@@ -61,25 +61,101 @@ export component MarketPresenceControl inherits HorizontalLayout {
     in property <int> selected-index;
     in property <bool> busy;
     callback set-presence(MarketPresence);
-
+    private property <[string]> choices: ["Offline", "Online", "In game", "Invisible", "Follow game"];
+    private property <int> highlighted;
+    private property <bool> popup-open;
+    pure function status-color(index: int) -> color {
+        index == 1 ? #82bfff : index == 2 ? #8fdfa0 : index == 0 ? Tokens.platinum-dim : Tokens.platinum;
+    }
+    function open-menu() {
+        if !root.busy {
+            root.highlighted = max(0, min(4, root.selected-index));
+            popup.show();
+        }
+    }
+    function choose(index: int) {
+        if !root.busy {
+            popup.close();
+            root.set-presence(index == 1 ? MarketPresence.online : index == 2 ? MarketPresence.in-game : index == 3 ? MarketPresence.invisible : index == 4 ? MarketPresence.follow-game : MarketPresence.offline);
+            control-focus.focus();
+        }
+    }
     spacing: Tokens.tight;
     alignment: center;
     horizontal-stretch: 0;
     Rectangle {
         width: 8px; height: 8px;
         border-radius: 4px;
-        background: root.status == "In game" ? #7fc98f : root.status == "Online" ? Tokens.timer-accent : Tokens.platinum-deep;
+        background: root.status-color(root.status == "In game" ? 2 : root.status == "Online" ? 1 : root.status == "Invisible" ? 3 : 0);
         cross-axis-self-alignment: center;
         accessible-role: text;
         accessible-label: "Current market presence: " + root.status;
     }
-    ComboBox {
-        model: ["Offline", "Online", "In game", "Invisible", "Follow game"];
-        current-index: root.selected-index;
+    control := Rectangle {
+        width: 160px; height: 32px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: control-focus.has-focus ? Tokens.gold : Tokens.rule-control;
+        background: Tokens.raised;
+        opacity: root.busy ? 0.55 : 1;
+        accessible-role: combobox;
         accessible-label: "Set market presence";
         accessible-description: root.summary;
-        enabled: !root.busy;
-        selected(_) => { root.set-presence(self.current-index == 1 ? MarketPresence.online : self.current-index == 2 ? MarketPresence.in-game : self.current-index == 3 ? MarketPresence.invisible : self.current-index == 4 ? MarketPresence.follow-game : MarketPresence.offline); }
+        accessible-value: root.choices[max(0, min(4, root.selected-index))];
+        accessible-enabled: !root.busy;
+        accessible-expandable: true;
+        accessible-expanded: root.popup-open;
+        accessible-action-expand => { root.open-menu(); }
+        accessible-action-default => { root.open-menu(); }
+        forward-focus: control-focus;
+        control-focus := FocusScope {
+            enabled: !root.busy;
+            key-pressed(event) => {
+                if event.text == Key.Return || event.text == " " || event.text == Key.DownArrow || event.text == Key.UpArrow {
+                    root.open-menu(); return accept;
+                }
+                return reject;
+            }
+            TouchArea { clicked => { control-focus.focus(); root.open-menu(); } }
+        }
+        HorizontalLayout {
+            padding-left: 11px; padding-right: 11px; spacing: 8px;
+            Label { text: root.choices[max(0, min(4, root.selected-index))]; tint: root.status-color(root.selected-index); v-align: center; horizontal-stretch: 1; }
+            Label { text: "▾"; tint: Tokens.platinum-dim; v-align: center; }
+        }
+        popup := PopupWindow {
+            x: 0px; y: control.height;
+            width: control.width; height: 172px;
+            close-policy: close-on-click-outside;
+            forward-focus: popup-focus;
+            popup-focus := FocusScope {
+                focus-changed-event => { root.popup-open = self.has-focus; }
+                key-pressed(event) => {
+                    if event.text == Key.DownArrow { root.highlighted = min(4, root.highlighted + 1); return accept; }
+                    if event.text == Key.UpArrow { root.highlighted = max(0, root.highlighted - 1); return accept; }
+                    if event.text == Key.Home { root.highlighted = 0; return accept; }
+                    if event.text == Key.End { root.highlighted = 4; return accept; }
+                    if event.text == Key.Return || event.text == " " { root.choose(root.highlighted); return accept; }
+                    if event.text == Key.Escape { popup.close(); control-focus.focus(); return accept; }
+                    return reject;
+                }
+                Rectangle {
+                    background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control; border-radius: 3px;
+                    VerticalLayout {
+                        padding: 3px;
+                        for value[index] in root.choices: Rectangle {
+                            height: 33px;
+                            background: root.highlighted == index || area.has-hover ? Tokens.rule : transparent;
+                            accessible-role: list-item;
+                            accessible-label: "Presence: " + value;
+                            accessible-action-default => { root.choose(index); }
+                            Label { x: 8px; width: parent.width - 16px; height: parent.height; text: value; tint: root.status-color(index); v-align: center; }
+                            area := TouchArea { clicked => { root.choose(index); } }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

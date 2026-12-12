@@ -795,18 +795,70 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert_eq!(fixture.lock().unwrap().writes.last().unwrap().0, "delete");
     assert_eq!(ui.get_market_orders().row_count(), 1);
 
-    for orders in [false, true] {
+    for (orders, expected) in [(false, "Online"), (true, "In game")] {
         ui.set_market_account_open(false);
         ui.set_market_show_orders(orders);
         shell.pump();
-        assert!(
-            ElementHandle::find_by_accessible_label(ui, "Set market presence")
-                .next()
-                .is_some()
-        );
-        ui.invoke_market_set_presence(ui::MarketPresence::Online);
+        let selector = ElementHandle::find_by_accessible_label(ui, "Set market presence")
+            .next()
+            .unwrap();
+        selector.invoke_accessible_expand_action();
+        shell.pump();
+        assert_eq!(selector.accessible_expanded(), Some(true));
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Escape.into(),
+        });
+        shell.pump();
+        assert_eq!(selector.accessible_expanded(), Some(false));
+        selector.invoke_accessible_expand_action();
+        shell.pump();
+        if !orders {
+            let outside = slint::LogicalPosition::new(1.0, 1.0);
+            ui.window()
+                .dispatch_event(WindowEvent::PointerMoved { position: outside });
+            ui.window().dispatch_event(WindowEvent::PointerPressed {
+                position: outside,
+                button: PointerEventButton::Left,
+            });
+            ui.window().dispatch_event(WindowEvent::PointerReleased {
+                position: outside,
+                button: PointerEventButton::Left,
+            });
+            shell.pump();
+            assert_eq!(selector.accessible_expanded(), Some(false));
+            selector.invoke_accessible_expand_action();
+            shell.pump();
+        }
+        if orders {
+            let origin = selector.absolute_position();
+            let position = slint::LogicalPosition::new(
+                origin.x + 20.0,
+                origin.y + 32.0 + 3.0 + 2.0 * 33.0 + 16.0,
+            );
+            ui.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            ui.window().dispatch_event(WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            });
+            ui.window().dispatch_event(WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Left,
+            });
+        } else {
+            for key in [Key::DownArrow, Key::Return] {
+                ui.window()
+                    .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+                ui.window()
+                    .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+            }
+        }
         wait(&shell, || !ui.get_market_busy());
-        wait(&shell, || ui.get_market_presence().contains("Online"));
+        wait(&shell, || ui.get_market_presence_name() == expected);
+        assert_eq!(selector.accessible_expanded(), Some(false));
         assert_eq!(ui.get_market_show_orders(), orders);
         assert!(!ui.get_market_account_open());
     }
