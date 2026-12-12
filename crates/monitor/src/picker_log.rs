@@ -400,4 +400,31 @@ mod tests {
             matches!(out.last(), Some(Observation::RelicPicker { event: RelicPickerEvent::RoundOpenedWithSpends { era: FissureEra::Lith, spends }, .. }) if spends.len() == 1 && spends[0].name == "Lith R2" && spends[0].consumed_unix == 1_019_336)
         );
     }
+    #[test]
+    fn spend_and_unmatched_reward_init_do_not_hide_ee_picker() {
+        let mut picker = PickerLog::default();
+        let mut out = Vec::new();
+        let mut proton = vec![
+            PickerMarker::parse("101.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Lith R2 Relic [RADIANT] for this mission? further text)").unwrap(),
+            PickerMarker::parse("102.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized").unwrap(),
+        ];
+        picker.proton(&mut proton, 1, 1000, &mut out);
+        picker.ee(
+            "100.000 Script [Info]: ThemedProjectionManager.lua: PopulateInventoryGrid",
+            LogStamp {
+                uptime_ms: Some(100_000),
+                ..LogStamp::default()
+            },
+            2,
+            1000,
+            &mut out,
+        );
+        assert!(matches!(
+            out.last(),
+            Some(Observation::RelicPicker {
+                event: RelicPickerEvent::Opened,
+                ..
+            })
+        ));
+    }
 }
