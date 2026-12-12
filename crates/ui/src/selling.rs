@@ -267,10 +267,10 @@ fn set_totals(entries: &[Entry<'_>]) -> String {
         .map(|entry| &entry.row)
         .filter(|row| matches!(row.set, SetEvidence::Complete(_)))
         .collect();
-    let mut held = BTreeMap::<&str, u32>::new();
+    let mut held = BTreeMap::<(&str, Option<&str>), u32>::new();
     for row in &complete {
         for component in row.set_components.iter() {
-            held.entry(&component.item_id)
+            held.entry((component.item_id.as_str(), component.subtype.as_deref()))
                 .and_modify(|quantity| *quantity = (*quantity).min(component.owned))
                 .or_insert(component.owned);
         }
@@ -292,10 +292,15 @@ fn set_totals(entries: &[Entry<'_>]) -> String {
             continue;
         }
         for component in row.set_components.iter() {
-            count = count.min(held[component.item_id.as_str()] / component.units_per_set);
+            count = count.min(
+                held[&(component.item_id.as_str(), component.subtype.as_deref())]
+                    / component.units_per_set,
+            );
         }
         for component in row.set_components.iter() {
-            *held.get_mut(component.item_id.as_str()).unwrap() -= count * component.units_per_set;
+            *held
+                .get_mut(&(component.item_id.as_str(), component.subtype.as_deref()))
+                .unwrap() -= count * component.units_per_set;
         }
         copies += u64::from(count);
         if let Some(price) = row.item.platinum {

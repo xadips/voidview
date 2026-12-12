@@ -61,29 +61,7 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
             id: recipe.parent.clone(),
             name: recipe.parent_name.clone(),
         });
-        let parent = holdings.and_then(|holdings| {
-            let facts = &holdings.facts;
-            let meta = catalog.resolve(&recipe.parent)?;
-            let owned = quantity.get(recipe.parent.as_str()).copied().unwrap_or(0) > 0;
-            let mastered = meta
-                .category()
-                .and_then(|category| {
-                    mastery_rank(category, facts.xp(&recipe.parent), meta.max_rank())
-                })
-                .is_some_and(|rank| meta.masterable() && rank >= meta.max_rank());
-            if owned || mastered {
-                return Some(true);
-            }
-            let ownership_known = facts.checklist_absence_known(
-                &recipe.parent,
-                meta.category(),
-                meta.inventory_suit(),
-            ) || catalog
-                .inventory_weapon_section(&recipe.parent)
-                .is_some_and(|section| facts.weapon_absence_known(section));
-            let mastery_known = !meta.masterable() || facts.xp_complete();
-            (ownership_known && mastery_known).then_some(false)
-        });
+        let parent = parent_evidence(catalog, holdings, &quantity, &recipe.parent);
         for component in &recipe.components {
             let paths = std::iter::once(component.path.clone()).chain(
                 component
@@ -138,7 +116,82 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
                 }
             });
     }
+    project_ordinary_parents(&mut result, slices, catalog, holdings, &quantity);
     result
+}
+
+fn parent_evidence(
+    catalog: &warframe_acquisition::CatalogIndex,
+    holdings: Option<&runtime::collection::MasteryHelperHoldings>,
+    quantity: &HashMap<&str, u32>,
+    parent: &str,
+) -> Option<bool> {
+    let holdings = holdings?;
+    let facts = &holdings.facts;
+    let meta = catalog.resolve(parent)?;
+    let owned = quantity.get(parent).copied().unwrap_or(0) > 0;
+    let mastered = meta
+        .category()
+        .and_then(|category| mastery_rank(category, facts.xp(parent), meta.max_rank()))
+        .is_some_and(|rank| meta.masterable() && rank >= meta.max_rank());
+    if owned || mastered {
+        return Some(true);
+    }
+    let ownership_known =
+        facts.checklist_absence_known(parent, meta.category(), meta.inventory_suit())
+            || catalog
+                .inventory_weapon_section(parent)
+                .is_some_and(|section| facts.weapon_absence_known(section));
+    let mastery_known = !meta.masterable() || facts.xp_complete();
+    (ownership_known && mastery_known).then_some(false)
+}
+
+fn project_ordinary_parents(
+    result: &mut Evidence,
+    slices: &runtime::Slices,
+    catalog: &warframe_acquisition::CatalogIndex,
+    holdings: Option<&runtime::collection::MasteryHelperHoldings>,
+    quantity: &HashMap<&str, u32>,
+) {
+    let mut owners = HashMap::<String, Option<(&str, Option<bool>)>>::new();
+    for (path, _) in catalog.classified_items() {
+        // Prime recipes use the existing selling index and reserve selector above.
+        if catalog.recipe(path).is_some() {
+            continue;
+        }
+        let Some(recipe) = catalog.helper_recipe(path) else {
+            continue;
+        };
+        let parent = parent_evidence(catalog, holdings, quantity, path);
+        let mut paths = vec![path.to_owned()];
+        for component in &recipe.components {
+            if component.kind == ComponentKind::Ingredient {
+                continue;
+            }
+            paths.push(component.path.clone());
+            if component.kind == ComponentKind::Part
+                && let Some(crafts) = &slices.collection.craft_catalog
+                && let [craft] = crafts.index.recipes(&component.path)
+            {
+                paths.push(craft.blueprint.clone());
+            }
+        }
+        for component in paths {
+            owners
+                .entry(component)
+                .and_modify(|previous| {
+                    if previous.is_some_and(|(owner, _)| owner != path) {
+                        *previous = None;
+                    }
+                })
+                .or_insert(Some((path, parent)));
+        }
+    }
+    for (path, owner) in owners {
+        if catalog.part_parent(&path).is_none() {
+            result.items.entry(path).or_default().parent = owner.and_then(|(_, value)| value);
+        }
+    }
 }
 
 fn project_reserves(
@@ -462,6 +515,54 @@ mod tests {
             Some(true)
         );
     }
+    #[test]
+    fn ordinary_parent_ownership_covers_part_and_recipe_blueprint() {
+        use runtime::collection::CraftCatalogRead;
+        use warframe_acquisition::CraftCatalog;
+
+        let parent = "/Lotus/Weapons/Test/Rifle";
+        let part = "/Lotus/Types/Recipes/Weapons/WeaponParts/TestRifleBarrel";
+        let blueprint = "/Lotus/Types/Recipes/Weapons/WeaponParts/TestBarrelBlueprint";
+        let catalog = CatalogIndex::from_wfcd_json(br#"[
+            {"uniqueName":"/Lotus/Weapons/Test/Rifle","name":"Test Rifle","category":"Primary","type":"Rifle","masterable":true,"components":[
+                {"uniqueName":"/Lotus/Types/Recipes/Weapons/TestRifleBlueprint","name":"Blueprint"},
+                {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/TestRifleBarrel","name":"Barrel","tradable":false}
+            ]}
+        ]"#).unwrap();
+        let crafts = CraftCatalog::from_export(br#"{"ExportRecipes":[
+            {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/TestBarrelBlueprint","resultType":"/Lotus/Types/Recipes/Weapons/WeaponParts/TestRifleBarrel","num":1,"consumeOnUse":true,"buildPrice":0,"buildTime":1,"ingredients":[]}
+        ]}"#).unwrap();
+        let mut slices = runtime::Slices::default();
+        let collection = Arc::make_mut(&mut slices.collection);
+        collection.overlay_data.catalog = Some(Arc::new(catalog));
+        collection.craft_catalog = Some(CraftCatalogRead {
+            index: Arc::new(crafts),
+            fetched_unix: 1,
+            modified_unix: None,
+            manifest: String::new(),
+        });
+        let unknown = project(&slices, &HashSet::new());
+        for path in [parent, part, blueprint] {
+            assert_eq!(unknown.items[path].parent, None);
+        }
+        Arc::make_mut(&mut slices.collection).mastery_helper_holdings =
+            Some(MasteryHelperHoldings {
+                rows: Arc::from([CollectionRow {
+                    id: parent.into(),
+                    quantity: 1,
+                    rank: Some(0),
+                    ..Default::default()
+                }]),
+                facts: Arc::new(MasteryFacts::default()),
+            });
+        let owned = project(&slices, &HashSet::new());
+        for path in [parent, part, blueprint] {
+            assert_eq!(owned.items[path].parent, Some(true));
+            assert_eq!(owned.items[path].reserve, None);
+        }
+        assert!(owned.recipes.is_empty());
+    }
+
     #[test]
     fn shared_whole_prerequisite_is_consumed_once() {
         use warframe_acquisition::{CraftCatalog, InventoryJsonDecoder};

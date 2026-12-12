@@ -354,6 +354,7 @@ fn complete_set_totals_only_value_a_shared_component_once() {
             set: SetEvidence::Complete(1),
             set_components: Arc::from([SetComponent {
                 item_id: "shared-component".into(),
+                subtype: None,
                 units_per_set: 2,
                 owned: 2,
             }]),
@@ -368,6 +369,55 @@ fn complete_set_totals_only_value_a_shared_component_once() {
         book: None,
     };
     let cards = [entry("set-a", 20), entry("set-b", 50)];
+    assert_eq!(
+        totals(&cards, true),
+        "2 sets · Est. complete-set value 50p · Shared parts counted once"
+    );
+}
+
+#[test]
+fn complete_set_totals_distinguish_variants_and_share_common_parts() {
+    use runtime::selling::SetComponent;
+
+    let entry = |variant: &str, quantity, price, common_owned| Entry {
+        row: SellingRow {
+            item: CollectionRow {
+                id: format!("set-{variant}"),
+                platinum: Some(price),
+                quantity,
+                ..Default::default()
+            },
+            set: SetEvidence::Complete(quantity),
+            set_components: Arc::from([
+                SetComponent {
+                    item_id: "part".into(),
+                    subtype: Some(variant.into()),
+                    units_per_set: 1,
+                    owned: quantity,
+                },
+                SetComponent {
+                    item_id: "main-blueprint".into(),
+                    subtype: None,
+                    units_per_set: 1,
+                    owned: common_owned,
+                },
+            ]),
+            ..Default::default()
+        },
+        key: None,
+        orders: Vec::new(),
+        listed: None,
+        evidence: Default::default(),
+        favorite: false,
+        stock: Stock::default(),
+        book: None,
+    };
+    let cards = [entry("blueprint", 2, 20, 3), entry("crafted", 1, 30, 3)];
+    assert_eq!(
+        totals(&cards, true),
+        "2 sets · Est. complete-set value 70p · Shared parts counted once"
+    );
+    let cards = [entry("blueprint", 2, 20, 2), entry("crafted", 1, 30, 2)];
     assert_eq!(
         totals(&cards, true),
         "2 sets · Est. complete-set value 50p · Shared parts counted once"
