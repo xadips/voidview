@@ -112,10 +112,12 @@ pub(crate) fn project(slices: &runtime::Slices, selected: &HashSet<String>) -> E
             .get(path)
             .or_else(|| routes.get(canonical))
             .and_then(|states| {
-                if states.values().any(Option::is_none) {
-                    None
+                if states.values().any(|state| *state == Some(false)) {
+                    Some(false)
+                } else if states.values().all(|state| *state == Some(true)) {
+                    Some(true)
                 } else {
-                    Some(states.values().all(|state| *state == Some(true)))
+                    None
                 }
             });
     }
@@ -741,6 +743,14 @@ mod tests {
         relics(&mut slices, br#"[
             {"uniqueName":"/Lotus/Types/Game/Projections/A","name":"A","vaulted":true,"rewards":[{"item":{"name":"Test Prime Barrel"}}]},
             {"uniqueName":"/Lotus/Types/Game/Projections/B","name":"B","vaulted":false,"rewards":[{"item":{"name":"Test Prime Barrel"}}]}
+        ]"#);
+        assert_eq!(
+            project(&slices, &HashSet::new()).items[PART].vault,
+            Some(false)
+        );
+        relics(&mut slices, br#"[
+            {"uniqueName":"/Lotus/Types/Game/Projections/A","name":"A","vaulted":false,"rewards":[{"item":{"name":"Test Prime Barrel"}}]},
+            {"uniqueName":"/Lotus/Types/Game/Projections/B","name":"B","rewards":[{"item":{"name":"Test Prime Barrel"}}]}
         ]"#);
         assert_eq!(
             project(&slices, &HashSet::new()).items[PART].vault,
