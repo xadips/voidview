@@ -325,6 +325,28 @@ fn project(
     })
 }
 
+pub(super) fn append_scene(
+    cfg: &overlay::SurfaceConfig,
+    picker: Option<&Panel>,
+    measure: &mut CosmicText,
+    list: &mut DrawList,
+) -> Option<&'static str> {
+    let panel = picker?;
+    let place = Placement::from_frame(cfg.logical, cfg.scale, &panel.geometry).ok()?;
+    let part = overlay::relic_picker_scene(cfg.buffer_size(), place.hud(), &panel.view, measure);
+    let era = (!part.is_blank()).then(|| panel.era.label());
+    list.append(part);
+    era
+}
+
+pub(super) fn mark_presented(panel: Option<&Panel>, era: Option<&str>, committed: bool) {
+    if let (Some(panel), Some(era), true) = (panel, era, committed)
+        && !panel.presented.swap(true, Ordering::Relaxed)
+    {
+        tracing::info!(era, "relic picker panel presented");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,27 +374,5 @@ mod tests {
             now
         ));
         assert!(!may_start(None, Some(now + RESUME_WINDOW), now));
-    }
-}
-
-pub(super) fn append_scene(
-    cfg: &overlay::SurfaceConfig,
-    picker: Option<&Panel>,
-    measure: &mut CosmicText,
-    list: &mut DrawList,
-) -> Option<&'static str> {
-    let panel = picker?;
-    let place = Placement::from_frame(cfg.logical, cfg.scale, &panel.geometry).ok()?;
-    let part = overlay::relic_picker_scene(cfg.buffer_size(), place.hud(), &panel.view, measure);
-    let era = (!part.is_blank()).then(|| panel.era.label());
-    list.append(part);
-    era
-}
-
-pub(super) fn mark_presented(panel: Option<&Panel>, era: Option<&str>, committed: bool) {
-    if let (Some(panel), Some(era), true) = (panel, era, committed)
-        && !panel.presented.swap(true, Ordering::Relaxed)
-    {
-        tracing::info!(era, "relic picker panel presented");
     }
 }
