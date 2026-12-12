@@ -394,7 +394,7 @@ export component SellingPage inherits Rectangle {
     in property <int> equipped-index;
     in property <bool> can-previous;
     in property <bool> can-next;
-    private property <string> duplicate-rule: "Mods and arcanes count across ranks, except individual rolls. Other items need two copies and sets need two complete sets. Select Equipped to see fully equipped rows.";
+    private property <string> duplicate-rule: "Items need two copies of the same rank or variant. Sets need two complete sets. Select Equipped to see fully equipped rows.";
     property <bool> filters-open: false;
     property <int> filter-count: root.extra-count + (root.rank-index != 0 ? 1 : 0) + (root.price-index != 0 ? 1 : 0) + (root.equipped-index != 0 ? 1 : 0);
     property <string> active-filters: (root.rank-index != 0 ? "Rank " + (root.rank-index - 1) : "")

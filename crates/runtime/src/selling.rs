@@ -6,7 +6,7 @@ use warframe_acquisition::{CatalogIndex, PriceTable};
 use warframe_domain::Category;
 use warframe_market::{MarketError, MarketItems, MarketSet};
 
-use crate::collection::{CollectionRow, query};
+use crate::collection::CollectionRow;
 use crate::core::{self, Ctx};
 use crate::hub::SliceUpdate;
 use crate::intent::{IntentError, IntentId, Outcome};
@@ -720,7 +720,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
     if (inputs.verified || inputs.saved_at.is_some())
         && let Some(items) = &state.items
     {
-        // What can actually change hands, before the duplicate index and every other filter.
+        // What can actually change hands, before applying the filters.
         let offered: Arc<[CollectionRow]> = inputs
             .rows
             .iter()
@@ -733,8 +733,6 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             verified: inputs.verified,
             saved_at: inputs.saved_at,
         };
-        // Build the duplicate index over all holdings before any rank, price, or equipment filter.
-        let duplicates = query::duplicate_flags(inputs.rows);
         let listings: Vec<_> = inputs
             .rows
             .iter()
@@ -744,8 +742,8 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
                     .flatten()
             })
             .collect();
-        for (i, (row, listing)) in inputs.rows.iter().zip(&listings).enumerate() {
-            if row.quantity == 0 || (state.query.duplicates_only && !duplicates[i]) {
+        for (row, listing) in inputs.rows.iter().zip(&listings) {
+            if row.quantity == 0 || (state.query.duplicates_only && row.quantity < 2) {
                 continue;
             }
             let Some(listing) = listing else {
@@ -942,9 +940,11 @@ mod tests {
     }
     #[test]
     fn ranked_duplicates_filters_and_lost_evidence() {
+        let mut unranked = mod_row(None, Some(0));
+        unranked.quantity = 2;
         let rows: Arc<[CollectionRow]> = vec![
-            mod_row(None, Some(0)),
-            mod_row(Some(10), Some(1)),
+            unranked,
+            mod_row(Some(10), Some(0)),
             CollectionRow {
                 id: "/Lotus/Types/Recipes/Other".into(),
                 name: "Other".into(),
@@ -985,14 +985,18 @@ mod tests {
         );
         state.query.equipped = Equipped::Equipped;
         let equipped = derive(&mut state, &rows, None, Some(&price), true);
+        assert!(equipped.rows.is_empty());
+        state.query.duplicates_only = false;
+        state.query.equipped = Equipped::Any;
+        let all_ranks = derive(&mut state, &rows, None, Some(&price), true);
         assert_eq!(
             (
-                equipped.rows[0].listing_rank,
-                equipped.rows[0].item.platinum
+                all_ranks.rows[0].listing_rank,
+                all_ranks.rows[0].item.platinum
             ),
             (Some(10), Some(130))
         );
-        state.query.equipped = Equipped::Any;
+        state.query.duplicates_only = true;
         state.query.min_platinum = 100;
         assert!(
             derive(&mut state, &rows, None, Some(&price), true)
@@ -1028,8 +1032,10 @@ mod tests {
     fn duplicates_keep_partial_and_unknown_equipment_evidence() {
         let mut partial = mod_row(None, Some(1));
         partial.quantity = 2;
-        let unknown = mod_row(Some(5), None);
-        let fully_equipped = mod_row(Some(10), Some(1));
+        let mut unknown = mod_row(Some(5), None);
+        unknown.quantity = 2;
+        let mut fully_equipped = mod_row(Some(10), Some(2));
+        fully_equipped.quantity = 2;
         let rows: Arc<[CollectionRow]> = vec![partial, unknown, fully_equipped].into();
         let mut state = SellingState {
             status: Listings::Available,

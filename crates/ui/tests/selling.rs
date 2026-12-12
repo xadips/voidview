@@ -464,7 +464,7 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
     use runtime::collection::Category;
     use warframe_acquisition::PriceTable;
     harness::set_headless_platform(false);
-    let prices = PriceTable::from_dump_json(br#"{"Primed Continuity":[{"order_type":"sell","median":12,"mod_rank":0},{"order_type":"sell","median":130,"mod_rank":5}],"Arcane Velocity":[{"order_type":"sell","median":5,"mod_rank":0},{"order_type":"sell","median":180,"mod_rank":5}]}"#, "2026-01-01").unwrap();
+    let prices = PriceTable::from_dump_json(br#"{"Primed Continuity":[{"order_type":"sell","median":12,"mod_rank":0},{"order_type":"sell","median":130,"mod_rank":5},{"order_type":"sell","median":200,"mod_rank":3}],"Arcane Velocity":[{"order_type":"sell","median":5,"mod_rank":0},{"order_type":"sell","median":180,"mod_rank":5}]}"#, "2026-01-01").unwrap();
     let rows = [
         (
             "Primed Continuity",
@@ -480,8 +480,8 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             "/Lotus/Upgrades/Mods/Primed",
             Category::Mod,
             Some(5),
-            1,
-            Some(1),
+            2,
+            Some(2),
             10,
         ),
         (
@@ -489,8 +489,17 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             "/Lotus/Upgrades/Mods/Primed",
             Category::Mod,
             Some(2),
-            1,
+            2,
             None,
+            10,
+        ),
+        (
+            "Primed Continuity",
+            "/Lotus/Upgrades/Mods/Primed",
+            Category::Mod,
+            Some(3),
+            1,
+            Some(0),
             10,
         ),
         (
@@ -498,7 +507,7 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             "/Lotus/Upgrades/Arcanes/Velocity",
             Category::Arcane,
             None,
-            1,
+            2,
             Some(0),
             5,
         ),
@@ -507,8 +516,8 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             "/Lotus/Upgrades/Arcanes/Velocity",
             Category::Arcane,
             Some(5),
-            1,
-            Some(1),
+            2,
+            Some(2),
             5,
         ),
     ]
@@ -642,7 +651,7 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             first.price.as_str(),
             first.ownership.as_str()
         ),
-        ("Arcane Velocity", "5", "180", "1 equipped")
+        ("Arcane Velocity", "5", "180", "2 equipped")
     );
     assert_eq!(cards.row_data(1).unwrap().price, "130");
     for (width, height) in [(900, 560), (1280, 800)] {
@@ -655,7 +664,7 @@ fn ranked_duplicates_are_priced_sorted_and_shown_by_the_real_shell() {
             &format!("selling-duplicates-equipped-{width}.png"),
         );
         let row = find(first.accessible_detail.as_str());
-        for label in ["Rank 5", "Owned count 1", "180 platinum per copy"] {
+        for label in ["Rank 5", "Owned count 2", "180 platinum per copy"] {
             let item = find(label);
             let pos = item.absolute_position();
             let size = item.size();

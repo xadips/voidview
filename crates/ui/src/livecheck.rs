@@ -396,7 +396,7 @@ pub const SELLING_CHECKS: [Check; 4] = [
     Check {
         id: "selling_duplicates_ranks",
         title: "Duplicates and rank estimates",
-        hint: "Use Duplicates only and Highest platinum. Find an item with spare and fully equipped copies at different ranks. Confirm each rank's estimate in Any state and Equipped, respectively. Try rank and minimum platinum filters, then clear the filters. Mark UNVERIFIED without suitable copies.",
+        hint: "Use Duplicates only and Highest platinum. Find an item with two copies at one rank and a single copy at another rank. Confirm only the duplicated rank appears at its own estimate. Check Equipped when a duplicated rank has equipped copies. Try rank and minimum platinum filters, then clear the filters. Mark UNVERIFIED without suitable copies.",
     },
     Check {
         id: "selling_tracked_set",
