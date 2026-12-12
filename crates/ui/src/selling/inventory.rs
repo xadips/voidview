@@ -217,6 +217,40 @@ pub(crate) fn favorite_key(row: &SellingRow) -> String {
     }
 }
 
+/// Remaining complete sets, after the runtime's verified order reconciliation and
+/// the UI's optional crafting reserve. No record means stock is unknown.
+pub(crate) fn set_limit(
+    slice: &SellingSlice,
+    market: &MarketSlice,
+    holdings: Option<&[CollectionRow]>,
+    evidence: &Evidence,
+    crafting: bool,
+    row_id: &str,
+) -> Option<u32> {
+    if !slice.inventory_verified || market.link != LinkState::Linked {
+        return None;
+    }
+    let set = market
+        .listable_sets
+        .iter()
+        .find(|set| set.row_id == row_id)?;
+    if !crafting {
+        return Some(set.quantity);
+    }
+    let holdings = holdings?;
+    let mut limit = set.quantity;
+    for (row_id, units_per_set, available) in &set.components {
+        let row = holdings.iter().find(|row| &row.id == row_id)?;
+        let reserve = evidence.items.get(row.catalog_path())?.reserve?;
+        limit = limit.min(
+            available
+                .saturating_sub(reserve)
+                .checked_div(*units_per_set)?,
+        );
+    }
+    Some(limit)
+}
+
 pub(crate) fn build<'a>(inputs: Inputs<'a>, filters: Filters) -> (Vec<Entry<'a>>, usize, bool) {
     let Inputs {
         slice,
@@ -266,22 +300,41 @@ pub(crate) fn build<'a>(inputs: Inputs<'a>, filters: Filters) -> (Vec<Entry<'a>>
             .copied()
             .flatten()
             .or_else(|| eligible.filter(|n| *n == 0).map(|_| 0));
-        let stock = Stock {
-            eligible,
-            commitments: (known_orders && key.is_some()).then(|| {
-                orders
-                    .iter()
-                    .filter(|order| order.side == OrderSide::Sell)
-                    .map(|order| u64::from(order.quantity))
-                    .sum()
-            }),
-            set_commitments: set_commitments.get(row.item.id.as_str()).copied().flatten(),
-            reserve_preview,
-            reserved: if filters.crafting {
-                reserve_preview
-            } else {
-                Some(0)
-            },
+        let stock = if set {
+            // Runtime's set quantity already accounts for all matching orders.
+            let available = set_limit(
+                slice,
+                market,
+                holdings,
+                evidence,
+                filters.crafting,
+                &row.item.id,
+            );
+            Stock {
+                eligible: available,
+                commitments: available.map(|_| 0),
+                set_commitments: available.map(|_| 0),
+                reserve_preview: available.map(|_| 0),
+                reserved: available.map(|_| 0),
+            }
+        } else {
+            Stock {
+                eligible,
+                commitments: (known_orders && key.is_some()).then(|| {
+                    orders
+                        .iter()
+                        .filter(|order| order.side == OrderSide::Sell)
+                        .map(|order| u64::from(order.quantity))
+                        .sum()
+                }),
+                set_commitments: set_commitments.get(row.item.id.as_str()).copied().flatten(),
+                reserve_preview,
+                reserved: if filters.crafting {
+                    reserve_preview
+                } else {
+                    Some(0)
+                },
+            }
         };
         let copies = if set {
             u64::from(row.item.quantity)
@@ -560,6 +613,87 @@ fn compare(a: &Entry<'_>, b: &Entry<'_>, f: Filters) -> Ordering {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn safe_sets_require_vetted_live_quantity_and_apply_crafting_reserves() {
+        use runtime::market::ListableSet;
+        let id = "/Lotus/Test/Rifle#set";
+        let part = "/Lotus/Test/Barrel";
+        let mut slice = SellingSlice {
+            inventory_verified: true,
+            rows: Arc::from([SellingRow {
+                item: CollectionRow {
+                    id: id.into(),
+                    quantity: 3,
+                    ..Default::default()
+                },
+                set: SetEvidence::Complete(3),
+                listing_subtype: Some("blueprint".into()),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+        let mut market = MarketSlice {
+            link: LinkState::Linked,
+            fetched_at: Some(1),
+            listable_sets: Arc::from([ListableSet {
+                row_id: id.into(),
+                quantity: 2,
+                components: vec![(part.into(), 1, 3)],
+            }]),
+            ..Default::default()
+        };
+        let holdings = [CollectionRow {
+            id: part.into(),
+            quantity: 3,
+            ..Default::default()
+        }];
+        let mut evidence = Evidence::default();
+        evidence.items.insert(
+            part.into(),
+            ItemEvidence {
+                reserve: Some(2),
+                ..Default::default()
+            },
+        );
+        let favorites = HashSet::new();
+        let quotes = QuoteCache::default();
+        let build_safe =
+            |slice: &SellingSlice, market: &MarketSlice, evidence: &Evidence, crafting| {
+                let inputs = Inputs {
+                    slice,
+                    market,
+                    evidence,
+                    favorites: &favorites,
+                    holdings: Some(&holdings),
+                    quotes: &quotes,
+                    now: 1,
+                };
+                let filters = Filters {
+                    category: 6,
+                    stock: 1,
+                    crafting,
+                    ..Default::default()
+                };
+                build(inputs, filters)
+                    .0
+                    .iter()
+                    .map(|entry| entry.stock.remainder())
+                    .collect::<Vec<_>>()
+            };
+        assert_eq!(build_safe(&slice, &market, &evidence, false), vec![Some(2)]);
+        assert_eq!(build_safe(&slice, &market, &evidence, true), vec![Some(1)]);
+        evidence.items.get_mut(part).unwrap().reserve = Some(3);
+        assert!(build_safe(&slice, &market, &evidence, true).is_empty());
+        evidence.items.get_mut(part).unwrap().reserve = None;
+        assert!(build_safe(&slice, &market, &evidence, true).is_empty());
+        slice.inventory_verified = false;
+        slice.inventory_saved_at = Some(1);
+        assert!(build_safe(&slice, &market, &evidence, false).is_empty());
+        slice.inventory_verified = true;
+        market.listable_sets = Arc::from([]);
+        assert!(build_safe(&slice, &market, &evidence, false).is_empty());
+    }
 
     #[test]
     fn ask_filter_and_sort_use_estimates_until_a_live_quote_is_held() {

@@ -19,7 +19,10 @@ pub(super) fn evaluate(
         );
     };
     let lot = row.listing_per_trade.unwrap_or(1).max(1);
-    if row.set != SetEvidence::None && row.listing_subtype.is_some() {
+    if row.set != SetEvidence::None
+        && row.listing_subtype.is_some()
+        && !row.item.id.ends_with("#set")
+    {
         return (
             lot,
             Err("You can compare offers for this exact set variant here. List it on warframe.market.".into()),
@@ -38,7 +41,20 @@ pub(super) fn evaluate(
         );
     }
     let spare = match row.set {
-        SetEvidence::Complete(_) => match set_publish_limit(slices, inventory, row_id) {
+        SetEvidence::Complete(_) => match crate::selling::inventory::set_limit(
+            &slices.selling,
+            &slices.market,
+            slices
+                .collection
+                .mastery_helper_holdings
+                .as_ref()
+                .map(|holdings| holdings.rows.as_ref()),
+            &inventory.evidence,
+            inventory.crafting,
+            row_id,
+        )
+        .unwrap_or(0)
+        {
             0 => Err(
                 "No complete set can be listed: its parts are listed, reserved or unverified."
                     .to_owned(),
@@ -114,39 +130,6 @@ fn explain_stock(stock: Stock, held: u32) -> Result<u32, String> {
     .to_owned())
 }
 
-fn set_publish_limit(slices: &runtime::Slices, inventory: &InventoryState, row_id: &str) -> u32 {
-    let Some(set) = slices
-        .market
-        .listable_sets
-        .iter()
-        .find(|set| set.row_id == row_id)
-    else {
-        return 0;
-    };
-    if !inventory.crafting {
-        return set.quantity;
-    }
-    let Some(holdings) = slices.collection.mastery_helper_holdings.as_ref() else {
-        return 0;
-    };
-    let mut limit = set.quantity;
-    for (row_id, units_per_set, available) in &set.components {
-        let Some(row) = holdings.rows.iter().find(|row| &row.id == row_id) else {
-            return 0;
-        };
-        let Some(reserve) = inventory
-            .evidence
-            .items
-            .get(row.catalog_path())
-            .and_then(|item| item.reserve)
-        else {
-            return 0;
-        };
-        limit = limit.min(available.saturating_sub(reserve) / *units_per_set);
-    }
-    limit
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,5 +165,24 @@ mod tests {
         }]);
         let (_, reason) = evaluate(&slices, &inventory, "part");
         assert!(reason.unwrap_err().contains("Stock is not verified"));
+        Arc::make_mut(&mut slices.selling).inventory_verified = true;
+        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
+            item: CollectionRow {
+                id: "parent#set".into(),
+                quantity: 1,
+                ..Default::default()
+            },
+            set: SetEvidence::Complete(1),
+            listing_subtype: Some("blueprint".into()),
+            ..Default::default()
+        }]);
+        let market = Arc::make_mut(&mut slices.market);
+        market.link = LinkState::Linked;
+        market.listable_sets = Arc::from([runtime::market::ListableSet {
+            row_id: "parent#set".into(),
+            quantity: 1,
+            components: vec![],
+        }]);
+        assert_eq!(evaluate(&slices, &inventory, "parent#set").1, Ok(1));
     }
 }
