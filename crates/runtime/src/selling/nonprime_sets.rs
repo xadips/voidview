@@ -1,11 +1,48 @@
 //! Market sets for ordinary equipment, including separate blueprint and crafted variants.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use warframe_acquisition::{ComponentKind, CraftCatalog, Recipe};
 use warframe_market::{Listing, MarketError, MarketItems, MarketSet};
 
 use super::{Inputs, SellingRow, SetComponent, SetEvidence, selling_row};
 use crate::collection::CollectionRow;
+
+pub(super) fn candidates(
+    catalog: &warframe_acquisition::CatalogIndex,
+    items: &MarketItems,
+) -> Vec<(String, String)> {
+    let mut seen_ids = HashSet::new();
+    let mut candidates: Vec<_> = items
+        .shapes()
+        .filter_map(|(id, shape)| {
+            if !shape.is_set {
+                return None;
+            }
+            let path = items.catalog_path(id)?;
+            catalog.helper_recipe(path)?;
+            let valid = if shape.subtypes.is_empty() {
+                items
+                    .set_listing_variant(path, None)
+                    .is_some_and(|listing| listing.item_id == id)
+            } else {
+                shape.subtypes.iter().any(|variant| {
+                    items
+                        .set_listing_variant(path, Some(variant))
+                        .is_some_and(|listing| listing.item_id == id)
+                })
+            };
+            if !valid {
+                return None;
+            }
+            let slug = items.set_slug(id)?;
+            seen_ids
+                .insert(id.to_owned())
+                .then(|| (id.to_owned(), slug.to_owned()))
+        })
+        .collect();
+    candidates.sort_by(|a, b| a.1.cmp(&b.1));
+    candidates
+}
 
 /// The physical inventory path for a recipe slot. A unique public crafting recipe establishes
 /// the connection between a crafted component and its separately named blueprint.

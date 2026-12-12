@@ -638,39 +638,10 @@ pub(crate) fn on_derived(
             catalog: inputs.catalog.cloned(),
             items: state.items.clone(),
         });
-        let mut seen_ids = HashSet::new();
         state.set_candidates = match (inputs.catalog, &state.items) {
-            (Some(catalog), Some(items)) => items
-                .shapes()
-                .filter_map(|(id, shape)| {
-                    if !shape.is_set {
-                        return None;
-                    }
-                    let path = items.catalog_path(id)?;
-                    catalog.helper_recipe(path)?;
-                    let valid = if shape.subtypes.is_empty() {
-                        items
-                            .set_listing_variant(path, None)
-                            .is_some_and(|listing| listing.item_id == id)
-                    } else {
-                        shape.subtypes.iter().any(|variant| {
-                            items
-                                .set_listing_variant(path, Some(variant))
-                                .is_some_and(|listing| listing.item_id == id)
-                        })
-                    };
-                    if !valid {
-                        return None;
-                    }
-                    let slug = items.set_slug(id)?;
-                    seen_ids
-                        .insert(id.to_owned())
-                        .then(|| (id.to_owned(), slug.to_owned()))
-                })
-                .collect(),
+            (Some(catalog), Some(items)) => nonprime_sets::candidates(catalog, items),
             _ => Vec::new(),
         };
-        state.set_candidates.sort_by(|a, b| a.1.cmp(&b.1));
     }
     if state.seen.as_ref().is_some_and(|seen| {
         Arc::ptr_eq(&seen.rows, inputs.rows)
