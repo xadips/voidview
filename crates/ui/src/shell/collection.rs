@@ -270,6 +270,27 @@ impl State {
     }
 }
 
+fn wire_foundry_status(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.on_foundry_status_filter(move |index| {
+        if let Some(state) = weak.upgrade() {
+            state.edit_collection_query(|q| {
+                q.page = 1;
+                q.ownership = if index == 1 || index == 3 {
+                    Ownership::Owned
+                } else {
+                    Ownership::All
+                };
+                q.mastery = if index == 2 || index == 3 {
+                    MasteryFilter::Mastered
+                } else {
+                    MasteryFilter::All
+                };
+            });
+        }
+    });
+}
+
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.on_collection_progress_toggle(move || {
@@ -289,24 +310,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             });
         }
     });
-    let weak = Rc::downgrade(state);
-    ui.on_foundry_status_filter(move |index| {
-        if let Some(state) = weak.upgrade() {
-            state.edit_collection_query(|q| {
-                q.page = 1;
-                q.ownership = if index == 1 || index == 3 {
-                    Ownership::Owned
-                } else {
-                    Ownership::All
-                };
-                q.mastery = if index == 2 || index == 3 {
-                    MasteryFilter::Mastered
-                } else {
-                    MasteryFilter::All
-                };
-            });
-        }
-    });
+    wire_foundry_status(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_collection_ownership(move |index| {
         if let Some(state) = weak.upgrade()
