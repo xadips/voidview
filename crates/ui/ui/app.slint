@@ -34,8 +34,8 @@ export { RelicBrowseCard } from "relic-browser.slint";
 import { RelicCard } from "data.slint";
 export { RelicCard } from "data.slint";
 import { MarketAccount, MarketPage, MarketPresenceControl } from "market.slint";
-import { MarketOrderCard, MarketListing } from "data.slint";
-export { MarketOrderCard, MarketListing } from "data.slint";
+import { MarketOrderCard } from "data.slint";
+export { MarketOrderCard } from "data.slint";
 import { SellingCard } from "data.slint";
 export { SellingCard } from "data.slint";
 import { CollectionCard, CraftCard, CraftTreeLine } from "data.slint";
@@ -490,24 +490,16 @@ export component MainWindow inherits Window {
     callback market-order-query(bool);
     callback market-row-action(MarketRowAction, MarketOrderCard);
     in property <[MarketOrderCard]> market-orders;
-    in property <[MarketListing]> market-listings;
-    in property <[string]> market-listing-labels;
     in property <string> market-selected-order;
-    in property <int> market-selected-listing;
     in property <bool> market-confirm-remove;
     in property <bool> market-can-lower;
     in-out property <string> market-email;
     in-out property <string> market-password;
     in-out property <string> market-token;
-    in-out property <string> market-listing-search;
     in-out property <string> market-order-price;
     in-out property <string> market-order-quantity;
-    in-out property <string> market-create-price;
-    in-out property <string> market-create-quantity;
-    in-out property <bool> market-create-visible: true;
     callback market-action(MarketAction);
     callback market-select-order(string);
-    callback market-select-listing(int);
     callback market-set-presence(MarketPresence);
 
     in property <bool> live-check;
@@ -1102,14 +1094,11 @@ export component MainWindow inherits Window {
                                 order-focus-id <=> root.market-order-focus-id; order-focus-revision: root.market-order-focus-revision;
                                 order-query(reset) => { root.market-order-query(reset); }
                                 row-action(action, row) => { root.market-row-action(action, row); }
-                                orders: root.market-orders; listings: root.market-listings; listing-labels: root.market-listing-labels;
-                                selected-order: root.market-selected-order; selected-listing: root.market-selected-listing; confirm-remove: root.market-confirm-remove; can-lower: root.market-can-lower;
-                                listing-search <=> root.market-listing-search;
+                                orders: root.market-orders;
+                                selected-order: root.market-selected-order; confirm-remove: root.market-confirm-remove; can-lower: root.market-can-lower;
                                 order-price <=> root.market-order-price; order-quantity <=> root.market-order-quantity;
-                                create-price <=> root.market-create-price; create-quantity <=> root.market-create-quantity; create-visible <=> root.market-create-visible;
                                 action(v) => { root.market-action(v); }
                                 select-order(v) => { root.market-select-order(v); }
-                                select-listing(v) => { root.market-select-listing(v); }
                             }
                             if root.market-account-open: MarketAccount {
                                 width: parent.width; height: parent.height;

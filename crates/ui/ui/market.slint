@@ -7,7 +7,7 @@ import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import { ReadingType } from "reading-type.slint";
 import { KeyboardScroll, Label, Rule, Stamp } from "components.slint";
-import { MarketOrderCard, MarketListing } from "data.slint";
+import { MarketOrderCard } from "data.slint";
 
 // The standard LineEdit binds its accessibility value to raw text even in password mode.
 // Keep credential values out of accessibility snapshots while allowing keyboard input.
@@ -51,11 +51,6 @@ component MarketButton inherits Stamp {
 }
 
 component MarketField inherits LineEdit {
-    callback focused(length, length);
-    changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
-}
-
-component MarketCombo inherits ComboBox {
     callback focused(length, length);
     changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
 }
@@ -208,21 +203,13 @@ export component MarketPage inherits Rectangle {
     in property <bool> listings-open;
     property <string> listings-return;
     callback compare-listings(string);
-    in property <[MarketListing]> listings;
-    in property <[string]> listing-labels;
     in property <string> selected-order;
-    in property <int> selected-listing;
     in property <bool> confirm-remove;
     in property <bool> can-lower;
-    in-out property <string> listing-search;
     in-out property <string> order-price;
     in-out property <string> order-quantity;
-    in-out property <string> create-price;
-    in-out property <string> create-quantity;
-    in-out property <bool> create-visible;
     callback action(MarketAction);
     callback select-order(string);
-    callback select-listing(int);
 
     in-out property <string> order-search;
     in-out property <int> order-side;
@@ -243,8 +230,6 @@ export component MarketPage inherits Rectangle {
     in-out property <string> order-focus-id;
     in property <int> order-focus-revision;
     private property <bool> filters-open;
-    private property <bool> creating;
-    changed selected-order => { if root.selected-order != "" { root.creating = false; } }
     property <bool> compact: root.width < 945px;
     property <int> active-filters: (root.order-side != 0 ? 1 : 0) + (root.order-visibility != 0 ? 1 : 0)
         + (root.order-shortage ? 1 : 0) + (root.order-position != 0 ? 1 : 0);
@@ -270,7 +255,6 @@ export component MarketPage inherits Rectangle {
                 OrderTotal { text: root.order-visible-count + " visible"; Tooltip { text: @markdown("Visible out of matching orders before the visibility filter, across all pages or on the current page when marked page."); } }
             }
             Rectangle { horizontal-stretch: 1; }
-            MarketButton { text: root.creating ? "Hide sell form" : "List item"; min-width: 76px; clicked => { root.creating = !root.creating; } }
             OrderIconButton {
                 description: "Refresh orders"; enabled: !root.busy;
                 icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
@@ -292,7 +276,7 @@ export component MarketPage inherits Rectangle {
             spacing: Tokens.tight;
             NavIcon { commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21"; tint: Tokens.platinum-dim; glyph-size: 15px; cross-axis-self-alignment: center; }
             order-search-control := MarketField { property <int> focus-revision: root.order-focus-revision; changed focus-revision => { if root.order-focus-id == "@search" && self.focus-revision > 0 { self.focus(); } } text <=> root.order-search; placeholder-text: "Search orders"; accessible-label: "Search orders"; horizontal-stretch: 1; edited(_) => { root.order-query(true); } }
-            MarketCombo {
+            ComboBox {
                 model: ["Name", "Your price", "Market benchmark", "Price difference", "Quantity", "Last update"];
                 accessible-label: "Sort orders";
                 current-index: root.order-sort;
@@ -345,7 +329,7 @@ export component MarketPage inherits Rectangle {
             text: "Public price coverage is incomplete"; tint: Tokens.platinum-dim; font-size: Tokens.size-small;
         }
         if root.linked: Rule {}
-        if root.linked && !root.creating && !root.compact: HorizontalLayout {
+        if root.linked && !root.compact: HorizontalLayout {
             padding-left: 8px; padding-right: 22px; spacing: 10px;
             OrderColumn { text: "Item"; horizontal-stretch: 1; }
             OrderColumn { text: "Visibility"; width: 75px; }
@@ -360,7 +344,7 @@ export component MarketPage inherits Rectangle {
         }
         scroll := KeyboardScroll {
             label: "Market controls";
-            visible: root.linked && !root.creating;
+            visible: root.linked;
             max-height: self.visible ? 100000px : 0px;
             vertical-stretch: self.visible ? 1 : 0;
             VerticalLayout {
@@ -430,43 +414,11 @@ export component MarketPage inherits Rectangle {
                 }
             }
         }
-        if root.linked && !root.creating && root.order-page-count > 1: Pager {
+        if root.linked && root.order-page-count > 1: Pager {
             context: "Orders"; range: root.order-page-label;
             can-previous: root.order-page > 0; can-next: root.order-page + 1 < root.order-page-count;
             previous => { root.order-page -= 1; root.order-query(false); }
             next => { root.order-page += 1; root.order-query(false); }
-        }
-        create-scroll := KeyboardScroll {
-            label: "Create sell order";
-            visible: root.linked && root.creating;
-            max-height: self.visible ? 100000px : 0px;
-            vertical-stretch: self.visible ? 1 : 0;
-            VerticalLayout {
-                padding-right: 14px; spacing: Tokens.tight;
-                    Rule { }
-                    Label { text: "CREATE SELL ORDER"; font-weight: 700; }
-                    if root.listings.length <= 1: Label { text: "No matching verified listable items. Check the search, Full access, inventory and market orders."; tint: Tokens.platinum-dim; wrap: true; }
-                    MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.listing-search; placeholder-text: "Search listable items"; accessible-label: "Search items to list"; enabled: !root.busy; edited(_) => { root.action(MarketAction.search-listings); } }
-                    if root.listings.length > 1: VerticalLayout {
-                        spacing: Tokens.tight;
-                        MarketCombo { focused(y, height) => { create-scroll.reveal(y, height); } model: root.listing-labels; current-index: root.selected-listing; accessible-label: "Item to list"; enabled: !root.busy; selected(_) => { root.select-listing(self.current-index); } }
-                        HorizontalLayout {
-                            spacing: Tokens.tight;
-                            VerticalLayout {
-                                spacing: 3px;
-                                Label { text: "Price (platinum per trade)"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
-                                MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.create-price; input-type: InputType.number; accessible-label: "New order platinum"; enabled: !root.busy; }
-                            }
-                            VerticalLayout {
-                                spacing: 3px;
-                                Label { text: "Quantity"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
-                                MarketField { focused(y, height) => { create-scroll.reveal(y, height); } text <=> root.create-quantity; input-type: InputType.number; accessible-label: "New order quantity"; enabled: !root.busy; }
-                            }
-                            CheckBox { changed has-focus => { if self.has-focus { create-scroll.reveal(self.absolute-position.y, self.height); } } text: "Visible"; checked <=> root.create-visible; enabled: !root.busy; }
-                            MarketButton { focused(y, height) => { create-scroll.reveal(y, height); } text: "CREATE"; enabled: !root.busy && root.selected-listing > 0; clicked => { root.action(MarketAction.create-order); } }
-                        }
-                    }
-            }
         }
     }
 }

@@ -19,7 +19,6 @@ pub(super) struct MarketUiState {
     refreshing_status: bool,
     result: String,
     selected_order: String,
-    selected_listing: String,
     confirmation: RemoveConfirmation,
     editor: EditorMode,
     sold_preview: Option<(u32, u32)>,
@@ -114,14 +113,6 @@ impl State {
             market.editor = EditorMode::Closed;
             market.sold_preview = None;
         }
-        if !slices
-            .market
-            .listable
-            .iter()
-            .any(|row| *row == market.selected_listing)
-        {
-            market.selected_listing.clear();
-        }
         let confirmed = market
             .confirmation
             .valid(&market.selected_order, Instant::now());
@@ -141,7 +132,7 @@ impl State {
         crate::market::update(
             ui,
             &slices.market,
-            (&market.selected_order, &market.selected_listing),
+            &market.selected_order,
             market.pending.is_some(),
             confirmed,
             &result,
@@ -330,7 +321,6 @@ impl State {
         state.confirmation.clear();
         if sign_out {
             state.selected_order.clear();
-            state.selected_listing.clear();
         }
         state.refreshing_status = matches!(intent, MarketIntent::RefreshStatus);
         let id = self.runtime.dispatch(intent);
@@ -365,13 +355,6 @@ impl State {
             return;
         }
         let mut state = self.market.borrow_mut();
-        if action == MarketAction::SearchListings {
-            state.selected_listing.clear();
-            drop(state);
-            drop(slices);
-            self.refresh(&ui, &[]);
-            return;
-        }
         let order = slices
             .market
             .orders
@@ -418,31 +401,6 @@ impl State {
                     state.sold_preview = None;
                 }
                 None
-            }
-            MarketAction::CreateOrder
-                if slices
-                    .market
-                    .listable
-                    .iter()
-                    .any(|row| *row == state.selected_listing) =>
-            {
-                match (
-                    crate::market::positive(&ui.get_market_create_price(), MAX_ORDER_PLATINUM),
-                    crate::market::positive(&ui.get_market_create_quantity(), MAX_ORDER_QUANTITY),
-                ) {
-                    (Some(platinum), Some(quantity)) => Some(MarketIntent::CreateOrder {
-                        row_id: state.selected_listing.clone(),
-                        platinum,
-                        quantity,
-                        visible: ui.get_market_create_visible(),
-                    }),
-                    _ => {
-                        state.result = format!(
-                            "Price must be 1–{MAX_ORDER_PLATINUM} and quantity 1–{MAX_ORDER_QUANTITY}."
-                        );
-                        None
-                    }
-                }
             }
             _ => None,
         };
@@ -743,29 +701,6 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             && let Some(ui) = state.ui.upgrade()
         {
             state.market_row_action(&ui, action, row);
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_market_select_listing(move |index| {
-        if let Some(state) = weak.upgrade() {
-            if state.market.borrow().pending.is_some() {
-                return;
-            }
-            let slices = state.slices.borrow();
-            if let Some(row) = state.ui.upgrade().and_then(|ui| {
-                usize::try_from(index)
-                    .ok()
-                    .and_then(|i| ui.get_market_listings().row_data(i))
-            }) {
-                let id = row.id.to_string();
-                if id.is_empty() || slices.market.listable.contains(&id) {
-                    state.market.borrow_mut().selected_listing = id;
-                }
-            }
-            drop(slices);
-            if let Some(ui) = state.ui.upgrade() {
-                state.refresh(&ui, &[]);
-            }
         }
     });
     let weak = Rc::downgrade(state);

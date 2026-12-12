@@ -1,7 +1,6 @@
-use crate::{MainWindow, MarketListing};
+use crate::MainWindow;
 use runtime::SecretBacking;
 use runtime::market::{LinkState, MarketSlice};
-use slint::{Model, ModelRc, VecModel};
 use warframe_status::Presence;
 
 fn presence_name(status: Option<Presence>) -> &'static str {
@@ -16,12 +15,11 @@ fn presence_name(status: Option<Presence>) -> &'static str {
 pub(crate) fn update(
     ui: &MainWindow,
     slice: &MarketSlice,
-    selected: (&str, &str),
+    selected_order: &str,
     busy: bool,
     confirmation: bool,
     result: &str,
 ) {
-    let (selected_order, selected_listing) = selected;
     let linked = slice.link == LinkState::Linked;
     ui.set_market_linked(linked);
     ui.set_market_can_sign_out(slice.link != LinkState::Unlinked || slice.clear_failed);
@@ -70,59 +68,10 @@ pub(crate) fn update(
             Some(Presence::Invisible) => 3,
         }
     });
-    update_orders_and_listings(ui, slice, selected_order, selected_listing, confirmation);
+    update_orders(ui, slice, selected_order, confirmation);
 }
 
-fn update_orders_and_listings(
-    ui: &MainWindow,
-    slice: &MarketSlice,
-    selected_order: &str,
-    selected_listing: &str,
-    confirmation: bool,
-) {
-    let search = ui.get_market_listing_search().to_lowercase();
-    let mut listings: Vec<_> = vec![MarketListing {
-        id: "".into(),
-        label: "Choose an item".into(),
-    }];
-    listings.extend(
-        slice
-            .listable_details
-            .iter()
-            .filter(|row| row.name.to_lowercase().contains(search.trim()))
-            .map(|row| {
-                let rank = row.rank.map_or(String::new(), |n| format!(" · rank {n}"));
-                MarketListing {
-                    id: row.row_id.clone().into(),
-                    label: format!("{}{rank} · {} owned", row.name, row.quantity).into(),
-                }
-            }),
-    );
-    let selected = listings
-        .iter()
-        .position(|row| row.id.as_str() == selected_listing)
-        .map_or(0, |n| n as i32);
-    let labels: Vec<_> = listings.iter().map(|row| row.label.clone()).collect();
-    let current_labels = ui.get_market_listing_labels();
-    if current_labels.row_count() != labels.len()
-        || labels
-            .iter()
-            .enumerate()
-            .any(|(index, label)| current_labels.row_data(index).as_ref() != Some(label))
-    {
-        ui.set_market_listing_labels(ModelRc::new(VecModel::from(labels)));
-    }
-    let current_listings = ui.get_market_listings();
-    if current_listings.row_count() != listings.len()
-        || listings.iter().enumerate().any(|(index, row)| {
-            current_listings
-                .row_data(index)
-                .is_none_or(|old| old.id != row.id || old.label != row.label)
-        })
-    {
-        ui.set_market_listings(ModelRc::new(VecModel::from(listings)));
-    }
-    ui.set_market_selected_listing(selected);
+fn update_orders(ui: &MainWindow, slice: &MarketSlice, selected_order: &str, confirmation: bool) {
     ui.set_market_selected_order(selected_order.into());
     ui.set_market_can_lower(
         slice

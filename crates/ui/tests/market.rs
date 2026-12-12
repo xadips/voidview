@@ -495,15 +495,9 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert!(!ui.get_market_account_open());
     assert!(ui.get_market_summary().contains("12p listed"));
     runtime.dispatch(CollectionIntent::RefreshInventory);
-    wait(&shell, || ui.get_market_listings().row_count() == 2);
-    assert_eq!(ui.get_market_listings().row_count(), 2);
-    assert!(
-        ui.get_market_listings()
-            .row_data(1)
-            .unwrap()
-            .label
-            .contains("Braton")
-    );
+    wait(&shell, || {
+        runtime.snapshot().slices.selling.inventory_verified
+    });
     // Selection must retain keyboard focus through the model publication, and
     // each following field/action must be scrolled into the compact viewport.
     ui.window().set_size(slint::PhysicalSize::new(900, 560));
@@ -622,6 +616,11 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert!(!ui.get_market_show_orders());
     type_into(ui, "My orders", "");
     assert!(ui.get_market_show_orders());
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "List item")
+            .next()
+            .is_none()
+    );
     assert_eq!(ui.get_market_selected_order(), selected_order);
     assert_eq!(ui.get_market_order_price(), "37");
     ui.window().set_size(slint::PhysicalSize::new(1280, 800));
@@ -630,14 +629,6 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     });
 
     wait(&shell, || !ui.get_market_busy());
-    ui.set_market_listing_search("no match".into());
-    ui.invoke_market_action(ui::MarketAction::SearchListings);
-    assert_eq!(ui.get_market_listings().row_count(), 1);
-    ui.set_market_listing_search("braton".into());
-    ui.invoke_market_action(ui::MarketAction::SearchListings);
-    ui.invoke_market_select_listing(1);
-    assert_eq!(ui.get_market_selected_listing(), 1);
-
     ui.invoke_market_select_order("000000000000000000000001".into());
     ui.set_market_order_price("25".into());
     ui.set_market_order_quantity("1".into());
@@ -655,8 +646,6 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     wait(&shell, || {
         runtime.snapshot().slices.collection.inventory == runtime::collection::RefreshState::Idle
     });
-    wait(&shell, || ui.get_market_listings().row_count() == 2);
-    ui.invoke_market_select_listing(1);
     fixture.lock().unwrap().fail_next_patch = true;
     ui.invoke_market_action(ui::MarketAction::UpdateOrder);
     wait(&shell, || !ui.get_market_busy());
@@ -713,28 +702,16 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
             .next()
             .is_none()
     );
-    ui.invoke_market_select_listing(1);
     ui.invoke_market_select_order("000000000000000000000001".into());
-
     let writes = fixture.lock().unwrap().writes.len();
-    ui.set_market_create_price("4294967296".into());
-    ui.set_market_create_quantity("1".into());
-    ui.invoke_market_action(ui::MarketAction::CreateOrder);
-    assert_eq!(fixture.lock().unwrap().writes.len(), writes);
-    for bad in ["0", "-1", "900001"] {
-        ui.set_market_create_price(bad.into());
-        ui.invoke_market_action(ui::MarketAction::CreateOrder);
-        assert_eq!(fixture.lock().unwrap().writes.len(), writes);
+    {
+        let mut state = fixture.lock().unwrap();
+        let mut second = state.orders[0].clone();
+        second["id"] = json!("000000000000000000000007");
+        state.orders.push(second);
     }
-    ui.set_market_create_price("30".into());
-    ui.invoke_market_action(ui::MarketAction::CreateOrder);
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
     wait(&shell, || !ui.get_market_busy());
-    assert_eq!(
-        fixture.lock().unwrap().writes.last().unwrap().1["itemId"],
-        ITEM,
-        "Create status: {}",
-        ui.get_market_result()
-    );
     assert_eq!(ui.get_market_orders().row_count(), 2);
 
     // Many unrelated orders must not insert gaps between the selected identity
@@ -800,14 +777,14 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     assert!(ui.get_market_selected_order().is_empty());
     assert!(!ui.get_market_confirm_remove());
     ui.invoke_market_action(ui::MarketAction::ConfirmRemove);
-    assert_eq!(fixture.lock().unwrap().writes.len(), writes + 1);
+    assert_eq!(fixture.lock().unwrap().writes.len(), writes);
     fixture.lock().unwrap().orders.insert(0, removed);
     ui.invoke_market_action(ui::MarketAction::RefreshOrders);
     wait(&shell, || !ui.get_market_busy());
     ui.invoke_market_select_order("000000000000000000000001".into());
 
     ui.invoke_market_action(ui::MarketAction::ConfirmRemove);
-    assert_eq!(fixture.lock().unwrap().writes.len(), writes + 1);
+    assert_eq!(fixture.lock().unwrap().writes.len(), writes);
     ui.invoke_market_action(ui::MarketAction::RemoveOrder);
     assert!(ui.get_market_confirm_remove());
     ui.invoke_market_action(ui::MarketAction::CancelRemove);
