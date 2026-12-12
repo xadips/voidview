@@ -33,6 +33,19 @@ impl Era {
     }
 }
 
+fn era_word(word: &str) -> Option<Era> {
+    match word {
+        "LITH" => Some(Era::Lith),
+        "MESO" => Some(Era::Meso),
+        "NEO" => Some(Era::Neo),
+        "AXI" => Some(Era::Axi),
+        "REQUIEM" => Some(Era::Requiem),
+        "OMNIA" => Some(Era::Omnia),
+        "VANGUARD" => Some(Era::Vanguard),
+        _ => None,
+    }
+}
+
 fn parse_heading(text: &str) -> Option<Era> {
     let words: Vec<String> = text
         .split_whitespace()
@@ -46,15 +59,12 @@ fn parse_heading(text: &str) -> Option<Era> {
         if pair[1] != "ERA" && pair[1] != "ERAS" {
             continue;
         }
-        let era = match pair[0].as_str() {
-            "LITH" => Era::Lith,
-            "MESO" => Era::Meso,
-            "NEO" => Era::Neo,
-            "AXI" => Era::Axi,
-            "REQUIEM" => Era::Requiem,
-            "ALL" | "OMNIA" => Era::Omnia,
-            "VANGUARD" => Era::Vanguard,
-            _ => continue,
+        let era = if pair[0] == "ALL" {
+            Era::Omnia
+        } else if let Some(era) = era_word(&pair[0]) {
+            era
+        } else {
+            continue;
         };
         if found.is_some_and(|previous| previous != era) {
             return None;
@@ -62,6 +72,61 @@ fn parse_heading(text: &str) -> Option<Era> {
         found = Some(era);
     }
     found
+}
+
+/// Require a single era in the heading area.
+fn parse_bare_era(header: &str) -> Option<Era> {
+    let mut era = None;
+    for word in header
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|word| !word.is_empty())
+    {
+        let Some(current) = era_word(&word.to_ascii_uppercase()) else {
+            continue;
+        };
+        if current == Era::Vanguard {
+            continue;
+        }
+        if era.is_some_and(|previous| previous != current) {
+            return None;
+        }
+        era = Some(current);
+    }
+    era
+}
+
+fn picker_marker(body: &str) -> bool {
+    let words: Vec<_> = body
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_uppercase)
+        .collect();
+    words
+        .windows(3)
+        .any(|triple| triple == ["EQUIP", "FOR", "MISSION"])
+}
+
+fn read_crop(
+    engine: &mut dyn recognize::OcrEngine,
+    frame: &capture::Frame,
+    rect: BufferRect,
+    pixels: &mut Vec<u8>,
+) -> Option<String> {
+    let size = frame.rgba8(rect, pixels).ok()?;
+    let image = ImageView::new(
+        size.width,
+        size.height,
+        size.width as usize * 4,
+        PixelFormat::Rgba8,
+        pixels,
+    )
+    .ok()?;
+    Some(
+        engine
+            .recognize_text(&OcrRequest::text(image, Layout::Sparse))
+            .ok()?
+            .text(),
+    )
 }
 
 pub(super) struct Config {
@@ -109,23 +174,47 @@ impl Worker {
                                 .ok()?;
                             let geometry = frame.geometry().clone();
                             let size = geometry.buffer_px();
-                            let crop = BufferRect::new(0, 0, size.width / 2, size.height / 4);
-                            let size = frame.rgba8(crop, &mut pixels).ok()?;
-                            let image = ImageView::new(
-                                size.width,
-                                size.height,
-                                size.width as usize * 4,
-                                PixelFormat::Rgba8,
-                                &pixels,
-                            )
-                            .ok()?;
-                            let text = engine
-                                .recognize_text(&OcrRequest::text(image, Layout::Sparse))
-                                .ok()?;
+                            let label = read_crop(
+                                engine.as_mut(),
+                                &frame,
+                                BufferRect::new(0, 0, size.width / 5, size.height / 5),
+                                &mut pixels,
+                            )?;
+                            if !permitted() {
+                                return None;
+                            }
+                            let era = if let Some(era) = parse_heading(&label) {
+                                Some(era)
+                            } else {
+                                let text = read_crop(
+                                    engine.as_mut(),
+                                    &frame,
+                                    BufferRect::new(0, 0, size.width / 2, size.height / 4),
+                                    &mut pixels,
+                                )?;
+                                if !permitted() {
+                                    return None;
+                                }
+                                parse_heading(&text).or_else(|| {
+                                    let era = parse_bare_era(&label)?;
+                                    let action = read_crop(
+                                        engine.as_mut(),
+                                        &frame,
+                                        BufferRect::new(
+                                            size.width * 55 / 100,
+                                            size.height * 82 / 100,
+                                            size.width * 30 / 100,
+                                            size.height * 7 / 100,
+                                        ),
+                                        &mut pixels,
+                                    )?;
+                                    picker_marker(&action).then_some(era)
+                                })
+                            };
                             if !permitted() || !config.screen.frame_current(&geometry) {
                                 return None;
                             }
-                            Some((parse_heading(&text.text())?, geometry))
+                            Some((era?, geometry))
                         })();
                         if let Some(read) = read {
                             confirmed = true;
@@ -137,7 +226,7 @@ impl Worker {
                                 let _ = send.try_send(None);
                                 break;
                             }
-                        } else if started.elapsed() > Duration::from_secs(3) {
+                        } else if started.elapsed() > Duration::from_secs(8) {
                             break;
                         }
                         let until = Instant::now()
@@ -180,6 +269,25 @@ impl Drop for Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn endless_picker_requires_a_unique_heading_era_and_picker_marker() {
+        assert_eq!(
+            parse_bare_era("AXI").filter(|_| picker_marker("EQUIP FOR MISSION")),
+            Some(Era::Axi)
+        );
+        assert_eq!(
+            parse_bare_era("AXI LITH").filter(|_| picker_marker("EQUIP FOR MISSION")),
+            None
+        );
+        assert_eq!(
+            parse_bare_era("AXI").filter(|_| picker_marker("AXI S6 RELIC")),
+            None
+        );
+        assert_eq!(
+            parse_bare_era("").filter(|_| picker_marker("EQUIP FOR MISSION")),
+            None
+        );
+    }
     #[test]
     fn heading_requires_unambiguous_era() {
         assert_eq!(parse_heading("LITH ERA"), Some(Era::Lith));
