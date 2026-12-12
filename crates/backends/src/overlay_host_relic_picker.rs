@@ -266,3 +266,17 @@ mod tests {
         assert!(!may_start(None, Some(now + RESUME_WINDOW), now));
     }
 }
+
+pub(super) fn append_scene(
+    cfg: &overlay::SurfaceConfig,
+    picker: Option<&Panel>,
+    measure: &mut CosmicText,
+    list: &mut DrawList,
+) -> Option<&'static str> {
+    let panel = picker?;
+    let place = Placement::from_frame(cfg.logical, cfg.scale, &panel.geometry).ok()?;
+    let part = overlay::relic_picker_scene(cfg.buffer_size(), place.hud(), &panel.view, measure);
+    let era = (!part.is_blank()).then(|| panel.era.label());
+    list.append(part);
+    era
+}

@@ -5,7 +5,7 @@ use overlay::{
     BasketChip, ContentKind, CosmicText, Damage, DrawList, HideReason, KioskCell, KioskFrame,
     KioskMasteryStatus, KioskMotion, KioskView, OverlayCommand, OverlayContent, OverlaySurface,
     Placement, Presence, RewardCardView, RewardView, RivenView, SurfaceError, kiosk_scene,
-    relic_picker_scene, reward_scene, riven_scene,
+    reward_scene, riven_scene,
 };
 use placement::OverlayCoordinator;
 use runtime::{
@@ -239,14 +239,7 @@ impl OverlayHost {
         mut surface: Option<&mut HostSurface>,
         tracker: &HostTracker,
     ) -> Result<(), BackendError> {
-        let wake = surface.as_ref().map_or_else(
-            || Arc::new(ThreadWake(std::thread::current())) as Arc<dyn overlay::Wake>,
-            |surface| surface.waker(),
-        );
-        let subscription = feed.subscribe({
-            let wake = Arc::clone(&wake);
-            move || wake.wake()
-        });
+        let (wake, subscription) = subscribe_host(&surface, &feed);
         let initial_slices = feed.snapshot().slices;
         let mut automatic =
             AutomaticViews::new(wake, self.show_kiosk, initial_slices.setup.preferences);
@@ -318,13 +311,8 @@ impl OverlayHost {
             if matches!(tracker, HostTracker::Sway(_)) {
                 automatic.validate_sway_evidence(&mut state, &slices, tracked.as_ref());
             }
-            let preview = self.preview.swap(false, Ordering::AcqRel);
-            if preview && slices.setup.preferences.relic_overlay {
-                state.preview_reward();
-            }
             let now = Instant::now();
-            self.observe_slices(&slices, now);
-            warn_health(&slices, &mut health_warnings);
+            let preview = self.prepare_views(&slices, &mut state, &mut health_warnings, now);
             let evidence_changed =
                 automatic.sync(&mut state, &slices, &mut coordinator, now, preview);
             riven.step(riven::RivenFrame {
@@ -370,6 +358,22 @@ impl OverlayHost {
         drop(riven);
         drop(picker);
         Ok(())
+    }
+
+    fn prepare_views(
+        &self,
+        slices: &Slices,
+        state: &mut State,
+        health_warnings: &mut [bool; 3],
+        now: Instant,
+    ) -> bool {
+        let preview = self.preview.swap(false, Ordering::AcqRel);
+        if preview && slices.setup.preferences.relic_overlay {
+            state.preview_reward();
+        }
+        self.observe_slices(slices, now);
+        warn_health(slices, health_warnings);
+        preview
     }
 
     fn present_current(
@@ -544,13 +548,8 @@ impl OverlayHost {
                 let part = manual::scene(cfg.buffer_size(), &place.hud(), manual, measure);
                 list.append(part);
             }
-            if placement_matches
-                && let Some(panel) = picker
-                && let Ok(place) = Placement::from_frame(cfg.logical, cfg.scale, &panel.geometry)
-            {
-                let part = relic_picker_scene(cfg.buffer_size(), place.hud(), &panel.view, measure);
-                picker_era = (!part.is_blank()).then(|| panel.era.label());
-                list.append(part);
+            if placement_matches {
+                picker_era = relic_picker::append_scene(cfg, picker, measure, &mut list);
             }
             let commits = surface.commits();
             if present_frame(
@@ -592,6 +591,21 @@ impl OverlayHost {
         }
         Ok(())
     }
+}
+
+fn subscribe_host(
+    surface: &Option<&mut HostSurface>,
+    feed: &OverlayFeed,
+) -> (Arc<dyn overlay::Wake>, runtime::Subscription) {
+    let wake = surface.as_ref().map_or_else(
+        || Arc::new(ThreadWake(std::thread::current())) as Arc<dyn overlay::Wake>,
+        |surface| surface.waker(),
+    );
+    let subscription = feed.subscribe({
+        let wake = Arc::clone(&wake);
+        move || wake.wake()
+    });
+    (wake, subscription)
 }
 
 struct ThreadWake(std::thread::Thread);

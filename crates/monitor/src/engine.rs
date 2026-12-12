@@ -378,29 +378,8 @@ fn step_session(
         for line in complete_lines(&chunk.bytes) {
             let record = std::str::from_utf8(line).ok().and_then(proton::parse);
             if let Some(record) = record {
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                record.text.hash(&mut hasher);
-                let hash = hasher.finish();
-                session
-                    .wine_wide
-                    .retain(|(at, _, _)| now.mono_ms.saturating_sub(*at) <= 1_000);
-                let previous = record.thread.and_then(|thread| {
-                    session
-                        .wine_wide
-                        .iter()
-                        .position(|(_, old_thread, _)| *old_thread == thread)
-                        .and_then(|index| session.wine_wide.remove(index))
-                });
-                if !record.wide && previous.is_some_and(|(_, _, old_hash)| hash == old_hash) {
+                if duplicate_wine_record(session, &record, now.mono_ms) {
                     continue;
-                }
-                if record.wide
-                    && let Some(thread) = record.thread
-                {
-                    if session.wine_wide.len() == 64 {
-                        session.wine_wide.pop_front();
-                    }
-                    session.wine_wide.push_back((now.mono_ms, thread, hash));
                 }
                 kiosk_lines.extend(
                     record
@@ -449,6 +428,34 @@ fn step_session(
             out,
         );
     }
+}
+
+fn duplicate_wine_record(session: &mut Session, record: &proton::Record, now_ms: u64) -> bool {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    record.text.hash(&mut hasher);
+    let hash = hasher.finish();
+    session
+        .wine_wide
+        .retain(|(at, _, _)| now_ms.saturating_sub(*at) <= 1_000);
+    let previous = record.thread.and_then(|thread| {
+        session
+            .wine_wide
+            .iter()
+            .position(|(_, old_thread, _)| *old_thread == thread)
+            .and_then(|index| session.wine_wide.remove(index))
+    });
+    if !record.wide && previous.is_some_and(|(_, _, old_hash)| hash == old_hash) {
+        return true;
+    }
+    if record.wide
+        && let Some(thread) = record.thread
+    {
+        if session.wine_wide.len() == 64 {
+            session.wine_wide.pop_front();
+        }
+        session.wine_wide.push_back((now_ms, thread, hash));
+    }
+    false
 }
 
 /// Points the session at `candidate`: the first log found beside a game that is already writing
@@ -539,6 +546,31 @@ fn read_head_session_start(path: &Path) -> Option<u64> {
     session_start_utc(&head)
 }
 
+fn reset_for_uptime_restart(
+    session: &mut Session,
+    pending: &mut PendingProton,
+    was_open: bool,
+    now: Time,
+    out: &mut Vec<Observation>,
+) {
+    if was_open && session.reward.reward_window_open() {
+        out.push(Observation::RewardScreen {
+            event: RewardEvent::Closed,
+            at: session.stamp(0),
+        });
+    }
+    withdraw_chat(session, out);
+    session.reward = RewardLogMachine::default();
+    session.echoes.clear();
+    session.riven_echoes.clear();
+    session.wine_wide.clear();
+    session.proton_observed = false;
+    session.kiosk_proton = false;
+    let at = session.stamp(0);
+    session.picker.reset(at, out);
+    session.picker.proton(&mut pending.picker, now.mono_ms, out);
+}
+
 struct PendingProton {
     picker: Vec<PickerMarker>,
     rewards: VecDeque<String>,
@@ -578,22 +610,7 @@ fn read_lines(
         lines.into_iter().zip(uptimes).zip(staleness).enumerate()
     {
         if restart_at == Some(index) {
-            if was_open && session.reward.reward_window_open() {
-                out.push(Observation::RewardScreen {
-                    event: RewardEvent::Closed,
-                    at: session.stamp(0),
-                });
-            }
-            withdraw_chat(session, out);
-            session.reward = RewardLogMachine::default();
-            session.echoes.clear();
-            session.riven_echoes.clear();
-            session.wine_wide.clear();
-            session.proton_observed = false;
-            session.kiosk_proton = false;
-            let at = session.stamp(0);
-            session.picker.reset(at, out);
-            session.picker.proton(&mut pending.picker, now.mono_ms, out);
+            reset_for_uptime_restart(session, pending, was_open, now, out);
         }
         if uptime.is_some() {
             session.last_uptime_ms = uptime;
