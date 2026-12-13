@@ -69,9 +69,14 @@ fn install_full_update() {
             socket.write_all(&body).unwrap();
         }
     });
-    let update = AvailableUpdate::check_feeds(&[endpoint.parse().unwrap()], &install, false, &keys)
-        .expect("check local update feed")
-        .expect("a newer full package");
+    let update = AvailableUpdate::check_feeds(
+        &[endpoint.parse().unwrap()],
+        &semver::Version::parse("0.0.0").unwrap(),
+        false,
+        &keys,
+    )
+    .expect("check local update feed")
+    .expect("a newer full package");
     println!("Applying Windows update {}", update.version());
     update
         .install(&install, || Ok(()))

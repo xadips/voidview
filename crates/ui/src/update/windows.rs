@@ -75,6 +75,10 @@ impl Installation {
         })
     }
 
+    pub(crate) fn can_update(&self) -> bool {
+        verify_install(&self.app, &self.stamp).is_ok() && check_bundle(&self.app, None).is_ok()
+    }
+
     pub(crate) fn restart(&self, arguments: &[&str]) -> UpdateResult<()> {
         std::process::Command::new(self.app.join("voidview.exe"))
             .args(arguments)
@@ -92,44 +96,40 @@ pub(crate) struct AvailableUpdate {
 }
 
 impl AvailableUpdate {
-    /// Checks one feed; the Windows CI smoke test uses it with a local feed.
-    pub(crate) fn check_feed(
-        directory: Url,
-        install: &Installation,
-        https_only: bool,
-        keys: &[minisign_verify::PublicKey],
-    ) -> Result<Option<Self>, CheckError> {
-        let Some(checked) = check_feed(&WINDOWS, directory, &install.version, https_only, keys)?
-        else {
-            return Ok(None);
-        };
-        let url = checked.archive_url()?;
-        let release = Release::builder()
-            .version(&checked.asset.version)
-            .asset(
-                ReleaseAsset::new(&checked.asset.filename, url.as_str())
-                    .with_digest(format!("sha256:{}", checked.asset.sha256)),
-            )
-            .build()
-            .map_err(fail)?;
-        Ok(Some(Self {
-            asset: checked.asset,
-            release,
-            client: checked.client,
-        }))
-    }
-
-    /// Checks the feeds in order (see `first_reachable`): production passes the configured feed
-    /// and the GitHub fallback.
+    /// Checks feeds in order, independently of where the executable is installed.
     pub(crate) fn check_feeds(
         feeds: &[Url],
-        install: &Installation,
+        version: &Version,
         https_only: bool,
         keys: &[minisign_verify::PublicKey],
     ) -> Result<Option<Self>, CheckError> {
         first_reachable(feeds, |feed| {
-            Self::check_feed(feed.clone(), install, https_only, keys)
+            let Some(checked) = check_feed(&WINDOWS, feed.clone(), version, https_only, keys)?
+            else {
+                return Ok(None);
+            };
+            let url = checked.archive_url()?;
+            let release = Release::builder()
+                .version(&checked.asset.version)
+                .asset(
+                    ReleaseAsset::new(&checked.asset.filename, url.as_str())
+                        .with_digest(format!("sha256:{}", checked.asset.sha256)),
+                )
+                .build()
+                .map_err(fail)?;
+            Ok(Some(Self {
+                asset: checked.asset,
+                release,
+                client: checked.client,
+            }))
         })
+    }
+
+    pub(crate) fn download_url(&self) -> String {
+        format!(
+            "https://github.com/xadips/voidview/releases/download/v{}/{}",
+            self.asset.version, self.asset.filename
+        )
     }
 
     pub(crate) fn version(&self) -> &str {
@@ -240,4 +240,84 @@ fn move_working_directory(bundle: &Path) -> UpdateResult<()> {
         std::env::set_current_dir(bundle.parent().unwrap()).map_err(fail)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn signed_checks_do_not_require_an_installation() {
+        let filename = "voidview-9.0.0-x86_64-pc-windows-msvc.zip";
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "version": "9.0.0", "filename": filename, "sha256": "a".repeat(64), "size": 1,
+        }))
+        .unwrap();
+        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let comment = WINDOWS.trusted_comment("9.0.0", filename);
+        let signature = minisign::sign(None, &pair.sk, &manifest[..], Some(&comment), None)
+            .unwrap()
+            .to_bytes();
+        let keys = [minisign_verify::PublicKey::from_base64(&pair.pk.to_base64()).unwrap()];
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/", server.local_addr().unwrap());
+        let worker = std::thread::spawn(move || {
+            for request in server.incoming().take(2) {
+                let mut socket = request.unwrap();
+                let mut line = String::new();
+                BufReader::new(&socket).read_line(&mut line).unwrap();
+                let body = if line.contains("windows-update.json.minisig") {
+                    &signature
+                } else {
+                    &manifest
+                };
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                    body.len()
+                )
+                .unwrap();
+                socket.write_all(body).unwrap();
+            }
+        });
+        let update = AvailableUpdate::check_feeds(
+            &[endpoint.parse().unwrap()],
+            &Version::parse("0.2.5").unwrap(),
+            false,
+            &keys,
+        )
+        .unwrap()
+        .unwrap();
+        worker.join().unwrap();
+        assert_eq!(update.version(), "9.0.0");
+        assert_eq!(
+            update.download_url(),
+            "https://github.com/xadips/voidview/releases/download/v9.0.0/voidview-9.0.0-x86_64-pc-windows-msvc.zip"
+        );
+    }
+
+    #[test]
+    fn managed_bundle_with_extra_files_offers_manual_download() {
+        let directory = tempfile::tempdir().unwrap();
+        let app = directory.path().join("Programs/Voidview/app");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(
+            app.join(".voidview-managed"),
+            b"io.github.xadips.voidview\n",
+        )
+        .unwrap();
+        fs::write(
+            app.join(".voidview-files.json"),
+            r#"{"format":1,"files":[".voidview-managed",".voidview-files.json","voidview.exe"]}"#,
+        )
+        .unwrap();
+        fs::write(app.join("voidview.exe"), b"executable").unwrap();
+        let install =
+            Installation::at(&app.join("voidview.exe"), directory.path(), "0.2.5").unwrap();
+        assert!(install.can_update());
+        fs::write(app.join("personal.txt"), b"keep me").unwrap();
+        assert!(!install.can_update());
+    }
 }

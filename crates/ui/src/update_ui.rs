@@ -25,6 +25,10 @@ pub(crate) trait Platform: Send + Sync + 'static {
 
     fn check(&self, feed: &str) -> Result<Option<Self::Update>, CheckError>;
     fn version(update: &Self::Update) -> String;
+    /// If this installation cannot be replaced, open the trusted release download instead.
+    fn download_url(&self, _update: &Self::Update) -> Option<String> {
+        None
+    }
     fn install(&self, update: Self::Update, ready: Ready) -> UpdateResult<()>;
     fn restart(&self) -> UpdateResult<()>;
     /// Whether an installer failure after the app closed can start the unchanged old version
@@ -109,7 +113,12 @@ pub(crate) fn start<P: Platform>(
                 None => check(&window, feed, &*platform),
             };
             while requests.recv().is_ok() {
-                if let Some(update) = available.take() {
+                if let Some((update, download_url)) = available.take() {
+                    if let Some(url) = download_url {
+                        open_download(&window, P::version(&update), url.clone());
+                        available = Some((update, Some(url)));
+                        continue;
+                    }
                     display(&window, "Downloading the update…", "", None);
                     let (commit, consent) = mpsc::channel();
                     let ui = window.clone();
@@ -190,18 +199,41 @@ pub(crate) fn start<P: Platform>(
     Some(UpdateWorker { worker, ready })
 }
 
-fn check<P: Platform>(window: &Weak<MainWindow>, feed: &str, platform: &P) -> Option<P::Update> {
+fn open_download(window: &Weak<MainWindow>, version: String, url: String) {
+    let _ = window.upgrade_in_event_loop(move |ui| {
+        let opened = ui.invoke_open_update_url(url.into());
+        let status = if opened {
+            format!("Version {version} is available.")
+        } else {
+            "Could not open the update download.".to_owned()
+        };
+        ui.set_update_status(status.into());
+        ui.set_update_action_label("Download update".into());
+    });
+}
+
+fn check<P: Platform>(
+    window: &Weak<MainWindow>,
+    feed: &str,
+    platform: &P,
+) -> Option<(P::Update, Option<String>)> {
     display(window, "Checking for updates…", "", Some(String::new()));
     match platform.check(feed) {
         Ok(Some(update)) => {
             let version = P::version(&update);
+            let download_url = platform.download_url(&update);
+            let action = if download_url.is_some() {
+                "Download update"
+            } else {
+                "Update and restart"
+            };
             display(
                 window,
                 format!("Version {version} is available."),
-                "Update and restart",
+                action,
                 Some(version),
             );
-            Some(update)
+            Some((update, download_url))
         }
         Ok(None) => {
             display(

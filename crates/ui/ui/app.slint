@@ -119,6 +119,9 @@ export component MainWindow inherits Window {
     in property <string> update-dismissed-version;
     property <bool> show-update-notice: root.update-notice-version != "" && root.update-notice-version != root.update-dismissed-version && (root.page >= root.pages.length || root.pages[root.page].route != "setup");
     callback update-action();
+    public function open-update-url(url: string) -> bool {
+        return Platform.open-url(url);
+    }
     callback update-dismissed();
     in property <int> state-tone: 1;
     in property <string> state-name: "STARTING";

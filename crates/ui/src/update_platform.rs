@@ -21,52 +21,67 @@ mod platform {
     use crate::update::{CheckError, UpdateResult};
     use crate::update_ui::{Platform, Ready};
 
-    struct Managed(Installation);
+    struct Windows {
+        install: Option<Installation>,
+        version: semver::Version,
+    }
 
-    impl Platform for Managed {
+    impl Platform for Windows {
         type Update = AvailableUpdate;
 
         fn check(&self, feed: &str) -> Result<Option<AvailableUpdate>, CheckError> {
             let feeds = feeds_with_fallback(feed).map_err(CheckError::from)?;
-            AvailableUpdate::check_feeds(&feeds, &self.0, true, &embedded_keys())
+            AvailableUpdate::check_feeds(&feeds, &self.version, true, &embedded_keys())
         }
 
         fn version(update: &AvailableUpdate) -> String {
             update.version().to_owned()
         }
 
+        fn download_url(&self, update: &AvailableUpdate) -> Option<String> {
+            if self.install.as_ref().is_some_and(Installation::can_update) {
+                None
+            } else {
+                Some(update.download_url())
+            }
+        }
+
         fn install(&self, update: AvailableUpdate, ready: Ready) -> UpdateResult<()> {
-            update.install(&self.0, ready)
+            let install = self
+                .install
+                .as_ref()
+                .ok_or("Windows installation is unavailable")?;
+            update.install(install, ready)
         }
 
         fn restart(&self) -> UpdateResult<()> {
-            self.0.restart(&[])
+            self.install
+                .as_ref()
+                .ok_or("Windows installation is unavailable")?
+                .restart(&[])
         }
     }
 
     pub(crate) fn start(ui: &MainWindow, paths: &Paths) -> Option<UpdateWorker> {
-        let off = |notice: &str| -> Option<UpdateWorker> {
-            ui.set_update_status(notice.into());
-            None
-        };
-        // An empty feed is how a release build that must not update (a manual run) says so.
         let feed = FEED.unwrap_or(DEFAULT_FEED);
         if feed.is_empty() {
-            return off("Update checking is unavailable in this build.");
+            ui.set_update_status("Update checking is unavailable in this build.".into());
+            return None;
         }
-        let Ok(executable) = std::env::current_exe() else {
-            return off("Update checking is unavailable.");
+        let version = match semver::Version::parse(env!("CARGO_PKG_VERSION")) {
+            Ok(version) => version,
+            Err(_) => {
+                ui.set_update_status("Update checking is unavailable.".into());
+                return None;
+            }
         };
-        let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
-            return off("Update checking is unavailable.");
-        };
-        let Ok(install) = Installation::at(&executable, &local_app_data, env!("CARGO_PKG_VERSION"))
-        else {
-            return off(
-                "Automatic updates require the entire release ZIP extracted to %LOCALAPPDATA%\\Programs\\Voidview\\app, with voidview.exe directly in that folder. Reopen Voidview from there.",
-            );
-        };
-        update_ui::start(ui, Managed(install), feed, None, paths)
+        let install = std::env::current_exe()
+            .ok()
+            .zip(std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .and_then(|(executable, local)| {
+                Installation::at(&executable, &local, env!("CARGO_PKG_VERSION")).ok()
+            });
+        update_ui::start(ui, Windows { install, version }, feed, None, paths)
     }
 }
 
