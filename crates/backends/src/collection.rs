@@ -820,16 +820,13 @@ impl InventoryBackend for LiveInventory {
         facts: Option<warframe_acquisition::MasteryFacts>,
         revision: u64,
     ) -> Result<bool, BackendError> {
-        let facts = self
-            .account_storage_is_private()
-            .then(|| {
-                facts.and_then(|facts| {
-                    let base = facts.encode_legacy_snapshot()?;
-                    let extended = facts.encode_snapshot().filter(|bytes| *bytes != base);
-                    Some((base, extended))
-                })
-            })
-            .flatten();
+        let facts = facts
+            .filter(|_| self.account_storage_is_private())
+            .and_then(|facts| {
+                let base = facts.encode_legacy_snapshot()?;
+                let extended = facts.encode_snapshot().filter(|bytes| *bytes != base);
+                Some((base, extended))
+            });
         let account_saved = facts.is_some();
         self.store
             .call(move |store| {
