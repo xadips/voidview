@@ -44,6 +44,7 @@ pub(in crate::shell) struct Composer {
 
 /// What a post would do, decided before any number is read.
 enum Plan {
+    Edit { order_id: String, old_platinum: u32 },
     Buy { item: MarketItemOption },
     Sell { row_id: String, limit: (u32, u32) },
 }
@@ -191,15 +192,32 @@ impl State {
                 buy: inspection.buy,
                 option,
                 pending,
+                price_edited: inspection.edit_order.is_some(),
                 ..Composer::default()
             };
         }
+        ui.set_public_listings_edit_order(inspection.edit_order.is_some());
         ui.set_public_listings_order_buy(inspection.buy);
         ui.set_public_listings_order_visible(true);
         ui.set_public_listings_item_text(inspection.name.clone().into());
         ui.set_public_listings_item_suggestions(strings([]));
-        ui.set_public_listings_price("".into());
-        ui.set_public_listings_quantity(lot_of(&inspection.key).to_string().into());
+        ui.set_public_listings_price(
+            inspection
+                .edit_order
+                .as_ref()
+                .map_or_else(String::new, |row| row.platinum.to_string())
+                .into(),
+        );
+        ui.set_public_listings_quantity(
+            inspection
+                .edit_order
+                .as_ref()
+                .map_or_else(
+                    || lot_of(&inspection.key).to_string(),
+                    |row| row.quantity.to_string(),
+                )
+                .into(),
+        );
         ui.set_public_listings_order_result("".into());
     }
 
@@ -218,7 +236,12 @@ impl State {
     }
 
     /// Why a post cannot even start, or what it would do.
-    fn plan(&self, slices: &Slices, composer: &Composer, key: &BookKey) -> Result<Plan, String> {
+    fn plan(
+        &self,
+        slices: &Slices,
+        composer: &Composer,
+        inspection: &Inspection,
+    ) -> Result<Plan, String> {
         match slices.market.link {
             LinkState::Unlinked => return Err(NOT_LINKED.to_owned()),
             LinkState::NeedsRelink => {
@@ -232,6 +255,28 @@ impl State {
         if composer.pending.is_none() && self.market_request_pending() {
             return Err("Another market request is still running.".into());
         }
+        if let Some(original) = &inspection.edit_order {
+            let current = slices
+                .market
+                .orders
+                .iter()
+                .find(|row| row.order_id == original.order_id)
+                .ok_or_else(|| "Order unavailable. Refresh orders before updating.".to_owned())?;
+            if current.platinum != original.platinum
+                || current.item_id != original.item_id
+                || current.side != original.side
+                || current.rank != original.rank
+                || current.subtype != original.subtype
+                || current.per_trade != original.per_trade
+            {
+                return Err("Order terms changed. Reopen Compare to update the price.".into());
+            }
+            return Ok(Plan::Edit {
+                order_id: original.order_id.clone(),
+                old_platinum: original.platinum,
+            });
+        }
+        let key = &inspection.key;
         if composer.buy {
             return composer
                 .option
@@ -285,7 +330,8 @@ impl State {
 
         // Fill the default once per item, variant and side, and never over the player's number.
         let side_book = composer.best[usize::from(composer.buy)];
-        if !composer.price_edited
+        if inspection.edit_order.is_none()
+            && !composer.price_edited
             && composer.book_ready
             && composer.filled_for != Some((key.clone(), composer.buy))
         {
@@ -303,7 +349,27 @@ impl State {
             }
             .into(),
         );
-        let lot = lot_of(key);
+        let lot = inspection
+            .edit_order
+            .as_ref()
+            .map_or_else(|| lot_of(key), |row| row.per_trade);
+        if let Some(original) = &inspection.edit_order {
+            let row = slices
+                .market
+                .orders
+                .iter()
+                .find(|row| row.order_id == original.order_id)
+                .unwrap_or(original);
+            let side = if row.side == runtime::market::OrderSide::Buy {
+                "Buy"
+            } else {
+                "Sell"
+            };
+            let visibility = if row.visible { "Visible" } else { "Hidden" };
+            ui.set_public_listings_edit_context(
+                format!("{side} · {} listed · {visibility}", row.quantity).into(),
+            );
+        }
         ui.set_public_listings_price_label(
             if lot > 1 {
                 format!("Price per lot of {lot}")
@@ -316,7 +382,8 @@ impl State {
         let price = crate::market::positive(&ui.get_public_listings_price(), MAX_ORDER_PLATINUM);
         let quantity =
             crate::market::positive(&ui.get_public_listings_quantity(), MAX_ORDER_QUANTITY);
-        let (can_post, message) = self.validate(ui, slices, &composer, key, (price, quantity));
+        let (can_post, message) =
+            self.validate(ui, slices, &composer, inspection, (price, quantity));
         // The full line is for the accessible label; the parts put a platinum icon after each amount.
         let (total, line) = match (price, quantity) {
             (Some(price), Some(quantity)) => {
@@ -352,7 +419,11 @@ impl State {
         ui.set_public_listings_order_pending(composer.pending.is_some());
         ui.set_public_listings_order_result(
             if composer.pending.is_some() {
-                "Posting order…"
+                if inspection.edit_order.is_some() {
+                    "Updating price…"
+                } else {
+                    "Posting order…"
+                }
             } else {
                 composer.result.as_str()
             }
@@ -366,12 +437,19 @@ impl State {
         ui: &MainWindow,
         slices: &Slices,
         composer: &Composer,
-        key: &BookKey,
+        inspection: &Inspection,
         (price, quantity): (Option<u32>, Option<u32>),
     ) -> (bool, String) {
-        match self.plan(slices, composer, key) {
+        match self.plan(slices, composer, inspection) {
             Err(reason) => (false, reason),
             Ok(plan) => match (&plan, price, quantity) {
+                (Plan::Edit { old_platinum, .. }, Some(price), _) if price != *old_platinum => {
+                    (true, String::new())
+                }
+                (Plan::Edit { .. }, Some(_), _) => (false, "Enter a different price.".into()),
+                (Plan::Edit { .. }, None, _) => {
+                    (false, format!("Price must be 1–{MAX_ORDER_PLATINUM}."))
+                }
                 (Plan::Sell { limit, .. }, _, _) => match check_publish(*limit, price, quantity) {
                     Ok(_) => (true, String::new()),
                     Err(issue @ PublishIssue::Adjusted(_)) => (true, issue.message()),
@@ -484,8 +562,25 @@ impl State {
             } else {
                 "Want to Sell"
             };
-            self.plan(&slices, &composer, key)
+            self.plan(&slices, &composer, inspection)
                 .and_then(|plan| match plan {
+                    Plan::Edit {
+                        order_id,
+                        old_platinum,
+                    } => {
+                        let platinum = price
+                            .filter(|price| *price != old_platinum)
+                            .ok_or_else(|| "Enter a different valid price.".to_owned())?;
+                        Ok((
+                            MarketIntent::SetOrderPrice {
+                                order_id,
+                                old_platinum,
+                                platinum,
+                            },
+                            platinum,
+                            quantity.unwrap_or(1),
+                        ))
+                    }
                     Plan::Sell { row_id, limit } => match check_publish(limit, price, quantity) {
                         Ok((platinum, quantity)) => Ok((
                             publish_intent(&slices, row_id, platinum, quantity, visible),
@@ -526,11 +621,15 @@ impl State {
                 })
                 .map(|(intent, platinum, quantity)| {
                     let units = if quantity == 1 { "unit" } else { "units" };
-                    let summary = format!(
-                        "Posted {side}: {} · {platinum}p × {quantity} {units} · {}.",
-                        inspection.name,
-                        if visible { "Visible" } else { "Hidden" },
-                    );
+                    let summary = if inspection.edit_order.is_some() {
+                        format!("Updated price for {} to {platinum}p.", inspection.name)
+                    } else {
+                        format!(
+                            "Posted {side}: {} · {platinum}p × {quantity} {units} · {}.",
+                            inspection.name,
+                            if visible { "Visible" } else { "Hidden" },
+                        )
+                    };
                     (intent, summary)
                 })
         };

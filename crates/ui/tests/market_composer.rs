@@ -1090,3 +1090,143 @@ fn a_click_on_bare_panel_space_closes_only_the_item_dropdown() {
     );
     ui.hide().unwrap();
 }
+
+#[derive(Default)]
+struct CompareFixture {
+    orders: Mutex<Vec<Value>>,
+    patches: Mutex<Vec<(String, Value)>>,
+    reject: std::sync::atomic::AtomicBool,
+    gate: harness::RequestGate,
+}
+
+struct CompareTransport(Arc<CompareFixture>);
+
+impl MarketTransport for CompareTransport {
+    fn send(&self, request: MarketRequest) -> Result<MarketResponse, MarketError> {
+        let path = request
+            .url
+            .strip_prefix("https://api.warframe.market")
+            .unwrap();
+        let (status, body) = match (request.method, path) {
+            (Method::Get, "/v2/me") => (200, "{}".to_owned()),
+            (Method::Get, "/v2/items") => (200, r#"{"data":[{"id":"fixture-set","slug":"fixture_set","gameRef":"/Lotus/Fixture/Set","tags":["set"],"i18n":{"en":{"name":"Fixture Set"}}}]}"#.to_owned()),
+            (Method::Get, "/v2/orders/my") => (200, json!({"data": *self.0.orders.lock().unwrap()}).to_string()),
+            (Method::Get, "/v2/orders/itemId/fixture-set/top") => (200, r#"{"data":{"sell":[{"id":"competitor","type":"sell","platinum":25,"quantity":1,"perTrade":1,"visible":true,"user":{"status":"ingame"}}],"buy":[]}}"#.to_owned()),
+            (Method::Patch, path) if path.starts_with("/v2/order/") => {
+                let patch: Value = serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
+                self.0.patches.lock().unwrap().push((path.to_owned(), patch.clone()));
+                self.0.gate.wait();
+                if self.0.reject.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    (429, String::new())
+                } else {
+                    let id = path.strip_prefix("/v2/order/").unwrap();
+                    let mut orders = self.0.orders.lock().unwrap();
+                    let order = orders.iter_mut().find(|order| order["id"] == id).unwrap();
+                    order["platinum"] = patch["platinum"].clone();
+                    (200, "{}".into())
+                }
+            }
+            _ => return Err(MarketError::Unreachable),
+        };
+        Ok(MarketResponse {
+            status,
+            authorization: None,
+            body: body.into_bytes(),
+        })
+    }
+}
+
+#[test]
+fn compare_and_inline_edit_update_the_existing_set_price() {
+    if !super::in_subprocess(
+        "market_composer::compare_and_inline_edit_update_the_existing_set_price",
+    ) {
+        return;
+    }
+    harness::set_headless_platform(false);
+    let fixture = Arc::new(CompareFixture::default());
+    *fixture.orders.lock().unwrap() = vec![
+        json!({"id":"000000000000000000000001","itemId":"fixture-set","type":"sell","platinum":28,"quantity":2,"perTrade":1,"visible":false}),
+        json!({"id":"000000000000000000000002","itemId":"fixture-set","type":"buy","platinum":31,"quantity":3,"perTrade":1,"visible":true}),
+    ];
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_setup(PersistedSetup {
+                mode: AccessMode::Companion,
+                preferences: Preferences::default(),
+            })
+            .with_market_transport(CompareTransport(Arc::clone(&fixture))),
+    );
+    fake.secrets()
+        .store(&runtime::Secret::new("fixture-token"))
+        .unwrap();
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Market,
+            market_orders: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ui = shell.window();
+    ui.show().unwrap();
+    wait(&shell, || ui.get_market_linked());
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || {
+        !ui.get_market_busy() && ui.get_market_orders().row_count() == 2
+    });
+    let sell_id = "000000000000000000000001";
+    ui.invoke_public_listings_compare(sell_id.into());
+    assert!(ui.get_public_listings_open());
+    assert_eq!(ui.get_public_listings_price(), "28");
+    assert!(exists(ui, "Update order"));
+    assert!(!exists(ui, "Post order"));
+    assert!(exists(ui, "Sell · 2 listed · Hidden"));
+    retype(ui, "Order price", "24");
+    fixture
+        .reject
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    click(ui, "Update price");
+    wait(&shell, || !ui.get_public_listings_order_pending());
+    assert!(ui.get_public_listings_open());
+    assert_eq!(ui.get_public_listings_price(), "24");
+    assert!(ui.get_public_listings_order_result().contains("limiting"));
+    let gate = fixture.gate.close();
+    click(ui, "Update price");
+    assert!(ui.get_public_listings_order_pending());
+    assert!(ui.get_public_listings_open());
+    drop(gate);
+    wait(&shell, || !ui.get_public_listings_open());
+    assert_eq!(
+        fixture.patches.lock().unwrap().as_slice(),
+        &[
+            (format!("/v2/order/{sell_id}"), json!({"platinum":24})),
+            (format!("/v2/order/{sell_id}"), json!({"platinum":24})),
+        ]
+    );
+    assert_eq!(fixture.orders.lock().unwrap()[0]["quantity"], 2);
+    assert_eq!(fixture.orders.lock().unwrap()[0]["visible"], false);
+    ui.invoke_market_select_order(sell_id.into());
+    ui.set_market_order_price("22".into());
+    ui.invoke_market_action(ui::MarketAction::UpdateOrder);
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(
+        fixture.patches.lock().unwrap().last().unwrap(),
+        &(format!("/v2/order/{sell_id}"), json!({"platinum":22}))
+    );
+    let buy_id = "000000000000000000000002";
+    ui.invoke_public_listings_compare(buy_id.into());
+    assert_eq!(ui.get_public_listings_price(), "31");
+    assert!(exists(ui, "Buy · 3 listed · Visible"));
+    retype(ui, "Order price", "30");
+    click(ui, "Update price");
+    wait(&shell, || !ui.get_public_listings_open());
+    assert_eq!(
+        fixture.patches.lock().unwrap().last().unwrap(),
+        &(format!("/v2/order/{buy_id}"), json!({"platinum":30}))
+    );
+    ui.hide().unwrap();
+    runtime.shutdown();
+}

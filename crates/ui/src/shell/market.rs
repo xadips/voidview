@@ -56,6 +56,9 @@ enum OrderChange {
 impl OptimisticOrder {
     fn from_intent(intent: &MarketIntent, slices: &Slices) -> Option<Self> {
         let (id, change) = match intent {
+            MarketIntent::SetOrderPrice {
+                order_id, platinum, ..
+            } => (order_id, OrderChange::Price(*platinum)),
             MarketIntent::MatchOrderPrice {
                 order_id,
                 target_platinum,
@@ -527,7 +530,7 @@ impl State {
                     .get_market_orders()
                     .iter()
                     .position(|row| row.id.as_str() == id);
-                let intent = Self::update_order_intent(&ui, lot, id, &mut state);
+                let intent = Self::update_order_intent(&ui, lot, id, order, &mut state);
                 if intent.is_some() {
                     state.updating_row = row;
                 }
@@ -578,6 +581,7 @@ impl State {
         ui: &MainWindow,
         lot: Option<u32>,
         id: String,
+        order: Option<&runtime::market::OrderRow>,
         state: &mut MarketUiState,
     ) -> Option<MarketIntent> {
         match (
@@ -587,11 +591,19 @@ impl State {
             (Some(platinum), Some(quantity))
                 if lot.is_some_and(|lot| quantity.is_multiple_of(lot)) =>
             {
-                Some(MarketIntent::UpdateOrder {
-                    order_id: id,
-                    platinum,
-                    quantity,
-                })
+                if let Some(order) = order.filter(|order| order.quantity == quantity) {
+                    Some(MarketIntent::SetOrderPrice {
+                        order_id: id,
+                        old_platinum: order.platinum,
+                        platinum,
+                    })
+                } else {
+                    Some(MarketIntent::UpdateOrder {
+                        order_id: id,
+                        platinum,
+                        quantity,
+                    })
+                }
             }
             (Some(_), Some(_)) => {
                 state.result = format!(

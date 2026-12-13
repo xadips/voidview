@@ -447,6 +447,8 @@ export component MainWindow inherits Window {
     in property <string> public-listings-order-result;
     in property <bool> public-listings-can-post;
     in property <bool> public-listings-order-pending;
+    in property <bool> public-listings-edit-order;
+    in property <string> public-listings-edit-context;
     callback public-listings-order-side(bool);
     callback public-listings-item-edited(string);
     callback public-listings-item-chosen(int);
@@ -1374,6 +1376,8 @@ export component MainWindow inherits Window {
         order-result: root.public-listings-order-result;
         can-post: root.public-listings-can-post;
         order-pending: root.public-listings-order-pending;
+        edit-order: root.public-listings-edit-order;
+        edit-context: root.public-listings-edit-context;
         close => { root.public-listings-close(); }
         refresh => { root.public-listings-refresh(); }
         order-side(buy) => { root.public-listings-order-side(buy); }

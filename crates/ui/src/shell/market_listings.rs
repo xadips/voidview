@@ -19,6 +19,7 @@ pub(super) struct Inspection {
     slug: Option<String>,
     buy: bool,
     own_order_ids: Option<HashSet<String>>,
+    edit_order: Option<runtime::market::OrderRow>,
 }
 
 impl State {
@@ -288,6 +289,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                     slug: row.listing_slug.clone(),
                     buy,
                     own_order_ids: None,
+                    edit_order: None,
                 })
                 .or_else(|| {
                     let order = slices.market.orders.iter().find(|order| {
@@ -306,6 +308,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                         slug: order.listing_slug.clone(),
                         buy,
                         own_order_ids: None,
+                        edit_order: None,
                     })
                 })
         };
@@ -334,6 +337,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                     name: row.name.clone().unwrap_or_else(|| "Market item".into()),
                     slug: row.listing_slug.clone(),
                     buy: row.side == OrderSide::Buy,
+                    edit_order: Some(row.clone()),
                     own_order_ids: Some(
                         slices
                             .market

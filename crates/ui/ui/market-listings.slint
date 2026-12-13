@@ -123,6 +123,8 @@ export component MarketListingsPanel inherits Rectangle {
     in property <string> order-result;
     in property <bool> can-post;
     in property <bool> order-pending;
+    in property <bool> edit-order;
+    in property <string> edit-context;
 
     callback close();
     callback refresh();
@@ -182,7 +184,7 @@ export component MarketListingsPanel inherits Rectangle {
             root.feedback = "";
             root.suggest-open = false;
             root.scroll-revision += 1;
-            want-sell.focus-control();
+            if root.edit-order { edit-price.focus(); } else { want-sell.focus-control(); }
         }
     }
     changed buying => { root.scroll-revision += 1; }
@@ -244,7 +246,9 @@ export component MarketListingsPanel inherits Rectangle {
             // Bare panel space closes the item dropdown and never reaches the dismissing backdrop.
             TouchArea { clicked => { root.suggest-open = false; } }
 
-            property <length> stacked-composer-height: min(440px, max(300px, self.height - 200px));
+            property <length> stacked-composer-height: root.edit-order
+                ? min(260px, max(180px, self.height - 200px))
+                : min(440px, max(300px, self.height - 200px));
 
             composer-area := Rectangle {
                 x: 0px;
@@ -253,7 +257,7 @@ export component MarketListingsPanel inherits Rectangle {
                 height: root.wide ? panel.height : panel.stacked-composer-height;
                 background: Tokens.plate;
                 accessible-role: groupbox;
-                accessible-label: "Place order";
+                accessible-label: root.edit-order ? "Update order" : "Place order";
 
                 Rectangle {
                     x: root.wide ? parent.width - 1px : 0px;
@@ -263,7 +267,74 @@ export component MarketListingsPanel inherits Rectangle {
                     background: Tokens.rule-bright;
                 }
 
+                Rectangle {
+                    visible: root.edit-order;
+                    width: parent.width; height: parent.height;
+                    background: Tokens.plate;
+                    VerticalLayout {
+                        padding: Tokens.step;
+                        spacing: Tokens.step;
+                        Label {
+                            text: "Update order";
+                            font-family: ReadingType.sans; font-weight: 700;
+                            font-size: ReadingType.body-size * 1.2;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        Label {
+                            text: root.title; font-weight: 700;
+                            wrap: true; accessible-role: text; accessible-label: self.text;
+                        }
+                        if root.variant != "": Label {
+                            text: root.variant; tint: Tokens.platinum-dim;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        Label {
+                            text: root.edit-context; tint: Tokens.platinum-dim;
+                            wrap: true; accessible-role: text; accessible-label: self.text;
+                        }
+                        VerticalLayout {
+                            spacing: 3px;
+                            Label { text: root.price-label; tint: Tokens.platinum-dim; accessible-role: none; }
+                            edit-price := LineEdit {
+                                text <=> root.price;
+                                accessible-label: "Order price";
+                                input-type: InputType.number;
+                                enabled: !root.order-pending;
+                                edited(_) => { root.fields-edited(); }
+                            }
+                        }
+                        Rectangle {
+                            height: 32px;
+                            update := Stamp {
+                                width: parent.width; height: parent.height;
+                                text: ""; accessible-label: "Update price";
+                                enabled: root.can-post && !root.order-pending;
+                                background: !self.enabled ? Tokens.raised : self.hovered ? Tokens.gold.brighter(0.18) : Tokens.gold;
+                                border-color: self.has-focus ? Tokens.platinum : Tokens.rule-control;
+                                clicked => { root.post(); }
+                            }
+                            Label {
+                                width: parent.width; height: parent.height;
+                                text: root.order-pending ? "Updating…" : "Update price";
+                                font-family: ReadingType.sans; font-size: ReadingType.label-size;
+                                font-weight: 700; tint: update.enabled ? Tokens.on-accent : Tokens.platinum-deep;
+                                h-align: center; v-align: center; accessible-role: none;
+                            }
+                        }
+                        if root.order-message != "": Label {
+                            text: root.order-message; tint: Tokens.platinum-dim; wrap: true;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        if root.order-result != "": Label {
+                            text: root.order-result; tint: Tokens.platinum; wrap: true;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        Rectangle { vertical-stretch: 1; min-height: 0px; }
+                    }
+                }
+
                 composer-scroll := KeyboardScroll {
+                    visible: !root.edit-order;
                     x: 0px;
                     y: 0px;
                     width: parent.width - (root.wide ? 1px : 0px);
@@ -717,7 +788,7 @@ export component MarketListingsPanel inherits Rectangle {
             // Tab past the last listing control wraps to the composer.
             FocusScope {
                 width: 0px; height: 0px;
-                focus-gained(_) => { want-sell.focus-control(); }
+                focus-gained(_) => { if root.edit-order { edit-price.focus(); } else { want-sell.focus-control(); } }
             }
         }
     }
