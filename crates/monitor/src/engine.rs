@@ -611,6 +611,17 @@ struct PendingProton {
     new_file: bool,
 }
 
+/// Avoid replaying an old realtime stream after an EE.log uptime rollback.
+fn discard_old_proton(session: &mut Session, pending: &mut PendingProton) {
+    pending.rewards.clear();
+    pending.whispers.clear();
+    pending.picker.clear();
+    pending
+        .riven
+        .retain(|marker| matches!(marker.kind, RivenKind::Chat(_)));
+    session.proton.discard_pending();
+}
+
 fn read_lines(
     session: &mut Session,
     gate: &mut RefreshGate,
@@ -631,13 +642,7 @@ fn read_lines(
     // Matching text cannot distinguish an old session from the new one. At a rollback,
     // only a newly identified Proton file qualifies; otherwise EE supplies this batch.
     if restart_at.is_some() && !pending.new_file {
-        pending.rewards.clear();
-        pending.whispers.clear();
-        pending.picker.clear();
-        pending
-            .riven
-            .retain(|marker| matches!(marker.kind, RivenKind::Chat(_)));
-        session.proton.discard_pending();
+        discard_old_proton(session, pending);
     }
     if restart_at.is_none() {
         session
