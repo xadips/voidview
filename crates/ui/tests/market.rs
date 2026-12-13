@@ -698,6 +698,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     });
     ui.invoke_market_select_order("000000000000000000000001".into());
     ui.set_market_order_price("25".into());
+    ui.set_market_order_quantity("1".into());
     let writes_before_patch = fixture.lock().unwrap().writes.len();
     fixture.lock().unwrap().fail_next_read = true;
     ui.invoke_market_action(ui::MarketAction::UpdateOrder);
@@ -707,8 +708,8 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
         writes_before_patch + 1
     );
     assert_eq!(
-        fixture.lock().unwrap().writes.last().unwrap().1["platinum"],
-        25
+        fixture.lock().unwrap().writes.last().unwrap().1,
+        json!({"platinum":25})
     );
     assert!(ui.get_market_result().contains("Order change succeeded"));
     assert_eq!(ui.get_market_orders().row_count(), 0);
