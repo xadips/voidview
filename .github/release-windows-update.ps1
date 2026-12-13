@@ -41,7 +41,7 @@ if ($bundle -ne $stableBundle) {
     Rename-Item -LiteralPath $source -NewName $stableBundle
     $source = Join-Path $stage $stableBundle
 }
-New-Item -ItemType Directory $feed, (Split-Path -Parent $install), $profile | Out-Null
+New-Item -ItemType Directory $feed, $profile | Out-Null
 $assetName = "$stableBundle.zip"
 $asset = Join-Path $feed $assetName
 if ($bundle -eq $stableBundle) {
