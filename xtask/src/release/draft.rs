@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -104,22 +105,38 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
     }
     if releases.is_empty() {
         let title = format!("Voidview {version}");
+        let notes = tempfile::NamedTempFile::new()?;
+        let release_url = format!("https://github.com/{repo}/releases/download/{tag}");
+        let windows = windows_update::archive_name(&version.to_string());
+        let linux = format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz");
+        fs::write(
+            notes.path(),
+            format!(
+                "## Downloads\n\nChoose the archive for your system.\n\n\
+                 - [Windows x64 (ZIP)]({release_url}/{windows})\n\
+                 - [Linux x64 (tar.gz)]({release_url}/{linux})\n\n\
+                 Checksums and signatures are available for verifying downloads. \
+                 The source archive is for building Voidview.\n\n"
+            ),
+        )?;
         let mut args = vec![
-            "release",
-            "create",
-            "--repo",
-            &repo,
-            "--verify-tag",
-            "--draft",
-            "--title",
-            &title,
-            "--generate-notes",
+            OsStr::new("release"),
+            OsStr::new("create"),
+            OsStr::new("--repo"),
+            OsStr::new(&repo),
+            OsStr::new("--verify-tag"),
+            OsStr::new("--draft"),
+            OsStr::new("--title"),
+            OsStr::new(&title),
+            OsStr::new("--generate-notes"),
+            OsStr::new("--notes-file"),
+            notes.path().as_os_str(),
         ];
         if !version.pre.is_empty() {
-            args.push("--prerelease");
+            args.push(OsStr::new("--prerelease"));
         }
-        args.push(tag);
-        gh(root, &args)?;
+        args.push(OsStr::new(tag));
+        gh_bytes(root, &args)?;
         releases = await_created_release(root, &repo, tag)?;
     }
     if releases.len() != 1 {
@@ -266,7 +283,7 @@ pub(super) fn gh(directory: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(gh_bytes(directory, args)?)?)
 }
 
-pub(super) fn gh_bytes(directory: &Path, args: &[&str]) -> Result<Vec<u8>> {
+pub(super) fn gh_bytes(directory: &Path, args: &[impl AsRef<OsStr>]) -> Result<Vec<u8>> {
     let output = Command::new("gh")
         .current_dir(directory)
         .args(args)
@@ -274,7 +291,8 @@ pub(super) fn gh_bytes(directory: &Path, args: &[&str]) -> Result<Vec<u8>> {
     if !output.status.success() {
         return Err(format!(
             "gh {} failed ({}): {}",
-            args.first().unwrap_or(&""),
+            args.first()
+                .map_or_else(|| "".into(), |arg| arg.as_ref().to_string_lossy()),
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         )

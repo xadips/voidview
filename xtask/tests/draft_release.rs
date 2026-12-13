@@ -164,6 +164,23 @@ fn interrupted_upload_resumes_and_completed_draft_is_reusable() {
 }
 
 #[test]
+fn new_draft_identifies_platform_downloads() {
+    let draft = Draft::new();
+    ok(draft.run());
+    let notes = draft.read()["releases"][0]["notes"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-x86_64-pc-windows-msvc.zip"));
+    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz"));
+    assert!(notes.contains("[Windows x64 (ZIP)]"));
+    assert!(notes.contains("[Linux x64 (tar.gz)]"));
+    assert!(notes.contains("Checksums and signatures"));
+    ok(draft.run());
+    assert_eq!(draft.read()["releases"][0]["notes"], notes);
+}
+
+#[test]
 fn draft_missing_from_the_first_lookups_after_creation_is_awaited() {
     let draft = Draft::new();
     let mut state = draft.read();
@@ -479,11 +496,17 @@ fn fake_gh() {
         }
         ["release", "create", flags @ .., tag] => {
             assert!(flags.contains(&"--draft") && flags.contains(&"--verify-tag"));
+            assert!(flags.contains(&"--generate-notes"));
+            let notes_index = flags
+                .iter()
+                .position(|flag| *flag == "--notes-file")
+                .unwrap();
+            let notes = fs::read_to_string(flags[notes_index + 1]).unwrap();
             assert!(state["releases"].as_array().unwrap().is_empty());
             assert!(!flags.contains(&"--target"));
             state["releases"] = json!([{
                 "id": 1, "tag_name": tag, "draft": true, "prerelease": flags.contains(&"--prerelease"),
-                "target_commitish": "main", "html_url": "fixture draft",
+                "target_commitish": "main", "html_url": "fixture draft", "notes": notes,
             }]);
             String::new()
         }
