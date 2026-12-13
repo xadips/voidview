@@ -493,7 +493,7 @@ impl State {
         ui.set_public_listings_order_result(
             if composer.pending.is_some() {
                 if inspection.edit_order.is_some() {
-                    "Updating price…"
+                    "Updating listing…"
                 } else {
                     "Posting order…"
                 }
