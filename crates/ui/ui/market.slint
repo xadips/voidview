@@ -446,7 +446,7 @@ export component MarketPage inherits Rectangle {
                     focused(y, height) => { scroll.reveal(y, height); }
                     focus-delivered => { root.order-focus-id = ""; }
 
-                    if root.selected-order == row.id && (root.order-mode != 1 || root.confirm-remove): VerticalLayout {
+                    if root.selected-order == row.id && (root.order-mode == 2 || root.order-mode == 3 || root.confirm-remove): VerticalLayout {
                         vertical-stretch: 0; alignment: start;
                         spacing: Tokens.tight;
                         if root.confirm-remove: Label {

@@ -1540,9 +1540,17 @@ fn order_row_geometry_stays_stable_during_edit_and_save() {
         pending.add_hint = "+1: update in progress".into();
         set_rows(pending);
         ui.set_market_busy(true);
+        // The selected order remains available for rollback while the editor closes.
+        ui.set_market_order_mode(0);
         ui.set_market_result("Updating order…".into());
         ui.window().take_snapshot().unwrap();
         assert_eq!(geometry(), baseline, "pending at {width}");
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Cancel")
+                .next()
+                .is_none(),
+            "no removal controls while the edit is pending at {width}"
+        );
         let mut saved = first.clone();
         saved.feedback = "Order updated successfully".into();
         set_rows(saved);
