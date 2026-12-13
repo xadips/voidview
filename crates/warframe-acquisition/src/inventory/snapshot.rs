@@ -1,5 +1,5 @@
 //! Bounded persistence of normalized mastery and Foundry evidence.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::sync::Arc;
 
@@ -24,6 +24,8 @@ struct SnapshotRef<'a> {
     coverage: &'a ChecklistCoverage,
     #[serde(skip_serializing_if = "Option::is_none")]
     foundry: Option<&'a FoundryEvidence>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    incarnon_installed: &'a BTreeSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -36,10 +38,16 @@ struct Snapshot {
     coverage: ChecklistCoverage,
     #[serde(default)]
     foundry: Option<FoundryEvidence>,
+    #[serde(default)]
+    incarnon_installed: BTreeSet<String>,
 }
 
 fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
     values.len() <= MAX_ENTRIES_PER_MAP && values.keys().all(|key| validate_item_type(key))
+}
+
+fn valid_installed(values: &BTreeSet<String>) -> bool {
+    values.len() <= MAX_ENTRIES_PER_MAP && values.iter().all(|path| validate_item_type(path))
 }
 
 fn valid_rank_caps(caps: &BTreeMap<String, RankCap>) -> bool {
@@ -95,6 +103,7 @@ impl MasteryFacts {
         if !valid_paths(&self.progress.xp)
             || !valid_rank_caps(&self.progress.rank_caps)
             || !valid_paths(&self.pending)
+            || !valid_installed(&self.incarnon_installed)
             || self
                 .foundry
                 .as_ref()
@@ -109,6 +118,7 @@ impl MasteryFacts {
             pending: &self.pending,
             coverage: &self.coverage,
             foundry: self.foundry.as_deref(),
+            incarnon_installed: &self.incarnon_installed,
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -125,6 +135,7 @@ impl MasteryFacts {
             || !valid_paths(&snapshot.xp)
             || !valid_rank_caps(&snapshot.rank_caps)
             || !valid_paths(&snapshot.pending)
+            || !valid_installed(&snapshot.incarnon_installed)
             || snapshot
                 .foundry
                 .as_ref()
@@ -140,6 +151,7 @@ impl MasteryFacts {
             pending: snapshot.pending,
             coverage: snapshot.coverage,
             foundry: snapshot.foundry.map(Arc::new),
+            incarnon_installed: snapshot.incarnon_installed,
         })
     }
 }
@@ -174,12 +186,14 @@ mod tests {
                 ..ChecklistCoverage::default()
             },
             foundry: None,
+            incarnon_installed: [WEAPON.to_owned()].into(),
         };
         let encoded = facts.encode_snapshot().expect("encoded");
         let restored = MasteryFacts::decode_snapshot(&encoded).expect("decoded");
         assert_eq!(restored, facts);
         assert_eq!(restored.rank_cap(WEAPON), Some((36, false)));
         assert_eq!(restored.pending(RECIPE), 2);
+        assert!(restored.incarnon_installed(WEAPON));
         assert!(restored.xp_complete());
         assert!(!restored.pending_complete());
     }
@@ -189,6 +203,12 @@ mod tests {
         let facts = MasteryFacts::from_parts([(WEAPON.to_owned(), 1)].into(), BTreeMap::new());
         let encoded = facts.encode_snapshot().unwrap();
         let mut value: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+        assert!(value.get("incarnon_installed").is_none());
+        assert!(
+            !MasteryFacts::decode_snapshot(&encoded)
+                .unwrap()
+                .incarnon_installed(WEAPON)
+        );
         value["version"] = 2.into();
         assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
         assert!(MasteryFacts::decode_snapshot(b"{").is_none());
@@ -200,6 +220,9 @@ mod tests {
         value["rank_caps"] = serde_json::json!({WEAPON: {"rank": 41, "complete": true}});
         assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
         value["rank_caps"] = serde_json::json!({});
+        value["incarnon_installed"] = serde_json::json!(["invalid"]);
+        assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
+        value["incarnon_installed"] = serde_json::json!([]);
         value["xp"] = serde_json::json!({"/Lotus/": 5});
         assert!(MasteryFacts::decode_snapshot(&serde_json::to_vec(&value).unwrap()).is_none());
     }

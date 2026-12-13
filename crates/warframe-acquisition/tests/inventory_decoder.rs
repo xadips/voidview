@@ -84,6 +84,40 @@ fn complete_payload_becomes_one_coherent_aggregated_snapshot() {
 }
 
 #[test]
+fn incarnon_genesis_evidence_comes_from_valid_weapon_copy_flags_and_survives_cache() {
+    const BRATON: &str = "/Lotus/Weapons/Tenno/Rifle/Braton";
+    const LATO: &str = "/Lotus/Weapons/Tenno/Pistol/Lato";
+    const SKANA: &str = "/Lotus/Weapons/Tenno/Melee/Skana";
+    const FRAME: &str = "/Lotus/Powersuits/Excalibur/Excalibur";
+    let payload = serde_json::json!({
+        "LastInventorySync": 1,
+        "Suits": [{"ItemType": FRAME, "Features": 512}],
+        "LongGuns": [
+            {"ItemType": BRATON, "Features": 1},
+            {"ItemType": BRATON, "Features": 513}
+        ],
+        "Pistols": [
+            {"ItemType": LATO, "Features": "512"},
+            {"ItemType": LATO, "Features": -512},
+            {"ItemType": LATO, "Features": 512.0}
+        ],
+        "Melee": [{"ItemType": SKANA, "Features": 512}]
+    });
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    assert!(facts.incarnon_installed(BRATON));
+    assert!(facts.incarnon_installed(SKANA));
+    assert!(!facts.incarnon_installed(LATO));
+    assert!(!facts.incarnon_installed(FRAME));
+
+    let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+    assert!(restored.incarnon_installed(BRATON));
+    assert!(restored.incarnon_installed(SKANA));
+    assert!(!restored.incarnon_installed(LATO));
+}
+
+#[test]
 fn ordinary_recipes_remain_blueprints_without_catalog_metadata() {
     let payload = br#"{
       "LastInventorySync":1,

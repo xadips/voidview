@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use warframe_domain::{CatalogItem, Category, InventoryEntry, InventorySnapshot, ItemId};
 
@@ -110,6 +110,7 @@ impl InventoryJsonDecoder<'_> {
         let mut raw = parse_inventory(response)?;
         let mut coverage = checklist_coverage(&raw);
         let foundry = foundry_evidence(&raw);
+        let incarnon_installed = incarnon_installed(&raw);
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = riven_holdings(&raw.upgrades, &raw.raw_upgrades);
@@ -221,6 +222,7 @@ impl InventoryJsonDecoder<'_> {
                 pending,
                 coverage,
                 foundry: Some(foundry.into()),
+                incarnon_installed,
             },
             rivens,
         ))
@@ -435,6 +437,22 @@ fn checklist_coverage(raw: &RawInventory) -> ChecklistCoverage {
             && raw.recipes.valid_stack_counts()
             && raw.pending_recipes.valid_stack_counts(),
     }
+}
+
+fn incarnon_installed(raw: &RawInventory) -> BTreeSet<String> {
+    const INCARNON_GENESIS: u64 = 512;
+
+    [&raw.long_guns, &raw.pistols, &raw.melee]
+        .into_iter()
+        .flat_map(|section| &section.rows)
+        .filter_map(|row| {
+            row.get("Features")?
+                .as_u64()
+                .filter(|features| features & INCARNON_GENESIS != 0)?;
+            let item = serde_json::from_value::<RawEntry>(row.clone()).ok()?;
+            validate_item_type(&item.item_type).then_some(item.item_type)
+        })
+        .collect()
 }
 
 fn foundry_evidence(raw: &RawInventory) -> FoundryEvidence {

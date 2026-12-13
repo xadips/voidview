@@ -6,14 +6,15 @@ use warframe_domain::Category;
 
 use crate::{InventoryWeaponPartSection, InventoryWeaponSection};
 
-/// What the inventory says that the snapshot does not keep: affinity per item, and builds
-/// waiting in the foundry. A normalized local snapshot preserves this evidence across runs.
+/// What the inventory says that the snapshot does not keep: affinity, foundry builds, and
+/// installed Incarnon adapters. A normalized local snapshot preserves this evidence across runs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MasteryFacts {
     pub(super) progress: Arc<MasteryProgress>,
     pub(super) pending: BTreeMap<String, u32>,
     pub(super) coverage: ChecklistCoverage,
     pub(super) foundry: Option<Arc<FoundryEvidence>>,
+    pub(super) incarnon_installed: BTreeSet<String>,
 }
 
 /// Counts retain their source section so a malformed, identified row only affects that item.
@@ -72,7 +73,13 @@ impl MasteryFacts {
             pending,
             coverage: ChecklistCoverage::default(),
             foundry: None,
+            incarnon_installed: BTreeSet::new(),
         }
+    }
+
+    /// Whether an owned copy was observed with an Incarnon Genesis installed.
+    pub fn incarnon_installed(&self, path: &str) -> bool {
+        self.incarnon_installed.contains(path)
     }
 
     /// Foundry's section-specific observed count and whether that path was fully read.
