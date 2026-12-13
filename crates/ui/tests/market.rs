@@ -672,7 +672,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     wait(&shell, || !ui.get_market_busy());
     ui.invoke_market_select_order("000000000000000000000001".into());
     ui.set_market_order_price("25".into());
-    ui.set_market_order_quantity("1".into());
+    ui.set_market_order_quantity("2".into());
     fake.fail_inventory(Some(runtime::BackendError::Refused("fixture unavailable")));
     runtime.dispatch(CollectionIntent::RefreshInventory);
     wait(&shell, || {
@@ -727,6 +727,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     // A successful inline update leaves edit mode.
     ui.invoke_market_select_order("000000000000000000000001".into());
     assert_eq!(ui.get_market_order_mode(), 1);
+    ui.set_market_order_price("26".into());
     let writes_before_update = fixture.lock().unwrap().writes.len();
     ui.invoke_market_action(ui::MarketAction::UpdateOrder);
     wait(&shell, || !ui.get_market_busy());
