@@ -8,6 +8,41 @@ use warframe_acquisition::{
 use warframe_domain::Category;
 
 #[test]
+fn modular_weapon_components_are_hidden_from_collection_without_hiding_strikes() {
+    use warframe_acquisition::ChecklistClassification::Excluded;
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Handle/HandleFive","name":"Jayap","type":"Zaw Component","category":"Melee"},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive","name":"Dehtat","type":"Zaw Component","category":"Melee","masterable":true}
+    ]"#).unwrap();
+    for path in [
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Handle/HandleFive",
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Balance/BalanceSpeedI",
+        "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Handle/SUModularSecondaryHandleAPart",
+        "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Clip/SUModularCapIClipPart",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA",
+        "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Chassis/CorpAmpSet1ChassisPartB",
+    ] {
+        assert_eq!(
+            catalog.checklist_classification(path),
+            Some(Excluded),
+            "{path}"
+        );
+    }
+    assert!(
+        catalog
+            .resolve("/Lotus/Weapons/Ostron/Melee/ModularMelee01/Handle/HandleFive")
+            .is_some()
+    );
+    for path in [
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive",
+        "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Barrel/SUModularSecondaryBarrelAPart",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA",
+    ] {
+        assert_eq!(catalog.checklist_classification(path), None, "{path}");
+    }
+}
+
+#[test]
 fn zaw_pvp_aliases_remain_resolvable_but_not_collectible_duplicates() {
     use warframe_acquisition::ChecklistClassification;
     let catalog = CatalogIndex::from_wfcd_json(br#"[

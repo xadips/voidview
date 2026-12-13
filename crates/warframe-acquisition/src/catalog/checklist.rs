@@ -16,6 +16,26 @@ pub(super) fn is_khora_companion(path: &str) -> bool {
     )
 }
 
+fn is_modular_weapon_part(path: &str) -> bool {
+    [
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Handle/",
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Balance/",
+        "/Lotus/Weapons/Ostron/Melee/ModularMelee02/Handle/",
+        "/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Handles/",
+        "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Handle/",
+        "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Clip/",
+        "/Lotus/Weapons/SolarisUnited/Primary/SUModularPrimarySet1/Handles/",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set2/Grip/",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set2/Chassis/",
+        "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/",
+        "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Chassis/",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
+}
+
 // WFCD's Mods category also contains Focus nodes and innate weapon affixes. These bounded
 // families describe equippable cards; the decoder compares the exact item ID in both upgrade
 // sections. An unrecognized family remains unknown rather than assuming absence.
@@ -39,7 +59,10 @@ pub(super) fn checklist_upgrade_mod(item: &WfcdItem) -> bool {
 
 pub(super) fn checklist_classification(item: &WfcdItem) -> Option<ChecklistClassification> {
     let path = item.unique_name.as_str();
-    if is_khora_companion(path) || item.category.eq_ignore_ascii_case("enemy") {
+    if is_khora_companion(path)
+        || is_modular_weapon_part(path)
+        || item.category.eq_ignore_ascii_case("enemy")
+    {
         Some(ChecklistClassification::Excluded)
     } else if (item.category.eq_ignore_ascii_case("pets")
         && item.item_type.eq_ignore_ascii_case("pet parts")
@@ -103,7 +126,7 @@ impl CatalogIndex {
         if let Some(exception) = self.zaw_checklist_exception(path) {
             return Some(exception);
         }
-        if is_khora_companion(path) {
+        if is_khora_companion(path) || is_modular_weapon_part(path) {
             return Some(ChecklistClassification::Excluded);
         }
         self.checklist_classifications.get(path).copied().flatten()
