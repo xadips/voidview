@@ -127,6 +127,36 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     assert_eq!(ui.get_arbitrations_current_tier(), "Unrated");
     assert!(ui.get_arbitrations_next().contains("UnknownA"));
     assert_eq!(ui.get_arbitrations_next_tier(), "Unrated");
+    let displayed_next = ui.get_arbitrations_next_identity();
+    assert_eq!(
+        displayed_next.as_str(),
+        format!("{}|UnknownA", now.div_euclid(HOUR) * HOUR + HOUR)
+    );
+    ui.set_arbitrations_next_identity(format!("{}|UnknownA", now.div_euclid(HOUR) * HOUR).into());
+    ui.invoke_toggle_arbitration_reminder();
+    assert!(
+        !ui.get_arbitration_reminder_active(),
+        "an old displayed rotation must not arm a later reminder"
+    );
+    assert!(
+        ui.get_reminder_message()
+            .contains("next Arbitration changed")
+    );
+    ui.set_arbitrations_next_identity(displayed_next);
+    ui.invoke_toggle_arbitration_reminder();
+    assert!(ui.get_arbitration_reminder_active());
+    ui.set_arbitrations_next_identity("".into());
+    let cancel = ElementHandle::find_by_accessible_label(ui, "Cancel next Arbitration reminder")
+        .next()
+        .unwrap();
+    assert_eq!(cancel.accessible_enabled(), Some(true));
+    ui.invoke_toggle_arbitration_reminder();
+    assert!(!ui.get_arbitration_reminder_active());
+    ui.invoke_toggle_arbitration_reminder();
+    assert!(
+        !ui.get_arbitration_reminder_active(),
+        "missing displayed schedule must not arm a reminder"
+    );
     assert!(!ui.get_arbitrations_current().contains("Unrated"));
     assert_eq!(
         ui.get_arbitrations_upcoming().row_data(0).unwrap().tier,

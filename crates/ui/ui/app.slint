@@ -170,6 +170,7 @@ export component MainWindow inherits Window {
     in property <string> arbitrations-current-tier;
     in property <string> arbitrations-next;
     in property <string> arbitrations-next-tier;
+    in property <string> arbitrations-next-identity;
     in property <string> arbitrations-countdown;
     in property <int> arbitrations-tier;
     in property <bool> arbitrations-tier-known;
@@ -860,6 +861,7 @@ export component MainWindow inherits Window {
                         current: root.arbitrations-current; current-tier: root.arbitrations-current-tier; countdown: root.arbitrations-countdown;
                         next-rotation: root.arbitrations-next; next-tier: root.arbitrations-next-tier;
                         reminder-active: root.arbitration-reminder-active; reminder-available: root.reminder-available;
+                        next-identity: root.arbitrations-next-identity;
                         toggle-reminder => { root.toggle-arbitration-reminder(); }
                         tier: root.arbitrations-tier; tier-known: root.arbitrations-tier-known; upcoming: root.arbitrations-upcoming; past: root.arbitrations-past;
                         upcoming-page: root.arbitrations-upcoming-page; past-page: root.arbitrations-past-page;

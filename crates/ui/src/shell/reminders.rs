@@ -66,14 +66,11 @@ fn timer_target(state: &State) -> Option<Reminder> {
 fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
     let snapshot = state.runtime.snapshot();
     let schedule = snapshot.slices.arbitrations.schedule.as_ref()?;
-    let next = schedule
-        .rotations
-        .partition_point(|rotation| rotation.start.saturating_mul(1_000) <= now);
-    let rotation = schedule.rotations.get(next)?;
+    let rotation = super::arbitrations::next_rotation(schedule, now.div_euclid(1_000))?;
     let node = runtime::worldstate::data::names::node_info(&rotation.node)
         .map_or_else(|| rotation.node.clone(), |info| info.value.clone());
     Some(Reminder {
-        identity: format!("{}|{}", rotation.start, rotation.node),
+        identity: super::arbitrations::rotation_identity(rotation),
         due_ms: rotation.start.saturating_mul(1_000),
         label: format!("Arbitration started at {node}"),
     })
@@ -125,11 +122,23 @@ pub(super) fn wire(state: &Rc<State>) {
             if reminders.arbitration.is_some() {
                 reminders.arbitration = None;
             } else {
-                Reminders::toggle(
-                    &mut reminders.arbitration,
-                    arbitration_target(&state, now),
-                    now,
-                );
+                let displayed = state
+                    .ui
+                    .upgrade()
+                    .map(|ui| ui.get_arbitrations_next_identity());
+                let target = arbitration_target(&state, now).filter(|target| {
+                    displayed
+                        .as_ref()
+                        .is_some_and(|identity| identity.as_str() == target.identity)
+                });
+                if target.is_none()
+                    && let Some(ui) = state.ui.upgrade()
+                {
+                    ui.set_reminder_message(
+                        "The next Arbitration changed. Check the new rotation.".into(),
+                    );
+                }
+                Reminders::toggle(&mut reminders.arbitration, target, now);
             }
             drop(reminders);
             update_ui(&state);

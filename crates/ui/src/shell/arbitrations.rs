@@ -27,11 +27,18 @@ fn utc(timestamp: i64) -> String {
     )
 }
 
-fn next_rotation(schedule: &runtime::arbitrations::Schedule, now: i64) -> Option<&Rotation> {
+pub(super) fn next_rotation(
+    schedule: &runtime::arbitrations::Schedule,
+    now: i64,
+) -> Option<&Rotation> {
     let index = schedule
         .rotations
         .partition_point(|rotation| rotation.start <= now);
     schedule.rotations.get(index)
+}
+
+pub(super) fn rotation_identity(rotation: &Rotation) -> String {
+    format!("{}|{}", rotation.start, rotation.node)
 }
 
 fn tier_for<'a>(tiers: Option<&'a Tiers>, node: &str) -> &'a str {
@@ -301,6 +308,7 @@ impl State {
             ui.set_arbitrations_current_tier("".into());
             ui.set_arbitrations_next("No schedule available".into());
             ui.set_arbitrations_next_tier("".into());
+            ui.set_arbitrations_next_identity("".into());
             ui.set_arbitrations_countdown("".into());
             ui.set_arbitrations_upcoming(ModelRc::default());
             ui.set_arbitrations_past(ModelRc::default());
@@ -332,6 +340,7 @@ impl State {
                 .into(),
         );
         let next = next_rotation(schedule, now);
+        ui.set_arbitrations_next_identity(next.map_or_else(String::new, rotation_identity).into());
         ui.set_arbitrations_next(
             next.map_or_else(|| "No later rotation in published coverage".to_owned(), row)
                 .into(),
