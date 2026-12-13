@@ -143,9 +143,9 @@ jobs:
         name: Install the pinned toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: ${{ !inputs.release_version }}
         with:
           key: lints-${{ steps.system.outputs.abi }}
+          save-if: ${{ !inputs.release_version }}
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-deny
@@ -197,9 +197,9 @@ jobs:
       - *arch-trust
       - *arch-rust
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: ${{ !inputs.release_version }}
         with:
           key: test-deps-${{ steps.system.outputs.abi }}
+          save-if: ${{ !inputs.release_version }}
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: ${{ env.NEXTEST_TOOL }}
