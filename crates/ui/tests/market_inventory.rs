@@ -281,7 +281,6 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
         json!({"itemId":"fixture-paris","type":"sell","platinum":13,"quantity":2,"visible":false});
     assert_eq!(*requests.creates.lock().unwrap(), vec![expected]);
     assert!(ui.get_public_listings_order_result().contains("Hidden"));
-    click(ui, "‹ Back");
     assert!(!ui.get_public_listings_open());
     wait(&shell, || {
         ui.get_selling_rows()
@@ -328,6 +327,7 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
         ui.get_public_listings_order_result()
             .starts_with("Order failed")
     });
+    assert!(ui.get_public_listings_open());
     assert_eq!(ui.get_public_listings_price(), "18");
     assert_eq!(ui.get_public_listings_quantity(), "1");
     snapshot(ui, "03-rejection-retains-draft.png");

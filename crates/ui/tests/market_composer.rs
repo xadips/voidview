@@ -428,6 +428,7 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
     let gate = world.requests.gate.close();
     click(ui, "Post order");
     assert!(ui.get_public_listings_order_pending());
+    assert!(ui.get_public_listings_open());
     assert!(!ui.get_public_listings_can_post() || ui.get_public_listings_order_pending());
     // Pressing again while pending sends nothing more.
     click(ui, "Post order");
@@ -437,7 +438,10 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
             .starts_with("Posted Want to Buy")
     });
     assert!(!ui.get_public_listings_order_pending());
-    assert!(ui.get_public_listings_open(), "the popup stays open");
+    assert!(
+        !ui.get_public_listings_open(),
+        "the popup closes after confirmation"
+    );
     {
         let writes = world.requests.writes.lock().unwrap();
         assert_eq!(writes.len(), 1);
@@ -453,6 +457,10 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
     );
 
     // A sell goes through the existing authorized path: the held row, lot rounding and limit.
+    click(ui, &format!("Sell listings for {BRATON}"));
+    wait(&world.shell, || {
+        book_arrived(&world) && ui.get_public_listings_price() != ""
+    });
     click(ui, "Want to Sell");
     click(ui, "Visible");
     retype(ui, "Order price", "12");
@@ -479,7 +487,11 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
         );
     }
 
+    assert!(!ui.get_public_listings_open());
+
     // Something not held cannot be sold, with the reason shown; it can still be bought.
+    click(ui, &format!("Sell listings for {BRATON}"));
+    wait(&world.shell, || book_arrived(&world));
     click(ui, "Order item");
     press(ui, Key::End);
     for _ in 0..BRATON.len() {
@@ -500,6 +512,34 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
     retype(ui, "Order price", "30");
     assert!(ui.get_public_listings_can_post());
     assert_eq!(world.requests.writes.lock().unwrap().len(), 2);
+    ui.hide().unwrap();
+}
+
+#[test]
+fn finishing_a_post_does_not_close_a_new_composer() {
+    if !super::in_subprocess("market_composer::finishing_a_post_does_not_close_a_new_composer") {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Buy listings for {BRATON}"));
+    wait(&world.shell, || {
+        book_arrived(&world) && ui.get_public_listings_can_post()
+    });
+    let gate = world.requests.gate.close();
+    click(ui, "Post order");
+    assert!(ui.get_public_listings_open());
+    assert!(ui.get_public_listings_order_pending());
+    click(ui, "‹ Back");
+    click(ui, &format!("Buy listings for {PARIS}"));
+    assert!(ui.get_public_listings_open());
+    assert_eq!(ui.get_public_listings_title(), PARIS);
+    drop(gate);
+    wait(&world.shell, || !ui.get_public_listings_order_pending());
+    assert!(ui.get_public_listings_open());
+    assert_eq!(ui.get_public_listings_title(), PARIS);
+    assert!(!ui.get_public_listings_order_result().starts_with("Posted"));
+    assert_eq!(world.requests.writes.lock().unwrap().len(), 1);
     ui.hide().unwrap();
 }
 
@@ -648,18 +688,12 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
         press(ui, Key::Tab);
     }
     assert!(ringed(ui, "Hidden"), "Tab reaches the visibility toggle");
-    // Item, its list button, price and quantity follow, then Post: Space on it posts the order.
+    // Item, its list button, price and quantity follow, then Post.
     for _ in 0..5 {
         press(ui, Key::Tab);
     }
     assert!(ringed(ui, "Post order"));
     assert!(world.requests.writes.lock().unwrap().is_empty());
-    press(ui, " ");
-    wait(&world.shell, || {
-        ui.get_public_listings_order_result()
-            .starts_with("Posted Want to Buy")
-    });
-    assert_eq!(world.requests.writes.lock().unwrap().len(), 1);
     press(ui, Key::Tab);
     assert!(
         ringed(ui, "‹ Back"),
@@ -679,6 +713,11 @@ fn a_narrow_window_stacks_the_composer_and_tab_reaches_it_and_comes_back() {
     assert!(ringed(ui, "‹ Back"));
     retype(ui, "Order quantity", "5");
     assert!(ui.get_public_listings_quantity().contains('5'));
+    press(ui, Key::Tab);
+    assert!(ringed(ui, "Post order"));
+    press(ui, " ");
+    wait(&world.shell, || !ui.get_public_listings_open());
+    assert_eq!(world.requests.writes.lock().unwrap().len(), 1);
     ui.hide().unwrap();
 }
 

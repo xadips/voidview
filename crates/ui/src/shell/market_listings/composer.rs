@@ -37,6 +37,8 @@ pub(in crate::shell) struct Composer {
     /// The top of each side's displayed book as `(platinum, lot)`: sells, then buys.
     best: [Option<(u32, u32)>; 2],
     pending: Option<(IntentId, String)>,
+    /// Whether the pending write originated in the currently open composer.
+    pending_owner: bool,
     result: String,
 }
 
@@ -540,6 +542,7 @@ impl State {
                 if let Some(id) = self.market_dispatch(intent, false) {
                     let mut composer = self.composer.borrow_mut();
                     composer.pending = Some((id, summary));
+                    composer.pending_owner = true;
                     composer.result.clear();
                 } else {
                     self.composer.borrow_mut().result =
@@ -559,10 +562,12 @@ impl State {
         if !outcome.is_final() {
             return false;
         }
-        let summary = {
+        let (summary, same_composer) = {
             let mut composer = self.composer.borrow_mut();
             match composer.pending.take() {
-                Some((pending, summary)) if pending == id => summary,
+                Some((pending, summary)) if pending == id => {
+                    (summary, std::mem::take(&mut composer.pending_owner))
+                }
                 other => {
                     composer.pending = other;
                     return false;
@@ -581,9 +586,14 @@ impl State {
             Outcome::Failed(error) => format!("Order failed: {}.", market_failure_text(error)),
             _ => summary,
         };
-        self.composer.borrow_mut().result = text;
+        if same_composer {
+            self.composer.borrow_mut().result = text;
+        }
         if let Some(ui) = self.ui.upgrade() {
             self.refresh_composer_now(&ui);
+            if same_composer && matches!(outcome, Outcome::Done) {
+                self.close_public_listings(&ui);
+            }
         }
         true
     }
