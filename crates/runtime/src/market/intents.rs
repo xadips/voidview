@@ -330,6 +330,23 @@ fn refresh_orders(
     )
 }
 
+pub(super) fn set_listing_matches(
+    row: &super::OrderRow,
+    items: &warframe_market::MarketItems,
+) -> bool {
+    row.comparison_supported
+        && row.per_trade == 1
+        && items
+            .catalog_path(&row.item_id)
+            .and_then(|path| items.set_listing(path))
+            .is_some_and(|listing| {
+                listing.item_id == row.item_id
+                    && listing.rank == row.rank
+                    && listing.subtype == row.subtype.as_deref()
+                    && listing.per_trade == row.listing_per_trade
+            })
+}
+
 type SetStock = (u32, Vec<(String, u32, u32)>);
 
 pub(super) fn set_stock(
@@ -449,7 +466,7 @@ pub(super) fn set_commitment(
 
 // Only the explicitly verified Ambassador set admits typed component commitments.
 // A different or missing order dimension is unknown, never free stock.
-fn set_order_matches(
+pub(super) fn set_order_matches(
     order: &super::OrderRow,
     set: &warframe_market::MarketSet,
     items: &warframe_market::MarketItems,

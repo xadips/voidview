@@ -308,6 +308,52 @@ pub(super) fn set_order_quantity(
     }
 }
 
+fn check_set_update(
+    state: &MarketState,
+    entry: &super::super::OrderRow,
+    items: &warframe_market::MarketItems,
+    holdings: Holdings<'_>,
+    sets: &crate::selling::SetDetails,
+    quantity: u32,
+    ctx: &Ctx<'_>,
+) -> Option<Outcome> {
+    if !super::set_listing_matches(entry, items) {
+        return Some(refused("Set listing variant cannot be verified"));
+    }
+    if quantity > entry.quantity {
+        if let Some(refusal) = write_gate(state, true, holdings.verified, ctx) {
+            return Some(refusal);
+        }
+        let Some(Ok(details)) = sets.get(&entry.item_id) else {
+            return Some(refused("Set components are not verified"));
+        };
+        if !super::set_order_matches(entry, details, items, None) {
+            return Some(refused("Set listing variant cannot be verified"));
+        }
+        let other_orders: Vec<_> = state
+            .rows
+            .iter()
+            .filter(|row| row.order_id != entry.order_id)
+            .cloned()
+            .collect();
+        let Some((available, _)) = set_stock(
+            &entry.item_id,
+            details,
+            holdings.rows,
+            &other_orders,
+            items,
+            sets,
+            holdings.snapshot.map(|s| s.observed_at().unix_seconds()),
+        ) else {
+            return Some(refused("Set components or commitments cannot be verified"));
+        };
+        if quantity > available {
+            return Some(refused("Not enough verified unreserved inventory"));
+        }
+    }
+    None
+}
+
 pub(super) fn update_order(
     state: &mut MarketState,
     backend: &Arc<dyn MarketBackend>,
@@ -317,46 +363,64 @@ pub(super) fn update_order(
     (order_id, platinum, quantity): (String, u32, u32),
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
-    if let Some(refusal) = write_gate(state, true, holdings.verified, ctx) {
+    if let Some(refusal) = write_gate(state, false, holdings.verified, ctx) {
         return refusal;
     }
-    let checked = authorize::check_bounds(platinum, quantity).and_then(|()| {
-        authorize::authorize_update(&state.reconciled, holdings.rows, &order_id, quantity)
-    });
-    if let Err(reason) = checked {
+    if let Err(reason) = authorize::check_bounds(platinum, quantity) {
         return refused(reason);
     }
-    let entry = state
-        .rows
-        .iter()
-        .find(|row| row.order_id == order_id)
-        .expect("authorized order");
-    if quantity > entry.quantity {
-        if entry.owned.is_none() {
-            return refused("Ownership cannot be verified");
+    let Some(entry) = state.rows.iter().find(|row| row.order_id == order_id) else {
+        return refused(super::super::ORDER_NOT_HELD);
+    };
+    if entry.side != OrderSide::Sell {
+        return refused(super::super::ORDER_NOT_A_SELL);
+    }
+    let items = state.shared.items();
+    let set = items
+        .as_ref()
+        .is_some_and(|items| items.set_slug(&entry.item_id).is_some());
+    if set {
+        let items = items.as_ref().expect("identified set has a catalogue");
+        if let Some(refusal) = check_set_update(state, entry, items, holdings, sets, quantity, ctx)
+        {
+            return refusal;
         }
-        let Some(items) = state.shared.items() else {
-            return refused(ITEMS_NOT_LOADED);
-        };
-        let Some(row_id) = entry.row_id.as_deref() else {
-            return refused("Ownership cannot be verified");
-        };
-        let Some(available) = available_stock(
-            row_id,
-            &entry.item_id,
-            Some(&order_id),
-            StockEvidence {
-                rows: holdings.rows,
-                orders: &state.rows,
-                items: &items,
-                sets,
-                observed_at: holdings.snapshot.map(|s| s.observed_at().unix_seconds()),
-            },
-        ) else {
-            return refused("Existing order commitments cannot be verified");
-        };
-        if quantity > available {
-            return refused("Not enough verified unreserved inventory");
+    } else {
+        if let Some(refusal) = write_gate(state, true, holdings.verified, ctx) {
+            return refusal;
+        }
+        if let Err(reason) =
+            authorize::authorize_update(&state.reconciled, holdings.rows, &order_id, quantity)
+        {
+            return refused(reason);
+        }
+        if quantity > entry.quantity {
+            if entry.owned.is_none() {
+                return refused("Ownership cannot be verified");
+            }
+            let Some(items) = state.shared.items() else {
+                return refused(ITEMS_NOT_LOADED);
+            };
+            let Some(row_id) = entry.row_id.as_deref() else {
+                return refused("Ownership cannot be verified");
+            };
+            let Some(available) = available_stock(
+                row_id,
+                &entry.item_id,
+                Some(&order_id),
+                StockEvidence {
+                    rows: holdings.rows,
+                    orders: &state.rows,
+                    items: &items,
+                    sets,
+                    observed_at: holdings.snapshot.map(|s| s.observed_at().unix_seconds()),
+                },
+            ) else {
+                return refused("Existing order commitments cannot be verified");
+            };
+            if quantity > available {
+                return refused("Not enough verified unreserved inventory");
+            }
         }
     }
     start_write(

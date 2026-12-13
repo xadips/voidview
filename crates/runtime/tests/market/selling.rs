@@ -349,3 +349,157 @@ fn guarded_complete_set_create_requires_live_components_and_reservations() {
         vec![r#"{"itemId":"sa","type":"sell","platinum":20,"quantity":2,"visible":true}"#]
     );
 }
+
+#[test]
+fn set_order_quantity_updates_use_components_and_exclude_the_order_itself() {
+    use runtime::selling::{SellingIntent, SetEvidence};
+    let mut h = selling_set_world();
+    h.fake.set_game_read(InventoryRead {
+        rows: vec![
+            held("/Lotus/Types/Recipes/ABp", 2, None),
+            held("/Lotus/Types/Recipes/ABlade", 4, None),
+        ],
+        meta: Some(snapshot(SNAPSHOT_TIME)),
+        ..InventoryRead::default()
+    });
+    let stropha_items = SELLING_SET_ITEMS
+        .replace("a_prime", "stropha")
+        .replace("A Prime", "Stropha");
+    let stropha_set = SELLING_SET_A.replace("a_prime", "stropha");
+    h.net.script("GET /v2/items", ok(&stropha_items));
+    h.net
+        .script("GET /v2/item/stropha_set/set", ok(&stropha_set));
+    h.net
+        .script("GET /v2/item/b_prime_set/set", ok(SELLING_SET_B));
+    assert_eq!(h.run(SellingIntent::EnsureListings), Outcome::Done);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    wait_until("set details", || {
+        h.runtime
+            .snapshot()
+            .slices
+            .selling
+            .rows
+            .iter()
+            .any(|row| row.listing_id == "sa" && row.set == SetEvidence::Complete(2))
+    });
+    h.net.script("GET /v2/me", ok("{}"));
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(&[sell("000000000000000000000001", "sa", 1)])),
+    );
+    assert_eq!(
+        h.run(MarketIntent::LinkToken {
+            token: Secret::new("fake-token")
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].display_owned, Some(2));
+    assert_eq!(h.orders()[0].owned, None);
+    assert_eq!(h.orders()[0].row_id, None);
+    assert_eq!(
+        h.run(edit(3)),
+        refused("Not enough verified unreserved inventory")
+    );
+    write_ok(&h, "PATCH /v2/order/000000000000000000000001");
+    assert_eq!(h.run(edit(2)), Outcome::Done);
+    assert_eq!(
+        h.net.bodies("PATCH /v2/order/000000000000000000000001"),
+        vec![r#"{"platinum":30,"quantity":2}"#]
+    );
+}
+
+#[test]
+fn decreasing_a_set_order_needs_no_single_inventory_row() {
+    let mut h = world().mode(AccessMode::Companion).build();
+    h.net.script("GET /v2/items", ok(SELLING_SET_ITEMS));
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(&[sell("000000000000000000000001", "sa", 2)])),
+    );
+    assert_eq!(h.refresh(), Outcome::Done);
+    write_ok(&h, "PATCH /v2/order/000000000000000000000001");
+    assert_eq!(h.run(edit(1)), Outcome::Done);
+    assert_eq!(
+        h.net.bodies("PATCH /v2/order/000000000000000000000001"),
+        vec![r#"{"platinum":30,"quantity":1}"#]
+    );
+}
+
+#[test]
+fn set_order_increase_counts_competing_component_orders() {
+    use runtime::selling::{SellingIntent, SetEvidence};
+    let mut h = selling_set_world();
+    h.fake.set_game_read(InventoryRead {
+        rows: vec![
+            held("/Lotus/Types/Recipes/ABp", 2, None),
+            held("/Lotus/Types/Recipes/ABlade", 4, None),
+        ],
+        meta: Some(snapshot(SNAPSHOT_TIME)),
+        ..InventoryRead::default()
+    });
+    h.net.script("GET /v2/items", ok(SELLING_SET_ITEMS));
+    h.net
+        .script("GET /v2/item/a_prime_set/set", ok(SELLING_SET_A));
+    h.net
+        .script("GET /v2/item/b_prime_set/set", ok(SELLING_SET_B));
+    assert_eq!(h.run(SellingIntent::EnsureListings), Outcome::Done);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    wait_until("set details", || {
+        h.runtime
+            .snapshot()
+            .slices
+            .selling
+            .rows
+            .iter()
+            .any(|row| row.listing_id == "sa" && row.set == SetEvidence::Complete(2))
+    });
+    h.net.script("GET /v2/me", ok("{}"));
+    let mut component = sell("000000000000000000000002", "ap", 1);
+    component.visible = false;
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(&[
+            sell("000000000000000000000001", "sa", 1),
+            component,
+        ])),
+    );
+    assert_eq!(
+        h.run(MarketIntent::LinkToken {
+            token: Secret::new("fake-token")
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].display_owned, Some(2));
+    assert_eq!(
+        h.run(edit(2)),
+        refused("Not enough verified unreserved inventory")
+    );
+    assert_eq!(h.net.count("PATCH /v2/order/000000000000000000000001"), 0);
+}
+
+#[test]
+fn unverified_set_members_or_order_variant_refuse_quantity_changes() {
+    let mut h = world().build();
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    h.net.script("GET /v2/items", ok(SELLING_SET_ITEMS));
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(&[sell("000000000000000000000001", "sa", 1)])),
+    );
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.orders()[0].display_owned, None);
+    assert_eq!(h.run(edit(2)), refused("Set components are not verified"));
+    assert_eq!(h.net.count("PATCH /v2/order/000000000000000000000001"), 0);
+
+    let mut malformed = sell("000000000000000000000001", "sa", 2);
+    malformed.subtype = Some("crafted");
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[malformed])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.orders()[0].display_owned, None);
+    assert_eq!(
+        h.run(edit(1)),
+        refused("Set listing variant cannot be verified")
+    );
+    assert_eq!(h.net.count("PATCH /v2/order/000000000000000000000001"), 0);
+}

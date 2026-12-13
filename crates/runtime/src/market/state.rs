@@ -197,6 +197,68 @@ fn zero_ownership_known(
             })
 }
 
+fn project_set_owned(
+    projected: &mut [OrderRow],
+    items: &MarketItems,
+    holdings: Holdings<'_>,
+    can_display_inventory: bool,
+    evidence: bool,
+    sets: &crate::selling::SetDetails,
+    display_rows: &[CollectionRow],
+) {
+    if can_display_inventory && holdings.snapshot.is_some() {
+        for row in projected {
+            if !super::intents::set_listing_matches(row, items) {
+                continue;
+            }
+            let Some(Ok(set)) = sets.get(&row.item_id) else {
+                continue;
+            };
+            if !super::intents::set_order_matches(row, set, items, None) {
+                continue;
+            }
+            if let Some((owned, _)) = super::intents::set_stock(
+                &row.item_id,
+                set,
+                display_rows,
+                &[],
+                items,
+                sets,
+                holdings.snapshot.map(|s| s.observed_at().unix_seconds()),
+            ) {
+                row.display_owned = Some(owned);
+                row.owned_saved = !evidence;
+            }
+        }
+    }
+}
+
+fn project_add_lot(
+    projected: &mut [OrderRow],
+    rows: &[CollectionRow],
+    items: &MarketItems,
+    sets: &crate::selling::SetDetails,
+    snapshot: Option<&local_store::SnapshotMeta>,
+    evidence: bool,
+) {
+    let available: Vec<bool> = projected
+        .iter()
+        .map(|row| {
+            super::intents::can_add_lot(
+                row,
+                projected,
+                rows,
+                items,
+                sets,
+                snapshot.map(|s| s.observed_at().unix_seconds()),
+            )
+        })
+        .collect();
+    for (row, can_add) in projected.iter_mut().zip(available) {
+        row.can_add_lot = evidence && can_add;
+    }
+}
+
 impl MarketState {
     pub(crate) fn retirement_revision(&self) -> u64 {
         self.retirement_revision
@@ -534,22 +596,16 @@ impl MarketState {
                     }
                 }
             }
-            let available: Vec<bool> = projected
-                .iter()
-                .map(|row| {
-                    super::intents::can_add_lot(
-                        row,
-                        &projected,
-                        rows,
-                        items,
-                        sets,
-                        snapshot.map(|s| s.observed_at().unix_seconds()),
-                    )
-                })
-                .collect();
-            for (row, can_add) in projected.iter_mut().zip(available) {
-                row.can_add_lot = evidence && can_add;
-            }
+            project_set_owned(
+                &mut projected,
+                items,
+                holdings,
+                can_display_inventory,
+                evidence,
+                sets,
+                display_rows,
+            );
+            project_add_lot(&mut projected, rows, items, sets, snapshot, evidence);
             projected.into()
         });
         self.listable = match (&inputs.items, self.link) {
