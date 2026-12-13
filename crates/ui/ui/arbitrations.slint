@@ -1,7 +1,7 @@
 import { CheckBox } from "std-widgets.slint";
 import { LineEdit } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
-import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { KeyboardScroll, Label, Stamp, ReminderBell } from "components.slint";
 import { ArbitrationRow } from "data.slint";
 import { ReadingType } from "reading-type.slint";
 
@@ -183,7 +183,11 @@ export component ArbitrationsPage inherits Rectangle {
                         spacing: Tokens.tight;
                         if root.next-tier != "": TierBadge { tier: root.next-tier; }
                         Label { text: root.next-rotation; font-family: ReadingType.sans; font-size: ReadingType.body-size; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: self.text; }
-                        Stamp { text: root.reminder-active ? "CANCEL" : "REMIND ME"; enabled: root.reminder-active || (root.reminder-available && root.next-identity != ""); accessible-label: root.reminder-active ? "Cancel next Arbitration reminder" : "Remind me when the next Arbitration starts"; clicked => { root.toggle-reminder(); } }
+                        if root.reminder-active || (root.reminder-available && root.next-identity != ""): ReminderBell {
+                            armed: root.reminder-active;
+                            event-label: "next Arbitration";
+                            clicked => { root.toggle-reminder(); }
+                        }
                     }
                 }
             }

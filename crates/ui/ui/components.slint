@@ -281,6 +281,32 @@ export component WindowControl inherits Rectangle {
     @children
 }
 
+export component ReminderBell inherits WindowControl {
+    in property <bool> armed;
+    in property <string> event-label;
+    label: root.armed ? "Cancel " + root.event-label + " reminder" : "Remind me about " + root.event-label;
+    accessible-enabled: true;
+    accessible-checkable: true;
+    accessible-checked: root.armed;
+    Tooltip {
+        Rectangle {
+            background: Tokens.well; border-width: 1px; border-color: Tokens.rule-control;
+            HorizontalLayout { padding: 8px; Label { text: root.label; } }
+        }
+    }
+    width: 30px;
+    height: 28px;
+    Path {
+        width: 16px; height: 16px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        viewbox-width: 20; viewbox-height: 20;
+        commands: "M 10 2 C 6.8 2 5 4.5 5 7.5 L 5 11.5 L 3 14 L 17 14 L 15 11.5 L 15 7.5 C 15 4.5 13.2 2 10 2 Z M 8 16 C 8.5 18 11.5 18 12 16";
+        stroke: root.armed ? Tokens.gold : Tokens.platinum-dim;
+        stroke-width: 1.6px;
+        fill: root.armed ? Tokens.gold.with-alpha(0.25) : transparent;
+    }
+}
+
 export component Figure inherits VerticalLayout {
     in property <Stat> stat;
     spacing: 6px;

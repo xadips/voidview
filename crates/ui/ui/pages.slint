@@ -1,7 +1,7 @@
 import { Tokens } from "tokens.slint";
 import { ReadingType } from "reading-type.slint";
-import { PageData, SectionData } from "data.slint";
-import { VerticalScrollBar, Label, Rule, Figure, ReadoutRow, Section, Stamp, StateMark, WindowControl, ScrollBackground } from "components.slint";
+import { PageData, SectionData, TimerSection } from "data.slint";
+import { VerticalScrollBar, Label, Rule, Figure, ReadoutRow, Section, Stamp, StateMark, WindowControl, ScrollBackground, ReminderBell } from "components.slint";
 import { TierBadge } from "arbitrations.slint";
 import { ActivitySection } from "timer-activities.slint";
 import { CircuitSection } from "timer-circuit.slint";
@@ -26,6 +26,9 @@ component DashboardSection inherits Rectangle {
     in property <bool> compact-controls;
     in property <int> reveal-serial;
     in property <int> reveal-row;
+    in property <[string]> timer-reminders;
+    pure callback timer-reminder-armed([string], string) -> bool;
+    callback toggle-timer-event(string);
     callback reveal(length);
     callback toggle();
     callback more();
@@ -80,6 +83,11 @@ component DashboardSection inherits Rectangle {
                     HorizontalLayout {
                         Label { text: row.label; font-weight: 700; horizontal-stretch: 1; wrap: true; v-align: center; }
                         Label { text: row.clock; font-size: Tokens.size-mark; font-weight: 700; tint: root.compact-controls ? Tokens.platinum : Tokens.gold; v-align: center; }
+                        if row.reminder-identity != "": ReminderBell {
+                            armed: root.timer-reminder-armed(root.timer-reminders, row.reminder-identity);
+                            event-label: row.label + " change";
+                            clicked => { root.toggle-timer-event(row.reminder-identity); }
+                        }
                     }
                     if row.detail != "": HorizontalLayout {
                         spacing: 5px;
@@ -107,6 +115,9 @@ component DashboardItem inherits VerticalLayout {
     in property <bool> compact-controls;
     in property <int> reveal-serial;
     in property <int> reveal-row;
+    in property <[string]> timer-reminders;
+    pure callback timer-reminder-armed([string], string) -> bool;
+    callback toggle-timer-event(string);
     callback reveal(length);
     in-out property <int> fissure-tab;
     callback toggle();
@@ -128,6 +139,9 @@ component DashboardItem inherits VerticalLayout {
     }
     if !root.activity && (!root.compact-controls || root.section.title != "CIRCUIT"): DashboardSection {
         section: root.section; collapsed: root.collapsed; show-all: root.show-all; compact-controls: root.compact-controls;
+        timer-reminders: root.timer-reminders;
+        timer-reminder-armed(identities, identity) => { return root.timer-reminder-armed(identities, identity); }
+        toggle-timer-event(identity) => { root.toggle-timer-event(identity); }
         reveal-serial: root.reveal-serial; reveal-row: root.reveal-row;
         reveal(y) => { root.reveal(y); }
         toggle => { root.toggle(); }
@@ -160,6 +174,9 @@ export component PageView inherits Rectangle {
     property <string> jump-identity;
     property <string> jump-feedback;
     in property <bool> timer-reminder-active;
+    in property <[string]> timer-reminders;
+    pure callback timer-reminder-armed([string], string) -> bool;
+    callback toggle-timer-event(string);
     in property <string> timer-reminder-label;
     in property <bool> reminder-available;
     callback toggle-timer-reminder();
@@ -361,7 +378,7 @@ export component PageView inherits Rectangle {
                         tint: Tokens.platinum; wrap: true;
                     }
                 }
-                Stamp {
+                if root.timer-reminder-active || root.data.timer-next.section != TimerSection.arbitration: Stamp {
                     cross-axis-self-alignment: start;
                     text: root.timer-reminder-active ? "CANCEL REMINDER" : "REMIND ME";
                     enabled: root.reminder-available;
@@ -446,6 +463,9 @@ export component PageView inherits Rectangle {
                     for row in ceil((root.data.sections.length - column) / root.timer-columns): DashboardItem {
                         section: root.data.sections[root.timer-item-index(row, column)];
                         compact-controls: true;
+                        timer-reminders: root.timer-reminders;
+                        timer-reminder-armed(identities, identity) => { return root.timer-reminder-armed(identities, identity); }
+                        toggle-timer-event(identity) => { root.toggle-timer-event(identity); }
                         reveal-serial: root.jump-section == root.timer-item-index(row, column) && reveal-timer.running ? root.reveal-serial : 0;
                         reveal-row: root.jump-row;
                         reveal(y) => { if root.current-target != root.jump-identity || !root.timer-target-current(root.jump-identity) { reveal-timer.running = false; flick.content-y = 0px; root.jump-feedback = "Event changed. Check the next event."; return; } reveal-timer.running = false; flick.content-y = min(0px, max(min(0px, flick.height - flick.content-height), flick.content-y + flick.absolute-position.y - y + 8px)); }

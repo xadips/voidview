@@ -3,7 +3,7 @@ use runtime::worldstate::data::{Window, Worldstate, cycles};
 
 use crate::{TimerNext, TimerSection};
 
-struct Change {
+pub(crate) struct Change {
     at: i64,
     section: TimerSection,
     row: i32,
@@ -250,7 +250,11 @@ fn semantic_identity(change: &Change) -> String {
     )
 }
 
-fn changes(state: Option<&Worldstate>, arbitration: &ArbitrationSlice, now: i64) -> Vec<Change> {
+pub(crate) fn changes(
+    state: Option<&Worldstate>,
+    arbitration: &ArbitrationSlice,
+    now: i64,
+) -> Vec<Change> {
     let mut changes = Vec::new();
     add_basics(&mut changes, state, arbitration, now);
     if let Some(state) = state {
@@ -260,6 +264,37 @@ fn changes(state: Option<&Worldstate>, arbitration: &ArbitrationSlice, now: i64)
     changes
 }
 
+pub(crate) fn identity_for(
+    changes: &[Change],
+    section: TimerSection,
+    row: i32,
+    tab: i32,
+) -> String {
+    changes
+        .iter()
+        .find(|change| change.section == section && change.row == row && change.tab == tab)
+        .map_or_else(String::new, semantic_identity)
+}
+
+pub(crate) fn has_identity(changes: &[Change], identity: &str) -> bool {
+    changes
+        .iter()
+        .any(|change| semantic_identity(change) == identity)
+}
+
+pub(crate) fn target(changes: &[Change], identity: &str) -> Option<TimerNext> {
+    changes
+        .iter()
+        .find(|change| semantic_identity(change) == identity)
+        .map(|change| TimerNext {
+            reminder_identity: identity.into(),
+            due: change.at.to_string().into(),
+            label: change.label.clone().into(),
+            ..Default::default()
+        })
+}
+
+#[cfg(test)]
 pub(crate) fn contains(
     state: Option<&Worldstate>,
     arbitration: &ArbitrationSlice,
@@ -271,12 +306,16 @@ pub(crate) fn contains(
         .any(|change| semantic_identity(change) == identity)
 }
 
+#[cfg(test)]
 pub(super) fn next(
     state: Option<&Worldstate>,
     arbitration: &ArbitrationSlice,
     now: i64,
 ) -> TimerNext {
-    let mut changes = changes(state, arbitration, now);
+    next_from(changes(state, arbitration, now), now)
+}
+
+pub(super) fn next_from(mut changes: Vec<Change>, now: i64) -> TimerNext {
     changes.sort_by_key(|entry| entry.at);
     let Some(first) = changes.first() else {
         return TimerNext::default();

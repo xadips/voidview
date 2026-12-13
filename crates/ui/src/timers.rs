@@ -252,9 +252,11 @@ pub(super) fn page_timers(
     let source = worldstate_source(slice, now);
     let mut sections = Vec::new();
     let bounty = state.and_then(|s| s.bounty_end_ms);
+    let changes = imminent::changes(state, arbitration, now);
     let mut cycle_rows: Vec<_> = cycles::all(now, bounty)
         .iter()
-        .map(|cycle| {
+        .enumerate()
+        .map(|(index, cycle)| {
             let clock = duration(cycle.remaining_ms(now));
             let mut row = stat(
                 cycle.kind.label(),
@@ -264,6 +266,9 @@ pub(super) fn page_timers(
             row.clock = clock.into();
             row.detail = format!("{} · next {}", cycle.phase, cycle.next).into();
             row.phase_icon = phase_icon(cycle.phase).into();
+            row.reminder_identity =
+                imminent::identity_for(&changes, crate::TimerSection::Cycles, index as i32, -1)
+                    .into();
             row
         })
         .collect();
@@ -275,16 +280,18 @@ pub(super) fn page_timers(
         ));
     }
     sections.push(section("CYCLES", cycle_rows));
-    sections.push(section(
-        "RESETS",
-        vec![
-            reset("DAILY · 00:00 UTC", cycles::next_daily_reset(now) - now),
-            reset(
-                "WEEKLY · MONDAY 00:00 UTC",
-                cycles::next_weekly_reset(now) - now,
-            ),
-        ],
-    ));
+    let mut resets = [
+        reset("DAILY · 00:00 UTC", cycles::next_daily_reset(now) - now),
+        reset(
+            "WEEKLY · MONDAY 00:00 UTC",
+            cycles::next_weekly_reset(now) - now,
+        ),
+    ];
+    for (index, row) in resets.iter_mut().enumerate() {
+        row.reminder_identity =
+            imminent::identity_for(&changes, crate::TimerSection::Resets, index as i32, -1).into();
+    }
+    sections.push(section("RESETS", resets.into()));
     if let Some(state) = state {
         rotations(state, now, &mut sections);
         if let Some(circuit) = circuit::section(state, now) {
@@ -312,7 +319,7 @@ pub(super) fn page_timers(
         "DAILY DEALS" => 10,
         _ => 11,
     });
-    let mut next = imminent::next(state, arbitration, now);
+    let mut next = imminent::next_from(changes, now);
     let section_name = match next.section {
         crate::TimerSection::Cycles => "CYCLES",
         crate::TimerSection::Arbitration => "ARBITRATION",

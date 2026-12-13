@@ -142,6 +142,9 @@ export component MainWindow inherits Window {
     callback dashboard-more(int);
     callback timer-target-current(string) -> bool;
     in-out property <bool> timer-reminder-active;
+    in-out property <[string]> timer-reminders;
+    pure callback timer-reminder-armed([string], string) -> bool;
+    callback toggle-timer-event(string);
     in-out property <string> timer-reminder-label;
     in-out property <bool> arbitration-reminder-active;
     in-out property <bool> reminder-available;
@@ -850,6 +853,9 @@ export component MainWindow inherits Window {
                         dashboard-more(index) => { root.dashboard-more(index); }
                         timer-target-current(identity) => { return root.timer-target-current(identity); }
                         timer-reminder-active: root.timer-reminder-active; timer-reminder-label: root.timer-reminder-label; reminder-available: root.reminder-available;
+                        timer-reminders: root.timer-reminders;
+                        timer-reminder-armed(identities, identity) => { return root.timer-reminder-armed(identities, identity); }
+                        toggle-timer-event(identity) => { root.toggle-timer-event(identity); }
                         toggle-timer-reminder => { root.toggle-timer-reminder(); }
                         data: root.pages[root.page];
                         action => { root.page-action(root.page); }

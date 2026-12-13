@@ -15,7 +15,8 @@ struct Reminder {
 
 #[derive(Default)]
 pub(super) struct Reminders {
-    timer: Option<Reminder>,
+    timers: Vec<Reminder>,
+    quick: Option<String>,
     arbitration: Option<Reminder>,
 }
 
@@ -53,14 +54,34 @@ fn now_ms() -> i64 {
         .saturating_mul(1_000)
 }
 
-fn timer_target(state: &State) -> Option<Reminder> {
+fn timer_target(state: &State, now: i64, identity: &str) -> Option<Reminder> {
     let snapshot = state.runtime.snapshot();
-    let next = view::page(Page::Timers, &snapshot.slices, &state.context()).timer_next;
+    let changes = view::timers::imminent::changes(
+        snapshot.slices.worldstate.state.as_deref(),
+        &snapshot.slices.arbitrations,
+        now,
+    );
+    let target = view::timers::imminent::target(&changes, identity)?;
     Some(Reminder {
-        identity: next.reminder_identity.to_string(),
-        due_ms: next.due.parse().ok()?,
-        label: next.label.to_string(),
+        identity: target.reminder_identity.to_string(),
+        due_ms: target.due.parse().ok()?,
+        label: target.label.to_string(),
     })
+}
+
+fn toggle_timer(reminders: &mut Reminders, target: Reminder) {
+    if let Some(index) = reminders
+        .timers
+        .iter()
+        .position(|entry| entry.identity == target.identity)
+    {
+        reminders.timers.remove(index);
+        if reminders.quick.as_deref() == Some(&target.identity) {
+            reminders.quick = None;
+        }
+    } else {
+        reminders.timers.push(target);
+    }
 }
 
 fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
@@ -79,14 +100,37 @@ fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
 fn update_ui(state: &State) {
     if let Some(ui) = state.ui.upgrade() {
         let reminders = state.reminders.borrow();
-        ui.set_timer_reminder_active(reminders.timer.is_some());
-        ui.set_timer_reminder_label(
-            reminders
-                .timer
+        let displayed = state.pages.row_data(Page::Timers.index());
+        let identity = reminders.quick.as_deref().or_else(|| {
+            displayed
                 .as_ref()
-                .map_or("", |target| target.label.as_str())
-                .into(),
-        );
+                .map(|page| page.timer_next.reminder_identity.as_str())
+        });
+        let quick = identity.and_then(|identity| {
+            reminders
+                .timers
+                .iter()
+                .find(|target| target.identity == identity)
+        });
+        ui.set_timer_reminder_active(quick.is_some());
+        ui.set_timer_reminder_label(quick.map_or("", |target| target.label.as_str()).into());
+        if !ui
+            .get_timer_reminders()
+            .iter()
+            .map(|value| value.to_string())
+            .eq(reminders
+                .timers
+                .iter()
+                .map(|target| target.identity.clone()))
+        {
+            ui.set_timer_reminders(slint::ModelRc::new(slint::VecModel::from(
+                reminders
+                    .timers
+                    .iter()
+                    .map(|target| target.identity.clone().into())
+                    .collect::<Vec<_>>(),
+            )));
+        }
         ui.set_arbitration_reminder_active(reminders.arbitration.is_some());
     }
 }
@@ -94,21 +138,57 @@ fn update_ui(state: &State) {
 pub(super) fn wire(state: &Rc<State>) {
     let Some(ui) = state.ui.upgrade() else { return };
     ui.set_reminder_available(true);
+    ui.on_timer_reminder_armed(|identities, identity| {
+        identities.iter().any(|entry| entry == identity)
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_toggle_timer_event(move |identity| {
+        if let Some(state) = weak.upgrade() {
+            let now = now_ms();
+            let target = timer_target(&state, now, identity.as_str());
+            let mut reminders = state.reminders.borrow_mut();
+            if let Some(index) = reminders
+                .timers
+                .iter()
+                .position(|entry| entry.identity == identity.as_str())
+            {
+                let target = reminders.timers[index].clone();
+                toggle_timer(&mut reminders, target);
+            } else if let Some(target) = target.filter(|entry| entry.due_ms > now) {
+                toggle_timer(&mut reminders, target);
+            } else if let Some(ui) = state.ui.upgrade() {
+                ui.set_reminder_message("The event changed. Check its current time.".into());
+            }
+            drop(reminders);
+            update_ui(&state);
+        }
+    });
     let weak = Rc::downgrade(state);
     ui.on_toggle_timer_reminder(move || {
         if let Some(state) = weak.upgrade() {
             let now = now_ms();
+            let displayed = state.pages.row_data(Page::Timers.index());
             let mut reminders = state.reminders.borrow_mut();
-            if reminders.timer.is_some() {
-                reminders.timer = None;
-            } else {
-                let displayed = state.pages.row_data(Page::Timers.index());
-                let target = timer_target(&state).filter(|target| {
-                    displayed.as_ref().is_some_and(|page| {
-                        page.timer_next.reminder_identity.as_str() == target.identity
-                    })
-                });
-                Reminders::toggle(&mut reminders.timer, target, now);
+            if let Some(identity) = reminders.quick.take() {
+                reminders
+                    .timers
+                    .retain(|target| target.identity != identity);
+            } else if let Some(identity) = displayed
+                .as_ref()
+                .map(|page| page.timer_next.reminder_identity.as_str())
+                && let Some(target) =
+                    timer_target(&state, now, identity).filter(|target| target.due_ms > now)
+            {
+                if reminders
+                    .timers
+                    .iter()
+                    .any(|entry| entry.identity == target.identity)
+                {
+                    toggle_timer(&mut reminders, target);
+                } else {
+                    reminders.timers.push(target);
+                    reminders.quick = Some(identity.to_owned());
+                }
             }
             drop(reminders);
             update_ui(&state);
@@ -146,50 +226,70 @@ pub(super) fn wire(state: &Rc<State>) {
     });
 }
 
+fn advance_timers(
+    reminders: &mut Reminders,
+    changes: &[view::timers::imminent::Change],
+    now: i64,
+) -> (Vec<String>, bool) {
+    let mut messages = Vec::new();
+    let mut changed = false;
+    reminders.timers.retain(|target| {
+        if now >= target.due_ms {
+            if now - target.due_ms <= 60_000 {
+                messages.push(target.label.clone());
+            }
+            false
+        } else if view::timers::imminent::has_identity(changes, &target.identity) {
+            true
+        } else {
+            changed = true;
+            false
+        }
+    });
+    if let Some(identity) = &reminders.quick
+        && !reminders
+            .timers
+            .iter()
+            .any(|target| &target.identity == identity)
+    {
+        reminders.quick = None;
+    }
+    (messages, changed)
+}
+
 pub(super) fn tick(state: &State) {
     let now = now_ms();
     let reminders = state.reminders.borrow();
-    if reminders.timer.is_none() && reminders.arbitration.is_none() {
+    if reminders.timers.is_empty() && reminders.arbitration.is_none() {
         return;
     }
-    let timer = reminders.timer.as_ref().and_then(|target| {
-        let snapshot = state.runtime.snapshot();
-        view::timers::imminent::contains(
-            snapshot.slices.worldstate.state.as_deref(),
-            &snapshot.slices.arbitrations,
-            now,
-            &target.identity,
-        )
-        .then(|| target.clone())
-    });
+    let snapshot = state.runtime.snapshot();
+    let changes = view::timers::imminent::changes(
+        snapshot.slices.worldstate.state.as_deref(),
+        &snapshot.slices.arbitrations,
+        now,
+    );
     let arbitration = reminders
         .arbitration
         .as_ref()
         .and_then(|_| arbitration_target(state, now));
-    let timer_changed = reminders
-        .timer
-        .as_ref()
-        .is_some_and(|target| now < target.due_ms && timer.as_ref() != Some(target));
     let arbitration_changed = reminders
         .arbitration
         .as_ref()
         .is_some_and(|target| now < target.due_ms && arbitration.as_ref() != Some(target));
     drop(reminders);
     let mut reminders = state.reminders.borrow_mut();
-    let messages = [
-        Reminders::advance(&mut reminders.timer, timer.as_ref(), now),
-        Reminders::advance(&mut reminders.arbitration, arbitration.as_ref(), now),
-    ];
+    let (mut messages, timer_changed) = advance_timers(&mut reminders, &changes, now);
+    if let Some(message) = Reminders::advance(&mut reminders.arbitration, arbitration.as_ref(), now)
+    {
+        messages.push(message);
+    }
     drop(reminders);
     if let Some(ui) = state.ui.upgrade() {
         if timer_changed || arbitration_changed {
             ui.set_reminder_message("A reminder was cancelled because its event changed.".into());
         }
-        let message = messages
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let message = messages.join(" · ");
         if !message.is_empty() {
             let previous = ui.get_reminder_message();
             let banner = if previous.is_empty() {
@@ -237,6 +337,54 @@ mod tests {
         Reminders::toggle(&mut slot, Some(event()), 5_000);
         Reminders::toggle(&mut slot, Some(event()), 5_000);
         assert!(slot.is_none());
+    }
+
+    #[test]
+    fn independent_cycle_reminders_cancel_and_deliver_once() {
+        let now = 1_794_941_225_000;
+        let world = runtime::worldstate::data::Worldstate {
+            bounty_end_ms: Some(now + 3_600_000),
+            ..Default::default()
+        };
+        let arbitration = runtime::arbitrations::ArbitrationSlice::default();
+        let changes = view::timers::imminent::changes(Some(&world), &arbitration, now);
+        let mut reminders = Reminders::default();
+        for row in [1, 3] {
+            let identity = view::timers::imminent::identity_for(
+                &changes,
+                crate::TimerSection::Cycles,
+                row,
+                -1,
+            );
+            let projected = view::timers::imminent::target(&changes, &identity).unwrap();
+            toggle_timer(
+                &mut reminders,
+                Reminder {
+                    identity,
+                    due_ms: projected.due.parse().unwrap(),
+                    label: projected.label.to_string(),
+                },
+            );
+        }
+        assert_eq!(reminders.timers.len(), 2);
+        let cancelled = reminders.timers[0].clone();
+        toggle_timer(&mut reminders, cancelled.clone());
+        assert_eq!(reminders.timers.len(), 1);
+        toggle_timer(&mut reminders, cancelled);
+        let due = reminders.timers[0].due_ms;
+        assert_eq!(reminders.timers[1].due_ms, due);
+        reminders.quick = Some(reminders.timers[0].identity.clone());
+        let (messages, changed) = advance_timers(&mut reminders, &[], due);
+        assert!(!changed);
+        assert_eq!(messages.len(), 2);
+        assert!(messages.iter().any(|message| message.starts_with("Cetus")));
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.starts_with("Cambion Drift"))
+        );
+        assert!(reminders.quick.is_none());
+        assert!(advance_timers(&mut reminders, &[], due).0.is_empty());
     }
 
     #[test]
