@@ -173,13 +173,10 @@ export component PageView inherits Rectangle {
     property <int> jump-row;
     property <string> jump-identity;
     property <string> jump-feedback;
-    in property <bool> timer-reminder-active;
     in property <[string]> timer-reminders;
     pure callback timer-reminder-armed([string], string) -> bool;
     callback toggle-timer-event(string);
-    in property <string> timer-reminder-label;
     in property <bool> reminder-available;
-    callback toggle-timer-reminder();
     callback timer-target-current(string) -> bool;
     property <string> current-target: root.data.timer-next.identity;
     changed current-target => {
@@ -378,18 +375,6 @@ export component PageView inherits Rectangle {
                         tint: Tokens.platinum; wrap: true;
                     }
                 }
-                if root.timer-reminder-active || root.data.timer-next.section != TimerSection.arbitration: Stamp {
-                    cross-axis-self-alignment: start;
-                    text: root.timer-reminder-active ? "CANCEL REMINDER" : "REMIND ME";
-                    enabled: root.reminder-available;
-                    accessible-label: root.timer-reminder-active ? "Cancel next event reminder" : "Remind me when the next event changes";
-                    clicked => { root.toggle-timer-reminder(); }
-                }
-            }
-            if root.data.route == "timers" && root.timer-reminder-active: Label {
-                text: "Reminder set · " + root.timer-reminder-label + ". Keep Voidview open.";
-                font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.gold; wrap: true;
-                accessible-role: text; accessible-label: self.text;
             }
             if root.data.route == "timers" && root.jump-feedback != "": Label {
                 text: root.jump-feedback; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true;

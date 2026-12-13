@@ -4,7 +4,6 @@ use std::rc::Rc;
 use slint::Model;
 
 use super::{State, view};
-use crate::view::Page;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Reminder {
@@ -16,7 +15,6 @@ struct Reminder {
 #[derive(Default)]
 pub(super) struct Reminders {
     timers: Vec<Reminder>,
-    quick: Option<String>,
     arbitration: Option<Reminder>,
 }
 
@@ -76,9 +74,6 @@ fn toggle_timer(reminders: &mut Reminders, target: Reminder) {
         .position(|entry| entry.identity == target.identity)
     {
         reminders.timers.remove(index);
-        if reminders.quick.as_deref() == Some(&target.identity) {
-            reminders.quick = None;
-        }
     } else {
         reminders.timers.push(target);
     }
@@ -100,20 +95,6 @@ fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
 fn update_ui(state: &State) {
     if let Some(ui) = state.ui.upgrade() {
         let reminders = state.reminders.borrow();
-        let displayed = state.pages.row_data(Page::Timers.index());
-        let identity = reminders.quick.as_deref().or_else(|| {
-            displayed
-                .as_ref()
-                .map(|page| page.timer_next.reminder_identity.as_str())
-        });
-        let quick = identity.and_then(|identity| {
-            reminders
-                .timers
-                .iter()
-                .find(|target| target.identity == identity)
-        });
-        ui.set_timer_reminder_active(quick.is_some());
-        ui.set_timer_reminder_label(quick.map_or("", |target| target.label.as_str()).into());
         if !ui
             .get_timer_reminders()
             .iter()
@@ -158,37 +139,6 @@ pub(super) fn wire(state: &Rc<State>) {
                 toggle_timer(&mut reminders, target);
             } else if let Some(ui) = state.ui.upgrade() {
                 ui.set_reminder_message("The event changed. Check its current time.".into());
-            }
-            drop(reminders);
-            update_ui(&state);
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_toggle_timer_reminder(move || {
-        if let Some(state) = weak.upgrade() {
-            let now = now_ms();
-            let displayed = state.pages.row_data(Page::Timers.index());
-            let mut reminders = state.reminders.borrow_mut();
-            if let Some(identity) = reminders.quick.take() {
-                reminders
-                    .timers
-                    .retain(|target| target.identity != identity);
-            } else if let Some(identity) = displayed
-                .as_ref()
-                .map(|page| page.timer_next.reminder_identity.as_str())
-                && let Some(target) =
-                    timer_target(&state, now, identity).filter(|target| target.due_ms > now)
-            {
-                if reminders
-                    .timers
-                    .iter()
-                    .any(|entry| entry.identity == target.identity)
-                {
-                    toggle_timer(&mut reminders, target);
-                } else {
-                    reminders.timers.push(target);
-                    reminders.quick = Some(identity.to_owned());
-                }
             }
             drop(reminders);
             update_ui(&state);
@@ -246,14 +196,6 @@ fn advance_timers(
             false
         }
     });
-    if let Some(identity) = &reminders.quick
-        && !reminders
-            .timers
-            .iter()
-            .any(|target| &target.identity == identity)
-    {
-        reminders.quick = None;
-    }
     (messages, changed)
 }
 
@@ -410,7 +352,6 @@ mod tests {
         toggle_timer(&mut reminders, cancelled);
         let due = reminders.timers[0].due_ms;
         assert_eq!(reminders.timers[1].due_ms, due);
-        reminders.quick = Some(reminders.timers[0].identity.clone());
         let (messages, changed) = advance_timers(&mut reminders, &[], due);
         assert!(!changed);
         assert_eq!(messages.len(), 2);
@@ -420,7 +361,6 @@ mod tests {
                 .iter()
                 .any(|message| message.starts_with("Cambion Drift"))
         );
-        assert!(reminders.quick.is_none());
         assert!(advance_timers(&mut reminders, &[], due).0.is_empty());
     }
 
