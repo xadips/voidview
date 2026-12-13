@@ -204,14 +204,7 @@ fn current_arbitration(
     section("ARBITRATION", vec![current_row])
 }
 
-pub(super) fn page_timers(
-    slice: &WorldstateSlice,
-    arbitration: &runtime::arbitrations::ArbitrationSlice,
-    context: &ViewContext,
-) -> PageData {
-    let now = i64::try_from(context.now)
-        .unwrap_or(i64::MAX / 1_000)
-        .saturating_mul(1_000);
+fn worldstate_source(slice: &WorldstateSlice, now: i64) -> String {
     let state = slice.state.as_deref();
     let status = match (state, slice.status.last_error.as_deref()) {
         (None, Some(_)) => "unavailable after a refresh failure",
@@ -244,6 +237,19 @@ pub(super) fn page_timers(
     {
         source.push_str(&format!(" · {} entries could not be read", state.skipped));
     }
+    source
+}
+
+pub(super) fn page_timers(
+    slice: &WorldstateSlice,
+    arbitration: &runtime::arbitrations::ArbitrationSlice,
+    context: &ViewContext,
+) -> PageData {
+    let now = i64::try_from(context.now)
+        .unwrap_or(i64::MAX / 1_000)
+        .saturating_mul(1_000);
+    let state = slice.state.as_deref();
+    let source = worldstate_source(slice, now);
     let mut sections = Vec::new();
     let bounty = state.and_then(|s| s.bounty_end_ms);
     let mut cycle_rows: Vec<_> = cycles::all(now, bounty)
