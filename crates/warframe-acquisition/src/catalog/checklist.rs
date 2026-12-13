@@ -25,6 +25,8 @@ fn is_modular_weapon_part(path: &str) -> bool {
         "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Handle/",
         "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Clip/",
         "/Lotus/Weapons/SolarisUnited/Primary/SUModularPrimarySet1/Handles/",
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Clips/",
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Handles/",
         "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/",
         "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/",
         "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set2/Grip/",

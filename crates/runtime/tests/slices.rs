@@ -146,6 +146,85 @@ fn epoch_of(epochs: [u64; SliceId::ALL.len()], id: SliceId) -> u64 {
 
 // ---- mastery_checklist -------------------------------------------------------------------
 #[test]
+fn kitguns_and_amps_show_owned_builds_without_counting_loose_parts() {
+    use runtime::collection::{ChecklistOwnership, CollectionQuery};
+    const CATCHMOON: &str = "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Barrel/SUModularSecondaryBarrelAPart";
+    const SPORELACER: &str =
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart";
+    const RAPLAK: &str =
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA";
+    const CANTIC: &str =
+        "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA";
+    const HANDLE: &str = "/Lotus/Weapons/Infested/Pistols/InfKitGun/Handles/InfPrimaryHandle/InfModularPrimaryHandlePart";
+    let catalogue = Arc::new(CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Barrel/SUModularSecondaryBarrelAPart","name":"Catchmoon","type":"Kitgun Component","category":"Misc","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart","name":"Sporelacer","type":"Pistol","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA","name":"Raplak Prism","type":"Amp","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA","name":"Cantic Prism","type":"Amp","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Infested/Pistols/InfKitGun/Handles/InfPrimaryHandle/InfModularPrimaryHandlePart","name":"Palmaris","type":"Pistol","category":"Misc"}
+    ]"#).unwrap());
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "LongGuns":[{"ItemType":"/Lotus/Weapons/SolarisUnited/Primary/LotusModularPrimaryShotgun", "ModularParts":[CATCHMOON, HANDLE]}],
+        "Pistols":[], "OperatorAmps":[{"ItemType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon", "ModularParts":[RAPLAK]}],
+        "MiscItems":[{"ItemType":SPORELACER,"ItemCount":2}, {"ItemType":HANDLE,"ItemCount":3}, {"ItemType":CANTIC,"ItemCount":1}],
+        "XPInfo":[{"ItemType":CATCHMOON,"XP":450000}]});
+    let (inventory, facts) = InventoryJsonDecoder::with_catalog(&catalogue)
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    let fake = FakeBackend::new()
+        .with_setup(setup(AccessMode::Full))
+        .with_catalog(catalogue.clone());
+    fake.set_game_read(InventoryRead {
+        rows: inventory
+            .entries()
+            .iter()
+            .map(CollectionRow::from)
+            .collect(),
+        facts: Some(facts),
+        ..Default::default()
+    });
+    let mut session = Session::start(fake);
+    session.run(CollectionIntent::SetQuery(CollectionQuery {
+        catalogue: true,
+        ..Default::default()
+    }));
+    session.refresh();
+    let slices = session.snapshot().slices;
+    let collection = &slices.collection;
+    assert_eq!(
+        by_id(&collection.rows, CATCHMOON).checklist_ownership,
+        ChecklistOwnership::Owned
+    );
+    assert!(by_id(&collection.rows, CATCHMOON).mastered);
+    assert_eq!(
+        by_id(&collection.rows, RAPLAK).checklist_ownership,
+        ChecklistOwnership::Owned
+    );
+    for path in [SPORELACER, CANTIC] {
+        assert_eq!(
+            by_id(&collection.rows, path).checklist_ownership,
+            ChecklistOwnership::Unowned
+        );
+    }
+    assert!(!ids(&collection.rows).contains(&HANDLE));
+    let helper = runtime::mastery_helper::query(
+        &slices.mastery,
+        &catalogue,
+        None,
+        collection.mastery_helper_holdings.as_ref(),
+        None,
+    );
+    assert_eq!(
+        helper.iter().find(|row| row.path == RAPLAK).unwrap().state,
+        runtime::mastery_helper::State::ToLevel
+    );
+    assert_eq!(
+        helper.iter().find(|row| row.path == CANTIC).unwrap().state,
+        runtime::mastery_helper::State::Missing
+    );
+}
+
+#[test]
 fn assembled_zaws_show_owned_independently_of_loose_strikes_and_mastery() {
     use runtime::collection::{ChecklistOwnership, CollectionQuery};
     const BALLA: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne";

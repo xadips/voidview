@@ -8,6 +8,32 @@ use warframe_acquisition::{
 use warframe_domain::Category;
 
 #[test]
+fn known_kitgun_chambers_and_amp_prisms_are_masterable_equipment() {
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart","name":"Sporelacer","type":"Pistol","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA","name":"Raplak Prism","type":"Amp","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA","name":"Clapkra Brace","type":"Amp","category":"Misc","masterable":false}
+    ]"#).unwrap();
+    for path in [
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA",
+    ] {
+        let item = catalog.resolve(path).unwrap();
+        assert_eq!(item.category(), Some(Category::Weapon));
+        assert!(item.masterable());
+    }
+    assert!(
+        !catalog
+            .resolve("/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA")
+            .unwrap()
+            .masterable()
+    );
+    assert!(!warframe_acquisition::is_amp_prism(
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/SentAmpPreBuiltGun"
+    ));
+}
+
+#[test]
 fn modular_weapon_components_are_hidden_from_collection_without_hiding_strikes() {
     use warframe_acquisition::ChecklistClassification::Excluded;
     let catalog = CatalogIndex::from_wfcd_json(br#"[
@@ -40,6 +66,18 @@ fn modular_weapon_components_are_hidden_from_collection_without_hiding_strikes()
     ] {
         assert_eq!(catalog.checklist_classification(path), None, "{path}");
     }
+    let mut fallback = CatalogIndex::from_wfcd_json(b"[]").unwrap();
+    fallback.merge_public_exports(
+        br#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/Example","name":"Example","productCategory":"Suits"}]}"#,
+        br#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Handle/HandleFive","name":"Jayap","productCategory":"Melee"},{"uniqueName":"/Lotus/Weapons/SolarisUnited/Primary/LotusModularPrimaryShotgun","name":"Kitgun","productCategory":"LongGuns"}]}"#,
+        br#"{"ExportResources":[{"uniqueName":"/Lotus/Types/Items/Test","name":"Test"}]}"#,
+    ).unwrap();
+    let remaining = fallback.unowned_masterables([]).unwrap();
+    assert!(
+        !remaining
+            .iter()
+            .any(|entry| entry.item.name == "Jayap" || entry.item.name == "Kitgun")
+    );
 }
 
 #[test]

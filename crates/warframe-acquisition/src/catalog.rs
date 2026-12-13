@@ -3,8 +3,10 @@ mod catalog_relics;
 
 mod artwork;
 mod checklist;
+mod classification;
 mod companion;
 mod equipment;
+mod modular;
 mod public_export;
 mod reward;
 mod validation;
@@ -13,8 +15,10 @@ mod zaw;
 
 pub use checklist::ChecklistClassification;
 pub use equipment::{EquipmentGroup, PrimaryWeaponSubtype};
+pub use modular::{is_amp_prism, is_kitgun_chamber};
 pub use zaw::canonical_zaw_strike;
 
+use classification::classify_item;
 use companion::Incidental;
 use validation::{validated_image_name, validated_name};
 
@@ -52,7 +56,10 @@ impl CatalogMetadata {
         Ok(Self {
             name: validated_name(&item.name)?,
             category,
-            masterable: item.masterable && category.is_some_and(is_equipment),
+            masterable: (item.masterable
+                || is_amp_prism(&item.unique_name)
+                || is_kitgun_chamber(&item.unique_name))
+                && category.is_some_and(is_equipment),
             inventory_suit: item.item_type.eq_ignore_ascii_case("Warframe")
                 && category == Some(Category::Frame)
                 && item.unique_name.starts_with("/Lotus/Powersuits/"),
@@ -689,6 +696,9 @@ impl CatalogIndex {
             .iter()
             // Filter first to reduce held-set lookups.
             .filter_map(|(path, metadata)| {
+                if self.checklist_classification(path) == Some(ChecklistClassification::Excluded) {
+                    return None;
+                }
                 let category = metadata.category.filter(|_| metadata.masterable)?;
                 Some((path, metadata, category))
             })
@@ -791,69 +801,6 @@ struct WfcdComponent {
     /// Copies consumed per build, summed by path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     item_count: Option<u32>,
-}
-
-fn classify_item(item: &WfcdItem) -> Option<Category> {
-    // This entry is the Helminth ability, not equipment.
-    if item.unique_name == "/Lotus/Powersuits/PowersuitAbilities/Helminth"
-        || checklist::is_khora_companion(&item.unique_name)
-    {
-        return None;
-    }
-    let category = item.category.to_ascii_lowercase();
-    let item_type = item.item_type.to_ascii_lowercase();
-    let path = item.unique_name.as_str();
-    // Classify mods before path-based equipment.
-    if category == "mods" {
-        Some(Category::Mod)
-    } else if category == "arcanes" {
-        Some(Category::Arcane)
-    } else if item_type == "companion weapon" {
-        Some(Category::Weapon)
-    } else if item_type == "k-drive component" {
-        Some(Category::Vehicle)
-    } else if category.contains("warframe")
-        || matches!(item_type.as_str(), "warframe" | "archwing" | "necramech")
-    {
-        Some(Category::Frame)
-    } else if category.contains("companion")
-        || category == "pets"
-        || matches!(
-            item_type.as_str(),
-            "sentinel" | "kubrow" | "kavat" | "moa" | "pets"
-        )
-        || path.contains("/Types/Game/CatbrowPet/")
-        || path.contains("/Types/Friendly/Catbrow")
-        || path.contains("/Types/Friendly/Pets/")
-    {
-        Some(Category::Companion)
-    } else if matches!(
-        category.as_str(),
-        "primary" | "secondary" | "melee" | "archwing" | "arch-gun" | "arch-melee"
-    ) || matches!(
-        item_type.as_str(),
-        "rifle"
-            | "shotgun"
-            | "bow"
-            | "pistol"
-            | "melee"
-            | "archgun"
-            | "archmelee"
-            | "arch-gun"
-            | "arch-melee"
-            | "kitgun component"
-            | "zaw component"
-    ) {
-        Some(Category::Weapon)
-    } else if category.contains("relic") || item_type == "relic" {
-        Some(Category::Relic)
-    } else if category.contains("resource") || item_type == "resource" {
-        Some(Category::Resource)
-    } else if category.contains("blueprint") || item_type == "blueprint" {
-        Some(Category::Blueprint)
-    } else {
-        None
-    }
 }
 
 fn is_equipment(category: Category) -> bool {

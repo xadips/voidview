@@ -5,6 +5,43 @@ use warframe_acquisition::{
 use warframe_domain::Category;
 
 #[test]
+fn kitgun_and_amp_builds_have_independent_saved_ownership_evidence() {
+    const CATCHMOON: &str = "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Barrel/SUModularSecondaryBarrelAPart";
+    const SPORELACER: &str =
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart";
+    const RAPLAK: &str =
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA";
+    const PRISMONLY: &str =
+        "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA";
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "LongGuns":[{"ItemType":"/Lotus/Weapons/SolarisUnited/Primary/LotusModularPrimaryShotgun", "ModularParts":[CATCHMOON]}],
+        "Pistols":[{"ItemType":"/Lotus/Weapons/SolarisUnited/Secondary/LotusModularSecondaryShotgun", "ModularParts":[SPORELACER]}],
+        "OperatorAmps":[{"ItemType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon", "ModularParts":[RAPLAK]},
+          {"ItemType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/SentAmpPreBuiltGun"}],
+        "MiscItems":[{"ItemType":PRISMONLY,"ItemCount":3}], "XPInfo":[]});
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    assert_eq!(facts.modular_weapon_count(CATCHMOON), Some((1, true)));
+    assert_eq!(facts.modular_weapon_count(SPORELACER), Some((1, true)));
+    assert_eq!(facts.modular_weapon_count(RAPLAK), Some((1, true)));
+    assert_eq!(facts.modular_weapon_count(PRISMONLY), Some((0, true)));
+    assert_eq!(facts.foundry_count("MiscItems", PRISMONLY), Some((3, true)));
+    let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+    assert_eq!(restored.modular_weapon_count(CATCHMOON), Some((1, true)));
+    assert_eq!(restored.modular_weapon_count(RAPLAK), Some((1, true)));
+    assert_eq!(MasteryFacts::default().modular_weapon_count(RAPLAK), None);
+
+    let partial = serde_json::json!({"LastInventorySync":1, "LongGuns":[], "Pistols":[],
+        "OperatorAmps":[{"ItemType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon", "ModularParts":[{"ItemType":RAPLAK}]}], "XPInfo":[]});
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&partial).unwrap())
+        .unwrap();
+    assert_eq!(facts.modular_weapon_count(RAPLAK), Some((0, false)));
+    assert_eq!(facts.modular_weapon_count(CATCHMOON), Some((0, true)));
+}
+
+#[test]
 fn zaw_ownership_tracks_assembled_builds_and_survives_saved_facts() {
     const BALLA: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne";
     const DEHTAT: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive";

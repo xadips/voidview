@@ -28,6 +28,10 @@ struct SnapshotRef<'a> {
     incarnon_installed: &'a BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     zaw: Option<&'a FoundrySection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kitgun: Option<&'a FoundrySection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    amp: Option<&'a FoundrySection>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +48,10 @@ struct Snapshot {
     incarnon_installed: BTreeSet<String>,
     #[serde(default)]
     zaw: Option<FoundrySection>,
+    #[serde(default)]
+    kitgun: Option<FoundrySection>,
+    #[serde(default)]
+    amp: Option<FoundrySection>,
 }
 
 fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
@@ -112,6 +120,12 @@ impl MasteryFacts {
                 .zaw
                 .as_ref()
                 .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
+            || [&self.kitgun, &self.amp]
+                .into_iter()
+                .flatten()
+                .any(|evidence| {
+                    !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain)
+                })
             || self
                 .foundry
                 .as_ref()
@@ -128,6 +142,8 @@ impl MasteryFacts {
             foundry: self.foundry.as_deref(),
             incarnon_installed: &self.incarnon_installed,
             zaw: self.zaw.as_ref(),
+            kitgun: self.kitgun.as_ref(),
+            amp: self.amp.as_ref(),
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -149,6 +165,12 @@ impl MasteryFacts {
                 .zaw
                 .as_ref()
                 .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
+            || [&snapshot.kitgun, &snapshot.amp]
+                .into_iter()
+                .flatten()
+                .any(|evidence| {
+                    !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain)
+                })
             || snapshot
                 .foundry
                 .as_ref()
@@ -166,6 +188,8 @@ impl MasteryFacts {
             foundry: snapshot.foundry.map(Arc::new),
             incarnon_installed: snapshot.incarnon_installed,
             zaw: snapshot.zaw,
+            kitgun: snapshot.kitgun,
+            amp: snapshot.amp,
         })
     }
 }
@@ -202,6 +226,8 @@ mod tests {
             foundry: None,
             incarnon_installed: [WEAPON.to_owned()].into(),
             zaw: None,
+            kitgun: None,
+            amp: None,
         };
         let encoded = facts.encode_snapshot().expect("encoded");
         let restored = MasteryFacts::decode_snapshot(&encoded).expect("decoded");

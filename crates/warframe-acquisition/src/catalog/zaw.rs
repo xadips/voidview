@@ -53,7 +53,11 @@ impl CatalogIndex {
     }
 
     pub(super) fn zaw_checklist_exception(&self, path: &str) -> Option<ChecklistClassification> {
-        (path == "/Lotus/Weapons/Ostron/Melee/LotusModularWeapon" || self.zaw_alias_excluded(path))
-            .then_some(ChecklistClassification::Excluded)
+        (path == "/Lotus/Weapons/Ostron/Melee/LotusModularWeapon"
+            || path.starts_with("/Lotus/Weapons/SolarisUnited/Primary/LotusModularPrimary")
+            || path.starts_with("/Lotus/Weapons/SolarisUnited/Secondary/LotusModularSecondary")
+            || path == "/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon"
+            || self.zaw_alias_excluded(path))
+        .then_some(ChecklistClassification::Excluded)
     }
 }

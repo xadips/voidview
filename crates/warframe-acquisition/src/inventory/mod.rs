@@ -1,6 +1,7 @@
 mod decode;
 mod gear_copy;
 mod model;
+mod modular;
 mod rank_caps;
 mod snapshot;
 mod transport;

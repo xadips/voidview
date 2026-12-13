@@ -16,6 +16,8 @@ pub struct MasteryFacts {
     pub(super) foundry: Option<Arc<FoundryEvidence>>,
     pub(super) incarnon_installed: BTreeSet<String>,
     pub(super) zaw: Option<FoundrySection>,
+    pub(super) kitgun: Option<FoundrySection>,
+    pub(super) amp: Option<FoundrySection>,
 }
 
 /// Counts retain their source section so a malformed, identified row only affects that item.
@@ -76,6 +78,8 @@ impl MasteryFacts {
             foundry: None,
             incarnon_installed: BTreeSet::new(),
             zaw: None,
+            kitgun: None,
+            amp: None,
         }
     }
 
@@ -112,6 +116,16 @@ impl MasteryFacts {
         let canonical = crate::canonical_zaw_strike(path)?;
         let section = self.zaw.as_ref()?;
         Some(section.count(&canonical))
+    }
+
+    pub fn modular_weapon_count(&self, path: &str) -> Option<(u32, bool)> {
+        if crate::is_kitgun_chamber(path) {
+            return self.kitgun.as_ref().map(|section| section.count(path));
+        }
+        if crate::is_amp_prism(path) {
+            return self.amp.as_ref().map(|section| section.count(path));
+        }
+        self.zaw_count(path)
     }
 
     pub fn checklist_absence_known(
@@ -466,8 +480,8 @@ pub(super) struct RawInventory {
     pub(super) sentinel_weapons: ObservedRows,
     #[serde(default, deserialize_with = "rows")]
     pub(super) kubrow_pets: Vec<serde_json::Value>,
-    #[serde(default, deserialize_with = "rows")]
-    pub(super) operator_amps: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "observed_rows")]
+    pub(super) operator_amps: ObservedRows,
     #[serde(default, deserialize_with = "rows")]
     pub(super) mech_suits: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "observed_rows")]

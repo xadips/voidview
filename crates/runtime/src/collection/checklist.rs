@@ -79,9 +79,12 @@ impl CollectionState {
         }
         let verified = self.checklist_data_available();
         for row in &mut union {
-            let zaw = warframe_acquisition::canonical_zaw_strike(row.catalog_path())
-                .map(|path| facts.and_then(|facts| facts.zaw_count(&path)));
-            if let Some(count) = zaw {
+            let path = row.catalog_path();
+            let modular = (warframe_acquisition::canonical_zaw_strike(path).is_some()
+                || warframe_acquisition::is_kitgun_chamber(path)
+                || warframe_acquisition::is_amp_prism(path))
+            .then(|| facts.and_then(|facts| facts.modular_weapon_count(path)));
+            if let Some(count) = modular {
                 row.quantity = count.map_or(0, |(quantity, _)| quantity);
             }
             let metadata = self
@@ -99,7 +102,7 @@ impl CollectionState {
                 ChecklistOwnership::Unknown
             } else if row.quantity > 0 {
                 ChecklistOwnership::Owned
-            } else if let Some(count) = zaw {
+            } else if let Some(count) = modular {
                 if count.is_some_and(|(_, complete)| complete) {
                     ChecklistOwnership::Unowned
                 } else {

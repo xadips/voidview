@@ -99,9 +99,11 @@ pub fn query(
         let Some(category) = meta.category() else {
             continue;
         };
-        let zaw =
-            warframe_acquisition::canonical_zaw_strike(path).map(|path| facts.zaw_count(&path));
-        let item_quantity = zaw.map_or_else(
+        let modular = (warframe_acquisition::canonical_zaw_strike(path).is_some()
+            || warframe_acquisition::is_kitgun_chamber(path)
+            || warframe_acquisition::is_amp_prism(path))
+        .then(|| facts.modular_weapon_count(path));
+        let item_quantity = modular.map_or_else(
             || quantity(path),
             |count| count.map_or(0, |(count, _)| count),
         );
@@ -136,12 +138,13 @@ pub fn query(
             State::OwnedUnknown
         } else if pending > 0 {
             State::InFoundry
-        } else if zaw.is_some_and(|count| count.is_some_and(|(_, complete)| complete))
-            || (zaw.is_none()
+        } else if modular.is_some_and(|count| count.is_some_and(|(_, complete)| complete))
+            || (modular.is_none()
                 && facts.checklist_absence_known(path, Some(category), meta.inventory_suit()))
-            || catalog
-                .inventory_weapon_section(path)
-                .is_some_and(|section| facts.weapon_absence_known(section))
+            || (modular.is_none()
+                && catalog
+                    .inventory_weapon_section(path)
+                    .is_some_and(|section| facts.weapon_absence_known(section)))
         {
             State::Missing
         } else {

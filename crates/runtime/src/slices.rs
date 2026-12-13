@@ -353,6 +353,11 @@ impl Checklist {
         let mut items = Vec::new();
         for row in rows {
             let path = row.catalog_path();
+            if catalog.checklist_classification(path)
+                == Some(warframe_acquisition::ChecklistClassification::Excluded)
+            {
+                continue;
+            }
             // Masterable implies an equipment category at parse time, so a `None` here is a row
             // the catalogue does not call masterable.
             let Some(index) = catalog
