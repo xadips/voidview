@@ -182,6 +182,10 @@ fn classify(path: &str, checks: &mut BTreeSet<&'static str>) -> bool {
             checks.insert("packaging");
             false
         }
+        _ if path.starts_with(".github/release-cache/") => {
+            checks.insert("packaging");
+            false
+        }
         "about.toml" => {
             checks.insert("packaging");
             false

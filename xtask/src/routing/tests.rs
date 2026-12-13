@@ -473,6 +473,23 @@ fn linux_installer_script_routes_packaging_and_ui_tests() {
 }
 
 #[test]
+fn release_cache_helper_routes_packaging_checks() {
+    let repo = Repo::new();
+    repo.package("ui", "ui", "");
+    repo.lock();
+    let base = repo.commit();
+
+    repo.write(
+        ".github/release-cache/cache.py",
+        "# new compiler cache helper\n",
+    );
+    repo.commit();
+    let scope = repo.scope_from(&base);
+    assert_eq!(scope.mode, Mode::Empty);
+    assert_eq!(scope.checks, ["packaging"]);
+}
+
+#[test]
 fn routing_sources_and_policy_select_routing_checks() {
     let repo = Repo::new();
     repo.write(
