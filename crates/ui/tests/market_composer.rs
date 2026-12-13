@@ -1184,6 +1184,13 @@ fn compare_and_inline_edit_update_the_existing_set_price() {
     assert!(exists(ui, "Update order"));
     assert!(!exists(ui, "Post order"));
     assert!(exists(ui, "Sell · 2 listed · Hidden"));
+    assert!(!ui.get_public_listings_can_post());
+    assert!(ui.get_public_listings_order_message().is_empty());
+    ui.invoke_public_listings_post();
+    assert!(ui.get_public_listings_open());
+    assert!(ui.get_public_listings_order_result().is_empty());
+    assert!(!ui.get_public_listings_order_pending());
+    assert!(fixture.patches.lock().unwrap().is_empty());
     retype(ui, "Order price", "24");
     fixture
         .reject
@@ -1209,6 +1216,14 @@ fn compare_and_inline_edit_update_the_existing_set_price() {
     assert_eq!(fixture.orders.lock().unwrap()[0]["quantity"], 2);
     assert_eq!(fixture.orders.lock().unwrap()[0]["visible"], false);
     ui.invoke_market_select_order(sell_id.into());
+    ui.set_market_order_price("024".into());
+    let result = ui.get_market_result();
+    ui.invoke_market_action(ui::MarketAction::UpdateOrder);
+    assert_eq!(ui.get_market_order_mode(), 1);
+    assert_eq!(ui.get_market_order_price(), "024");
+    assert_eq!(ui.get_market_result(), result);
+    assert!(!ui.get_market_busy());
+    assert_eq!(fixture.patches.lock().unwrap().len(), 2);
     ui.set_market_order_price("22".into());
     ui.invoke_market_action(ui::MarketAction::UpdateOrder);
     wait(&shell, || !ui.get_market_busy());

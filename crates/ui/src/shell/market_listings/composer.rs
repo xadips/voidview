@@ -446,7 +446,7 @@ impl State {
                 (Plan::Edit { old_platinum, .. }, Some(price), _) if price != *old_platinum => {
                     (true, String::new())
                 }
-                (Plan::Edit { .. }, Some(_), _) => (false, "Enter a different price.".into()),
+                (Plan::Edit { .. }, Some(_), _) => (false, String::new()),
                 (Plan::Edit { .. }, None, _) => {
                     (false, format!("Price must be 1–{MAX_ORDER_PLATINUM}."))
                 }
@@ -562,76 +562,79 @@ impl State {
             } else {
                 "Want to Sell"
             };
-            self.plan(&slices, &composer, inspection)
-                .and_then(|plan| match plan {
-                    Plan::Edit {
-                        order_id,
-                        old_platinum,
-                    } => {
-                        let platinum = price
-                            .filter(|price| *price != old_platinum)
-                            .ok_or_else(|| "Enter a different valid price.".to_owned())?;
-                        Ok((
-                            MarketIntent::SetOrderPrice {
-                                order_id,
-                                old_platinum,
-                                platinum,
-                            },
+            let plan = self.plan(&slices, &composer, inspection);
+            if matches!(&plan, Ok(Plan::Edit { old_platinum, .. }) if price == Some(*old_platinum))
+            {
+                return;
+            }
+            plan.and_then(|plan| match plan {
+                Plan::Edit {
+                    order_id,
+                    old_platinum,
+                } => {
+                    let platinum =
+                        price.ok_or_else(|| format!("Price must be 1–{MAX_ORDER_PLATINUM}."))?;
+                    Ok((
+                        MarketIntent::SetOrderPrice {
+                            order_id,
+                            old_platinum,
                             platinum,
-                            quantity.unwrap_or(1),
-                        ))
-                    }
-                    Plan::Sell { row_id, limit } => match check_publish(limit, price, quantity) {
-                        Ok((platinum, quantity)) => Ok((
-                            publish_intent(&slices, row_id, platinum, quantity, visible),
-                            platinum,
-                            quantity,
-                        )),
-                        Err(issue) => {
-                            if let PublishIssue::Adjusted(rounded) = &issue {
-                                ui.set_public_listings_quantity(rounded.to_string().into());
-                            }
-                            Err(issue.message())
+                        },
+                        platinum,
+                        quantity.unwrap_or(1),
+                    ))
+                }
+                Plan::Sell { row_id, limit } => match check_publish(limit, price, quantity) {
+                    Ok((platinum, quantity)) => Ok((
+                        publish_intent(&slices, row_id, platinum, quantity, visible),
+                        platinum,
+                        quantity,
+                    )),
+                    Err(issue) => {
+                        if let PublishIssue::Adjusted(rounded) = &issue {
+                            ui.set_public_listings_quantity(rounded.to_string().into());
                         }
-                    },
-                    Plan::Buy { item } => {
-                        let (Some(platinum), Some(quantity)) = (price, quantity) else {
-                            return Err(PublishIssue::Invalid.message());
-                        };
-                        if !quantity.is_multiple_of(item.per_trade.unwrap_or(1)) {
-                            return Err(format!(
-                                "Quantity must be a multiple of {}.",
-                                item.per_trade.unwrap_or(1)
-                            ));
-                        }
-                        Ok((
-                            MarketIntent::CreateBuyOrder(BuyOrderRequest {
-                                item_id: key.item_id.clone(),
-                                rank: key.rank,
-                                subtype: key.subtype.clone(),
-                                per_trade: item.per_trade,
-                                platinum,
-                                quantity,
-                                visible,
-                            }),
-                            platinum,
-                            quantity,
-                        ))
+                        Err(issue.message())
                     }
-                })
-                .map(|(intent, platinum, quantity)| {
-                    let units = if quantity == 1 { "unit" } else { "units" };
-                    let summary = if inspection.edit_order.is_some() {
-                        format!("Updated price for {} to {platinum}p.", inspection.name)
-                    } else {
-                        format!(
-                            "Posted {side}: {} · {platinum}p × {quantity} {units} · {}.",
-                            inspection.name,
-                            if visible { "Visible" } else { "Hidden" },
-                        )
+                },
+                Plan::Buy { item } => {
+                    let (Some(platinum), Some(quantity)) = (price, quantity) else {
+                        return Err(PublishIssue::Invalid.message());
                     };
-                    (intent, summary)
-                })
+                    if !quantity.is_multiple_of(item.per_trade.unwrap_or(1)) {
+                        return Err(format!(
+                            "Quantity must be a multiple of {}.",
+                            item.per_trade.unwrap_or(1)
+                        ));
+                    }
+                    Ok((
+                        MarketIntent::CreateBuyOrder(BuyOrderRequest {
+                            item_id: key.item_id.clone(),
+                            rank: key.rank,
+                            subtype: key.subtype.clone(),
+                            per_trade: item.per_trade,
+                            platinum,
+                            quantity,
+                            visible,
+                        }),
+                        platinum,
+                        quantity,
+                    ))
+                }
+            })
+            .map(|(intent, platinum, quantity)| {
+                let units = if quantity == 1 { "unit" } else { "units" };
+                let summary = if inspection.edit_order.is_some() {
+                    format!("Updated price for {} to {platinum}p.", inspection.name)
+                } else {
+                    format!(
+                        "Posted {side}: {} · {platinum}p × {quantity} {units} · {}.",
+                        inspection.name,
+                        if visible { "Visible" } else { "Hidden" },
+                    )
+                };
+                (intent, summary)
+            })
         };
         match planned {
             Err(reason) => {

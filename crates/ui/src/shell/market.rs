@@ -592,6 +592,9 @@ impl State {
                 if lot.is_some_and(|lot| quantity.is_multiple_of(lot)) =>
             {
                 if let Some(order) = order.filter(|order| order.quantity == quantity) {
+                    if order.platinum == platinum {
+                        return None;
+                    }
                     Some(MarketIntent::SetOrderPrice {
                         order_id: id,
                         old_platinum: order.platinum,
