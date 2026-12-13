@@ -15,6 +15,7 @@ pub struct MasteryFacts {
     pub(super) coverage: ChecklistCoverage,
     pub(super) foundry: Option<Arc<FoundryEvidence>>,
     pub(super) incarnon_installed: BTreeSet<String>,
+    pub(super) zaw: Option<FoundrySection>,
 }
 
 /// Counts retain their source section so a malformed, identified row only affects that item.
@@ -74,6 +75,7 @@ impl MasteryFacts {
             coverage: ChecklistCoverage::default(),
             foundry: None,
             incarnon_installed: BTreeSet::new(),
+            zaw: None,
         }
     }
 
@@ -103,6 +105,13 @@ impl MasteryFacts {
 
     pub const fn xp_complete(&self) -> bool {
         self.coverage.xp
+    }
+
+    /// Assembled Zaw copies, independently of loose strike components.
+    pub fn zaw_count(&self, path: &str) -> Option<(u32, bool)> {
+        let canonical = crate::canonical_zaw_strike(path)?;
+        let section = self.zaw.as_ref()?;
+        Some(section.count(&canonical))
     }
 
     pub fn checklist_absence_known(

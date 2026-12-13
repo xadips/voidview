@@ -8,6 +8,52 @@ use warframe_acquisition::{
 use warframe_domain::Category;
 
 #[test]
+fn zaw_pvp_aliases_remain_resolvable_but_not_collectible_duplicates() {
+    use warframe_acquisition::ChecklistClassification;
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive","name":"Dehtat","type":"Zaw Component","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipFive","name":"Dehtat","type":"Zaw Component","category":"Melee","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/InfestedTipOne","name":"Plague Kripath","type":"Zaw Component","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/PvPVariantInfestedTipOne","name":"Plague Kripath","type":"Zaw Component","category":"Melee","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipOne","name":"Balla","type":"Zaw Component","category":"Melee","masterable":false}
+    ]"#).unwrap();
+    for (normal, alias) in [
+        (
+            "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive",
+            "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipFive",
+        ),
+        (
+            "/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/InfestedTipOne",
+            "/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/PvPVariantInfestedTipOne",
+        ),
+    ] {
+        assert!(catalog.resolve(alias).is_some());
+        assert_eq!(
+            catalog.checklist_classification(alias),
+            Some(ChecklistClassification::Excluded)
+        );
+        assert_eq!(
+            warframe_acquisition::canonical_zaw_strike(alias).as_deref(),
+            Some(normal)
+        );
+        assert!(catalog.classified_items().any(|(path, _)| path == normal));
+        assert!(!catalog.classified_items().any(|(path, _)| path == alias));
+    }
+    assert_eq!(
+        catalog.checklist_classification(
+            "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipOne"
+        ),
+        None
+    );
+    assert_eq!(
+        warframe_acquisition::canonical_zaw_strike(
+            "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFiveBlueprint"
+        ),
+        None
+    );
+}
+
+#[test]
 fn khora_companions_are_excluded_from_equipment_and_collection() {
     use warframe_acquisition::ChecklistClassification;
 

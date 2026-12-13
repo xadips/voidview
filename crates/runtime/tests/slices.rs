@@ -16,7 +16,7 @@ use runtime::{
 };
 use warframe_acquisition::{
     AcquisitionError, AcquisitionFailure, AcquisitionHealth, AcquisitionResult, CatalogIndex,
-    CatalogLoadSource, MasteryEvidence, MasteryFacts,
+    CatalogLoadSource, InventoryJsonDecoder, MasteryEvidence, MasteryFacts,
 };
 use warframe_domain::{
     CatalogItem, Category, InventoryEntry, InventorySnapshot, ItemId, MasteryMark,
@@ -145,6 +145,79 @@ fn epoch_of(epochs: [u64; SliceId::ALL.len()], id: SliceId) -> u64 {
 }
 
 // ---- mastery_checklist -------------------------------------------------------------------
+#[test]
+fn assembled_zaws_show_owned_independently_of_loose_strikes_and_mastery() {
+    use runtime::collection::{ChecklistOwnership, CollectionQuery};
+    const BALLA: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne";
+    const DEHTAT: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive";
+    const KRIPATH: &str = "/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/InfestedTipOne";
+    const ALIAS: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipFive";
+    const BASE: &str = "/Lotus/Weapons/Ostron/Melee/LotusModularWeapon";
+    let catalogue = Arc::new(CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne","name":"Balla","type":"Zaw Component","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive","name":"Dehtat","type":"Zaw Component","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipFive","name":"Dehtat","type":"Zaw Component","category":"Melee","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Ostron/Melee/ModularMeleeInfested/Tips/InfestedTipOne","name":"Plague Kripath","type":"Zaw Component","category":"Melee","masterable":true}
+    ]"#).unwrap());
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "Melee":[{"ItemType":BASE,"ModularParts":[BALLA]}, {"ItemType":BASE,"ModularParts":[DEHTAT]}],
+        "MiscItems":[{"ItemType":KRIPATH,"ItemCount":5}],
+        "XPInfo":[{"ItemType":BALLA,"XP":450000}]});
+    let (inventory, facts) = InventoryJsonDecoder::with_catalog(&catalogue)
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    let fake = FakeBackend::new()
+        .with_setup(setup(AccessMode::Full))
+        .with_catalog(catalogue.clone());
+    fake.set_game_read(InventoryRead {
+        rows: inventory
+            .entries()
+            .iter()
+            .map(CollectionRow::from)
+            .collect(),
+        facts: Some(facts),
+        ..Default::default()
+    });
+    let mut session = Session::start(fake);
+    session.run(CollectionIntent::SetQuery(CollectionQuery {
+        catalogue: true,
+        ..Default::default()
+    }));
+    session.refresh();
+    let slices = session.snapshot().slices;
+    let collection = &slices.collection;
+    assert_eq!(
+        by_id(&collection.rows, BALLA).checklist_ownership,
+        ChecklistOwnership::Owned
+    );
+    assert!(by_id(&collection.rows, BALLA).mastered);
+    assert_eq!(
+        by_id(&collection.rows, DEHTAT).checklist_ownership,
+        ChecklistOwnership::Owned
+    );
+    assert_eq!(
+        by_id(&collection.rows, KRIPATH).checklist_ownership,
+        ChecklistOwnership::Unowned
+    );
+    assert!(!ids(&collection.rows).contains(&ALIAS));
+    assert!(!ids(&collection.rows).contains(&BASE));
+    let helper = runtime::mastery_helper::query(
+        &slices.mastery,
+        &catalogue,
+        None,
+        collection.mastery_helper_holdings.as_ref(),
+        None,
+    );
+    assert_eq!(
+        helper.iter().find(|row| row.path == DEHTAT).unwrap().state,
+        runtime::mastery_helper::State::ToLevel
+    );
+    assert_eq!(
+        helper.iter().find(|row| row.path == KRIPATH).unwrap().state,
+        runtime::mastery_helper::State::Missing
+    );
+}
+
 #[test]
 fn khora_companions_are_excluded_from_saved_collection_and_mastery() {
     use runtime::collection::CollectionQuery;

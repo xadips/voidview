@@ -4,6 +4,45 @@ use warframe_acquisition::{
 };
 use warframe_domain::Category;
 
+#[test]
+fn zaw_ownership_tracks_assembled_builds_and_survives_saved_facts() {
+    const BALLA: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne";
+    const DEHTAT: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipFive";
+    const PVP: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/PvPVariantTipFive";
+    const BASE: &str = "/Lotus/Weapons/Ostron/Melee/LotusModularWeapon";
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "Melee":[{"ItemType":BASE,"ModularParts":[BALLA]}, {"ItemType":BASE,"ModularParts":[PVP]}],
+        "MiscItems":[{"ItemType":DEHTAT,"ItemCount":5}],
+        "XPInfo":[{"ItemType":PVP,"XP":450000}]
+    });
+    let (snapshot, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    assert_eq!(facts.zaw_count(BALLA), Some((1, true)));
+    assert_eq!(facts.zaw_count(DEHTAT), Some((1, true)));
+    assert_eq!(facts.xp(DEHTAT), 450000);
+    assert_eq!(facts.xp(PVP), 0);
+    assert_eq!(facts.foundry_count("MiscItems", DEHTAT), Some((5, true)));
+    assert!(
+        snapshot
+            .entries()
+            .iter()
+            .any(|entry| entry.item.id.as_str() == DEHTAT)
+    );
+    let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+    assert_eq!(restored.zaw_count(DEHTAT), Some((1, true)));
+    assert_eq!(MasteryFacts::default().zaw_count(DEHTAT), None);
+
+    let partial = serde_json::json!({"LastInventorySync":1,
+        "Melee":[{"ItemType":BASE,"ModularParts":[BALLA]}, {"ItemType":BASE,"ModularParts":[]}],
+        "XPInfo":[]});
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&partial).unwrap())
+        .unwrap();
+    assert_eq!(facts.zaw_count(BALLA), Some((1, false)));
+    assert_eq!(facts.zaw_count(DEHTAT), Some((0, false)));
+}
+
 fn complete_payload() -> Vec<u8> {
     br#"{
       "LastInventorySync":{"$date":{"$numberLong":"1753392000000"}},

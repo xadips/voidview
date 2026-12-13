@@ -9,9 +9,11 @@ mod public_export;
 mod reward;
 mod validation;
 mod wiki;
+mod zaw;
 
 pub use checklist::ChecklistClassification;
 pub use equipment::{EquipmentGroup, PrimaryWeaponSubtype};
+pub use zaw::canonical_zaw_strike;
 
 use companion::Incidental;
 use validation::{validated_image_name, validated_name};
@@ -300,6 +302,7 @@ impl CatalogIndex {
         }
 
         index.index_checklist(&raw);
+        index.hide_zaw_aliases();
         index.index_component_art(&raw);
 
         for parent in &raw {

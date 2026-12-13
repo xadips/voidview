@@ -4,8 +4,8 @@ use warframe_domain::{CatalogItem, Category, InventoryEntry, InventorySnapshot, 
 
 use super::gear_copy::copy_is_unaltered;
 use super::model::{
-    ChecklistCoverage, FoundryEvidence, MasteryFacts, MasteryProgress, RawEntry, RawInventory,
-    RawXpEntry, RivenHoldings, incarnon_installed, mastery_threshold, riven_holdings,
+    ChecklistCoverage, FoundryEvidence, FoundrySection, MasteryFacts, MasteryProgress, RawEntry,
+    RawInventory, RawXpEntry, RivenHoldings, incarnon_installed, mastery_threshold, riven_holdings,
     validate_item_type,
 };
 use crate::{AcquisitionError, CatalogIndex, SnapshotDecoder};
@@ -111,6 +111,7 @@ impl InventoryJsonDecoder<'_> {
         let mut raw = parse_inventory(response)?;
         let mut coverage = checklist_coverage(&raw);
         let foundry = foundry_evidence(&raw);
+        let zaw = zaw_evidence(&raw);
         let incarnon_installed = incarnon_installed(&raw);
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
@@ -134,12 +135,13 @@ impl InventoryJsonDecoder<'_> {
             }
             // A repeated path keeps the larger affinity: the facts answer "how much", and the
             // larger reading is the one the game last wrote.
+            let path = crate::canonical_zaw_strike(&xp_row.item_type)
+                .unwrap_or_else(|| xp_row.item_type.clone());
             affinity
-                .entry(xp_row.item_type.clone())
+                .entry(path.clone())
                 .and_modify(|kept| *kept = (*kept).max(xp_row.xp))
                 .or_insert(xp_row.xp);
             let xp = xp_row;
-            let path = xp.item_type;
             let fallback = category_from_path(&path);
             let entry = entries
                 .entry(path.clone())
@@ -224,6 +226,7 @@ impl InventoryJsonDecoder<'_> {
                 coverage,
                 foundry: Some(foundry.into()),
                 incarnon_installed,
+                zaw: Some(zaw),
             },
             rivens,
         ))
@@ -416,6 +419,51 @@ impl InventoryJsonDecoder<'_> {
             report,
         );
     }
+}
+
+fn zaw_evidence(raw: &RawInventory) -> FoundrySection {
+    const BASE: &str = "/Lotus/Weapons/Ostron/Melee/LotusModularWeapon";
+    let mut result = FoundrySection {
+        identified: raw.melee.valid_items(),
+        ..Default::default()
+    };
+    for row in &raw.melee.rows {
+        let item_type = row.get("ItemType").and_then(serde_json::Value::as_str);
+        if item_type != Some(BASE) {
+            if item_type.is_some_and(|path| {
+                path.starts_with("/Lotus/Weapons/Ostron/Melee/LotusModular")
+                    || crate::canonical_zaw_strike(path).is_some()
+            }) {
+                result.identified = false;
+            }
+            continue;
+        }
+        let Some(parts) = row
+            .get("ModularParts")
+            .and_then(serde_json::Value::as_array)
+        else {
+            result.identified = false;
+            continue;
+        };
+        let mut strikes = parts
+            .iter()
+            .filter_map(|part| part.as_str().and_then(crate::canonical_zaw_strike));
+        let Some(strike) = strikes.next() else {
+            result.identified = false;
+            continue;
+        };
+        if strikes.next().is_some()
+            || parts
+                .iter()
+                .any(|part| !part.as_str().is_some_and(validate_item_type))
+        {
+            result.identified = false;
+            continue;
+        }
+        let count = result.counts.entry(strike).or_default();
+        *count = count.saturating_add(1);
+    }
+    result
 }
 
 fn checklist_coverage(raw: &RawInventory) -> ChecklistCoverage {

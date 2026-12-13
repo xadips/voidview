@@ -100,6 +100,9 @@ impl CatalogIndex {
 
     /// Evidence-backed presentation exceptions; does not alter trading or crafting metadata.
     pub fn checklist_classification(&self, path: &str) -> Option<ChecklistClassification> {
+        if let Some(exception) = self.zaw_checklist_exception(path) {
+            return Some(exception);
+        }
         if is_khora_companion(path) {
             return Some(ChecklistClassification::Excluded);
         }

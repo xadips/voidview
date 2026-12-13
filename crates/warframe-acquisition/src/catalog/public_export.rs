@@ -187,6 +187,7 @@ impl CatalogIndex {
             self.insert(&item.unique_name, metadata, false)?;
             self.classified_paths.insert(item.unique_name.clone());
         }
+        self.hide_zaw_aliases();
         Ok(())
     }
 }

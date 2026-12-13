@@ -26,6 +26,8 @@ struct SnapshotRef<'a> {
     foundry: Option<&'a FoundryEvidence>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     incarnon_installed: &'a BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zaw: Option<&'a FoundrySection>,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +42,8 @@ struct Snapshot {
     foundry: Option<FoundryEvidence>,
     #[serde(default)]
     incarnon_installed: BTreeSet<String>,
+    #[serde(default)]
+    zaw: Option<FoundrySection>,
 }
 
 fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
@@ -105,6 +109,10 @@ impl MasteryFacts {
             || !valid_paths(&self.pending)
             || !valid_installed(&self.incarnon_installed)
             || self
+                .zaw
+                .as_ref()
+                .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
+            || self
                 .foundry
                 .as_ref()
                 .is_some_and(|evidence| !valid_foundry(evidence))
@@ -119,6 +127,7 @@ impl MasteryFacts {
             coverage: &self.coverage,
             foundry: self.foundry.as_deref(),
             incarnon_installed: &self.incarnon_installed,
+            zaw: self.zaw.as_ref(),
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -137,6 +146,10 @@ impl MasteryFacts {
             || !valid_paths(&snapshot.pending)
             || !valid_installed(&snapshot.incarnon_installed)
             || snapshot
+                .zaw
+                .as_ref()
+                .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
+            || snapshot
                 .foundry
                 .as_ref()
                 .is_some_and(|evidence| !valid_foundry(evidence))
@@ -152,6 +165,7 @@ impl MasteryFacts {
             coverage: snapshot.coverage,
             foundry: snapshot.foundry.map(Arc::new),
             incarnon_installed: snapshot.incarnon_installed,
+            zaw: snapshot.zaw,
         })
     }
 }
@@ -187,6 +201,7 @@ mod tests {
             },
             foundry: None,
             incarnon_installed: [WEAPON.to_owned()].into(),
+            zaw: None,
         };
         let encoded = facts.encode_snapshot().expect("encoded");
         let restored = MasteryFacts::decode_snapshot(&encoded).expect("decoded");

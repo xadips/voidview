@@ -29,7 +29,7 @@ pub use authorization::AuthorizationScanner;
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ChecklistClassification, ComponentKind,
     DucatTable, EquipmentGroup, PrimaryWeaponSubtype, Recipe, RecipeComponent, RewardCatalogEntry,
-    holding_matches_reward, reward_name_matches,
+    canonical_zaw_strike, holding_matches_reward, reward_name_matches,
 };
 pub use catalog_cache::{
     CatalogCache, CatalogCacheError, CatalogLoad, CatalogLoadSource, RelicCatalogCache,

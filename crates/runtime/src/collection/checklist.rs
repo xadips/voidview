@@ -79,6 +79,11 @@ impl CollectionState {
         }
         let verified = self.checklist_data_available();
         for row in &mut union {
+            let zaw = warframe_acquisition::canonical_zaw_strike(row.catalog_path())
+                .map(|path| facts.and_then(|facts| facts.zaw_count(&path)));
+            if let Some(count) = zaw {
+                row.quantity = count.map_or(0, |(quantity, _)| quantity);
+            }
             let metadata = self
                 .catalog
                 .as_ref()
@@ -94,6 +99,12 @@ impl CollectionState {
                 ChecklistOwnership::Unknown
             } else if row.quantity > 0 {
                 ChecklistOwnership::Owned
+            } else if let Some(count) = zaw {
+                if count.is_some_and(|(_, complete)| complete) {
+                    ChecklistOwnership::Unowned
+                } else {
+                    ChecklistOwnership::Unknown
+                }
             } else if facts.is_some_and(|facts| {
                 facts.checklist_absence_known(
                     row.catalog_path(),

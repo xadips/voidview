@@ -99,6 +99,12 @@ pub fn query(
         let Some(category) = meta.category() else {
             continue;
         };
+        let zaw =
+            warframe_acquisition::canonical_zaw_strike(path).map(|path| facts.zaw_count(&path));
+        let item_quantity = zaw.map_or_else(
+            || quantity(path),
+            |count| count.map_or(0, |(count, _)| count),
+        );
         let xp = facts.xp(path);
         let rank = (facts.xp_complete() || xp > 0)
             .then(|| mastery_rank(category, xp, meta.max_rank()))
@@ -124,13 +130,15 @@ pub fn query(
             total.saturating_add(facts.pending(path))
         });
         let foundry_complete = facts.pending_complete() && !recipes.is_empty();
-        let state = if quantity(path) > 0 && facts.xp_complete() {
+        let state = if item_quantity > 0 && facts.xp_complete() {
             State::ToLevel
-        } else if quantity(path) > 0 {
+        } else if item_quantity > 0 {
             State::OwnedUnknown
         } else if pending > 0 {
             State::InFoundry
-        } else if facts.checklist_absence_known(path, Some(category), meta.inventory_suit())
+        } else if zaw.is_some_and(|count| count.is_some_and(|(_, complete)| complete))
+            || (zaw.is_none()
+                && facts.checklist_absence_known(path, Some(category), meta.inventory_suit()))
             || catalog
                 .inventory_weapon_section(path)
                 .is_some_and(|section| facts.weapon_absence_known(section))
@@ -170,7 +178,7 @@ pub fn query(
             rank,
             rank_complete: facts.xp_complete(),
             max_rank: meta.max_rank(),
-            rank_cap: (meta.max_rank() == 40 && quantity(path) > 0)
+            rank_cap: (meta.max_rank() == 40 && item_quantity > 0)
                 .then(|| facts.rank_cap(path))
                 .flatten(),
             remaining: rank.map(|rank| {
