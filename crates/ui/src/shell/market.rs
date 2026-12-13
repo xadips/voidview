@@ -176,10 +176,8 @@ impl State {
         if ui.get_page() != Page::Market.index() as i32 {
             return;
         }
-        if !ui.get_market_show_orders() {
-            self.runtime
-                .dispatch(runtime::selling::SellingIntent::EnsureListings);
-        }
+        self.runtime
+            .dispatch(runtime::selling::SellingIntent::EnsureListings);
         self.refresh(ui, &[]);
     }
 

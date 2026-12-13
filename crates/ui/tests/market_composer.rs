@@ -1184,24 +1184,35 @@ fn compare_and_inline_edit_update_the_existing_set_price() {
     assert!(exists(ui, "Update order"));
     assert!(!exists(ui, "Post order"));
     assert!(exists(ui, "Sell · 2 listed · Hidden"));
-    assert!(!ui.get_public_listings_can_post());
+    assert!(exists(ui, "Order quantity"));
+    assert_eq!(ui.get_public_listings_quantity(), "2");
+    assert!(ui.get_public_listings_can_post());
     assert!(ui.get_public_listings_order_message().is_empty());
+    click(ui, "Update listing");
     ui.invoke_public_listings_post();
+    retype(ui, "Order price", "028");
+    retype(ui, "Order quantity", "02");
+    assert!(ui.get_public_listings_can_post());
+    press(ui, Key::Return);
     assert!(ui.get_public_listings_open());
     assert!(ui.get_public_listings_order_result().is_empty());
     assert!(!ui.get_public_listings_order_pending());
+    assert!(fixture.patches.lock().unwrap().is_empty());
+    retype(ui, "Order price", "0");
+    assert!(!ui.get_public_listings_can_post());
+    press(ui, Key::Return);
     assert!(fixture.patches.lock().unwrap().is_empty());
     retype(ui, "Order price", "24");
     fixture
         .reject
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    click(ui, "Update price");
+    click(ui, "Update listing");
     wait(&shell, || !ui.get_public_listings_order_pending());
     assert!(ui.get_public_listings_open());
     assert_eq!(ui.get_public_listings_price(), "24");
     assert!(ui.get_public_listings_order_result().contains("limiting"));
     let gate = fixture.gate.close();
-    click(ui, "Update price");
+    click(ui, "Update listing");
     assert!(ui.get_public_listings_order_pending());
     assert!(ui.get_public_listings_open());
     drop(gate);
@@ -1235,8 +1246,9 @@ fn compare_and_inline_edit_update_the_existing_set_price() {
     ui.invoke_public_listings_compare(buy_id.into());
     assert_eq!(ui.get_public_listings_price(), "31");
     assert!(exists(ui, "Buy · 3 listed · Visible"));
+    assert!(!exists(ui, "Order quantity"));
     retype(ui, "Order price", "30");
-    click(ui, "Update price");
+    press(ui, Key::Return);
     wait(&shell, || !ui.get_public_listings_open());
     assert_eq!(
         fixture.patches.lock().unwrap().last().unwrap(),

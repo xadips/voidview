@@ -44,9 +44,72 @@ pub(in crate::shell) struct Composer {
 
 /// What a post would do, decided before any number is read.
 enum Plan {
-    Edit { order_id: String, old_platinum: u32 },
-    Buy { item: MarketItemOption },
-    Sell { row_id: String, limit: (u32, u32) },
+    Edit {
+        order_id: String,
+        old_platinum: u32,
+        old_quantity: u32,
+        current_quantity: u32,
+        lot: u32,
+        buy: bool,
+    },
+    Buy {
+        item: MarketItemOption,
+    },
+    Sell {
+        row_id: String,
+        limit: (u32, u32),
+    },
+}
+
+impl Plan {
+    fn edit_intent(
+        &self,
+        price: Option<u32>,
+        quantity: Option<u32>,
+    ) -> Result<Option<MarketIntent>, String> {
+        let Self::Edit {
+            order_id,
+            old_platinum,
+            old_quantity,
+            current_quantity,
+            lot,
+            buy,
+        } = self
+        else {
+            unreachable!("edit_intent requires an edit plan");
+        };
+        let platinum = price.ok_or_else(|| format!("Price must be 1–{MAX_ORDER_PLATINUM}."))?;
+        let quantity = if *buy {
+            *old_quantity
+        } else {
+            quantity.ok_or_else(|| format!("Quantity must be 1–{MAX_ORDER_QUANTITY}."))?
+        };
+        if !*buy && !quantity.is_multiple_of(*lot) {
+            return Err(format!(
+                "Quantity must be a multiple of the {lot}-unit lot."
+            ));
+        }
+        if platinum == *old_platinum && quantity == *old_quantity {
+            return Ok(None);
+        }
+        let intent = if *buy || quantity == *old_quantity {
+            MarketIntent::SetOrderPrice {
+                order_id: order_id.clone(),
+                old_platinum: *old_platinum,
+                platinum,
+            }
+        } else {
+            if current_quantity != old_quantity {
+                return Err("Order terms changed. Reopen Compare to update the order.".into());
+            }
+            MarketIntent::UpdateOrder {
+                order_id: order_id.clone(),
+                platinum,
+                quantity,
+            }
+        };
+        Ok(Some(intent))
+    }
 }
 
 /// A listing's whisper: the message a player pastes into the game chat.
@@ -274,6 +337,10 @@ impl State {
             return Ok(Plan::Edit {
                 order_id: original.order_id.clone(),
                 old_platinum: original.platinum,
+                old_quantity: original.quantity,
+                current_quantity: current.quantity,
+                lot: original.per_trade.max(1),
+                buy: original.side == runtime::market::OrderSide::Buy,
             });
         }
         let key = &inspection.key;
@@ -366,8 +433,14 @@ impl State {
                 "Sell"
             };
             let visibility = if row.visible { "Visible" } else { "Hidden" };
+            let owned = row.display_owned.map_or_else(String::new, |count| {
+                format!(
+                    " · {count} owned{}",
+                    if row.owned_saved { " (saved)" } else { "" }
+                )
+            });
             ui.set_public_listings_edit_context(
-                format!("{side} · {} listed · {visibility}", row.quantity).into(),
+                format!("{side} · {} listed · {visibility}{owned}", row.quantity).into(),
             );
         }
         ui.set_public_listings_price_label(
@@ -443,13 +516,10 @@ impl State {
         match self.plan(slices, composer, inspection) {
             Err(reason) => (false, reason),
             Ok(plan) => match (&plan, price, quantity) {
-                (Plan::Edit { old_platinum, .. }, Some(price), _) if price != *old_platinum => {
-                    (true, String::new())
-                }
-                (Plan::Edit { .. }, Some(_), _) => (false, String::new()),
-                (Plan::Edit { .. }, None, _) => {
-                    (false, format!("Price must be 1–{MAX_ORDER_PLATINUM}."))
-                }
+                (Plan::Edit { .. }, _, _) => match plan.edit_intent(price, quantity) {
+                    Ok(_) => (true, String::new()),
+                    Err(reason) => (false, reason),
+                },
                 (Plan::Sell { limit, .. }, _, _) => match check_publish(*limit, price, quantity) {
                     Ok(_) => (true, String::new()),
                     Err(issue @ PublishIssue::Adjusted(_)) => (true, issue.message()),
@@ -563,30 +633,25 @@ impl State {
                 "Want to Sell"
             };
             let plan = self.plan(&slices, &composer, inspection);
-            if matches!(&plan, Ok(Plan::Edit { old_platinum, .. }) if price == Some(*old_platinum))
+            if let Ok(plan @ Plan::Edit { .. }) = &plan
+                && matches!(plan.edit_intent(price, quantity), Ok(None))
             {
                 return;
             }
-            plan.and_then(|plan| match plan {
-                Plan::Edit {
-                    order_id,
-                    old_platinum,
-                } => {
-                    let platinum =
-                        price.ok_or_else(|| format!("Price must be 1–{MAX_ORDER_PLATINUM}."))?;
+            plan.and_then(|plan| match &plan {
+                Plan::Edit { .. } => {
+                    let intent = plan
+                        .edit_intent(price, quantity)?
+                        .expect("unchanged edits return early");
                     Ok((
-                        MarketIntent::SetOrderPrice {
-                            order_id,
-                            old_platinum,
-                            platinum,
-                        },
-                        platinum,
+                        intent,
+                        price.expect("validated price"),
                         quantity.unwrap_or(1),
                     ))
                 }
-                Plan::Sell { row_id, limit } => match check_publish(limit, price, quantity) {
+                Plan::Sell { row_id, limit } => match check_publish(*limit, price, quantity) {
                     Ok((platinum, quantity)) => Ok((
-                        publish_intent(&slices, row_id, platinum, quantity, visible),
+                        publish_intent(&slices, row_id.clone(), platinum, quantity, visible),
                         platinum,
                         quantity,
                     )),
@@ -625,7 +690,7 @@ impl State {
             .map(|(intent, platinum, quantity)| {
                 let units = if quantity == 1 { "unit" } else { "units" };
                 let summary = if inspection.edit_order.is_some() {
-                    format!("Updated price for {} to {platinum}p.", inspection.name)
+                    format!("Updated listing for {}.", inspection.name)
                 } else {
                     format!(
                         "Posted {side}: {} · {platinum}p × {quantity} {units} · {}.",
@@ -676,10 +741,20 @@ impl State {
                 }
             }
         };
+        let editing = same_composer
+            && self
+                .public_listings
+                .borrow()
+                .as_ref()
+                .is_some_and(|inspection| inspection.edit_order.is_some());
         let text = match outcome {
             Outcome::Failed(IntentError::Backend(BackendError::Refused(reason)))
             | Outcome::Failed(IntentError::Denied(reason)) => {
-                format!("Order not posted: {reason}.")
+                if editing {
+                    format!("Update failed: {reason}.")
+                } else {
+                    format!("Order not posted: {reason}.")
+                }
             }
             Outcome::Failed(error) if super::super::selling::publish_outcome_uncertain(error) => {
                 self.mark_publish_uncertain();

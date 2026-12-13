@@ -292,22 +292,38 @@ export component MarketListingsPanel inherits Rectangle {
                             text: root.edit-context; tint: Tokens.platinum-dim;
                             wrap: true; accessible-role: text; accessible-label: self.text;
                         }
-                        VerticalLayout {
-                            spacing: 3px;
-                            Label { text: root.price-label; tint: Tokens.platinum-dim; accessible-role: none; }
-                            edit-price := LineEdit {
-                                text <=> root.price;
-                                accessible-label: "Order price";
-                                input-type: InputType.number;
-                                enabled: !root.order-pending;
-                                edited(_) => { root.fields-edited(); }
+                        HorizontalLayout {
+                            spacing: Tokens.tight;
+                            VerticalLayout {
+                                spacing: 3px; horizontal-stretch: 1;
+                                Label { text: root.price-label; tint: Tokens.platinum-dim; accessible-role: none; }
+                                edit-price := LineEdit {
+                                    text <=> root.price;
+                                    accessible-label: "Order price";
+                                    input-type: InputType.number;
+                                    enabled: !root.order-pending;
+                                    edited(_) => { root.fields-edited(); }
+                                    accepted => { if root.can-post && !root.order-pending { root.post(); } }
+                                }
+                            }
+                            if !root.order-buy: VerticalLayout {
+                                spacing: 3px; horizontal-stretch: 1;
+                                Label { text: "Quantity"; tint: Tokens.platinum-dim; accessible-role: none; }
+                                LineEdit {
+                                    text <=> root.quantity;
+                                    accessible-label: "Order quantity";
+                                    input-type: InputType.number;
+                                    enabled: !root.order-pending;
+                                    edited(_) => { root.fields-edited(); }
+                                    accepted => { if root.can-post && !root.order-pending { root.post(); } }
+                                }
                             }
                         }
                         Rectangle {
                             height: 32px;
                             update := Stamp {
                                 width: parent.width; height: parent.height;
-                                text: ""; accessible-label: "Update price";
+                                text: ""; accessible-label: "Update listing";
                                 enabled: root.can-post && !root.order-pending;
                                 background: !self.enabled ? Tokens.raised : self.hovered ? Tokens.gold.brighter(0.18) : Tokens.gold;
                                 border-color: self.has-focus ? Tokens.platinum : Tokens.rule-control;
@@ -315,7 +331,7 @@ export component MarketListingsPanel inherits Rectangle {
                             }
                             Label {
                                 width: parent.width; height: parent.height;
-                                text: root.order-pending ? "Updating…" : "Update price";
+                                text: root.order-pending ? "Updating…" : "Update listing";
                                 font-family: ReadingType.sans; font-size: ReadingType.label-size;
                                 font-weight: 700; tint: update.enabled ? Tokens.on-accent : Tokens.platinum-deep;
                                 h-align: center; v-align: center; accessible-role: none;
