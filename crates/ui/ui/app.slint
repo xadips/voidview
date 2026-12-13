@@ -145,11 +145,11 @@ export component MainWindow inherits Window {
     in-out property <[string]> timer-reminders;
     pure callback timer-reminder-armed([string], string) -> bool;
     callback toggle-timer-event(string);
-    in-out property <bool> arbitration-reminder-active;
+    in-out property <[string]> arbitration-reminders;
     in-out property <bool> reminder-available;
     in-out property <bool> native-notification-available;
     in-out property <string> reminder-message;
-    callback toggle-arbitration-reminder();
+    callback toggle-arbitration-reminder(string);
     callback reminder-notification(string);
     in property <bool> setup-can-confirm;
     in property <string> setup-review;
@@ -867,9 +867,10 @@ export component MainWindow inherits Window {
                         status: root.arbitrations-status; schedule-available: root.arbitrations-schedule-available; search-text <=> root.arbitrations-search-text; search-hint: root.arbitrations-search-hint;
                         current: root.arbitrations-current; current-tier: root.arbitrations-current-tier; countdown: root.arbitrations-countdown;
                         next-rotation: root.arbitrations-next; next-tier: root.arbitrations-next-tier;
-                        reminder-active: root.arbitration-reminder-active; reminder-available: root.reminder-available;
+                        reminders: root.arbitration-reminders; reminder-available: root.reminder-available;
+                        reminder-armed(identities, identity) => { return root.timer-reminder-armed(identities, identity); }
                         next-identity: root.arbitrations-next-identity;
-                        toggle-reminder => { root.toggle-arbitration-reminder(); }
+                        toggle-reminder(identity) => { root.toggle-arbitration-reminder(identity); }
                         tier: root.arbitrations-tier; tier-known: root.arbitrations-tier-known; upcoming: root.arbitrations-upcoming; past: root.arbitrations-past;
                         upcoming-page: root.arbitrations-upcoming-page; past-page: root.arbitrations-past-page;
                         upcoming-previous: root.arbitrations-upcoming-previous; upcoming-next: root.arbitrations-upcoming-next;

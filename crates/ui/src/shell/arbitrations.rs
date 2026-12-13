@@ -212,6 +212,7 @@ fn page(
         .skip(*page * PAGE_SIZE)
         .take(PAGE_SIZE)
         .map(|rotation| ArbitrationRow {
+            identity: rotation_identity(rotation).into(),
             time: utc(rotation.start).into(),
             node: node_label(&rotation.node).into(),
             tier: tier_for(tiers, &rotation.node).into(),

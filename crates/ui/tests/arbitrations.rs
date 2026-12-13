@@ -128,35 +128,36 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     assert!(ui.get_arbitrations_next().contains("UnknownA"));
     assert_eq!(ui.get_arbitrations_next_tier(), "Unrated");
     let displayed_next = ui.get_arbitrations_next_identity();
-    assert_eq!(
-        displayed_next.as_str(),
-        format!("{}|UnknownA", now.div_euclid(HOUR) * HOUR + HOUR)
-    );
-    ui.set_arbitrations_next_identity(format!("{}|UnknownA", now.div_euclid(HOUR) * HOUR).into());
-    ui.invoke_toggle_arbitration_reminder();
+    let rows = ui.get_arbitrations_upcoming();
+    let later = rows.row_data(1).unwrap().identity;
+    assert_eq!(rows.row_data(0).unwrap().identity, displayed_next);
+    let stale = format!("{}|UnknownA", now.div_euclid(HOUR) * HOUR);
+    ui.invoke_toggle_arbitration_reminder(stale.into());
+    assert_eq!(ui.get_arbitration_reminders().row_count(), 0);
+    assert!(ui.get_reminder_message().contains("Arbitration changed"));
+    ui.invoke_toggle_arbitration_reminder(displayed_next.clone());
+    ui.invoke_toggle_arbitration_reminder(later.clone());
+    assert_eq!(ui.get_arbitration_reminders().row_count(), 2);
     assert!(
-        !ui.get_arbitration_reminder_active(),
-        "an old displayed rotation must not arm a later reminder"
+        ElementHandle::find_by_accessible_label(ui, "Cancel next Arbitration reminder")
+            .next()
+            .is_some()
+    );
+    let later_label = format!(
+        "Cancel Arbitration at {}, {} reminder",
+        rows.row_data(1).unwrap().node,
+        rows.row_data(1).unwrap().time
     );
     assert!(
-        ui.get_reminder_message()
-            .contains("next Arbitration changed")
+        ElementHandle::find_by_accessible_label(ui, &later_label)
+            .next()
+            .is_some()
     );
-    ui.set_arbitrations_next_identity(displayed_next);
-    ui.invoke_toggle_arbitration_reminder();
-    assert!(ui.get_arbitration_reminder_active());
-    ui.set_arbitrations_next_identity("".into());
-    let cancel = ElementHandle::find_by_accessible_label(ui, "Cancel next Arbitration reminder")
-        .next()
-        .unwrap();
-    assert_eq!(cancel.accessible_enabled(), Some(true));
-    ui.invoke_toggle_arbitration_reminder();
-    assert!(!ui.get_arbitration_reminder_active());
-    ui.invoke_toggle_arbitration_reminder();
-    assert!(
-        !ui.get_arbitration_reminder_active(),
-        "missing displayed schedule must not arm a reminder"
-    );
+    ui.invoke_toggle_arbitration_reminder(displayed_next);
+    assert_eq!(ui.get_arbitration_reminders().row_count(), 1);
+    assert_eq!(ui.get_arbitration_reminders().row_data(0).unwrap(), later);
+    ui.invoke_toggle_arbitration_reminder(later);
+    assert_eq!(ui.get_arbitration_reminders().row_count(), 0);
     assert!(!ui.get_arbitrations_current().contains("Unrated"));
     assert_eq!(
         ui.get_arbitrations_upcoming().row_data(0).unwrap().tier,
@@ -355,11 +356,13 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
             time: "Tomorrow".into(),
             node: "Upcoming fixture".into(),
             tier: "A".into(),
+            ..Default::default()
         },
         ui::ArbitrationRow {
             time: "Later".into(),
             node: "Unrated fixture".into(),
             tier: "Unrated".into(),
+            ..Default::default()
         },
     ])));
     ui.set_arbitrations_past(ModelRc::new(VecModel::from(vec![
@@ -367,11 +370,13 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
             time: "Yesterday".into(),
             node: "Past fixture".into(),
             tier: "D".into(),
+            ..Default::default()
         },
         ui::ArbitrationRow {
             time: "Earlier".into(),
             node: "Unknown fixture".into(),
             tier: "Tier unknown".into(),
+            ..Default::default()
         },
     ])));
     ui.set_arbitrations_next_tier("".into());
@@ -463,6 +468,7 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
             time: format!("2026-11-29 {:02}:00 UTC", hour + 8).into(),
             node: long_mission.into(),
             tier: "Unrated".into(),
+            ..Default::default()
         })
         .collect();
     ui.set_arbitrations_upcoming(ModelRc::new(VecModel::from(wide_rows.clone())));
@@ -552,6 +558,7 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
         time: "2026-12-15 18:00 UTC".into(),
         node: "Only future hit".into(),
         tier: "A".into(),
+        ..Default::default()
     }])));
     ui.set_arbitrations_past(ModelRc::new(VecModel::from(Vec::new())));
     ui.set_arbitrations_upcoming_page("1 rotation · page 1 of 1".into());

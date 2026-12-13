@@ -15,35 +15,7 @@ struct Reminder {
 #[derive(Default)]
 pub(super) struct Reminders {
     timers: Vec<Reminder>,
-    arbitration: Option<Reminder>,
-}
-
-impl Reminders {
-    fn toggle(slot: &mut Option<Reminder>, candidate: Option<Reminder>, now: i64) {
-        if *slot == candidate && slot.is_some() {
-            *slot = None;
-        } else {
-            *slot = candidate.filter(|target| target.due_ms > now);
-        }
-    }
-
-    fn advance(
-        slot: &mut Option<Reminder>,
-        current: Option<&Reminder>,
-        now: i64,
-    ) -> Option<String> {
-        let target = slot.as_ref()?;
-        if now < target.due_ms {
-            if current != Some(target) {
-                *slot = None;
-            }
-            return None;
-        }
-        // Avoid surprising notifications after a suspended machine resumes much later.
-        let message = (now - target.due_ms <= 60_000).then(|| target.label.clone());
-        *slot = None;
-        message
-    }
+    arbitrations: Vec<Reminder>,
 }
 
 fn now_ms() -> i64 {
@@ -79,14 +51,32 @@ fn toggle_timer(reminders: &mut Reminders, target: Reminder) {
     }
 }
 
-fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
-    let snapshot = state.runtime.snapshot();
-    let schedule = snapshot.slices.arbitrations.schedule.as_ref()?;
-    let rotation = super::arbitrations::next_rotation(schedule, now.div_euclid(1_000))?;
+fn matching_rotation<'a>(
+    schedule: &'a runtime::arbitrations::Schedule,
+    identity: &str,
+) -> Option<&'a runtime::arbitrations::Rotation> {
+    let (start, node) = identity.split_once('|')?;
+    let start = start.parse::<i64>().ok()?;
+    let index = schedule
+        .rotations
+        .binary_search_by_key(&start, |rotation| rotation.start)
+        .ok()?;
+    let rotation = &schedule.rotations[index];
+    (rotation.node == node).then_some(rotation)
+}
+
+fn arbitration_target(
+    schedule: &runtime::arbitrations::Schedule,
+    identity: &str,
+) -> Option<Reminder> {
+    let rotation = matching_rotation(schedule, identity)?;
+    if super::arbitrations::rotation_identity(rotation) != identity {
+        return None;
+    }
     let node = runtime::worldstate::data::names::node_info(&rotation.node)
         .map_or_else(|| rotation.node.clone(), |info| info.value.clone());
     Some(Reminder {
-        identity: super::arbitrations::rotation_identity(rotation),
+        identity: identity.to_owned(),
         due_ms: rotation.start.saturating_mul(1_000),
         label: format!("Arbitration started at {node}"),
     })
@@ -112,7 +102,23 @@ fn update_ui(state: &State) {
                     .collect::<Vec<_>>(),
             )));
         }
-        ui.set_arbitration_reminder_active(reminders.arbitration.is_some());
+        if !ui
+            .get_arbitration_reminders()
+            .iter()
+            .map(|value| value.to_string())
+            .eq(reminders
+                .arbitrations
+                .iter()
+                .map(|target| target.identity.clone()))
+        {
+            ui.set_arbitration_reminders(slint::ModelRc::new(slint::VecModel::from(
+                reminders
+                    .arbitrations
+                    .iter()
+                    .map(|target| target.identity.clone().into())
+                    .collect::<Vec<_>>(),
+            )));
+        }
     }
 }
 
@@ -145,30 +151,31 @@ pub(super) fn wire(state: &Rc<State>) {
         }
     });
     let weak = Rc::downgrade(state);
-    ui.on_toggle_arbitration_reminder(move || {
+    ui.on_toggle_arbitration_reminder(move |identity| {
         if let Some(state) = weak.upgrade() {
             let now = now_ms();
             let mut reminders = state.reminders.borrow_mut();
-            if reminders.arbitration.is_some() {
-                reminders.arbitration = None;
-            } else {
-                let displayed = state
-                    .ui
-                    .upgrade()
-                    .map(|ui| ui.get_arbitrations_next_identity());
-                let target = arbitration_target(&state, now).filter(|target| {
-                    displayed
-                        .as_ref()
-                        .is_some_and(|identity| identity.as_str() == target.identity)
-                });
-                if target.is_none()
-                    && let Some(ui) = state.ui.upgrade()
-                {
-                    ui.set_reminder_message(
-                        "The next Arbitration changed. Check the new rotation.".into(),
-                    );
-                }
-                Reminders::toggle(&mut reminders.arbitration, target, now);
+            if let Some(index) = reminders
+                .arbitrations
+                .iter()
+                .position(|target| target.identity == identity.as_str())
+            {
+                reminders.arbitrations.remove(index);
+            } else if let Some(target) = state
+                .runtime
+                .snapshot()
+                .slices
+                .arbitrations
+                .schedule
+                .as_deref()
+                .and_then(|schedule| arbitration_target(schedule, identity.as_str()))
+                .filter(|target| target.due_ms > now)
+            {
+                reminders.arbitrations.push(target);
+            } else if let Some(ui) = state.ui.upgrade() {
+                ui.set_reminder_message(
+                    "The Arbitration changed. Check its current schedule.".into(),
+                );
             }
             drop(reminders);
             update_ui(&state);
@@ -199,10 +206,36 @@ fn advance_timers(
     (messages, changed)
 }
 
+fn advance_arbitrations(
+    reminders: &mut Reminders,
+    schedule: Option<&runtime::arbitrations::Schedule>,
+    now: i64,
+) -> (Vec<String>, bool) {
+    let mut messages = Vec::new();
+    let mut changed = false;
+    reminders.arbitrations.retain(|target| {
+        if schedule
+            .and_then(|schedule| matching_rotation(schedule, &target.identity))
+            .is_none_or(|rotation| rotation.start.saturating_mul(1_000) != target.due_ms)
+        {
+            changed = true;
+            false
+        } else if now >= target.due_ms {
+            if now - target.due_ms <= 60_000 {
+                messages.push(target.label.clone());
+            }
+            false
+        } else {
+            true
+        }
+    });
+    (messages, changed)
+}
+
 pub(super) fn tick(state: &State) {
     let now = now_ms();
     let reminders = state.reminders.borrow();
-    if reminders.timers.is_empty() && reminders.arbitration.is_none() {
+    if reminders.timers.is_empty() && reminders.arbitrations.is_empty() {
         return;
     }
     let snapshot = state.runtime.snapshot();
@@ -211,21 +244,13 @@ pub(super) fn tick(state: &State) {
         &snapshot.slices.arbitrations,
         now,
     );
-    let arbitration = reminders
-        .arbitration
-        .as_ref()
-        .and_then(|_| arbitration_target(state, now));
-    let arbitration_changed = reminders
-        .arbitration
-        .as_ref()
-        .is_some_and(|target| now < target.due_ms && arbitration.as_ref() != Some(target));
+    let schedule = snapshot.slices.arbitrations.schedule.as_deref();
     drop(reminders);
     let mut reminders = state.reminders.borrow_mut();
     let (mut messages, timer_changed) = advance_timers(&mut reminders, &changes, now);
-    if let Some(message) = Reminders::advance(&mut reminders.arbitration, arbitration.as_ref(), now)
-    {
-        messages.push(message);
-    }
+    let (arbitration_messages, arbitration_changed) =
+        advance_arbitrations(&mut reminders, schedule, now);
+    messages.extend(arbitration_messages);
     drop(reminders);
     if let Some(ui) = state.ui.upgrade() {
         if timer_changed || arbitration_changed {
@@ -295,29 +320,6 @@ pub(super) fn whisper(
 mod tests {
     use super::*;
 
-    fn event() -> Reminder {
-        Reminder {
-            identity: "one".into(),
-            due_ms: 10_000,
-            label: "Event starts".into(),
-        }
-    }
-
-    #[test]
-    fn toggles_cancels_and_fires_once() {
-        let mut slot = None;
-        Reminders::toggle(&mut slot, Some(event()), 5_000);
-        assert_eq!(Reminders::advance(&mut slot, Some(&event()), 9_999), None);
-        assert_eq!(
-            Reminders::advance(&mut slot, None, 10_000),
-            Some("Event starts".into())
-        );
-        assert_eq!(Reminders::advance(&mut slot, None, 10_001), None);
-        Reminders::toggle(&mut slot, Some(event()), 5_000);
-        Reminders::toggle(&mut slot, Some(event()), 5_000);
-        assert!(slot.is_none());
-    }
-
     #[test]
     fn independent_cycle_reminders_cancel_and_deliver_once() {
         let now = 1_794_941_225_000;
@@ -363,14 +365,45 @@ mod tests {
         );
         assert!(advance_timers(&mut reminders, &[], due).0.is_empty());
     }
-
     #[test]
-    fn discards_changed_and_stale_events() {
-        let mut slot = Some(event());
-        assert_eq!(Reminders::advance(&mut slot, None, 5_000), None);
-        assert!(slot.is_none());
-        slot = Some(event());
-        assert_eq!(Reminders::advance(&mut slot, None, 70_001), None);
-        assert!(slot.is_none());
+    fn arbitration_reminders_advance_independently_and_reject_schedule_changes() {
+        use runtime::arbitrations::{Rotation, Schedule};
+        let schedule = Schedule {
+            rotations: vec![
+                Rotation {
+                    start: 10,
+                    node: "One".into(),
+                },
+                Rotation {
+                    start: 20,
+                    node: "Two".into(),
+                },
+                Rotation {
+                    start: 30,
+                    node: "Three".into(),
+                },
+            ],
+            source: "fixture".into(),
+        };
+        let mut reminders = Reminders::default();
+        reminders.arbitrations = ["10|One", "20|Two", "30|Three"]
+            .into_iter()
+            .map(|id| arbitration_target(&schedule, id).unwrap())
+            .collect();
+        assert!(arbitration_target(&schedule, "20|Wrong").is_none());
+        let (messages, changed) = advance_arbitrations(&mut reminders, Some(&schedule), 10_000);
+        assert!(!changed);
+        assert_eq!(messages, ["Arbitration started at One"]);
+        assert_eq!(reminders.arbitrations.len(), 2);
+        let mut updated = schedule.clone();
+        updated.rotations[1].node = "Changed".into();
+        let (messages, changed) = advance_arbitrations(&mut reminders, Some(&updated), 20_000);
+        assert!(messages.is_empty());
+        assert!(changed);
+        assert_eq!(reminders.arbitrations.len(), 1);
+        let (messages, changed) = advance_arbitrations(&mut reminders, Some(&updated), 100_001);
+        assert!(messages.is_empty());
+        assert!(!changed);
+        assert!(reminders.arbitrations.is_empty());
     }
 }

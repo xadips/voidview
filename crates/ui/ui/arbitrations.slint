@@ -39,6 +39,10 @@ component ScheduleColumn inherits Rectangle {
     in property <bool> previous;
     in property <bool> next;
     in property <string> empty-message;
+    in property <bool> reminders-available;
+    in property <[string]> reminders;
+    pure callback reminder-armed([string], string) -> bool;
+    callback toggle-reminder(string);
     callback change(int);
     min-width: 0px;
     preferred-width: 0px;
@@ -98,6 +102,12 @@ component ScheduleColumn inherits Rectangle {
                     Label { text: row.node; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
                     Label { text: row.time; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
                 }
+                if root.reminders-available && row.identity != "": ReminderBell {
+                    armed: root.reminder-armed(root.reminders, row.identity);
+                    event-label: "Arbitration at " + row.node + ", " + row.time;
+                    cross-axis-self-alignment: center;
+                    clicked => { root.toggle-reminder(row.identity); }
+                }
             }
         }
         Rectangle { vertical-stretch: 1; }
@@ -114,9 +124,10 @@ export component ArbitrationsPage inherits Rectangle {
     in property <string> next-identity;
     in property <string> next-tier;
     in property <string> countdown;
-    in property <bool> reminder-active;
+    in property <[string]> reminders;
     in property <bool> reminder-available;
-    callback toggle-reminder();
+    pure callback reminder-armed([string], string) -> bool;
+    callback toggle-reminder(string);
     in property <int> tier;
     in property <bool> tier-known;
     in property <[ArbitrationRow]> upcoming;
@@ -183,10 +194,10 @@ export component ArbitrationsPage inherits Rectangle {
                         spacing: Tokens.tight;
                         if root.next-tier != "": TierBadge { tier: root.next-tier; }
                         Label { text: root.next-rotation; font-family: ReadingType.sans; font-size: ReadingType.body-size; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: self.text; }
-                        if root.reminder-active || (root.reminder-available && root.next-identity != ""): ReminderBell {
-                            armed: root.reminder-active;
+                        if root.reminder-available && root.next-identity != "": ReminderBell {
+                            armed: root.reminder-armed(root.reminders, root.next-identity);
                             event-label: "next Arbitration";
-                            clicked => { root.toggle-reminder(); }
+                            clicked => { root.toggle-reminder(root.next-identity); }
                         }
                     }
                 }
@@ -271,6 +282,9 @@ export component ArbitrationsPage inherits Rectangle {
                     horizontal-stretch: 1; heading: "UPCOMING"; rows: root.upcoming; page: root.upcoming-page;
                     empty-message: !root.schedule-available ? "Schedule unavailable. Expand Source & Coverage for source status." : root.search-hint != "" ? root.search-hint : root.tier != 0 && !root.tier-known ? "Tier evidence is unavailable, so this filter cannot return matching rotations." : root.search-text != "" ? "No upcoming rotations match this search within published coverage." : root.tier != 0 ? "No upcoming rotations match the selected tiers." : "No upcoming rotations remain within published schedule coverage.";
                     previous: root.upcoming-previous; next: root.upcoming-next;
+                    reminders-available: root.reminder-available; reminders: root.reminders;
+                    reminder-armed(identities, identity) => { return root.reminder-armed(identities, identity); }
+                    toggle-reminder(identity) => { root.toggle-reminder(identity); }
                     change(delta) => { root.change-upcoming(delta); }
                 }
                 if root.history-open: ScheduleColumn {

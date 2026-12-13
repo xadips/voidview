@@ -124,11 +124,13 @@ fn dashboard_fixture_renders_at_minimum_and_wide_sizes() {
         time: "2026-11-22 20:00 UTC".into(),
         node: "Kappa (Sedna)".into(),
         tier: "S".into(),
+        ..Default::default()
     }])));
     ui.set_arbitrations_past(ModelRc::new(VecModel::from(vec![ui::ArbitrationRow {
         time: "2026-11-22 18:00 UTC".into(),
         node: "Ceres".into(),
         tier: "A".into(),
+        ..Default::default()
     }])));
     ui.show().unwrap();
     let weak = ui.as_weak();
