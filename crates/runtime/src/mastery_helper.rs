@@ -99,10 +99,7 @@ pub fn query(
         let Some(category) = meta.category() else {
             continue;
         };
-        let modular = (warframe_acquisition::canonical_zaw_strike(path).is_some()
-            || warframe_acquisition::is_kitgun_chamber(path)
-            || warframe_acquisition::is_amp_prism(path))
-        .then(|| facts.modular_weapon_count(path));
+        let modular = modular_count(facts, path);
         let item_quantity = modular.map_or_else(
             || quantity(path),
             |count| count.map_or(0, |(count, _)| count),
@@ -199,6 +196,11 @@ pub fn query(
         });
     }
     let mut rows = result.into_values().collect::<Vec<_>>();
+    sort_rows(&mut rows);
+    rows
+}
+
+fn sort_rows(rows: &mut [Row]) {
     rows.sort_by(|a, b| {
         let sort = |r: &Row| match r.estimate {
             Estimate::Complete(value) => (0, value),
@@ -207,7 +209,16 @@ pub fn query(
         };
         (sort(a), &a.name, &a.path).cmp(&(sort(b), &b.name, &b.path))
     });
-    rows
+}
+
+fn modular_count(
+    facts: &warframe_acquisition::MasteryFacts,
+    path: &str,
+) -> Option<Option<(u32, bool)>> {
+    (warframe_acquisition::canonical_zaw_strike(path).is_some()
+        || warframe_acquisition::is_kitgun_chamber(path)
+        || warframe_acquisition::is_amp_prism(path))
+    .then(|| facts.modular_weapon_count(path))
 }
 
 fn estimate_parts(components: &[MissingComponent]) -> Estimate {

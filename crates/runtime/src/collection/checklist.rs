@@ -35,16 +35,9 @@ impl CollectionState {
         } else {
             self.checklist_live_facts.as_ref()
         };
-        let same_catalog = match (&self.checklist.catalog, &self.catalog) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
-        let same_facts = match (&self.checklist.seen_facts, facts) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
+        let same_catalog =
+            crate::slices::same_arc(self.checklist.catalog.as_ref(), self.catalog.as_ref());
+        let same_facts = crate::slices::same_arc(self.checklist.seen_facts.as_ref(), facts);
         if same_catalog
             && same_facts
             && self.checklist.seen_verified == self.checklist_data_available()
@@ -131,21 +124,8 @@ impl CollectionState {
             } else {
                 ChecklistOwnership::Unknown
             };
-            row.checklist_mastery = match metadata {
-                Some(item) if !item.masterable() => ChecklistMastery::NotApplicable,
-                Some(item) if verified && item.max_rank() > 0 => match (facts, item.category()) {
-                    (Some(facts), Some(category)) => {
-                        match mastery_rank(category, facts.xp(row.catalog_path()), item.max_rank())
-                        {
-                            Some(rank) if rank >= item.max_rank() => ChecklistMastery::Mastered,
-                            Some(_) if facts.xp_complete() => ChecklistMastery::Unmastered,
-                            _ => ChecklistMastery::Unknown,
-                        }
-                    }
-                    _ => ChecklistMastery::Unknown,
-                },
-                _ => ChecklistMastery::Unknown,
-            };
+            row.checklist_mastery =
+                checklist_mastery(metadata, facts, verified, row.catalog_path());
             // The checklist's mastery sort must use the same current evidence as its badge.
             row.mastered = row.checklist_mastery == ChecklistMastery::Mastered;
         }
@@ -166,6 +146,28 @@ impl CollectionState {
         if self.query.catalogue {
             self.ordered = None;
         }
+    }
+}
+
+fn checklist_mastery(
+    metadata: Option<&warframe_acquisition::CatalogMetadata>,
+    facts: Option<&Arc<MasteryFacts>>,
+    verified: bool,
+    path: &str,
+) -> ChecklistMastery {
+    match metadata {
+        Some(item) if !item.masterable() => ChecklistMastery::NotApplicable,
+        Some(item) if verified && item.max_rank() > 0 => match (facts, item.category()) {
+            (Some(facts), Some(category)) => {
+                match mastery_rank(category, facts.xp(path), item.max_rank()) {
+                    Some(rank) if rank >= item.max_rank() => ChecklistMastery::Mastered,
+                    Some(_) if facts.xp_complete() => ChecklistMastery::Unmastered,
+                    _ => ChecklistMastery::Unknown,
+                }
+            }
+            _ => ChecklistMastery::Unknown,
+        },
+        _ => ChecklistMastery::Unknown,
     }
 }
 
