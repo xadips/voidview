@@ -18,14 +18,12 @@ $bundle = (Get-Item -LiteralPath $Archive).BaseName
 $stage = Join-Path $Work 'Update source staging'
 $source = Join-Path $stage $bundle
 $feed = Join-Path $Work 'Local update feed'
-$localData = Join-Path $Work 'Managed LocalAppData'
-$install = Join-Path $localData 'Programs/Voidview/app'
-$exe = Join-Path $install 'voidview.exe'
+$install = Join-Path $Work 'Shared downloads folder'
+$exe = Join-Path $install 'Voidview portable.exe'
 $notice = Join-Path $install 'NOTICE'
-$previous = Join-Path (Split-Path -Parent $install) 'app.previous'
-$previousNotice = Join-Path $previous 'NOTICE'
-$retiredFile = 'share/voidview/smoke-predecessor.txt'
-$profile = Join-Path $Work 'Managed Voidview profile'
+$neighbor = Join-Path $install 'voidview.exe'
+$extra = Join-Path $install 'personal file.txt'
+$profile = Join-Path $Work 'Existing Voidview profile'
 $rules = 'Voidview update smoke ' + [guid]::NewGuid().ToString()
 
 if (!(Test-Path -LiteralPath $UpdateHarness -PathType Leaf)) {
@@ -61,17 +59,13 @@ if ($bundle -eq $stableBundle) {
 
 Copy-Item -LiteralPath $source -Destination $install -Recurse
 Add-Content -LiteralPath $notice -Value 'Native update smoke predecessor'
-$previousNoticeHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash
-Set-Content -LiteralPath (Join-Path $install $retiredFile) -Value 'obsolete managed resource'
-$inventoryPath = Join-Path $install '.voidview-files.json'
-$inventory = Get-Content -Raw -LiteralPath $inventoryPath | ConvertFrom-Json
-$inventory.files = @($inventory.files + $retiredFile | Sort-Object)
-$inventory | ConvertTo-Json | Set-Content -LiteralPath $inventoryPath -Encoding utf8NoBOM
+$noticeHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash
+Set-Content -LiteralPath $neighbor -Value 'keep the same-name neighbor'
+Set-Content -LiteralPath $extra -Value 'keep this personal file'
 Copy-Item -LiteralPath $UpdateHarness -Destination $exe -Force
 $sentinel = Join-Path $profile 'existing-profile.txt'
 Set-Content -LiteralPath $sentinel -Value 'keep this profile'
 $env:VOIDVIEW_HOME = $profile
-$env:VOIDVIEW_TEST_WINDOWS_UPDATE_INSTALL = $exe
 $env:VOIDVIEW_TEST_WINDOWS_UPDATE_FEED = $feed
 try {
     $installedModel = Join-Path $install 'release-model-smoke.exe'
@@ -81,34 +75,30 @@ try {
     $deadline = (Get-Date).AddSeconds(60)
     do {
         Start-Sleep -Milliseconds 200
-        $restarted = Get-Process -Name voidview -ErrorAction SilentlyContinue |
+        $restarted = Get-Process -Name ([System.IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $exe } | Select-Object -First 1
     } until ($restarted -or (Get-Date) -ge $deadline)
-    if (!$restarted) { throw 'The managed app did not restart' }
+    if (!$restarted) { throw 'Voidview did not restart from the exact executable path' }
     try {
         $expectedHash = (Get-FileHash -LiteralPath (Join-Path $source 'voidview.exe') -Algorithm SHA256).Hash
         $installedHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-        $expectedNotice = (Get-FileHash -LiteralPath (Join-Path $source 'NOTICE') -Algorithm SHA256).Hash
         $installedNotice = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash
-        if ($installedHash -ne $expectedHash -or $installedNotice -ne $expectedNotice -or `
-            (Test-Path -LiteralPath (Join-Path $install $retiredFile))) {
-            throw 'The restarted process did not use the replacement bundle'
-        }
-        if ((Get-FileHash -LiteralPath $previousNotice -Algorithm SHA256).Hash -ne $previousNoticeHash -or `
-            !(Test-Path -LiteralPath (Join-Path $previous $retiredFile) -PathType Leaf)) {
-            throw 'The previous bundle was not preserved for recovery'
+        if ($installedHash -ne $expectedHash) { throw 'The running executable was not replaced' }
+        if ($installedNotice -ne $noticeHash -or (Get-Content -LiteralPath $neighbor) -ne 'keep the same-name neighbor' -or `
+            (Get-Content -LiteralPath $extra) -ne 'keep this personal file') {
+            throw 'The update changed another file in the install directory'
         }
         if ((Get-Content -LiteralPath $sentinel) -ne 'keep this profile') { throw 'The update changed the profile' }
 
         Copy-Item -LiteralPath $ModelHarness -Destination $installedModel
-        $env:VOIDVIEW_HOME = Join-Path $Work 'Managed update OCR profile'
+        $env:VOIDVIEW_HOME = Join-Path $Work 'Update OCR profile'
         $env:VOIDVIEW_RELEASE_MODEL_SMOKE = 'valid'
         & $installedModel --ignored --exact packaged_reward_model --nocapture
     } finally {
         if (!$restarted.HasExited) { Stop-Process -Id $restarted.Id -Force }
     }
 } finally {
-    Remove-Item Env:VOIDVIEW_HOME, Env:VOIDVIEW_TEST_WINDOWS_UPDATE_INSTALL, Env:VOIDVIEW_TEST_WINDOWS_UPDATE_FEED, `
+    Remove-Item Env:VOIDVIEW_HOME, Env:VOIDVIEW_TEST_WINDOWS_UPDATE_FEED, `
         Env:VOIDVIEW_RELEASE_MODEL_SMOKE -ErrorAction SilentlyContinue
     Get-NetFirewallRule -Group $rules -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 }

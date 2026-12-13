@@ -4,7 +4,7 @@
 mod update;
 
 #[test]
-#[ignore = "requires a managed Voidview installation and a local release feed"]
+#[ignore = "requires the copied running test executable and a local release feed"]
 fn install_full_update() {
     use std::env;
     use std::io::{BufRead, BufReader, Write};
@@ -17,14 +17,10 @@ fn install_full_update() {
     assert_eq!(feeds_with_fallback(DEFAULT_FEED).unwrap().len(), 2);
 
     let feed = PathBuf::from(env::var_os("VOIDVIEW_TEST_WINDOWS_UPDATE_FEED").expect("local feed"));
-    let exe =
-        PathBuf::from(env::var_os("VOIDVIEW_TEST_WINDOWS_UPDATE_INSTALL").expect("installed exe"));
+    let exe = env::current_exe().expect("running test executable");
     assert!(feed.is_absolute() && feed.is_dir() && exe.is_absolute());
-    let local = exe
-        .ancestors()
-        .nth(4)
-        .expect("temporary LocalAppData ancestor");
-    let install = Installation::at(&exe, local, "0.0.0").expect("managed install");
+    let state = tempfile::tempdir().unwrap();
+    let install = Installation::at(&exe, state.path(), "0.0.0").expect("running executable");
     // The feed is trusted only with a maintainer signature: sign it with a throwaway key.
     let manifest = std::fs::read(feed.join("windows-update.json")).unwrap();
     let described: serde_json::Value = serde_json::from_slice(&manifest).unwrap();

@@ -1,28 +1,22 @@
 use std::fs::{self, OpenOptions};
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use reqwest::{Url, blocking::Client};
-use self_update::{Release, ReleaseAsset, ReleaseSource, VersionStatus, backends::custom::Update};
+use reqwest::Url;
 use semver::Version;
+use sha2::{Digest, Sha256};
+use std::sync::{Arc, Mutex};
 
 #[path = "windows_bundle.rs"]
 mod bundle;
 #[path = "windows_http.rs"]
 mod http;
-use super::{Asset, CheckError, UpdateResult, WINDOWS, check_feed, fail, first_reachable};
-use bundle::{Backup, check_bundle, read_marker, verify_archive};
+use super::{CheckError, Checked, UpdateResult, WINDOWS, check_feed, fail, first_reachable};
+use bundle::verify_archive;
 
 const REPARSE_POINT: u32 = 0x400;
-
-struct Selected(Release);
-
-impl ReleaseSource for Selected {
-    fn get_releases(&self) -> self_update::Result<Vec<Release>> {
-        Ok(vec![self.0.clone()])
-    }
-}
 
 fn no_reparse(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -48,55 +42,111 @@ impl ExeStamp {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Installation {
-    app: PathBuf,
+    exe: PathBuf,
     stamp: ExeStamp,
-    version: Version,
+    state: PathBuf,
+    old_digest: Vec<u8>,
+    published: Arc<Mutex<Option<fs::File>>>,
 }
 
 impl Installation {
-    pub(crate) fn at(exe: &Path, local_app_data: &Path, version: &str) -> UpdateResult<Self> {
-        let local = local_app_data.canonicalize().map_err(fail)?;
-        let app = local.join("Programs").join("Voidview").join("app");
-        let installed = app.join("voidview.exe");
-        verify_install_path(&app)?;
-        if exe.canonicalize().map_err(fail)? != installed {
-            return Err("Voidview is outside the managed Windows installation".into());
-        }
-        let stamp = ExeStamp::read(&installed).map_err(fail)?;
+    pub(crate) fn at(exe: &Path, state: &Path, version: &str) -> UpdateResult<Self> {
+        let exe = exe.canonicalize().map_err(fail)?;
+        let stamp = ExeStamp::read(&exe).map_err(fail)?;
         let version = Version::parse(version).map_err(fail)?;
         if !version.pre.is_empty() || !version.build.is_empty() {
-            return Err("managed Windows updates require a stable install".into());
+            return Err("Windows updates require a stable version".into());
         }
+        let mut original = open_exe(&exe)?;
+        let old_digest = digest_file(&mut original)?;
         Ok(Self {
-            app,
+            exe,
             stamp,
-            version,
+            state: state.to_owned(),
+            old_digest,
+            published: Arc::new(Mutex::new(None)),
         })
     }
 
-    pub(crate) fn can_update(&self) -> bool {
-        verify_install(&self.app, &self.stamp).is_ok() && check_bundle(&self.app, None).is_ok()
+    fn verify_running(&self) -> UpdateResult<()> {
+        let running = std::env::current_exe()
+            .and_then(|path| path.canonicalize())
+            .map_err(fail)?;
+        if running != self.exe || ExeStamp::read(&self.exe).map_err(fail)? != self.stamp {
+            return Err("the running Windows executable changed during the update".into());
+        }
+        Ok(())
     }
 
     pub(crate) fn restart(&self, arguments: &[&str]) -> UpdateResult<()> {
-        std::process::Command::new(self.app.join("voidview.exe"))
-            .args(arguments)
-            .current_dir(self.app.parent().unwrap())
-            .spawn()
-            .map_err(fail)?;
+        self.restart_with_notice(arguments, None)
+    }
+
+    pub(crate) fn restart_with_notice(
+        &self,
+        arguments: &[&str],
+        notice: Option<&str>,
+    ) -> UpdateResult<()> {
+        let mut published = self.published.lock().map_err(fail)?;
+        let mut original = None;
+        if notice.is_some() {
+            let mut file = open_exe(&self.exe)?;
+            if digest_file(&mut file)? != self.old_digest {
+                return Err("the original executable could not be restored".into());
+            }
+            original = Some(file);
+        } else if published.is_none() {
+            return Err("the installed executable could not be verified".into());
+        }
+        let mut command = std::process::Command::new(&self.exe);
+        command.args(arguments);
+        if let Some(notice) = notice {
+            command.env("VOIDVIEW_UPDATE_FAILURE", notice);
+        } else {
+            command.env_remove("VOIDVIEW_UPDATE_FAILURE");
+        }
+        command.spawn().map_err(fail)?;
+        drop(original);
+        published.take();
         Ok(())
     }
 }
 
+fn open_exe(exe: &Path) -> UpdateResult<fs::File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .custom_flags(0x00200000)
+        .open(exe)
+        .map_err(fail)?;
+    let metadata = file.metadata().map_err(fail)?;
+    if !metadata.is_file() || !no_reparse(&metadata) || exe.canonicalize().map_err(fail)? != exe {
+        return Err("unexpected Windows executable file type".into());
+    }
+    Ok(file)
+}
+
+fn digest_file(file: &mut fs::File) -> UpdateResult<Vec<u8>> {
+    file.seek(SeekFrom::Start(0)).map_err(fail)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let count = file.read(&mut buffer).map_err(fail)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hasher.finalize().to_vec())
+}
+
 pub(crate) struct AvailableUpdate {
-    asset: Asset,
-    release: Release,
-    client: Client,
+    checked: Checked,
 }
 
 impl AvailableUpdate {
-    /// Checks feeds in order, independently of where the executable is installed.
     pub(crate) fn check_feeds(
         feeds: &[Url],
         version: &Version,
@@ -104,142 +154,167 @@ impl AvailableUpdate {
         keys: &[minisign_verify::PublicKey],
     ) -> Result<Option<Self>, CheckError> {
         first_reachable(feeds, |feed| {
-            let Some(checked) = check_feed(&WINDOWS, feed.clone(), version, https_only, keys)?
-            else {
-                return Ok(None);
-            };
-            let url = checked.archive_url()?;
-            let release = Release::builder()
-                .version(&checked.asset.version)
-                .asset(
-                    ReleaseAsset::new(&checked.asset.filename, url.as_str())
-                        .with_digest(format!("sha256:{}", checked.asset.sha256)),
-                )
-                .build()
-                .map_err(fail)?;
-            Ok(Some(Self {
-                asset: checked.asset,
-                release,
-                client: checked.client,
-            }))
+            Ok(
+                check_feed(&WINDOWS, feed.clone(), version, https_only, keys)?
+                    .map(|checked| Self { checked }),
+            )
         })
     }
 
-    pub(crate) fn download_url(&self) -> String {
-        format!(
-            "https://github.com/xadips/voidview/releases/download/v{}/{}",
-            self.asset.version, self.asset.filename
-        )
-    }
-
     pub(crate) fn version(&self) -> &str {
-        &self.asset.version
+        &self.checked.asset.version
     }
 
     pub(crate) fn install(
         self,
         install: &Installation,
-        ready: impl Fn() -> UpdateResult<()> + Send + Sync + 'static,
+        ready: impl Fn() -> UpdateResult<()>,
     ) -> UpdateResult<()> {
-        let parent = install.app.parent().unwrap();
-        let lock_path = parent.join(".voidview-update.lock");
-        match fs::symlink_metadata(&lock_path) {
-            Ok(metadata) if !metadata.is_file() || !no_reparse(&metadata) => {
-                return Err("unexpected Windows update lock type".into());
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(fail(error)),
-        }
+        fs::create_dir_all(&install.state).map_err(fail)?;
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(&lock_path)
+            .custom_flags(0x00200000)
+            .open(install.state.join("windows-update.lock"))
             .map_err(fail)?;
+        let metadata = lock.metadata().map_err(fail)?;
+        if !metadata.is_file() || !no_reparse(&metadata) {
+            return Err("unexpected Windows update lock type".into());
+        }
         lock.try_lock()
             .map_err(|error| format!("Windows update is already running: {error}"))?;
-        verify_install(&install.app, &install.stamp)?;
-        let archive_size = self.asset.size;
-        let bundle = self.asset.filename.trim_end_matches(".zip").to_owned();
-        let verify_root = bundle.clone();
-        let app = install.app.clone();
-        let stamp = install.stamp.clone();
-        let version = install.version.to_string();
-        let status = Update::configure()
-            .source(Selected(self.release))
-            .target(WINDOWS.target)
-            .bin_name("voidview")
-            .current_version(&version)
-            .bundle_path_in_archive(bundle)
-            .bundle_install_path(&app)
-            .http_client(http::capped(self.client, archive_size))
-            .verify_release_digest(true)
-            .verify_archive(move |path| {
-                verify_archive(path, archive_size, &verify_root)
-                    .map_err(self_update::Error::archive_verification_rejected)
-            })
-            .verify_binary(move |stage| {
-                check_bundle(stage, None).map_err(self_update::Error::verification_rejected)?;
-                verify_install(&app, &stamp).map_err(self_update::Error::verification_rejected)?;
-                check_bundle(&app, None).map_err(self_update::Error::verification_rejected)?;
-                ready().map_err(self_update::Error::verification_rejected)?;
-                verify_install(&app, &stamp).map_err(self_update::Error::verification_rejected)?;
-                move_working_directory(&app).map_err(self_update::Error::verification_rejected)?;
-                let backup =
-                    Backup::prepare(&app).map_err(self_update::Error::verification_rejected)?;
-                check_bundle(&app, None).map_err(self_update::Error::verification_rejected)?;
-                backup
-                    .publish()
-                    .map_err(self_update::Error::verification_rejected)
-            })
-            .unattended()
-            .build()
-            .map_err(fail)?
-            .update()
+        install.verify_running()?;
+        let downloads = tempfile::Builder::new()
+            .prefix(".voidview-download-")
+            .tempdir_in(&install.state)
             .map_err(fail)?;
-        if matches!(status, VersionStatus::Updated(_)) {
-            Ok(())
-        } else {
-            Err("Windows update did not install the selected release".into())
+        let mut archive = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(downloads.path().join("release.zip"))
+            .map_err(fail)?;
+        http::download(&self.checked, &mut archive)?;
+        let root = self.checked.asset.filename.trim_end_matches(".zip");
+        verify_archive(&mut archive, self.checked.asset.size, root)?;
+        archive.seek(SeekFrom::Start(0)).map_err(fail)?;
+        let parent = install
+            .exe
+            .parent()
+            .ok_or("executable has no parent directory")?;
+        let stage = tempfile::Builder::new()
+            .prefix(".voidview-update-")
+            .tempdir_in(parent)
+            .map_err(fail)?;
+        let mut zip = zip::ZipArchive::new(&mut archive).map_err(fail)?;
+        let mut source = zip.by_name(&format!("{root}/voidview.exe")).map_err(fail)?;
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).map_err(fail)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0; 65536];
+        loop {
+            let count = source.read(&mut buffer).map_err(fail)?;
+            if count == 0 {
+                break;
+            }
+            hasher.update(&buffer[..count]);
+            replacement.write_all(&buffer[..count]).map_err(fail)?;
         }
+        let expected = hasher.finalize().to_vec();
+        replacement.as_file().sync_all().map_err(fail)?;
+        drop(source);
+        drop(zip);
+        drop(archive);
+        downloads.close().map_err(fail)?;
+        ready()?;
+        install.verify_running()?;
+        let published = replace_executable(&install.exe, stage, replacement, &expected, || {})?;
+        *install.published.lock().map_err(fail)? = Some(published);
+        Ok(())
     }
 }
 
-fn verify_install_path(app: &Path) -> UpdateResult<()> {
-    for directory in app
-        .ancestors()
-        .take(3)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-    {
-        if !fs::symlink_metadata(directory).is_ok_and(|m| m.is_dir() && no_reparse(&m)) {
-            return Err("unexpected Windows install directory type".into());
+/// Rename only the running image, then publish the fully staged replacement without clobbering.
+fn replace_executable(
+    exe: &Path,
+    stage: tempfile::TempDir,
+    replacement: tempfile::NamedTempFile,
+    expected: &[u8],
+    after_rename: impl FnOnce(),
+) -> UpdateResult<fs::File> {
+    let old = stage.path().join("previous.exe");
+    let mut running = match tempfile::TempPath::try_from_path(exe) {
+        Ok(path) => path,
+        Err(error) => {
+            let preserved = stage.keep();
+            return Err(format!(
+                "could not prepare update in {}: {error}",
+                preserved.display()
+            ));
         }
+    };
+    running.disable_cleanup(true);
+    if let Err(error) = running.persist_noclobber(&old) {
+        let preserved = stage.keep();
+        return Err(format!(
+            "could not move the running executable into {}: {}",
+            preserved.display(),
+            error.error
+        ));
     }
-    if app.canonicalize().map_err(fail)? != app || !read_marker(app) {
-        return Err("Voidview is outside the managed Windows installation".into());
+    after_rename();
+    if let Err(error) = replacement.persist_noclobber(exe) {
+        let reason = format!("could not install update: {}", error.error);
+        let original = match tempfile::TempPath::try_from_path(&old) {
+            Ok(original) => original,
+            Err(error) => {
+                let preserved = stage.keep();
+                return Err(format!(
+                    "{reason}; original saved in {}: {error}",
+                    preserved.display()
+                ));
+            }
+        };
+        if let Err(mut restore) = original.persist_noclobber(exe) {
+            restore.path.disable_cleanup(true);
+            let preserved = stage.keep();
+            return Err(format!(
+                "{reason}; original saved at {}: {}",
+                preserved.join("previous.exe").display(),
+                restore.error
+            ));
+        }
+        return Err(reason);
     }
-    Ok(())
-}
-
-fn verify_install(app: &Path, stamp: &ExeStamp) -> UpdateResult<()> {
-    verify_install_path(app)?;
-    if ExeStamp::read(&app.join("voidview.exe")).map_err(fail)? != *stamp {
-        return Err("Windows installation changed during the update".into());
+    let mut published = match open_exe(exe) {
+        Ok(file) => file,
+        Err(error) => {
+            let preserved = stage.keep();
+            return Err(format!(
+                "{error}; original saved at {}",
+                preserved.join("previous.exe").display()
+            ));
+        }
+    };
+    if !digest_file(&mut published).is_ok_and(|digest| digest == expected) {
+        let preserved = stage.keep();
+        return Err(format!(
+            "installed executable did not match the verified update; original saved at {}",
+            preserved.join("previous.exe").display()
+        ));
     }
-    Ok(())
-}
-
-fn move_working_directory(bundle: &Path) -> UpdateResult<()> {
-    let cwd = std::env::current_dir()
-        .and_then(|path| path.canonicalize())
-        .map_err(fail)?;
-    if cwd.starts_with(bundle) {
-        std::env::set_current_dir(bundle.parent().unwrap()).map_err(fail)?;
+    if let Err(error) = fs::remove_file(&old) {
+        let preserved = stage.keep();
+        #[cfg(not(test))]
+        tracing::warn!(path = %preserved.display(), %error, "could not remove the previous Windows executable");
+        #[cfg(test)]
+        eprintln!(
+            "could not remove previous executable in {}: {error}",
+            preserved.display()
+        );
     }
-    Ok(())
+    Ok(published)
 }
 
 #[cfg(test)]
@@ -292,32 +367,105 @@ mod tests {
         .unwrap();
         worker.join().unwrap();
         assert_eq!(update.version(), "9.0.0");
-        assert_eq!(
-            update.download_url(),
-            "https://github.com/xadips/voidview/releases/download/v9.0.0/voidview-9.0.0-x86_64-pc-windows-msvc.zip"
-        );
     }
 
     #[test]
-    fn managed_bundle_with_extra_files_offers_manual_download() {
+    fn rejects_a_different_executable() {
         let directory = tempfile::tempdir().unwrap();
-        let app = directory.path().join("Programs/Voidview/app");
-        fs::create_dir_all(&app).unwrap();
-        fs::write(
-            app.join(".voidview-managed"),
-            b"io.github.xadips.voidview\n",
-        )
-        .unwrap();
-        fs::write(
-            app.join(".voidview-files.json"),
-            r#"{"format":1,"files":[".voidview-managed",".voidview-files.json","voidview.exe"]}"#,
-        )
-        .unwrap();
-        fs::write(app.join("voidview.exe"), b"executable").unwrap();
-        let install =
-            Installation::at(&app.join("voidview.exe"), directory.path(), "0.2.5").unwrap();
-        assert!(install.can_update());
-        fs::write(app.join("personal.txt"), b"keep me").unwrap();
-        assert!(!install.can_update());
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"other").unwrap();
+        let install = Installation::at(&exe, directory.path(), "0.2.5").unwrap();
+        assert!(install.verify_running().is_err());
+    }
+
+    #[test]
+    fn replacement_preserves_neighboring_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        let neighbor = directory.path().join("voidview.exe");
+        fs::write(&exe, b"original").unwrap();
+        fs::write(&neighbor, b"untouched").unwrap();
+        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        replacement.write_all(b"new").unwrap();
+        replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {}).unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), b"new");
+        assert_eq!(fs::read(&neighbor).unwrap(), b"untouched");
+    }
+    #[test]
+    fn replacement_failure_preserves_a_new_occupant_and_the_original() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"original").unwrap();
+        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let backup = stage.path().join("previous.exe");
+        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
+            fs::write(&exe, b"other").unwrap();
+        })
+        .unwrap_err();
+        assert!(error.contains("original saved at"));
+        assert_eq!(fs::read(&exe).unwrap(), b"other");
+        assert_eq!(fs::read(&backup).unwrap(), b"original");
+    }
+    #[test]
+    fn altered_staged_executable_is_never_accepted() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"original").unwrap();
+        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let backup = stage.path().join("previous.exe");
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        replacement.write_all(b"new").unwrap();
+        let staged = replacement.path().to_path_buf();
+        let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
+            fs::write(&staged, b"altered").unwrap();
+        })
+        .unwrap_err();
+        assert!(error.contains("did not match the verified update"));
+        assert_eq!(fs::read(&backup).unwrap(), b"original");
+    }
+    #[test]
+    fn failed_publication_restores_the_original() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"original").unwrap();
+        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let displaced = stage.path().join("moved-new.exe");
+        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        let staged = replacement.path().to_path_buf();
+        assert!(
+            replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
+                fs::rename(staged, displaced).unwrap();
+            })
+            .is_err()
+        );
+        assert_eq!(fs::read(&exe).unwrap(), b"original");
+    }
+    #[test]
+    fn verified_executable_handle_blocks_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"original").unwrap();
+        let guard = open_exe(&exe).unwrap();
+        assert!(fs::write(&exe, b"other").is_err());
+        assert!(fs::rename(&exe, exe.with_extension("moved")).is_err());
+        drop(guard);
+        assert_eq!(fs::read(&exe).unwrap(), b"original");
+    }
+    #[test]
+    fn original_rename_never_overwrites_a_preexisting_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
+        fs::write(&exe, b"original").unwrap();
+        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let other = stage.path().join("previous.exe");
+        fs::write(&other, b"other").unwrap();
+        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        assert!(
+            replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {}).is_err()
+        );
+        assert_eq!(fs::read(&exe).unwrap(), b"original");
+        assert_eq!(fs::read(&other).unwrap(), b"other");
     }
 }

@@ -1,112 +1,92 @@
-use std::io::{self, Read};
-use std::sync::Arc;
-use std::time::Duration;
+use std::fs::File;
+use std::io::{Read, Write};
 
-use self_update::{
-    http::HeaderValue,
-    http_client::{HeaderMap, HttpClient, HttpResponse, ReqwestClient},
-};
+use sha2::{Digest, Sha256};
 
-pub(super) fn capped(client: reqwest::blocking::Client, size: u64) -> Arc<dyn HttpClient> {
-    Arc::new(CappedClient {
-        client: ReqwestClient::from(client),
-        size,
-    })
-}
+use super::{Checked, UpdateResult, fail};
 
-struct CappedClient {
-    client: ReqwestClient,
-    size: u64,
-}
-
-impl HttpClient for CappedClient {
-    fn get(
-        &self,
-        url: &str,
-        headers: &HeaderMap,
-        timeout: Option<Duration>,
-    ) -> self_update::Result<Box<dyn HttpResponse>> {
-        Ok(Box::new(CappedResponse {
-            response: self.client.get(url, headers, timeout).map_err(|_| {
-                self_update::Error::from(io::Error::other("Windows update download failed"))
-            })?,
-            size: self.size,
-        }))
+/// Download exactly the bytes named by the signed manifest and verify their digest.
+pub(super) fn download(checked: &Checked, file: &mut File) -> UpdateResult<()> {
+    let asset = &checked.asset;
+    let mut response = checked
+        .client
+        .get(checked.archive_url()?)
+        .send()
+        .map_err(|error| fail(error.without_url()))?;
+    if !response.status().is_success() {
+        return Err(format!("update download returned {}", response.status()));
     }
-}
-
-struct CappedResponse {
-    response: Box<dyn HttpResponse>,
-    size: u64,
-}
-
-impl HttpResponse for CappedResponse {
-    fn headers(&self) -> &HeaderMap<HeaderValue> {
-        self.response.headers()
-    }
-
-    fn body(self: Box<Self>) -> Box<dyn Read> {
-        Box::new(CappedReader {
-            reader: self.response.body(),
-            remaining: self.size,
-        })
-    }
-}
-
-struct CappedReader<R> {
-    reader: R,
-    remaining: u64,
-}
-
-impl<R: Read> Read for CappedReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-        let count = self.remaining.min(buf.len() as u64) as usize;
+    let mut hasher = Sha256::new();
+    let mut total = 0u64;
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let count = response
+            .read(&mut buffer)
+            .map_err(|_| "update download failed".to_owned())?;
         if count == 0 {
-            return match self
-                .reader
-                .read(&mut [0])
-                .map_err(|_| io::Error::other("Windows update download failed"))?
-            {
-                0 => Ok(0),
-                _ => Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Windows update download exceeds expected size",
-                )),
-            };
+            break;
         }
-        let bytes = self
-            .reader
-            .read(&mut buf[..count])
-            .map_err(|_| io::Error::other("Windows update download failed"))?;
-        self.remaining -= bytes as u64;
-        Ok(bytes)
+        total += count as u64;
+        if total > asset.size {
+            return Err("update download exceeds the expected size".into());
+        }
+        hasher.update(&buffer[..count]);
+        file.write_all(&buffer[..count]).map_err(fail)?;
     }
+    let digest: String = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if total != asset.size || !digest.eq_ignore_ascii_case(&asset.sha256) {
+        return Err("update download does not match the signed digest".into());
+    }
+    file.sync_all().map_err(fail)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
 
     #[test]
-    fn download_rejects_excess_without_writing_the_extra_byte() {
-        let bytes = b"abc";
-        for input in [&bytes[..2], &bytes[..]] {
-            let mut reader = CappedReader {
-                reader: input,
-                remaining: 2,
+    fn download_checks_exact_signed_size_and_digest() {
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        for (size, hash, valid) in [
+            (3, digest, true),
+            (2, digest, false),
+            (4, digest, false),
+            (3, "0", false),
+        ] {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let directory = format!("http://{}/", server.local_addr().unwrap())
+                .parse()
+                .unwrap();
+            let worker = std::thread::spawn(move || {
+                let (mut socket, _) = server.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&socket).read_line(&mut line).unwrap();
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 3\r\n\r\nabc",
+                    )
+                    .unwrap();
+            });
+            let checked = Checked {
+                asset: super::super::super::Asset {
+                    version: "1.0.0".into(),
+                    filename: "test.zip".into(),
+                    sha256: hash.into(),
+                    size,
+                },
+                client: net::client_builder().no_proxy().build().unwrap(),
+                directory,
             };
-            let mut output = Vec::new();
-            assert_eq!(reader.read(&mut []).unwrap(), 0);
-            let result = io::copy(&mut reader, &mut output);
-            assert_eq!(output, b"ab");
-            if input.len() > 2 {
-                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
-            } else {
-                assert_eq!(result.unwrap(), 2);
-            }
+            let folder = tempfile::tempdir().unwrap();
+            let mut file = std::fs::File::create(folder.path().join("release.zip")).unwrap();
+            assert_eq!(download(&checked, &mut file).is_ok(), valid);
+            worker.join().unwrap();
         }
     }
 }

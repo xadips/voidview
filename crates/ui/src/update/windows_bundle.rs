@@ -1,14 +1,12 @@
 use std::collections::BTreeSet;
-use std::fs::{self, File};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 
 use serde::Deserialize;
 
-use super::{UpdateResult, fail, no_reparse};
+use super::{UpdateResult, fail};
 
 const MARKER: &str = ".voidview-managed";
-const MARKER_ID: &[u8] = b"io.github.xadips.voidview\n";
 const INVENTORY: &str = ".voidview-files.json";
 const MAX_INVENTORY_BYTES: u64 = 64 * 1024;
 const MAX_ENTRIES: usize = 512;
@@ -95,15 +93,8 @@ fn safe_component(part: &str) -> bool {
         })
 }
 
-pub(super) fn read_marker(root: &Path) -> bool {
-    let path = root.join(MARKER);
-    fs::symlink_metadata(&path).is_ok_and(|metadata| {
-        metadata.is_file() && no_reparse(&metadata) && metadata.len() == MARKER_ID.len() as u64
-    }) && fs::read(path).is_ok_and(|bytes| bytes == MARKER_ID)
-}
-
-pub(super) fn verify_archive(path: &Path, size: u64, root: &str) -> UpdateResult<()> {
-    let file = File::open(path).map_err(fail)?;
+pub(super) fn verify_archive(file: &mut File, size: u64, root: &str) -> UpdateResult<()> {
+    file.seek(SeekFrom::Start(0)).map_err(fail)?;
     if file.metadata().map_err(fail)?.len() != size {
         return Err("unexpected Windows update package size".into());
     }
@@ -169,116 +160,6 @@ pub(super) fn verify_archive(path: &Path, size: u64, root: &str) -> UpdateResult
     Ok(())
 }
 
-pub(super) fn check_bundle(path: &Path, destination: Option<&Path>) -> UpdateResult<()> {
-    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && no_reparse(&m)) || !read_marker(path)
-    {
-        return Err("missing or unrecognized managed Windows bundle".into());
-    }
-    let inventory_path = path.join(INVENTORY);
-    if !fs::symlink_metadata(&inventory_path).is_ok_and(|m| m.is_file() && no_reparse(&m)) {
-        return Err("missing or linked Windows bundle inventory".into());
-    }
-    let mut inventory = Inventory::read(File::open(inventory_path).map_err(fail)?)?;
-    walk_directory(path, "", destination, &mut inventory)?;
-    if !inventory.files.is_empty() || !inventory.dirs.is_empty() {
-        return Err("Windows bundle is missing files listed in its inventory".into());
-    }
-    Ok(())
-}
-
-fn walk_directory(
-    directory: &Path,
-    prefix: &str,
-    destination: Option<&Path>,
-    inventory: &mut Inventory,
-) -> UpdateResult<()> {
-    if let Some(destination) = destination {
-        fs::create_dir(destination).map_err(fail)?;
-    }
-    for entry in fs::read_dir(directory).map_err(fail)? {
-        let entry = entry.map_err(fail)?;
-        let name = entry.file_name();
-        let relative = format!("{prefix}{}", name.to_string_lossy());
-        let path = entry.path();
-        let metadata = fs::symlink_metadata(&path).map_err(fail)?;
-        if !no_reparse(&metadata) {
-            return Err(format!(
-                "Windows bundle contains a linked entry: {relative}"
-            ));
-        }
-        if relative == "voidview.exe" && metadata.len() == 0 {
-            return Err("Windows bundle executable is empty".into());
-        }
-        let target = destination.map(|dir| dir.join(&name));
-        if metadata.is_dir() && inventory.dirs.remove(&relative) {
-            walk_directory(&path, &format!("{relative}/"), target.as_deref(), inventory)?;
-        } else if metadata.is_file() && inventory.files.remove(&relative) {
-            if let Some(target) = target {
-                fs::copy(&path, target).map_err(fail)?;
-            }
-        } else {
-            return Err(format!(
-                "move the extra file outside the Windows bundle before updating: {relative}"
-            ));
-        }
-    }
-    Ok(())
-}
-
-pub(super) struct Backup {
-    staging: tempfile::TempDir,
-    destination: PathBuf,
-}
-
-impl Backup {
-    pub(super) fn prepare(bundle: &Path) -> UpdateResult<Self> {
-        let parent = bundle.parent().unwrap();
-        let destination = parent.join("app.previous");
-        existing_backup(&destination)?;
-        let staging = tempfile::Builder::new()
-            .prefix(".voidview-backup-")
-            .tempdir_in(parent)
-            .map_err(fail)?;
-        check_bundle(bundle, Some(&staging.path().join("app")))?;
-        Ok(Self {
-            staging,
-            destination,
-        })
-    }
-
-    pub(super) fn publish(self) -> UpdateResult<()> {
-        let staged = self.staging.path().join("app");
-        let previous_backup = self.staging.path().join("older");
-        if existing_backup(&self.destination)? {
-            fs::rename(&self.destination, &previous_backup).map_err(fail)?;
-        }
-        if let Err(error) = fs::rename(staged, &self.destination) {
-            if previous_backup.exists()
-                && let Err(restore) = fs::rename(&previous_backup, &self.destination)
-            {
-                let preserved = self.staging.keep();
-                return Err(format!(
-                    "could not publish backup: {error}; previous backup at {}: {restore}",
-                    preserved.display()
-                ));
-            }
-            return Err(fail(error));
-        }
-        Ok(())
-    }
-}
-
-fn existing_backup(path: &Path) -> UpdateResult<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => {
-            check_bundle(path, None)?;
-            Ok(true)
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(fail(error)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,28 +219,11 @@ mod tests {
             }
             writer.finish().unwrap().metadata().unwrap().len()
         };
-        assert!(verify_archive(&path, make_archive(None, false), root).is_ok());
-        assert!(verify_archive(&path, make_archive(None, true), root).is_err());
-        assert!(verify_archive(&path, make_archive(Some("unrelated.txt"), false), root).is_err());
-    }
-
-    #[test]
-    fn backup_preserves_owned_tree_and_refuses_extra_files() {
-        let location = tempfile::tempdir().unwrap();
-        let app = location.path().join("app");
-        fs::create_dir_all(app.join("share")).unwrap();
-        fs::write(app.join(MARKER), MARKER_ID).unwrap();
-        fs::write(app.join(INVENTORY), manifest(FILES)).unwrap();
-        fs::write(app.join("voidview.exe"), b"original").unwrap();
-        fs::write(app.join("share/resource.bin"), b"resource").unwrap();
-        Backup::prepare(&app).unwrap().publish().unwrap();
-        assert_eq!(
-            fs::read(location.path().join("app.previous/share/resource.bin")).unwrap(),
-            b"resource"
-        );
-        let other = location.path().join("app.previous/document.txt");
-        fs::write(&other, "keep").unwrap();
-        assert!(Backup::prepare(&app).is_err());
-        assert_eq!(fs::read_to_string(other).unwrap(), "keep");
+        let size = make_archive(None, false);
+        assert!(verify_archive(&mut File::open(&path).unwrap(), size, root).is_ok());
+        let size = make_archive(None, true);
+        assert!(verify_archive(&mut File::open(&path).unwrap(), size, root).is_err());
+        let size = make_archive(Some("unrelated.txt"), false);
+        assert!(verify_archive(&mut File::open(&path).unwrap(), size, root).is_err());
     }
 }

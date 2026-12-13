@@ -14,15 +14,13 @@ const FEED: Option<&str> = match option_env!("VOIDVIEW_UPDATE_FEED") {
 
 #[cfg(windows)]
 mod platform {
-    use std::path::PathBuf;
-
     use super::*;
     use crate::update::windows::{AvailableUpdate, Installation};
     use crate::update::{CheckError, UpdateResult};
     use crate::update_ui::{Platform, Ready};
 
     struct Windows {
-        install: Option<Installation>,
+        install: Result<Installation, String>,
         version: semver::Version,
     }
 
@@ -38,27 +36,24 @@ mod platform {
             update.version().to_owned()
         }
 
-        fn download_url(&self, update: &AvailableUpdate) -> Option<String> {
-            if self.install.as_ref().is_some_and(Installation::can_update) {
-                None
-            } else {
-                Some(update.download_url())
-            }
-        }
-
         fn install(&self, update: AvailableUpdate, ready: Ready) -> UpdateResult<()> {
-            let install = self
-                .install
-                .as_ref()
-                .ok_or("Windows installation is unavailable")?;
+            let install = self.install.as_ref().map_err(Clone::clone)?;
             update.install(install, ready)
         }
 
         fn restart(&self) -> UpdateResult<()> {
+            self.install.as_ref().map_err(Clone::clone)?.restart(&[])
+        }
+
+        fn recovers(&self) -> bool {
+            true
+        }
+
+        fn recover(&self, _error: &str) -> UpdateResult<()> {
             self.install
                 .as_ref()
-                .ok_or("Windows installation is unavailable")?
-                .restart(&[])
+                .map_err(Clone::clone)?
+                .restart_with_notice(&[], Some("The update could not be installed. Check the destination permissions and try again."))
         }
     }
 
@@ -76,12 +71,13 @@ mod platform {
             }
         };
         let install = std::env::current_exe()
-            .ok()
-            .zip(std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-            .and_then(|(executable, local)| {
-                Installation::at(&executable, &local, env!("CARGO_PKG_VERSION")).ok()
+            .map_err(|error| error.to_string())
+            .and_then(|executable| {
+                Installation::at(&executable, &paths.state, env!("CARGO_PKG_VERSION"))
             });
-        update_ui::start(ui, Windows { install, version }, feed, None, paths)
+        let notice = std::env::var_os("VOIDVIEW_UPDATE_FAILURE")
+            .map(|_| "The update could not be installed. Check the destination permissions and try again.".to_owned());
+        update_ui::start(ui, Windows { install, version }, feed, notice, paths)
     }
 }
 
@@ -119,7 +115,7 @@ mod platform {
             true
         }
 
-        fn recover(&self) -> UpdateResult<()> {
+        fn recover(&self, _error: &str) -> UpdateResult<()> {
             self.0.restart_after_failure()
         }
     }
