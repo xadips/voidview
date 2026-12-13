@@ -275,7 +275,9 @@ jobs:
         id: archive
         with:
           name: voidview-binary-windows-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/voidview-release/archives/*.zip
+          path: |
+            ${{ runner.temp }}/voidview-release/archives/*.zip
+            ${{ runner.temp }}/voidview-release/archives/*-windows-x64-setup.exe
           compression-level: 0
           if-no-files-found: error
       - name: Pack dependency compiler cache
@@ -344,7 +346,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.windows-tools.outputs.artifact }}
           path: ${{ runner.temp }}/voidview-release/tools
-      - name: Verify the native archive and updater
+      - name: Verify the native archive, installer and updater
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: ./.github/release-windows.ps1 -Phase smoke
@@ -409,13 +411,16 @@ jobs:
         run: |
           shopt -s nullglob
           linux=("$RUNNER_TEMP"/release-inputs/linux/*)
-          windows=("$RUNNER_TEMP"/release-inputs/windows/*)
+          windows=("$RUNNER_TEMP"/release-inputs/windows/*.zip)
+          setup=("$RUNNER_TEMP"/release-inputs/windows/*-windows-x64-setup.exe)
           test "${#linux[@]}" -eq 1
           test "${#windows[@]}" -eq 1
+          test "${#setup[@]}" -eq 1
           tag=()
           if [[ -n "$VOIDVIEW_RELEASE_TAG" ]]; then tag=(--tag "$VOIDVIEW_RELEASE_TAG"); fi
           cargo xtask package assemble "${tag[@]}" --commit "$GITHUB_SHA" \
-            --linux "${linux[0]}" --windows "${windows[0]}" --output-dir "$RUNNER_TEMP/dist"
+            --linux "${linux[0]}" --windows "${windows[0]}" \
+            --windows-setup "${setup[0]}" --output-dir "$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: assets
         with:

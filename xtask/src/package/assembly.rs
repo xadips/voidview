@@ -21,6 +21,8 @@ pub(super) struct AssembleArgs {
     #[arg(long)]
     windows: PathBuf,
     #[arg(long)]
+    windows_setup: PathBuf,
+    #[arg(long)]
     output_dir: PathBuf,
 }
 
@@ -44,13 +46,36 @@ pub(super) fn assemble(root: &Path, args: &AssembleArgs) -> Result<()> {
         )?,
         source_asset(root, &args.commit, &identity, temp.path(), &assets)?,
     ];
+    let installer = checksum::installer_name(&identity);
+    let installer_input = &args.windows_setup;
+    if installer_input.file_name().and_then(|name| name.to_str()) != Some(&installer)
+        || !installer_input.is_file()
+        || fs::metadata(installer_input)?.len() == 0
+    {
+        return Err(format!(
+            "expected Windows installer {installer}: {}",
+            installer_input.display()
+        )
+        .into());
+    }
+    archive::snapshot(installer_input, &assets.join(&installer))?;
+    names.push(installer);
+    for (original, alias) in [
+        (names[0].clone(), checksum::linux_download_name(&identity)),
+        (names[1].clone(), checksum::windows_portable_name(&identity)),
+    ] {
+        archive::snapshot(&assets.join(original), &assets.join(&alias))?;
+        names.push(alias);
+    }
     if args.tag.as_ref().is_some_and(|tag| !tag.is_empty()) {
         windows_update::write(&assets, &identity)?;
         names.push(windows_update::FEED.to_owned());
         linux_update::write(&assets, &identity)?;
         names.push(linux_update::FEED.to_owned());
     }
-    write_sums(&assets, &names)?;
+    let (manifest, digests) = checksum::manifest(&assets, &names)?;
+    checksum::check_aliases(&digests, &identity)?;
+    File::create_new(assets.join("SHA256SUMS"))?.write_all(manifest.as_bytes())?;
     archive::publish_dir(&assets, &output)?;
     println!("Assembled release assets in {}", output.display());
     Ok(())
@@ -120,12 +145,6 @@ fn source_asset(
     let name = format!("voidview-{identity}-source.tar.gz");
     archive::gzip_file(&source_tar, &assets.join(&name))?;
     Ok(name)
-}
-
-fn write_sums(assets: &Path, names: &[String]) -> Result<()> {
-    let (manifest, _) = checksum::manifest(assets, names)?;
-    File::create_new(assets.join("SHA256SUMS"))?.write_all(manifest.as_bytes())?;
-    Ok(())
 }
 
 #[cfg(test)]

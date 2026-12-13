@@ -76,6 +76,23 @@ impl Draft {
                 ));
             }
         }
+        for (alias, original) in [
+            (
+                format!("voidview-{version}-windows-x64-portable.zip"),
+                format!("voidview-{version}-x86_64-pc-windows-msvc.zip"),
+            ),
+            (
+                format!("voidview-{version}-linux-x64.tar.gz"),
+                format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz"),
+            ),
+        ] {
+            let bytes = fs::read(assets.join(original)).unwrap();
+            fs::write(assets.join(&alias), &bytes).unwrap();
+            sums.push((alias, sha256_hex(&bytes)));
+        }
+        let setup = format!("voidview-{version}-windows-x64-setup.exe");
+        fs::write(assets.join(&setup), b"setup").unwrap();
+        sums.push((setup, sha256_hex(b"setup")));
         sums.sort();
         let sums: String = sums
             .iter()
@@ -158,7 +175,7 @@ fn interrupted_upload_resumes_and_completed_draft_is_reusable() {
     assert_eq!(partial["assets"][1]["state"], "starter");
     ok(draft.run());
     let complete = draft.read();
-    assert_eq!(complete["assets"].as_array().unwrap().len(), 5);
+    assert_eq!(complete["assets"].as_array().unwrap().len(), 8);
     ok(draft.run());
     assert_eq!(complete, draft.read());
 }
@@ -171,11 +188,22 @@ fn new_draft_identifies_platform_downloads() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-x86_64-pc-windows-msvc.zip"));
-    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz"));
-    assert!(notes.contains("[Windows x64 (ZIP)]"));
+    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-windows-x64-setup.exe"));
+    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-windows-x64-portable.zip"));
+    assert!(notes.contains("https://github.com/fixture/voidview/releases/download/v0.1.0/voidview-0.1.0-linux-x64.tar.gz"));
+    assert!(notes.contains("[Windows x64 Setup (recommended)]"));
     assert!(notes.contains("[Linux x64 (tar.gz)]"));
     assert!(notes.contains("Checksums and signatures"));
+    let state = draft.read();
+    let assets = state["assets"].as_array().unwrap();
+    assert!(assets.iter().any(|asset| {
+        asset["name"] == "voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+            && asset["label"] == "Linux x64 (in-app updates)"
+    }));
+    assert!(assets.iter().any(|asset| {
+        asset["name"] == "voidview-0.1.0-x86_64-pc-windows-msvc.zip"
+            && asset["label"] == "Windows x64 (in-app updates)"
+    }));
     ok(draft.run());
     assert_eq!(draft.read()["releases"][0]["notes"], notes);
 }
@@ -192,7 +220,7 @@ fn draft_missing_from_the_first_lookups_after_creation_is_awaited() {
     assert_eq!(complete["release_list_lag"], 0);
     assert_eq!(complete["releases"].as_array().unwrap().len(), 1);
     let assets = complete["assets"].as_array().unwrap();
-    assert_eq!(assets.len(), 5);
+    assert_eq!(assets.len(), 8);
     assert!(assets.iter().all(|asset| asset["state"] == "uploaded"));
 }
 
@@ -308,6 +336,13 @@ fn managed_draft_requires_a_feed_matching_the_windows_archive() {
     let filename = format!("voidview-{VERSION}-x86_64-pc-windows-msvc.zip");
     let archive = windows_fixture(VERSION, true);
     fs::write(draft.assets.join(&filename), &archive).unwrap();
+    fs::write(
+        draft
+            .assets
+            .join(format!("voidview-{VERSION}-windows-x64-portable.zip")),
+        &archive,
+    )
+    .unwrap();
 
     rejected(draft.run(), "expected a regular windows-update.json");
     assert_eq!(draft.read(), before);
@@ -350,7 +385,7 @@ fn managed_draft_requires_a_feed_matching_the_windows_archive() {
     }
     write(&valid);
     assert!(draft.run().status.success());
-    assert_eq!(draft.read()["assets"].as_array().unwrap().len(), 6);
+    assert_eq!(draft.read()["assets"].as_array().unwrap().len(), 9);
 }
 
 #[test]
@@ -390,6 +425,24 @@ fn draft_requires_a_linux_feed_matching_the_linux_archive() {
     }
     sign(&valid);
     ok(draft.run());
+}
+
+#[test]
+fn draft_rejects_an_alias_with_a_valid_checksum_but_different_content() {
+    let draft = Draft::new();
+    let before = draft.read();
+    let name = format!("voidview-{VERSION}-windows-x64-portable.zip");
+    let alias = draft.assets.join(&name);
+    let old = sha256_hex(&fs::read(&alias).unwrap());
+    fs::write(&alias, b"different archive").unwrap();
+    let sums = draft.assets.join("SHA256SUMS");
+    let content = fs::read_to_string(&sums).unwrap().replace(
+        &format!("{old}  {name}"),
+        &format!("{}  {name}", sha256_hex(b"different archive")),
+    );
+    fs::write(sums, content).unwrap();
+    rejected(draft.run(), "does not match");
+    assert_eq!(draft.read(), before);
 }
 
 #[test]
@@ -524,8 +577,9 @@ fn fake_gh() {
 fn upload(files: &[&str], state: &mut Value, directory: &std::path::Path) {
     let interrupt = state["interrupt"] == true;
     let assets = state["assets"].as_array_mut().unwrap();
-    for file in files {
-        assert!(!assets.iter().any(|asset| asset["name"] == *file));
+    for arg in files {
+        let (file, label) = arg.split_once('#').unwrap_or((arg, ""));
+        assert!(!assets.iter().any(|asset| asset["name"] == file));
         let id = assets
             .iter()
             .filter_map(|asset| asset["id"].as_u64())
@@ -539,6 +593,6 @@ fn upload(files: &[&str], state: &mut Value, directory: &std::path::Path) {
             break;
         }
         let digest = sha256_hex(&fs::read(file).unwrap());
-        assets.push(json!({"id": id, "name": file, "state": "uploaded", "digest": format!("sha256:{digest}")}));
+        assets.push(json!({"id": id, "name": file, "label": label, "state": "uploaded", "digest": format!("sha256:{digest}")}));
     }
 }

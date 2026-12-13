@@ -15,7 +15,7 @@ use super::draft::{Asset, Release, check_remote_tag, gh, gh_bytes, gh_list, repo
 use super::keygen::{default_secret_path, unlock_password};
 use super::keys::{FEEDS, Feed, SUMS, SUMS_SIGNATURE, TrustRoot, sums_comment};
 use super::{Result, check_tag, git, tag_ref, tag_version};
-use crate::package::checksum::digest_file;
+use crate::package::checksum::{self, digest_file};
 
 #[derive(Args)]
 pub(super) struct TagArg {
@@ -139,6 +139,26 @@ impl Draft {
     /// other, and returns what the maintainer signs: the manifests, then SHA256SUMS.
     fn check_inputs(&self, manifests: Vec<Vec<u8>>, sums: &[u8]) -> Result<Vec<Document>> {
         let sums_text = std::str::from_utf8(sums)?;
+        let version = self.version.to_string();
+        let listed = parse_sums(sums_text)?;
+        let digests: std::collections::BTreeMap<_, _> = listed
+            .iter()
+            .map(|(hash, name)| (name.clone(), format!("sha256:{hash}")))
+            .collect();
+        let expected = BTreeSet::from([
+            format!("voidview-{version}-source.tar.gz"),
+            FEEDS[0].archive_name(&self.version),
+            FEEDS[1].archive_name(&self.version),
+            FEEDS[0].manifest.to_owned(),
+            FEEDS[1].manifest.to_owned(),
+            checksum::installer_name(&version),
+            checksum::windows_portable_name(&version),
+            checksum::linux_download_name(&version),
+        ]);
+        if digests.keys().cloned().collect::<BTreeSet<_>>() != expected {
+            return Err(format!("{SUMS} does not list the expected release files").into());
+        }
+        checksum::check_aliases(&digests, &version)?;
         let mut documents = Vec::new();
         for (feed, manifest) in FEEDS.into_iter().zip(manifests) {
             let parsed: Manifest = serde_json::from_slice(&manifest)?;

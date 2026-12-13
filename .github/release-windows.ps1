@@ -79,6 +79,7 @@ if ($Phase -eq 'build') {
     & $dumpbin /DEPENDENTS /IMPORTS (Join-Path $bin 'voidview.exe')
     & $releaseTool package archive --target $target --bin-dir $bin `
         --forbid-path $env:CARGO_TARGET_DIR --output-dir $archives
+    & "$PSScriptRoot/release-windows-installer.ps1" -Phase build -Work $work -Archives $archives
     return
 }
 
@@ -221,3 +222,5 @@ try {
 
 & "$PSScriptRoot/release-windows-update.ps1" -Archive $archive[0].FullName -Work $work `
     -ModelHarness $harness -UpdateHarness $updateHarness -Target $target
+
+& "$PSScriptRoot/release-windows-installer.ps1" -Phase smoke -Work $work -Archives $archives

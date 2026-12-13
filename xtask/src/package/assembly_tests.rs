@@ -43,11 +43,14 @@ impl Fixture {
         let output_dir = temp.path().join("out");
         let linux = write_bundle(temp.path(), Target::Linux, "0.1.0");
         let windows = write_bundle(temp.path(), Target::Windows, "0.1.0");
+        let windows_setup = temp.path().join(checksum::installer_name("0.1.0"));
+        fs::write(&windows_setup, b"setup fixture").unwrap();
         let args = AssembleArgs {
             tag: Some("v0.1.0".into()),
             commit,
             linux,
             windows,
+            windows_setup,
             output_dir,
         };
         Self { temp, repo, args }
@@ -157,6 +160,23 @@ fn every_layout_ships_the_dependency_licences() {
 }
 
 #[test]
+fn assembly_rejects_missing_empty_or_wrongly_named_installer() {
+    for kind in ["missing", "empty", "wrong name"] {
+        let mut fixture = Fixture::new();
+        match kind {
+            "missing" => fs::remove_file(&fixture.args.windows_setup).unwrap(),
+            "empty" => fs::write(&fixture.args.windows_setup, b"").unwrap(),
+            _ => {
+                fixture.args.windows_setup = fixture.temp.path().join("wrong.exe");
+                fs::write(&fixture.args.windows_setup, b"setup").unwrap();
+            }
+        }
+        assert!(fixture.assemble().is_err(), "{kind}");
+        assert!(!fixture.args.output_dir.exists(), "{kind}");
+    }
+}
+
+#[test]
 fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
     let mut fixture = Fixture::new();
     fs::write(fixture.repo.join("tracked"), b"dirty change\n").unwrap();
@@ -168,6 +188,9 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
         fixture.args.linux.file_name().unwrap().to_str().unwrap(),
         windows_update::FEED,
         linux_update::FEED,
+        "voidview-0.1.0-windows-x64-setup.exe",
+        "voidview-0.1.0-windows-x64-portable.zip",
+        "voidview-0.1.0-linux-x64.tar.gz",
     ];
     let first = directory_contents(out);
     let mut sorted = names;
@@ -183,6 +206,8 @@ fn source_comes_from_the_tagged_commit_with_reproducible_assets_and_sums() {
     assert_eq!(first["SHA256SUMS"], expected_sums.as_bytes());
     assert_eq!(first[names[0]], fs::read(&fixture.args.windows).unwrap());
     assert_eq!(first[names[2]], fs::read(&fixture.args.linux).unwrap());
+    assert_eq!(first[names[6]], first[names[0]]);
+    assert_eq!(first[names[7]], first[names[2]]);
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&first[windows_update::FEED]).unwrap(),
         serde_json::json!({
@@ -248,6 +273,11 @@ fn rehearsal_requires_matching_clean_development_archives() {
     let identity = format!("0.1.0-dev+g{}.release", &fixture.args.commit[..9]);
     fixture.args.linux = write_bundle(fixture.temp.path(), Target::Linux, &identity);
     fixture.args.windows = write_bundle(fixture.temp.path(), Target::Windows, &identity);
+    fixture.args.windows_setup = fixture
+        .temp
+        .path()
+        .join(checksum::installer_name(&identity));
+    fs::write(&fixture.args.windows_setup, b"setup fixture").unwrap();
     fixture.args.tag = None;
     fixture.assemble().unwrap();
     assert!(!fixture.args.output_dir.join(windows_update::FEED).exists());

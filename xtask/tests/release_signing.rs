@@ -168,6 +168,12 @@ impl Release {
         let others = [
             (format!("voidview-{version}-source.tar.gz"), "source"),
             (linux_name(version), "linux"),
+            (format!("voidview-{version}-windows-x64-setup.exe"), "setup"),
+            (
+                format!("voidview-{version}-windows-x64-portable.zip"),
+                archive.as_str(),
+            ),
+            (format!("voidview-{version}-linux-x64.tar.gz"), "linux"),
         ];
         let manifest = serde_json::to_vec(&json!({
             "version": version, "filename": zip_name(version),
@@ -688,7 +694,7 @@ fn sign_verifies_every_file_against_the_workflow_tag_and_local_commit() {
     let commit = release.repo.git(["rev-parse", "v0.1.0^{commit}"]);
     let log = release.attested();
     let calls: Vec<&str> = log.lines().collect();
-    assert_eq!(calls.len(), 6, "{log}");
+    assert_eq!(calls.len(), 9, "{log}");
     for expected in [
         "SHA256SUMS",
         "windows-update.json",
@@ -696,6 +702,9 @@ fn sign_verifies_every_file_against_the_workflow_tag_and_local_commit() {
         &zip_name(VERSION),
         "voidview-0.1.0-source.tar.gz",
         "voidview-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+        "voidview-0.1.0-windows-x64-setup.exe",
+        "voidview-0.1.0-windows-x64-portable.zip",
+        "voidview-0.1.0-linux-x64.tar.gz",
     ] {
         let call = calls
             .iter()

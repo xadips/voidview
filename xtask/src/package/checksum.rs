@@ -7,6 +7,37 @@ use sha2::{Digest, Sha256};
 
 use super::Result;
 
+pub(crate) fn installer_name(version: &str) -> String {
+    format!("voidview-{version}-windows-x64-setup.exe")
+}
+
+pub(crate) fn windows_portable_name(version: &str) -> String {
+    format!("voidview-{version}-windows-x64-portable.zip")
+}
+
+pub(crate) fn linux_download_name(version: &str) -> String {
+    format!("voidview-{version}-linux-x64.tar.gz")
+}
+
+pub(crate) fn check_aliases(digests: &BTreeMap<String, String>, version: &str) -> Result<()> {
+    let pairs = [
+        (
+            windows_portable_name(version),
+            format!("voidview-{version}-x86_64-pc-windows-msvc.zip"),
+        ),
+        (
+            linux_download_name(version),
+            format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz"),
+        ),
+    ];
+    for (alias, original) in pairs {
+        if digests.get(&alias).is_none() || digests.get(&alias) != digests.get(&original) {
+            return Err(format!("{alias} does not match {original}").into());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn manifest(
     directory: &Path,
     names: &[String],

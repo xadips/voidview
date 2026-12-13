@@ -107,13 +107,15 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
         let title = format!("Voidview {version}");
         let notes = tempfile::NamedTempFile::new()?;
         let release_url = format!("https://github.com/{repo}/releases/download/{tag}");
-        let windows = windows_update::archive_name(&version.to_string());
-        let linux = format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz");
+        let windows = checksum::windows_portable_name(&version.to_string());
+        let setup = checksum::installer_name(&version.to_string());
+        let linux = checksum::linux_download_name(&version.to_string());
         fs::write(
             notes.path(),
             format!(
-                "## Downloads\n\nChoose the archive for your system.\n\n\
-                 - [Windows x64 (ZIP)]({release_url}/{windows})\n\
+                "## Downloads\n\nChoose the download for your system.\n\n\
+                 - [Windows x64 Setup (recommended)]({release_url}/{setup})\n\
+                 - [Windows x64 Portable (ZIP)]({release_url}/{windows})\n\
                  - [Linux x64 (tar.gz)]({release_url}/{linux})\n\n\
                  Checksums and signatures are available for verifying downloads. \
                  The source archive is for building Voidview.\n\n"
@@ -158,14 +160,26 @@ pub(super) fn run(root: &Path, args: &DraftArgs) -> Result<()> {
             uploaded.insert(asset.name.as_str());
         }
     }
-    let missing: Vec<&str> = expected
+    let version = version.to_string();
+    let windows_archive = windows_update::archive_name(&version);
+    let linux_archive = linux_update::archive_name(&version);
+    let missing: Vec<String> = expected
         .keys()
         .map(String::as_str)
         .filter(|name| !uploaded.contains(name))
+        .map(|name| {
+            if name == windows_archive {
+                format!("{name}#Windows x64 (in-app updates)")
+            } else if name == linux_archive {
+                format!("{name}#Linux x64 (in-app updates)")
+            } else {
+                name.to_owned()
+            }
+        })
         .collect();
     if !missing.is_empty() {
         let mut args = vec!["release", "upload", "--repo", &repo, tag];
-        args.extend(missing);
+        args.extend(missing.iter().map(String::as_str));
         gh(directory, &args)?;
     }
     let assets: Vec<Asset> = gh_list(root, &assets_url)?;
@@ -210,6 +224,9 @@ fn asset_digests(directory: &Path, version: &str) -> Result<BTreeMap<String, Str
         format!("voidview-{version}-source.tar.gz"),
         windows_update::archive_name(version),
         format!("voidview-{version}-x86_64-unknown-linux-gnu.tar.gz"),
+        checksum::installer_name(version),
+        checksum::windows_portable_name(version),
+        checksum::linux_download_name(version),
     ];
     let update = windows_update::read(directory, version)?;
     if update.is_some() {
@@ -218,6 +235,7 @@ fn asset_digests(directory: &Path, version: &str) -> Result<BTreeMap<String, Str
     let linux = linux_update::read(directory, version)?;
     names.push(linux_update::FEED.to_owned());
     let (sums, mut expected) = checksum::manifest(directory, &names)?;
+    checksum::check_aliases(&expected, version)?;
     if let Some(update) = update {
         update.check_digests(&expected)?;
     }
