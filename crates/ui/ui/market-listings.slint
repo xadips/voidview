@@ -301,6 +301,7 @@ export component MarketListingsPanel inherits Rectangle {
                                     text <=> root.price;
                                     accessible-label: "Order price";
                                     input-type: InputType.number;
+                                    min-width: 60px;
                                     enabled: !root.order-pending;
                                     edited(_) => { root.fields-edited(); }
                                     accepted => { if root.can-post && !root.order-pending { root.post(); } }
@@ -313,6 +314,7 @@ export component MarketListingsPanel inherits Rectangle {
                                     text <=> root.quantity;
                                     accessible-label: "Order quantity";
                                     input-type: InputType.number;
+                                    min-width: 60px;
                                     enabled: !root.order-pending;
                                     edited(_) => { root.fields-edited(); }
                                     accepted => { if root.can-post && !root.order-pending { root.post(); } }
