@@ -465,6 +465,9 @@ fn relic_picker_cues_track_the_source_and_clear_on_access_downgrade() {
     session.observe(picker(RelicPickerEvent::Opened, 0));
     session.run(AccessIntent::SetAccessMode(AccessMode::Overlay));
     assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
+    wait_until("the replacement monitor sink", || {
+        session.fake.monitor_sinks().len() >= 2
+    });
     session.observe(picker(RelicPickerEvent::Opened, 0));
     assert!(session.snapshot().slices.relic_picker.observed_at.is_none());
 }
