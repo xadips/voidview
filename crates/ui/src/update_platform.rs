@@ -45,15 +45,27 @@ mod platform {
     }
 
     pub(crate) fn start(ui: &MainWindow, paths: &Paths) -> Option<UpdateWorker> {
+        let off = |notice: &str| -> Option<UpdateWorker> {
+            ui.set_update_status(notice.into());
+            None
+        };
         // An empty feed is how a release build that must not update (a manual run) says so.
         let feed = FEED.unwrap_or(DEFAULT_FEED);
         if feed.is_empty() {
-            return None;
+            return off("Update checking is unavailable in this build.");
         }
-        let executable = std::env::current_exe().ok()?;
-        let local_app_data = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-        let install =
-            Installation::at(&executable, &local_app_data, env!("CARGO_PKG_VERSION")).ok()?;
+        let Ok(executable) = std::env::current_exe() else {
+            return off("Update checking is unavailable.");
+        };
+        let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
+            return off("Update checking is unavailable.");
+        };
+        let Ok(install) = Installation::at(&executable, &local_app_data, env!("CARGO_PKG_VERSION"))
+        else {
+            return off(
+                "Automatic updates require the entire release ZIP extracted to %LOCALAPPDATA%\\Programs\\Voidview\\app, with voidview.exe directly in that folder. Reopen Voidview from there.",
+            );
+        };
         update_ui::start(ui, Managed(install), feed, None, paths)
     }
 }
