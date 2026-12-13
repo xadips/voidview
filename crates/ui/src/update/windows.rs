@@ -17,6 +17,8 @@ use super::{CheckError, Checked, UpdateResult, WINDOWS, check_feed, fail, first_
 use bundle::verify_archive;
 
 const REPARSE_POINT: u32 = 0x400;
+const SHARE_READ: u32 = 1;
+const SHARE_DELETE: u32 = 4;
 
 fn no_reparse(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -115,9 +117,13 @@ impl Installation {
 }
 
 fn open_exe(exe: &Path) -> UpdateResult<fs::File> {
+    open_exe_with_sharing(exe, SHARE_READ)
+}
+
+fn open_exe_with_sharing(exe: &Path, share: u32) -> UpdateResult<fs::File> {
     let file = OpenOptions::new()
         .read(true)
-        .share_mode(1)
+        .share_mode(share)
         .custom_flags(0x00200000)
         .open(exe)
         .map_err(fail)?;
@@ -243,6 +249,12 @@ fn replace_executable(
     expected: &[u8],
     after_rename: impl FnOnce(),
 ) -> UpdateResult<fs::File> {
+    let replacement = replacement.into_temp_path();
+    // Allow the rename while denying writes until the installed path is locked.
+    let mut staged = open_exe_with_sharing(&replacement, SHARE_READ | SHARE_DELETE)?;
+    if digest_file(&mut staged)? != expected {
+        return Err("staged executable did not match the verified update".into());
+    }
     let old = stage.path().join("previous.exe");
     let mut running = match tempfile::TempPath::try_from_path(exe) {
         Ok(path) => path,
@@ -264,46 +276,21 @@ fn replace_executable(
         ));
     }
     after_rename();
-    if let Err(error) = replacement.persist_noclobber(exe) {
-        let reason = format!("could not install update: {}", error.error);
-        let original = match tempfile::TempPath::try_from_path(&old) {
-            Ok(original) => original,
-            Err(error) => {
-                let preserved = stage.keep();
-                return Err(format!(
-                    "{reason}; original saved in {}: {error}",
-                    preserved.display()
-                ));
-            }
-        };
-        if let Err(mut restore) = original.persist_noclobber(exe) {
-            restore.path.disable_cleanup(true);
-            let preserved = stage.keep();
-            return Err(format!(
-                "{reason}; original saved at {}: {}",
-                preserved.join("previous.exe").display(),
-                restore.error
-            ));
+    let publication = (|| {
+        replacement
+            .persist_noclobber(exe)
+            .map_err(|error| format!("could not install update: {}", error.error))?;
+        let mut published = open_exe(exe)?;
+        if digest_file(&mut published)? != expected {
+            return Err("installed executable did not match the verified update".into());
         }
-        return Err(reason);
-    }
-    let mut published = match open_exe(exe) {
+        Ok(published)
+    })();
+    drop(staged);
+    let published = match publication {
         Ok(file) => file,
-        Err(error) => {
-            let preserved = stage.keep();
-            return Err(format!(
-                "{error}; original saved at {}",
-                preserved.join("previous.exe").display()
-            ));
-        }
+        Err(reason) => return Err(restore_original(exe, stage, &old, reason)),
     };
-    if !digest_file(&mut published).is_ok_and(|digest| digest == expected) {
-        let preserved = stage.keep();
-        return Err(format!(
-            "installed executable did not match the verified update; original saved at {}",
-            preserved.join("previous.exe").display()
-        ));
-    }
     if let Err(error) = fs::remove_file(&old) {
         let preserved = stage.keep();
         #[cfg(not(test))]
@@ -315,6 +302,25 @@ fn replace_executable(
         );
     }
     Ok(published)
+}
+
+/// Put the previous image back if the launch path is free. An occupied path might
+/// now belong to another process, so preserve both files when recovery cannot proceed.
+fn restore_original(exe: &Path, stage: tempfile::TempDir, old: &Path, reason: String) -> String {
+    let restore = tempfile::TempPath::try_from_path(old).and_then(|mut original| {
+        original.disable_cleanup(true);
+        original.persist_noclobber(exe).map_err(|error| error.error)
+    });
+    match restore {
+        Ok(()) => reason,
+        Err(error) => {
+            let preserved = stage.keep();
+            format!(
+                "{reason}; original saved at {}: {error}",
+                preserved.join("previous.exe").display()
+            )
+        }
+    }
 }
 
 #[cfg(test)]
@@ -385,10 +391,14 @@ mod tests {
         let neighbor = directory.path().join("voidview.exe");
         fs::write(&exe, b"original").unwrap();
         fs::write(&neighbor, b"untouched").unwrap();
-        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let stage = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
         let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
         replacement.write_all(b"new").unwrap();
-        replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {}).unwrap();
+        let staged = replacement.path().to_path_buf();
+        replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
+            assert!(fs::write(&staged, b"other").is_err());
+        })
+        .unwrap();
         assert_eq!(fs::read(&exe).unwrap(), b"new");
         assert_eq!(fs::read(&neighbor).unwrap(), b"untouched");
     }
@@ -397,9 +407,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
         fs::write(&exe, b"original").unwrap();
-        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let stage = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
         let backup = stage.path().join("previous.exe");
-        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        replacement.write_all(b"new").unwrap();
         let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
             fs::write(&exe, b"other").unwrap();
         })
@@ -413,33 +424,33 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
         fs::write(&exe, b"original").unwrap();
-        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let stage = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
         let backup = stage.path().join("previous.exe");
         let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
-        replacement.write_all(b"new").unwrap();
-        let staged = replacement.path().to_path_buf();
+        replacement.write_all(b"altered").unwrap();
         let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
-            fs::write(&staged, b"altered").unwrap();
+            panic!("moved original before verifying staged executable");
         })
         .unwrap_err();
-        assert!(error.contains("did not match the verified update"));
-        assert_eq!(fs::read(&backup).unwrap(), b"original");
+        assert!(error.contains("staged executable did not match the verified update"));
+        assert_eq!(fs::read(&exe).unwrap(), b"original");
+        assert!(!backup.exists());
     }
     #[test]
     fn failed_publication_restores_the_original() {
         let directory = tempfile::tempdir().unwrap();
         let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
         fs::write(&exe, b"original").unwrap();
-        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let stage = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
         let displaced = stage.path().join("moved-new.exe");
-        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        replacement.write_all(b"new").unwrap();
         let staged = replacement.path().to_path_buf();
-        assert!(
-            replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
-                fs::rename(staged, displaced).unwrap();
-            })
-            .is_err()
-        );
+        let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {
+            fs::rename(staged, displaced).unwrap();
+        })
+        .unwrap_err();
+        assert!(error.starts_with("could not install update:"));
         assert_eq!(fs::read(&exe).unwrap(), b"original");
     }
     #[test]
@@ -458,13 +469,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let exe = directory.path().canonicalize().unwrap().join("renamed.exe");
         fs::write(&exe, b"original").unwrap();
-        let stage = tempfile::tempdir_in(directory.path()).unwrap();
+        let stage = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
         let other = stage.path().join("previous.exe");
         fs::write(&other, b"other").unwrap();
-        let replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
-        assert!(
-            replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {}).is_err()
-        );
+        let mut replacement = tempfile::NamedTempFile::new_in(stage.path()).unwrap();
+        replacement.write_all(b"new").unwrap();
+        let error = replace_executable(&exe, stage, replacement, &Sha256::digest(b"new"), || {})
+            .unwrap_err();
+        assert!(error.starts_with("could not move the running executable"));
         assert_eq!(fs::read(&exe).unwrap(), b"original");
         assert_eq!(fs::read(&other).unwrap(), b"other");
     }
