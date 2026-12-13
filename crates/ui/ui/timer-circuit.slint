@@ -12,9 +12,12 @@ component CircuitTile inherits Rectangle {
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
-    min-height: 100px;
+    min-height: 98px + root.reward.status-lines * 14px;
     accessible-role: text;
-    accessible-label: (root.steel-path ? "Steel Path: " : "Normal: ") + root.reward.name;
+    accessible-label: (root.steel-path ? "Steel Path: " : "Normal: ") + root.reward.name
+        + (root.reward.owned ? (root.steel-path ? ", adapter owned" : ", owned") : "")
+        + (root.reward.mastered ? ", mastered" : "")
+        + (root.reward.installed ? ", installed" : "");
     VerticalLayout {
         padding: 5px;
         Rectangle {
@@ -23,6 +26,20 @@ component CircuitTile inherits Rectangle {
             if !root.reward.has-image: Label { text: "◇"; tint: Tokens.platinum-dim; h-align: center; v-align: center; }
         }
         Label { text: root.reward.name; tint: Tokens.platinum; font-weight: 700; h-align: center; v-align: center; wrap: true; }
+        VerticalLayout {
+            height: root.reward.status-lines * 14px;
+            if root.reward.status-lines > 0: Label {
+                height: 14px;
+                text: root.reward.owned ? "✓ Owned" : root.reward.mastered ? "★ Mastered" : root.reward.installed ? "◆ Installed" : "";
+                tint: root.reward.owned ? Tokens.timer-accent : Tokens.gold;
+                font-size: 12px; h-align: center; v-align: center;
+            }
+            if root.reward.status-lines > 1: Label {
+                height: 14px;
+                text: root.reward.owned ? (root.reward.mastered ? "★ Mastered" : root.reward.installed ? "◆ Installed" : "") : "";
+                tint: Tokens.gold; font-size: 12px; h-align: center; v-align: center;
+            }
+        }
     }
 }
 
@@ -65,7 +82,7 @@ export component CircuitSection inherits Rectangle {
                 spacing: 4px;
                 for reward in root.section.circuit-normal: CircuitTile { reward: reward; }
             }
-            Label { text: "STEEL PATH ROTATION"; tint: Tokens.gold; font-weight: 700; }
+            Label { text: "STEEL PATH · INCARNON GENESIS"; tint: Tokens.gold; font-weight: 700; }
             if root.section.circuit-steel.length == 0: Label { text: "Rewards unavailable"; tint: Tokens.platinum-dim; }
             if root.section.circuit-steel.length > 0: HorizontalLayout {
                 spacing: 4px;

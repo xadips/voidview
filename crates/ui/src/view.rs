@@ -439,7 +439,12 @@ fn page_relics(slices: &Slices, context: &ViewContext) -> PageData {
 }
 
 fn page_timers(slices: &Slices, context: &ViewContext) -> PageData {
-    timers::page_timers(&slices.worldstate, &slices.arbitrations, context)
+    timers::page_timers(
+        &slices.worldstate,
+        &slices.arbitrations,
+        &slices.collection,
+        context,
+    )
 }
 
 pub const RECHECK_MEMORY_ACCESS: &str = "RECHECK MEMORY ACCESS";

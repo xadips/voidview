@@ -230,6 +230,105 @@ fn circuit_displays_both_reward_paths_and_expires_at_reset() {
 }
 
 #[test]
+fn circuit_rewards_use_cached_inventory_and_distinguish_adapters_from_weapons() {
+    use runtime::collection::{CollectionRow, MasteryHelperHoldings};
+    use warframe_acquisition::{CatalogIndex, InventoryJsonDecoder};
+
+    let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Powersuits/Gara/Gara","name":"Gara","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Khora","name":"Khora","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Revenant/Revenant","name":"Revenant","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Revenant/RevenantPrime","name":"Revenant Prime","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/VIPRifle","name":"Braton Vandal","type":"Rifle","category":"Primary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Boltor","name":"Boltor","type":"Rifle","category":"Primary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Mk1Furis","name":"Mk1-Furis","type":"Pistol","category":"Secondary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Afuris","name":"Afuris","type":"Pistol","category":"Secondary","masterable":true}
+    ]"#).unwrap());
+    let (inventory, facts) = InventoryJsonDecoder::with_catalog(&catalog).decode_with_facts(br#"{
+      "LastInventorySync":1,
+      "Suits":[{"ItemType":"/Lotus/Powersuits/Gara/Gara"},{"ItemType":"/Lotus/Powersuits/Revenant/RevenantPrime"}],
+      "LongGuns":[{"ItemType":"/Lotus/Weapons/VIPRifle","Features":512}, {"ItemType":"/Lotus/Weapons/Boltor","Features":512}],
+      "Pistols":[{"ItemType":"/Lotus/Weapons/Mk1Furis","Features":512}, {"ItemType":"/Lotus/Weapons/Afuris","Features":512}],"Melee":[],
+      "MiscItems":[{"ItemType":"/Lotus/Types/Items/MiscItems/IncarnonAdapters/Melee/AckAndBruntIncarnonUnlocker","ItemCount":1}],
+      "Recipes":[],"PendingRecipes":[],
+      "XPInfo":[{"ItemType":"/Lotus/Powersuits/Khora/Khora","XP":900000}]
+    }"#).unwrap();
+    let holdings = MasteryHelperHoldings {
+        rows: inventory
+            .entries()
+            .iter()
+            .map(CollectionRow::from)
+            .collect::<Vec<_>>()
+            .into(),
+        facts: Arc::new(facts),
+    };
+    let mut world = fixture();
+    Arc::make_mut(world.state.as_mut().unwrap())
+        .circuit
+        .as_mut()
+        .unwrap()
+        .weapons = vec![
+        "AckAndBrunt".into(),
+        "Braton".into(),
+        "Bo".into(),
+        "Furis".into(),
+    ];
+    let mut slices = Slices {
+        worldstate: Arc::new(world),
+        ..Default::default()
+    };
+    let collection = Arc::make_mut(&mut slices.collection);
+    collection.overlay_data.catalog = Some(catalog);
+    collection.saved_mastery_helper_holdings = Some(holdings.clone());
+    let project = |slices: &Slices| {
+        let page = page(
+            Page::Timers,
+            slices,
+            &ViewContext {
+                now: (NOW / 1_000) as u64,
+                ..Default::default()
+            },
+        );
+        page.sections
+            .iter()
+            .find(|section| section.title == "CIRCUIT")
+            .unwrap()
+    };
+    let section = project(&slices);
+    let frames: Vec<_> = section.circuit_normal.iter().collect();
+    assert!(frames[0].owned && !frames[0].mastered);
+    assert!(!frames[1].owned && frames[1].mastered);
+    assert!(!frames[2].owned && !frames[2].mastered);
+    let weapons: Vec<_> = section.circuit_steel.iter().collect();
+    assert!(weapons[0].owned && !weapons[0].installed);
+    assert!(!weapons[1].owned && weapons[1].installed);
+    assert!(!weapons[2].owned && !weapons[2].installed);
+    assert!(!weapons[3].owned && weapons[3].installed);
+
+    let collection = Arc::make_mut(&mut slices.collection);
+    collection.saved_mastery_helper_holdings = None;
+    collection.mastery_helper_holdings = Some(holdings);
+    let section = project(&slices);
+    assert!(section.circuit_normal.row_data(0).unwrap().owned);
+    assert!(section.circuit_steel.row_data(1).unwrap().installed);
+
+    Arc::make_mut(&mut slices.collection).mastery_helper_holdings = None;
+    let section = project(&slices);
+    assert!(
+        section
+            .circuit_normal
+            .iter()
+            .all(|reward| !reward.owned && !reward.mastered)
+    );
+    assert!(
+        section
+            .circuit_steel
+            .iter()
+            .all(|reward| !reward.owned && !reward.installed)
+    );
+}
+
+#[test]
 fn teshin_offer_remains_visible_without_worldstate() {
     let text = render(
         WorldstateSlice::default(),

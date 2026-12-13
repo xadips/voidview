@@ -243,6 +243,7 @@ fn worldstate_source(slice: &WorldstateSlice, now: i64) -> String {
 pub(super) fn page_timers(
     slice: &WorldstateSlice,
     arbitration: &runtime::arbitrations::ArbitrationSlice,
+    collection: &runtime::collection::CollectionSlice,
     context: &ViewContext,
 ) -> PageData {
     let now = i64::try_from(context.now)
@@ -294,7 +295,7 @@ pub(super) fn page_timers(
     sections.push(section("RESETS", resets.into()));
     if let Some(state) = state {
         rotations(state, now, &mut sections);
-        if let Some(circuit) = circuit::section(state, now) {
+        if let Some(circuit) = circuit::section(state, now, collection) {
             sections.push(circuit);
         }
     }
