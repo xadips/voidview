@@ -385,11 +385,13 @@ mod tests {
             ],
             source: "fixture".into(),
         };
-        let mut reminders = Reminders::default();
-        reminders.arbitrations = ["10|One", "20|Two", "30|Three"]
-            .into_iter()
-            .map(|id| arbitration_target(&schedule, id).unwrap())
-            .collect();
+        let mut reminders = Reminders {
+            arbitrations: ["10|One", "20|Two", "30|Three"]
+                .into_iter()
+                .map(|id| arbitration_target(&schedule, id).unwrap())
+                .collect(),
+            ..Default::default()
+        };
         assert!(arbitration_target(&schedule, "20|Wrong").is_none());
         let (messages, changed) = advance_arbitrations(&mut reminders, Some(&schedule), 10_000);
         assert!(!changed);
