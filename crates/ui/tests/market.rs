@@ -61,6 +61,8 @@ struct Fixture {
     public_orders: Vec<Value>,
     fail_token: bool,
     fail_next_patch: bool,
+    uncertain_next_patch: bool,
+    hold_next_patch: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     fail_next_read: bool,
     hold_next_read: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
 }
@@ -136,6 +138,19 @@ impl MarketTransport for Transport {
                 let value: Value =
                     serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
                 state.writes.push(("update".into(), value.clone()));
+                if let Some((entered, release)) = state.hold_next_patch.take() {
+                    drop(state);
+                    entered.send(()).unwrap();
+                    release.recv_timeout(Duration::from_secs(10)).unwrap();
+                    state = self.0.lock().unwrap();
+                }
+                if state.uncertain_next_patch {
+                    state.uncertain_next_patch = false;
+                    if let Some(price) = value.get("platinum") {
+                        state.orders[0]["platinum"] = price.clone();
+                    }
+                    return Err(MarketError::Unreachable);
+                }
                 if state.fail_next_patch {
                     state.fail_next_patch = false;
                     (429, String::new())
@@ -1054,6 +1069,96 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
             harness::write_png(&image, &directory.join(filename));
         }
     }
+
+    // Visibility changes immediately and stays changed after the server confirms it.
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    fixture.lock().unwrap().hold_next_patch = Some((entered_tx, release_rx));
+    ui.invoke_market_row_action(ui::MarketRowAction::Visibility, sell());
+    assert!(!sell().visible);
+    assert!(sell().pending);
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release_tx.send(()).unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    assert!(!sell().visible);
+    ui.invoke_market_row_action(ui::MarketRowAction::Visibility, sell());
+    wait(&shell, || !ui.get_market_busy());
+    assert!(sell().visible);
+    fixture.lock().unwrap().writes.clear();
+
+    // Saving closes the editor and displays its draft immediately. Rejection restores the
+    // editor and its draft without changing a neighbouring order.
+    let (read_entered_tx, read_entered_rx) = std::sync::mpsc::channel();
+    let (read_release_tx, read_release_rx) = std::sync::mpsc::channel();
+    fixture.lock().unwrap().hold_next_read = Some((read_entered_tx, read_release_rx));
+    runtime.dispatch(runtime::market::MarketIntent::RefreshOrders);
+    read_entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap();
+    ui.invoke_market_row_action(ui::MarketRowAction::Edit, sell());
+    ui.set_market_order_price("8".into());
+    ui.set_market_order_quantity("2".into());
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    {
+        let mut state = fixture.lock().unwrap();
+        state.fail_next_patch = true;
+        state.hold_next_patch = Some((entered_tx, release_rx));
+    }
+    ui.invoke_market_action(ui::MarketAction::UpdateOrder);
+    assert_eq!(sell().unit_price, "8p");
+    assert_eq!(sell().quantity, 2);
+    assert_eq!(ui.get_market_order_mode(), 0);
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release_tx.send(()).unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(sell().unit_price, "9p");
+    assert_eq!(ui.get_market_order_mode(), 1);
+    assert_eq!(ui.get_market_order_price(), "8");
+    read_release_tx.send(()).unwrap();
+    ui.invoke_market_action(ui::MarketAction::CancelRemove);
+
+    // A matched value appears before the server replies. A rejected write restores
+    // only its own row, while uncertain delivery requires an authoritative read.
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    {
+        let mut state = fixture.lock().unwrap();
+        state.fail_next_patch = true;
+        state.hold_next_patch = Some((entered_tx, release_rx));
+    }
+    let original = sell();
+    ui.invoke_market_row_action(ui::MarketRowAction::MatchPrice, original.clone());
+    assert_eq!(sell().unit_price, "7p");
+    assert!(sell().pending);
+    assert_eq!(ui.get_market_order_sell_value(), "21p");
+    let buy = ui.get_market_orders().iter().find(|row| row.buy).unwrap();
+    assert_eq!(buy.unit_price, "4p");
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release_tx.send(()).unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(sell().unit_price, "9p");
+    assert_eq!(ui.get_market_order_buy_value(), "8p");
+
+    fixture.lock().unwrap().uncertain_next_patch = true;
+    ui.invoke_market_row_action(ui::MarketRowAction::MatchPrice, sell());
+    assert_eq!(sell().unit_price, "7p");
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(ui.get_market_orders().row_count(), 0);
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || {
+        !ui.get_market_busy() && ui.get_market_orders().row_count() == 2
+    });
+    assert_eq!(sell().unit_price, "7p");
+    {
+        let mut state = fixture.lock().unwrap();
+        state.orders[0]["platinum"] = json!(9);
+        state.writes.clear();
+    }
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || {
+        !ui.get_market_busy() && sell().unit_price == "9p"
+    });
 
     let original = sell();
     ui.invoke_market_row_action(ui::MarketRowAction::Edit, original.clone());

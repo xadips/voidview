@@ -26,6 +26,8 @@ pub(super) struct MarketUiState {
     focus_after: Option<(String, usize)>,
     reveal_order: bool,
     updating_row: Option<usize>,
+    optimistic: Option<OptimisticOrder>,
+    previous_editor: Option<EditorMode>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -35,6 +37,129 @@ enum EditorMode {
     Edit,
     Repair,
     Sold,
+}
+
+/// A temporary presentation of a write. Runtime snapshots remain authoritative for validation.
+struct OptimisticOrder {
+    id: String,
+    change: OrderChange,
+}
+
+enum OrderChange {
+    Price(u32),
+    Visibility(bool),
+    Quantity(u32),
+    Update { platinum: u32, quantity: u32 },
+    Remove,
+}
+
+impl OptimisticOrder {
+    fn from_intent(intent: &MarketIntent, slices: &Slices) -> Option<Self> {
+        let (id, change) = match intent {
+            MarketIntent::MatchOrderPrice {
+                order_id,
+                target_platinum,
+                ..
+            } => (order_id, OrderChange::Price(*target_platinum)),
+            MarketIntent::SetOrderVisibility {
+                order_id,
+                old_visible,
+            } => (order_id, OrderChange::Visibility(!old_visible)),
+            MarketIntent::AddOrderLot {
+                order_id,
+                old_quantity,
+                per_trade,
+            } => (
+                order_id,
+                OrderChange::Quantity(old_quantity.checked_add(*per_trade)?),
+            ),
+            MarketIntent::CloseOrderLot {
+                order_id,
+                old_quantity,
+                per_trade,
+                ..
+            } => {
+                let remaining = old_quantity.checked_sub(*per_trade)?;
+                (
+                    order_id,
+                    if remaining == 0 {
+                        OrderChange::Remove
+                    } else {
+                        OrderChange::Quantity(remaining)
+                    },
+                )
+            }
+            MarketIntent::RemoveOrder { order_id } => (order_id, OrderChange::Remove),
+            MarketIntent::SetOrderQuantity { order_id } => {
+                let row = slices
+                    .market
+                    .orders
+                    .iter()
+                    .find(|row| row.order_id == *order_id)?;
+                let runtime::market::OrderStatus::Overshoot { owned } = row.status else {
+                    return None;
+                };
+                (order_id, OrderChange::Quantity(owned))
+            }
+            MarketIntent::UpdateOrder {
+                order_id,
+                platinum,
+                quantity,
+            } => (
+                order_id,
+                OrderChange::Update {
+                    platinum: *platinum,
+                    quantity: *quantity,
+                },
+            ),
+            _ => return None,
+        };
+        slices
+            .market
+            .orders
+            .iter()
+            .find(|row| row.order_id == *id)?;
+        Some(Self {
+            id: id.clone(),
+            change,
+        })
+    }
+
+    fn apply(&self, slices: &mut Slices) {
+        let market = std::sync::Arc::make_mut(&mut slices.market);
+        let rows = std::sync::Arc::make_mut(&mut market.orders);
+        let Some(row) = rows.iter_mut().find(|row| row.order_id == self.id) else {
+            return;
+        };
+        match self.change {
+            OrderChange::Price(platinum) => row.platinum = platinum,
+            OrderChange::Visibility(visible) => row.visible = visible,
+            OrderChange::Quantity(quantity) => row.quantity = quantity,
+            OrderChange::Update { platinum, quantity } => {
+                row.platinum = platinum;
+                row.quantity = quantity;
+            }
+            OrderChange::Remove => {
+                market.orders = rows
+                    .iter()
+                    .filter(|row| row.order_id != self.id)
+                    .cloned()
+                    .collect();
+                return;
+            }
+        }
+        if matches!(
+            self.change,
+            OrderChange::Quantity(_) | OrderChange::Update { .. }
+        ) {
+            row.status = match row.status {
+                runtime::market::OrderStatus::Overshoot { owned } if row.quantity <= owned => {
+                    runtime::market::OrderStatus::Ok
+                }
+                status => status,
+            };
+        }
+    }
 }
 
 pub(super) fn clear_market_credentials(ui: &MainWindow) {
@@ -79,13 +204,21 @@ impl State {
         };
         if outcome.is_final() {
             market.pending = None;
+            market.optimistic = None;
+            let previous_editor = market.previous_editor.take();
+            if !matches!(outcome, Outcome::Done)
+                && let Some(editor) = previous_editor
+            {
+                market.editor = editor;
+            }
             let updating_row = market.updating_row.take();
-            if matches!(outcome, Outcome::Done) && market.editor == EditorMode::Sold {
+            if matches!(outcome, Outcome::Done)
+                && (market.editor == EditorMode::Sold || previous_editor == Some(EditorMode::Sold))
+            {
                 market.editor = EditorMode::Closed;
                 market.sold_preview = None;
                 market.selected_order.clear();
             } else if matches!(outcome, Outcome::Done)
-                && market.editor == EditorMode::Edit
                 && let Some(index) = updating_row
             {
                 market.editor = EditorMode::Closed;
@@ -155,12 +288,20 @@ impl State {
         result: &str,
     ) {
         let busy = market.pending.is_some();
+        let mut displayed = slices.clone();
+        if let Some(optimistic) = &market.optimistic {
+            optimistic.apply(&mut displayed);
+        }
         let projection = {
             let cache = self.collection.borrow();
             let project = || {
-                market_orders::project(ui, slices, (&market.affected_order, result), busy, |url| {
-                    cache.cached_art(url)
-                })
+                market_orders::project(
+                    ui,
+                    &displayed,
+                    (&market.affected_order, result),
+                    busy,
+                    |url| cache.cached_art(url),
+                )
             };
             let projection = project();
             if market.reveal_order
@@ -319,8 +460,25 @@ impl State {
             MarketIntent::SignIn { .. } | MarketIntent::LinkToken { .. } | MarketIntent::SignOut
         );
         state.confirmation.clear();
+        state.optimistic = if sign_out {
+            None
+        } else {
+            OptimisticOrder::from_intent(&intent, &self.slices.borrow())
+        };
+        if let Some(optimistic) = &state.optimistic {
+            state.affected_order = optimistic.id.clone();
+            if state.editor != EditorMode::Closed {
+                state.previous_editor = Some(state.editor);
+                state.editor = EditorMode::Closed;
+            }
+        }
         if sign_out {
             state.selected_order.clear();
+            state.editor = EditorMode::Closed;
+            state.previous_editor = None;
+            state.sold_preview = None;
+            state.updating_row = None;
+            state.focus_after = None;
         }
         state.refreshing_status = matches!(intent, MarketIntent::RefreshStatus);
         let id = self.runtime.dispatch(intent);
@@ -718,4 +876,113 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             state.market_dispatch(MarketIntent::SetPresence { status, auto }, false);
         }
     });
+}
+
+#[cfg(test)]
+mod optimistic_tests {
+    use super::*;
+    use runtime::market::{OrderRow, OrderStatus};
+    use std::sync::Arc;
+
+    #[test]
+    fn order_changes_project_only_the_target_and_preserve_the_snapshot() {
+        let mut original = Slices::default();
+        Arc::make_mut(&mut original.market).orders = vec![
+            OrderRow {
+                order_id: "target".into(),
+                quantity: 3,
+                platinum: 9,
+                per_trade: 1,
+                visible: true,
+                status: OrderStatus::Overshoot { owned: 2 },
+                ..Default::default()
+            },
+            OrderRow {
+                order_id: "neighbour".into(),
+                quantity: 4,
+                platinum: 12,
+                visible: true,
+                ..Default::default()
+            },
+        ]
+        .into();
+        let intents = [
+            (
+                MarketIntent::SetOrderVisibility {
+                    order_id: "target".into(),
+                    old_visible: true,
+                },
+                Some((9, 3, false)),
+            ),
+            (
+                MarketIntent::AddOrderLot {
+                    order_id: "target".into(),
+                    old_quantity: 3,
+                    per_trade: 1,
+                },
+                Some((9, 4, true)),
+            ),
+            (
+                MarketIntent::CloseOrderLot {
+                    order_id: "target".into(),
+                    old_quantity: 3,
+                    per_trade: 1,
+                    confirm_last: false,
+                },
+                Some((9, 2, true)),
+            ),
+            (
+                MarketIntent::CloseOrderLot {
+                    order_id: "target".into(),
+                    old_quantity: 1,
+                    per_trade: 1,
+                    confirm_last: true,
+                },
+                None,
+            ),
+            (
+                MarketIntent::RemoveOrder {
+                    order_id: "target".into(),
+                },
+                None,
+            ),
+            (
+                MarketIntent::SetOrderQuantity {
+                    order_id: "target".into(),
+                },
+                Some((9, 2, true)),
+            ),
+            (
+                MarketIntent::UpdateOrder {
+                    order_id: "target".into(),
+                    platinum: 7,
+                    quantity: 2,
+                },
+                Some((7, 2, true)),
+            ),
+        ];
+        for (intent, expected) in intents {
+            let optimistic = OptimisticOrder::from_intent(&intent, &original).unwrap();
+            let mut projected = original.clone();
+            optimistic.apply(&mut projected);
+            let row = projected
+                .market
+                .orders
+                .iter()
+                .find(|row| row.order_id == "target");
+            assert_eq!(
+                row.map(|row| (row.platinum, row.quantity, row.visible)),
+                expected
+            );
+            assert_eq!(
+                projected
+                    .market
+                    .orders
+                    .iter()
+                    .find(|row| row.order_id == "neighbour"),
+                Some(&original.market.orders[1])
+            );
+            assert_eq!(original.market.orders[0].quantity, 3);
+        }
+    }
 }
