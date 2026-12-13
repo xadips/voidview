@@ -146,6 +146,45 @@ fn epoch_of(epochs: [u64; SliceId::ALL.len()], id: SliceId) -> u64 {
 
 // ---- mastery_checklist -------------------------------------------------------------------
 #[test]
+fn khora_companions_are_excluded_from_saved_collection_and_mastery() {
+    use runtime::collection::CollectionQuery;
+
+    const VENARI: &str = "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit";
+    const VENARI_PRIME: &str = "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit";
+    const KHORA: &str = "/Lotus/Powersuits/Khora/Khora";
+    const KHORA_PRIME: &str = "/Lotus/Powersuits/Khora/KhoraPrime";
+    // The Prime companion is absent from the catalogue, as it can be in an older cache.
+    let catalogue = Arc::new(CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit","name":"Venari","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Khora","name":"Khora","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/KhoraPrime","name":"Khora Prime","type":"Warframe","category":"Warframes","masterable":true}
+    ]"#).unwrap());
+    let mut session = Session::start(
+        FakeBackend::new()
+            .with_setup(setup(AccessMode::Full))
+            .with_saved_read(saved(vec![
+                item(VENARI, "Venari", Category::Frame, 1, false),
+                item(VENARI_PRIME, "Venari Prime", Category::Frame, 1, true),
+                item(KHORA, "Khora", Category::Frame, 1, false),
+            ]))
+            .with_catalog(catalogue),
+    );
+    session.run(CollectionIntent::SetQuery(CollectionQuery {
+        catalogue: true,
+        ..Default::default()
+    }));
+    let slices = session.snapshot().slices;
+    assert_eq!(ids(&slices.collection.rows), [KHORA, KHORA_PRIME]);
+    assert_eq!(ids(&slices.mastery.items), [KHORA, KHORA_PRIME]);
+    assert!(
+        slices
+            .mastery
+            .totals
+            .contains(&total(Category::Frame, 0, 2))
+    );
+}
+
+#[test]
 fn the_checklist_lists_what_the_account_has_never_mastered() {
     let rows = vec![
         item(SERRATION, "Serration", Category::Mod, 12, false),

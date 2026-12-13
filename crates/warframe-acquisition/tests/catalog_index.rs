@@ -7,6 +7,81 @@ use warframe_acquisition::{
 };
 use warframe_domain::Category;
 
+#[test]
+fn khora_companions_are_excluded_from_equipment_and_collection() {
+    use warframe_acquisition::ChecklistClassification;
+
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit","name":"Venari","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit","name":"Venari Prime","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Khora","name":"Khora","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/KhoraPrime","name":"Khora Prime","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Types/Friendly/Pets/CatbrowPetPowerSuit","name":"Smeeta Kavat","type":"Kavat","category":"Companions","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/CompanionMod","name":"Venari Bodyguard","type":"Warframe Mod","category":"Mods","masterable":false}
+    ]"#).unwrap();
+    let venari = [
+        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit",
+        "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit",
+    ];
+    for path in venari {
+        let metadata = catalog.resolve(path).unwrap();
+        assert_eq!(metadata.category(), None);
+        assert!(!metadata.masterable());
+        assert_eq!(
+            catalog.checklist_classification(path),
+            Some(ChecklistClassification::Excluded)
+        );
+        assert!(!catalog.classified_items().any(|(item, _)| item == path));
+        assert!(
+            !catalog
+                .unowned_masterables([])
+                .unwrap()
+                .iter()
+                .any(|row| row.item.id.as_str() == path)
+        );
+    }
+    for path in [
+        "/Lotus/Powersuits/Khora/Khora",
+        "/Lotus/Powersuits/Khora/KhoraPrime",
+        "/Lotus/Types/Friendly/Pets/CatbrowPetPowerSuit",
+    ] {
+        assert!(catalog.resolve(path).unwrap().masterable());
+        assert!(catalog.classified_items().any(|(item, _)| item == path));
+    }
+    assert_eq!(
+        catalog
+            .resolve("/Lotus/Powersuits/Khora/Kavat/CompanionMod")
+            .unwrap()
+            .category(),
+        Some(Category::Mod)
+    );
+
+    let mut empty = CatalogIndex::from_wfcd_json(b"[]").unwrap();
+    empty.merge_public_exports(
+        br#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit","name":"Venari","productCategory":"Suits"},{"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit","name":"Venari Prime","productCategory":"Suits"},{"uniqueName":"/Lotus/Powersuits/Khora/Khora","name":"Khora","productCategory":"Suits"}]}"#,
+        br#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/Test","name":"Test","productCategory":"Melee"}]}"#,
+        br#"{"ExportResources":[{"uniqueName":"/Lotus/Types/Items/Test","name":"Test"}]}"#,
+    ).unwrap();
+    assert!(
+        !empty
+            .classified_items()
+            .any(|(path, _)| venari.contains(&path))
+    );
+    assert!(
+        empty
+            .resolve("/Lotus/Powersuits/Khora/Khora")
+            .unwrap()
+            .masterable()
+    );
+
+    for path in venari {
+        assert_eq!(
+            empty.checklist_classification(path),
+            Some(ChecklistClassification::Excluded)
+        );
+    }
+}
+
 fn wfcd_fixture() -> Vec<u8> {
     br#"[
       {

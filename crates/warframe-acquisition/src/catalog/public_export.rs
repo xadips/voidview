@@ -115,6 +115,7 @@ impl CatalogIndex {
                 if (source != "resources" && (item.codex_secret || item.exclude_from_codex))
                     || item.name.trim().is_empty()
                     || !valid_unique_name(&item.unique_name)
+                    || super::checklist::is_khora_companion(&item.unique_name)
                 {
                     continue;
                 }

@@ -43,7 +43,12 @@ pub(crate) fn weapon_section(
         return Some(InventoryWeaponSection::SpaceMelee);
     }
     if !path.starts_with("/Lotus/Weapons/")
-        || path.contains("/Archwing/")
+        || (path.contains("/Archwing/")
+            && !matches!(
+                path,
+                "/Lotus/Weapons/Tenno/Archwing/Melee/ExaltedArchScythe/ExaltedAWScytheWeapon"
+                    | "/Lotus/Weapons/Tenno/Archwing/Melee/PrimeCorufell/PrimeCorufellScytheWeapon"
+            ))
         || path.starts_with("/Lotus/Weapons/Operator/")
         || path.contains("/SentinelWeapons/")
         || matches!(

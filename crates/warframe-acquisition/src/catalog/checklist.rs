@@ -8,6 +8,14 @@ pub enum ChecklistClassification {
     Excluded,
 }
 
+pub(super) fn is_khora_companion(path: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit"
+            | "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit"
+    )
+}
+
 // WFCD's Mods category also contains Focus nodes and innate weapon affixes. These bounded
 // families describe equippable cards; the decoder compares the exact item ID in both upgrade
 // sections. An unrecognized family remains unknown rather than assuming absence.
@@ -31,7 +39,7 @@ pub(super) fn checklist_upgrade_mod(item: &WfcdItem) -> bool {
 
 pub(super) fn checklist_classification(item: &WfcdItem) -> Option<ChecklistClassification> {
     let path = item.unique_name.as_str();
-    if item.category.eq_ignore_ascii_case("enemy") {
+    if is_khora_companion(path) || item.category.eq_ignore_ascii_case("enemy") {
         Some(ChecklistClassification::Excluded)
     } else if (item.category.eq_ignore_ascii_case("pets")
         && item.item_type.eq_ignore_ascii_case("pet parts")
@@ -92,6 +100,9 @@ impl CatalogIndex {
 
     /// Evidence-backed presentation exceptions; does not alter trading or crafting metadata.
     pub fn checklist_classification(&self, path: &str) -> Option<ChecklistClassification> {
+        if is_khora_companion(path) {
+            return Some(ChecklistClassification::Excluded);
+        }
         self.checklist_classifications.get(path).copied().flatten()
     }
 

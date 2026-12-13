@@ -792,7 +792,9 @@ struct WfcdComponent {
 
 fn classify_item(item: &WfcdItem) -> Option<Category> {
     // This entry is the Helminth ability, not equipment.
-    if item.unique_name == "/Lotus/Powersuits/PowersuitAbilities/Helminth" {
+    if item.unique_name == "/Lotus/Powersuits/PowersuitAbilities/Helminth"
+        || checklist::is_khora_companion(&item.unique_name)
+    {
         return None;
     }
     let category = item.category.to_ascii_lowercase();

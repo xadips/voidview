@@ -13,6 +13,8 @@ fn catalog() -> CatalogIndex {
       {"uniqueName":"/Lotus/Weapons/Tenno/Rifle/Braton","name":"Braton","type":"Rifle","category":"Primary","masterable":true},
       {"uniqueName":"/Lotus/Weapons/Tenno/Pistol/Lato","name":"Lato","type":"Pistol","category":"Secondary","masterable":true},
       {"uniqueName":"/Lotus/Weapons/Tenno/Melee/Skana","name":"Skana","type":"Melee","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Tenno/Archwing/Melee/ExaltedArchScythe/ExaltedAWScytheWeapon","name":"Corufell","type":"Melee","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Tenno/Archwing/Melee/PrimeCorufell/PrimeCorufellScytheWeapon","name":"Corufell Prime","type":"Melee","category":"Melee","masterable":true},
       {"uniqueName":"/Lotus/Weapons/Ostron/Melee/TipOne","name":"Balla","type":"Zaw Component","category":"Melee","masterable":true},
       {"uniqueName":"/Lotus/Weapons/Tenno/SentinelWeapons/Test","name":"Test Sentinel Weapon","type":"Companion Weapon","category":"Primary","masterable":true},
       {"uniqueName":"/Lotus/Weapons/Tenno/Archwing/Primary/Test","name":"Test Arch-Gun","type":"Arch-Gun","category":"Primary","masterable":true},
@@ -44,6 +46,15 @@ fn catalogue_limits_absence_sections_to_supported_real_weapons_and_parts() {
         catalog.inventory_weapon_section(MELEE),
         Some(InventoryWeaponSection::Melee)
     );
+    for path in [
+        "/Lotus/Weapons/Tenno/Archwing/Melee/ExaltedArchScythe/ExaltedAWScytheWeapon",
+        "/Lotus/Weapons/Tenno/Archwing/Melee/PrimeCorufell/PrimeCorufellScytheWeapon",
+    ] {
+        assert_eq!(
+            catalog.inventory_weapon_section(path),
+            Some(InventoryWeaponSection::Melee)
+        );
+    }
     for path in [
         "/Lotus/Weapons/Ostron/Melee/TipOne",
         "/Lotus/Weapons/Tenno/Archwing/Primary/Test",
