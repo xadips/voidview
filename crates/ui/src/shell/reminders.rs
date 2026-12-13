@@ -338,6 +338,7 @@ pub(super) fn whisper(
             ui.set_reminder_message(message.into());
             #[cfg(windows)]
             {
+                use slint::ComponentHandle;
                 use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
                 ui.window().with_winit_window(|window| {
                     window.request_user_attention(Some(UserAttentionType::Informational));
