@@ -245,9 +245,45 @@ pub struct ResultArgs {
     pub result: Option<PathBuf>,
 }
 
+#[cfg(all(feature = "live-checks", target_os = "linux"))]
+#[derive(Args, Debug, Eq, PartialEq)]
+pub struct PlacementArgs {
+    /// Tag stored with the result and default filename.
+    #[arg(long)]
+    pub label: Option<String>,
+    /// Result file, defaulting to the live-checks directory.
+    #[arg(long, value_parser = nonempty_path())]
+    pub result: Option<PathBuf>,
+    /// Run once without prompting to move the game to another monitor.
+    #[arg(long)]
+    pub no_prompt: bool,
+    /// Match this application ID instead of the default Warframe IDs.
+    #[arg(long)]
+    pub app_id: Option<String>,
+    /// Match this exact window title instead of Warframe.
+    #[arg(long)]
+    pub title: Option<String>,
+    /// Wait after the overlay frame is ready before capturing the output.
+    #[arg(long, default_value_t = 150)]
+    pub settle_ms: u64,
+    /// Search radius around each expected marker, in physical pixels.
+    #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(i32).range(1..))]
+    pub radius: i32,
+    /// Per-frame capture timeout, in milliseconds.
+    #[arg(long, default_value_t = 2000)]
+    pub timeout_ms: u64,
+    /// First capture timeout, including permission consent, in milliseconds.
+    #[arg(long, default_value_t = 10000)]
+    pub first_frame_timeout_ms: u64,
+}
+
 #[cfg(feature = "live-checks")]
 #[derive(Debug, Eq, PartialEq, Subcommand)]
 pub enum Check {
+    /// Measure overlay placement and monitor following on Hyprland.
+    #[cfg(target_os = "linux")]
+    #[command(after_long_help = crate::placement_check::HELP)]
+    Placement(PlacementArgs),
     #[command(after_long_help = help::INVENTORY_SYNC)]
     InventorySync(ResultArgs),
     #[command(after_long_help = help::MARKET_ORDERS)]
@@ -308,9 +344,11 @@ enum Global {
 /// Every check's `(name, --offline, --timeout)`; one table drives both the help and the refusals,
 /// so the two cannot disagree.
 #[cfg(feature = "live-checks")]
-const CHECK_GLOBALS: [(&str, Global, Global); 17] = {
+const CHECK_GLOBALS: &[(&str, Global, Global)] = &{
     use Global::{HiddenAccepted as Hidden, HiddenRefused as Refused, Shown};
     [
+        #[cfg(target_os = "linux")]
+        ("placement", Refused, Refused),
         ("inventory-sync", Shown, Shown),
         ("market-orders", Hidden, Shown),
         ("market-signin", Hidden, Shown),
@@ -344,9 +382,9 @@ fn cli_command() -> clap::Command {
         };
         let (offline, timeout) = (hidden("offline"), hidden("timeout"));
         root.mut_subcommand("check", |check| {
-            CHECK_GLOBALS
-                .into_iter()
-                .fold(check, |check, (name, show_offline, show_timeout)| {
+            CHECK_GLOBALS.iter().copied().fold(
+                check,
+                |check, (name, show_offline, show_timeout)| {
                     check.mut_subcommand(name, |leaf| {
                         let leaf = if show_offline == Global::Shown {
                             leaf
@@ -359,7 +397,8 @@ fn cli_command() -> clap::Command {
                             leaf.arg(timeout.clone())
                         }
                     })
-                })
+                },
+            )
         })
     };
     root
@@ -568,6 +607,49 @@ mod tests {
         parsed(args).expect_err(&format!("{args:?} must be refused"))
     }
 
+    #[cfg(all(feature = "live-checks", target_os = "linux"))]
+    #[test]
+    fn placement_check_preserves_options() {
+        let check = command(&[
+            "check",
+            "placement",
+            "--label",
+            "scale-1.6",
+            "--result",
+            "/tmp/out.json",
+            "--no-prompt",
+            "--app-id",
+            "example",
+            "--title",
+            "Game",
+            "--settle-ms",
+            "200",
+            "--radius",
+            "48",
+            "--timeout-ms",
+            "3000",
+            "--first-frame-timeout-ms",
+            "15000",
+        ]);
+        assert_eq!(
+            check,
+            RuntimeCommand::Check {
+                check: Check::Placement(PlacementArgs {
+                    label: Some("scale-1.6".into()),
+                    result: Some("/tmp/out.json".into()),
+                    no_prompt: true,
+                    app_id: Some("example".into()),
+                    title: Some("Game".into()),
+                    settle_ms: 200,
+                    radius: 48,
+                    timeout_ms: 3000,
+                    first_frame_timeout_ms: 15000,
+                })
+            }
+        );
+        assert!(error(&["check", "placement", "--radius", "0"]).contains("invalid value"));
+    }
+
     #[test]
     fn modes_are_the_three_access_modes_and_nothing_else() {
         for (name, mode) in [
@@ -624,7 +706,7 @@ mod tests {
             sorted, table,
             "every check needs exactly one CHECK_GLOBALS row"
         );
-        for (name, offline, timeout) in CHECK_GLOBALS {
+        for &(name, offline, timeout) in CHECK_GLOBALS {
             let Ok(Parsed::Print(help)) = parsed(&["check", name, "--help"]) else {
                 panic!("{name} --help");
             };
@@ -633,7 +715,7 @@ mod tests {
                 ("--timeout", timeout, Some("5")),
             ] {
                 assert_eq!(
-                    help.contains(flag),
+                    help.split_whitespace().any(|word| word == flag),
                     state == Global::Shown,
                     "{name} help and {flag}"
                 );

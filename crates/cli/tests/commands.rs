@@ -494,3 +494,36 @@ fn riven_overlay_check_launches_the_desktop_check_with_the_result_path() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(fs::read_to_string(result).unwrap(), "riven-overlay");
 }
+
+#[cfg(all(target_os = "linux", feature = "live-checks"))]
+#[test]
+fn placement_check_sanitizes_errors_and_exposes_help() {
+    let binary = env!("CARGO_BIN_EXE_voidview-cli");
+    let output = std::process::Command::new(binary)
+        .args(["check", "placement", "--radius", "bad\u{1b}[2J\r\n"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(!error.contains('\u{1b}') && !error.contains('\r'));
+    assert!(error.contains("control characters omitted"), "{error}");
+    let help = std::process::Command::new(binary)
+        .args(["check", "placement", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let text = String::from_utf8(help.stdout).unwrap();
+    for option in [
+        "--app-id",
+        "--title",
+        "--settle-ms",
+        "--radius",
+        "--timeout-ms",
+        "--first-frame-timeout-ms",
+        "--result",
+        "--no-prompt",
+        "--label",
+    ] {
+        assert!(text.contains(option), "missing {option}: {text}");
+    }
+}

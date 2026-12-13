@@ -1,4 +1,4 @@
-//! Report schema, judgement, atomic persistence, and summary output for `placement-check`.
+//! Report schema, judgement, atomic persistence, and summary output for the placement check.
 
 use std::path::Path;
 
@@ -17,6 +17,7 @@ pub const SCHEMA: u32 = 1;
 pub enum Outcome {
     Ok,
     Partial,
+    Inconclusive,
     #[default]
     Failed,
 }
@@ -98,41 +99,48 @@ pub(super) fn judge(report: &mut PlacementReport) {
         report.outcome = Outcome::Failed;
         return;
     }
-    let mut bad = false;
+    let mut bad = report.followed_across_monitors == Some(false);
+    let mut inconclusive = false;
     for run in &report.runs {
-        if run.markers_found < run.markers_expected {
+        if run.markers_expected == 0 || run.markers_found != run.markers_expected {
             report.warnings.push(format!(
                 "run {} ({}): only {}/{} markers matched",
                 run.run_index, run.output, run.markers_found, run.markers_expected
             ));
-            bad = true;
+            inconclusive = true;
         }
-        if let Some(stats) = &run.offset_stats
-            && stats.max_px > 1.0
-        {
-            report.warnings.push(format!(
-                "run {} ({}): max marker offset {} px exceeds 1.0 px",
-                run.run_index, run.output, stats.max_px
-            ));
-            bad = true;
+        match run.offset_stats {
+            Some(stats) if stats.max_px.is_finite() && stats.max_px >= 0.0 => {
+                if stats.max_px > 1.0 {
+                    report.warnings.push(format!(
+                        "run {} ({}): max marker offset {} px exceeds 1.0 px",
+                        run.run_index, run.output, stats.max_px
+                    ));
+                    bad = true;
+                }
+                if stats.count != run.markers_found {
+                    report.warnings.push(format!(
+                        "run {} ({}): marker statistics do not cover all matched markers",
+                        run.run_index, run.output
+                    ));
+                    inconclusive = true;
+                }
+            }
+            _ => {
+                report.warnings.push(format!(
+                    "run {} ({}): marker offsets could not be measured",
+                    run.run_index, run.output
+                ));
+                inconclusive = true;
+            }
         }
-    }
-    if report.followed_across_monitors == Some(false) {
-        bad = true;
     }
     report.outcome = if bad {
         Outcome::Partial
-    } else if report.warnings.is_empty() {
-        Outcome::Ok
+    } else if inconclusive {
+        Outcome::Inconclusive
     } else {
-        // e.g. --no-prompt scripted run with clean <= 1 px offsets
-        if report.runs.iter().all(|r| {
-            r.markers_found == r.markers_expected && r.offset_stats.is_some_and(|s| s.max_px <= 1.0)
-        }) {
-            Outcome::Ok
-        } else {
-            Outcome::Partial
-        }
+        Outcome::Ok
     };
 }
 
@@ -186,6 +194,61 @@ pub fn print_summary(report: &PlacementReport) {
 mod tests {
     use super::*;
     use crate::markers::MarkerHit;
+
+    fn run(found: usize, max_px: f64) -> RunReport {
+        RunReport {
+            run_index: 0,
+            output: "fixture".into(),
+            output_logical: [0; 4],
+            window_logical: [0; 4],
+            window_buffer: [0; 2],
+            output_buffer: [0; 2],
+            scale_120: 120,
+            fullscreen: true,
+            tracker_matched: true,
+            offset_stats: (found > 0).then_some(OffsetStats {
+                count: found,
+                max_px,
+                mean_px: max_px,
+                median_px: max_px,
+            }),
+            kiosk_offset_stats: None,
+            corner_offset_stats: None,
+            markers_expected: 4,
+            markers_found: found,
+            markers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rejected_markers_are_inconclusive_but_credible_offsets_still_fail() {
+        let mut report = new_report(&Options::default());
+        report.runs.push(run(3, 0.4));
+        judge(&mut report);
+        assert_eq!(report.outcome, Outcome::Inconclusive);
+        assert!(report.warnings[0].contains("3/4"));
+
+        let mut shifted = new_report(&Options::default());
+        shifted.runs.push(run(3, 2.5));
+        judge(&mut shifted);
+        assert_eq!(shifted.outcome, Outcome::Partial);
+        assert!(
+            shifted
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("exceeds"))
+        );
+
+        let mut clean = new_report(&Options::default());
+        clean.runs.push(run(4, 0.4));
+        judge(&mut clean);
+        assert_eq!(clean.outcome, Outcome::Ok);
+
+        let mut no_valid_stats = new_report(&Options::default());
+        no_valid_stats.runs.push(run(0, 0.0));
+        judge(&mut no_valid_stats);
+        assert_eq!(no_valid_stats.outcome, Outcome::Inconclusive);
+    }
 
     #[test]
     fn atomic_write_creates_file_without_leaving_temp() {

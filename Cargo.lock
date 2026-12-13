@@ -4816,7 +4816,6 @@ dependencies = [
  "atomicwrites",
  "capture",
  "capture-wayland",
- "clap",
  "hud-geometry",
  "overlay",
  "overlay-wayland",

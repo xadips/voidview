@@ -8,17 +8,12 @@ rust-version.workspace = true
 repository.workspace = true
 publish = false
 
-[[bin]]
-name = "placement-check"
-path = "src/bin/placement-check.rs"
-required-features = ["live-checks"]
-
 [lints]
 workspace = true
 
 [features]
 default = ["live-checks"]
-live-checks = ["dep:atomicwrites", "dep:clap", "dep:overlay-wayland", "dep:platform"]
+live-checks = ["dep:atomicwrites", "dep:overlay-wayland", "dep:platform"]
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 capture = { path = "../capture" }
@@ -27,7 +22,6 @@ thiserror = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 atomicwrites = { version = "0.4", optional = true }
-clap = { workspace = true, optional = true }
 hud-geometry = { path = "../hud-geometry" }
 capture-wayland = { path = "../capture-wayland", default-features = false }
 platform = { path = "../platform", optional = true }

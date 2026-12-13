@@ -17,6 +17,8 @@ mod market_buy_check;
 #[cfg(feature = "live-checks")]
 mod market_signin_check;
 mod overlay_wire;
+#[cfg(all(feature = "live-checks", target_os = "linux"))]
+mod placement_check;
 mod prompt;
 #[cfg(feature = "live-checks")]
 mod relic_picker_check;
@@ -110,6 +112,10 @@ fn run(
                 | Check::KdeCapture(_)
                 | Check::WaylandCompositors(_)),
         } => dataset_check::run(&paths, check),
+        #[cfg(all(feature = "live-checks", target_os = "linux"))]
+        RuntimeCommand::Check {
+            check: Check::Placement(options),
+        } => placement_check::run(&paths, options),
         RuntimeCommand::Timers => timers::run(&paths, offline, timeout),
         RuntimeCommand::Market { command } => commands::market(&paths, offline, &command, timeout),
         #[cfg(feature = "live-checks")]

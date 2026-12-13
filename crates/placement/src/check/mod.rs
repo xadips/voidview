@@ -21,10 +21,7 @@ use capture_wayland::{
 use overlay::{Damage, DrawList, OverlaySurface, SurfaceEvent, SurfaceTarget};
 use overlay_wayland::LayerShellSurface;
 
-use self::cli::parse_os;
-pub use self::cli::{
-    Command, HELP, Options, Prompter, Silent, Terminal, default_result_path, parse_args,
-};
+pub use self::cli::{Options, Prompter, Silent, Terminal, default_result_path};
 pub use self::report::{
     CHECK, MarkerMeasurement, Outcome, PlacementReport, RunReport, SCHEMA, print_summary,
     write_report_atomic,
@@ -510,45 +507,6 @@ pub fn run_live(opts: &Options) -> PlacementReport {
                 "cannot start ({e}). Run in a terminal on Hyprland with Warframe running"
             ));
             report
-        }
-    }
-}
-
-pub fn main_entry() -> std::process::ExitCode {
-    match parse_os(std::env::args_os().skip(1)) {
-        Ok(Command::Help) => {
-            print!("{HELP}");
-            std::process::ExitCode::SUCCESS
-        }
-        Ok(Command::Run { options, result }) => {
-            let report = run_live(&options);
-            print_summary(&report);
-            let path = match result {
-                Some(path) => path,
-                None => match platform::paths::Paths::resolve() {
-                    Ok(paths) => {
-                        default_result_path(&paths, options.label.as_deref(), report.unix_time)
-                    }
-                    Err(error) => {
-                        eprintln!("placement-check: cannot resolve paths: {error}");
-                        return std::process::ExitCode::FAILURE;
-                    }
-                },
-            };
-            if let Err(e) = write_report_atomic(&report, &path) {
-                eprintln!("placement-check: {e}");
-                return std::process::ExitCode::FAILURE;
-            }
-            println!("result: {}", path.display());
-            if report.outcome == Outcome::Failed {
-                std::process::ExitCode::FAILURE
-            } else {
-                std::process::ExitCode::SUCCESS
-            }
-        }
-        Err(e) => {
-            eprintln!("placement-check: {e}");
-            std::process::ExitCode::from(2)
         }
     }
 }
