@@ -101,6 +101,9 @@ impl Desktop {
         shell
             .window()
             .set_reminder_available(dispatch.borrow().services.is_some());
+        shell
+            .window()
+            .set_native_notification_available(dispatch.borrow().services.is_some());
         let reminder_dispatch = Rc::downgrade(&dispatch);
         shell.window().on_reminder_notification(move |message| {
             if let Some(dispatch) = reminder_dispatch.upgrade() {

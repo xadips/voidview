@@ -200,7 +200,9 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     });
     let weak = Rc::downgrade(state);
     ui.on_setup_whisper_notifications_changed(move |on| {
-        if let Some(state) = weak.upgrade() {
+        if let Some(state) = weak.upgrade()
+            && state.slices.borrow().setup.configured
+        {
             state.setup_dispatch(
                 AccessIntent::SetWhisperNotifications(on),
                 "WHISPER ALERTS",

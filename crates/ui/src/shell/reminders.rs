@@ -330,6 +330,11 @@ pub(super) fn whisper(
                 .is_some_and(|at| at.elapsed() <= std::time::Duration::from_secs(2))
         {
             let message = "Warframe opened a private chat";
+            #[cfg(target_os = "linux")]
+            if !ui.get_native_notification_available() {
+                ui.set_reminder_message(message.into());
+            }
+            #[cfg(not(target_os = "linux"))]
             ui.set_reminder_message(message.into());
             #[cfg(windows)]
             {
