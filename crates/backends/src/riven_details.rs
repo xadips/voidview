@@ -62,7 +62,7 @@ fn label(abbreviation: &str, class: RivenClass) -> String {
 }
 
 // Keep the OCR token and its precision intact while separating a joined label for display.
-fn display_stat(stat: &cycle::PrintedStat) -> String {
+pub(super) fn display_stat(stat: &cycle::PrintedStat) -> String {
     let mut text = stat.text.clone();
     if let Some(at) = text.rfind(&stat.name)
         && at > 0
@@ -71,6 +71,43 @@ fn display_stat(stat: &cycle::PrintedStat) -> String {
         text.insert(at, ' ');
     }
     text
+}
+
+/// The printed OCR evidence remains available until the overlay is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StatEvidence {
+    pub(crate) printed: cycle::PrintedStat,
+    pub(crate) text: String,
+    pub(crate) identity: Option<String>,
+    pub(crate) grade: Option<String>,
+    pub(crate) range: Option<(String, String)>,
+    pub(crate) curse: Option<bool>,
+    pub(crate) quality: Option<u8>,
+}
+
+impl StatEvidence {
+    pub(crate) fn new(printed: cycle::PrintedStat) -> Self {
+        Self {
+            text: display_stat(&printed),
+            printed,
+            identity: None,
+            grade: None,
+            range: None,
+            curse: None,
+            quality: None,
+        }
+    }
+
+    pub(crate) fn view(&self) -> RivenStatView {
+        RivenStatView {
+            text: self.text.clone(),
+            identity: self.identity.clone(),
+            grade: self.grade.clone(),
+            range: self.range.clone(),
+            curse: self.curse,
+            quality: self.quality,
+        }
+    }
 }
 
 type KnownStat<'a> = (&'a str, &'a Base, bool);
@@ -151,17 +188,27 @@ pub(super) fn project(
     export: Option<&RivenExport>,
     sheet: Option<&Sheet>,
 ) -> (Vec<RivenStatView>, RivenRollDetails, bool) {
-    project_with_mode(
-        text,
+    let stats = cycle::parse_stats(text);
+    let (rows, details, complete) = project_with_mode(
+        CardEvidence {
+            text,
+            stats: &stats,
+        },
         complete,
         rank,
         weapon,
         export,
         sheet,
         GradeMode::Cycle,
+    );
+    (
+        rows.iter().map(StatEvidence::view).collect(),
+        details,
+        complete,
     )
 }
 
+#[cfg(test)]
 pub(super) fn project_preview(
     text: &str,
     complete: bool,
@@ -169,15 +216,43 @@ pub(super) fn project_preview(
     weapon: Option<(&riven::Weapon, RivenClass)>,
     export: Option<&RivenExport>,
 ) -> (Vec<RivenStatView>, RivenRollDetails, bool) {
-    project_with_mode(
-        text,
+    let stats = cycle::parse_stats(text);
+    let (rows, details, complete) = project_with_mode(
+        CardEvidence {
+            text,
+            stats: &stats,
+        },
         complete,
         rank,
         weapon,
         export,
         None,
         GradeMode::Preview,
+    );
+    (
+        rows.iter().map(StatEvidence::view).collect(),
+        details,
+        complete,
     )
+}
+
+pub(crate) fn project_preview_evidence(
+    text: &str,
+    stats: &[cycle::PrintedStat],
+    rank: Option<u8>,
+    weapon: Option<(&riven::Weapon, RivenClass)>,
+    export: Option<&RivenExport>,
+) -> Vec<StatEvidence> {
+    project_with_mode(
+        CardEvidence { text, stats },
+        true,
+        rank,
+        weapon,
+        export,
+        None,
+        GradeMode::Preview,
+    )
+    .0
 }
 
 #[derive(Clone, Copy)]
@@ -186,23 +261,22 @@ enum GradeMode {
     Preview,
 }
 
+struct CardEvidence<'a> {
+    text: &'a str,
+    stats: &'a [cycle::PrintedStat],
+}
+
 fn project_with_mode(
-    text: &str,
+    evidence: CardEvidence<'_>,
     complete: bool,
     rank: Option<u8>,
     weapon: Option<(&riven::Weapon, RivenClass)>,
     export: Option<&RivenExport>,
     sheet: Option<&Sheet>,
     mode: GradeMode,
-) -> (Vec<RivenStatView>, RivenRollDetails, bool) {
-    let stats = cycle::parse_stats(text);
-    let mut rows: Vec<_> = stats
-        .iter()
-        .map(|stat| RivenStatView {
-            text: display_stat(stat),
-            ..Default::default()
-        })
-        .collect();
+) -> (Vec<StatEvidence>, RivenRollDetails, bool) {
+    let CardEvidence { text, stats } = evidence;
+    let mut rows: Vec<_> = stats.iter().cloned().map(StatEvidence::new).collect();
     let duplicate = stats.iter().enumerate().any(|(i, stat)| {
         stats[..i].iter().any(|other| {
             cycle::canonical_stat_name(&stat.name)
@@ -225,10 +299,10 @@ fn project_with_mode(
     };
     // Identity is useful for alignment even when the roll is partial or rank is unknown.
     // Resolve each row independently; ambiguous names remain unpaired.
-    for (row, stat) in rows.iter_mut().zip(&stats) {
+    for (row, stat) in rows.iter_mut().zip(stats) {
         row.identity = stat_base(export, class, &stat.name).map(|(tag, _)| tag.to_owned());
     }
-    let known = known_stats(&stats, export, class);
+    let known = known_stats(stats, export, class);
     let complete = body_complete && (2..=4).contains(&stats.len());
     if let Some(entry) = sheet
         .and_then(|sheet| sheet.lookup(&weapon.name, class, Some(&weapon.category)))
@@ -267,28 +341,59 @@ fn project_with_mode(
         curses,
     };
     for ((stat, (tag, base, curse)), row) in stats.iter().zip(known).zip(&mut rows) {
-        let Some(band) = cycle::valid_roll_band(stat, tag, base, &shape) else {
-            continue;
-        };
-        let estimate = band.estimate();
-        row.grade = Some(riven::Grade::from_roll(estimate, curse).label().to_owned());
-        let a = formula::display(tag, base, 0.0, curse, &shape).value;
-        let b = formula::display(tag, base, 1.0, curse, &shape).value;
-        let format_value = |value: f64| match base.unit {
-            formula::Unit::Percent => format!("{value:+.1}%"),
-            formula::Unit::Flat => format!("{value:+.1}"),
-            formula::Unit::Count => format!("{value:+.0}"),
-            formula::Unit::Multiplier => format!("x{value:.2}"),
-        };
-        row.range = Some((format_value(a.min(b)), format_value(a.max(b))));
-        // Preview keeps its existing quality cutoff; cycle cards use the same midpoint
-        // for the letter and bar, including coarse printed rounding bands.
-        if matches!(mode, GradeMode::Cycle) || band.high - band.low <= 0.15 {
-            let quality = if curse { 1.0 - estimate } else { estimate };
-            row.quality = Some((quality.clamp(0.0, 1.0) * 100.0).round() as u8);
-        }
+        grade_row(row, stat, tag, base, curse, &shape, mode);
     }
     (rows, details, body_complete)
+}
+
+// Cycle and chat cards share the same printed-value grading and range calculation.
+fn grade_row(
+    row: &mut StatEvidence,
+    stat: &cycle::PrintedStat,
+    tag: &str,
+    base: &Base,
+    curse: bool,
+    shape: &Shape,
+    mode: GradeMode,
+) {
+    let Some(band) = cycle::valid_roll_band(stat, tag, base, shape) else {
+        return;
+    };
+    let estimate = band.estimate();
+    row.grade = Some(riven::Grade::from_roll(estimate, curse).label().to_owned());
+    let a = formula::display(tag, base, 0.0, curse, shape).value;
+    let b = formula::display(tag, base, 1.0, curse, shape).value;
+    let format_value = |value: f64| match base.unit {
+        formula::Unit::Percent => format!("{value:+.1}%"),
+        formula::Unit::Flat => format!("{value:+.1}"),
+        formula::Unit::Count => format!("{value:+.0}"),
+        formula::Unit::Multiplier => format!("x{value:.2}"),
+    };
+    row.range = Some((format_value(a.min(b)), format_value(a.max(b))));
+    if matches!(mode, GradeMode::Cycle) || band.high - band.low <= 0.15 {
+        let quality = if curse { 1.0 - estimate } else { estimate };
+        row.quality = Some((quality.clamp(0.0, 1.0) * 100.0).round() as u8);
+    }
+}
+
+pub(super) fn grade_cycle_row(
+    stat: &cycle::PrintedStat,
+    tag: &str,
+    base: &Base,
+    curse: bool,
+    shape: &Shape,
+) -> StatEvidence {
+    let mut evidence = StatEvidence::new(stat.clone());
+    grade_row(
+        &mut evidence,
+        stat,
+        tag,
+        base,
+        curse,
+        shape,
+        GradeMode::Cycle,
+    );
+    evidence
 }
 
 #[cfg(test)]

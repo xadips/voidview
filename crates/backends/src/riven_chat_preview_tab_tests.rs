@@ -63,6 +63,13 @@ fn rank_zero_launcher_preview_uses_rifle_bases_and_primary_sheet() {
     );
     apply_verdict(&mut preview, Some(&data), Some(&catalog), Some(&sheet));
     assert!(preview.verdict.is_some());
+    let verdict = preview.verdict.clone();
+    assert_eq!(preview.stats[0].printed.text, "+11.3% Multishot");
+    assert!((preview.stats[0].printed.half_step - 0.05).abs() < 1e-9);
+    // Presentation text can change without changing the OCR evidence used for advice.
+    preview.stats[0].text = "display text".into();
+    apply_verdict(&mut preview, Some(&data), Some(&catalog), Some(&sheet));
+    assert_eq!(preview.verdict, verdict);
 
     // The export's LongGuns category alone is not evidence of the Riven class.
     for subtype in ["Unknown", "Shotgun"] {

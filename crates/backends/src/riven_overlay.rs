@@ -6,9 +6,8 @@ use riven::Shape;
 use riven::{Base, RivenClass, RivenExport, Sheet, cycle, stat_name};
 
 #[path = "riven_details.rs"]
-mod riven_details;
+pub(crate) mod riven_details;
 use std::sync::Arc;
-
 /// Convert OCR output to a view. Unknown or partially read cards are still visible, but no shape
 /// is inferred from a subset of their lines. Existing export data is the only grading source.
 #[cfg(test)]
@@ -339,6 +338,7 @@ pub(super) fn stat_base<'a>(
     Some((tag, base))
 }
 
+#[cfg(test)]
 pub(super) fn roll(
     text: &str,
     complete: bool,

@@ -995,11 +995,9 @@ mod tests {
         crate::riven_chat_preview::Preview {
             title: "Example Critadex".into(),
             rank: Some(8),
-            stats: vec![overlay::RivenStatView {
-                text: "+120% Status Chance".into(),
-                grade: None,
-                ..Default::default()
-            }],
+            stats: vec![crate::riven_overlay::riven_details::StatEvidence::new(
+                ::riven::cycle::parse_stats("+120% Status Chance").remove(0),
+            )],
             complete: true,
             verdict: None,
         }

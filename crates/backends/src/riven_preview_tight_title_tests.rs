@@ -254,14 +254,9 @@ fn cached_weapon_only_accepts_verified_affix_only_with_identical_stats() {
         rank: Some(0),
         complete: true,
         verdict: None,
-        stats: vec![RivenStatView {
-            text: "+10% Critical Chance".into(),
-            identity: None,
-            grade: None,
-            range: None,
-            curse: None,
-            quality: None,
-        }],
+        stats: vec![StatEvidence::new(
+            cycle::parse_stats("+10% Critical Chance").remove(0),
+        )],
     };
     let mut improved = best.clone();
     improved.title = "Laetum Igniada".into();

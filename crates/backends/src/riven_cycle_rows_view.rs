@@ -86,13 +86,13 @@ impl RowSession {
                             stat_base(export, class, &stat.name).map(|(tag, _)| tag.to_owned())
                         });
                         return RivenStatView {
-                            text: display_text(stat),
+                            text: riven_details::display_stat(stat),
                             identity,
                             ..Default::default()
                         };
                     };
                     let mut row = RivenStatView {
-                        text: display_text(&locked.stat),
+                        text: riven_details::display_stat(&locked.stat),
                         identity: locked.tag.clone(),
                         ..Default::default()
                     };
@@ -105,50 +105,15 @@ impl RowSession {
                     ) && let Some((_, base)) = stat_base(export, class, &locked.stat.name)
                     {
                         row.curse = Some(curse);
-                        grade_row(&mut row, &locked.stat, tag, base, curse, shape);
+                        let grade =
+                            riven_details::grade_cycle_row(&locked.stat, tag, base, curse, shape);
+                        row.grade = grade.grade;
+                        row.range = grade.range;
+                        row.quality = grade.quality;
                     }
                     row
                 })
                 .collect(),
         )
     }
-}
-
-// Keep the OCR token and its precision intact while separating a joined label for display.
-fn display_text(stat: &riven::cycle::PrintedStat) -> String {
-    let mut text = stat.text.clone();
-    if let Some(at) = text.rfind(&stat.name)
-        && at > 0
-        && !text[..at].ends_with(char::is_whitespace)
-    {
-        text.insert(at, ' ');
-    }
-    text
-}
-
-fn grade_row(
-    row: &mut RivenStatView,
-    stat: &riven::cycle::PrintedStat,
-    tag: &str,
-    base: &riven::Base,
-    curse: bool,
-    shape: &riven::Shape,
-) {
-    use riven::formula;
-    let Some(band) = riven::cycle::valid_roll_band(stat, tag, base, shape) else {
-        return;
-    };
-    let estimate = band.estimate();
-    row.grade = Some(riven::Grade::from_roll(estimate, curse).label().to_owned());
-    let a = formula::display(tag, base, 0.0, curse, shape).value;
-    let b = formula::display(tag, base, 1.0, curse, shape).value;
-    let format_value = |value: f64| match base.unit {
-        formula::Unit::Percent => format!("{value:+.1}%"),
-        formula::Unit::Flat => format!("{value:+.1}"),
-        formula::Unit::Count => format!("{value:+.0}"),
-        formula::Unit::Multiplier => format!("x{value:.2}"),
-    };
-    row.range = Some((format_value(a.min(b)), format_value(a.max(b))));
-    let quality = if curse { 1.0 - estimate } else { estimate };
-    row.quality = Some((quality.clamp(0.0, 1.0) * 100.0).round() as u8);
 }

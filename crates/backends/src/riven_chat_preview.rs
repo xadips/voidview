@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use overlay::RivenStatView;
+use crate::riven_overlay::riven_details::{self, StatEvidence};
 use recognize::{ImageView, Interface, OcrEngine, OcrError, riven_preview};
 use riven::{RivenExport, Unit, cycle, stat_name};
 
@@ -36,11 +36,11 @@ mod title_retry;
 #[path = "riven_preview_tracking.rs"]
 mod tracking;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Preview {
     pub(crate) title: String,
     pub(crate) rank: Option<u8>,
-    pub(crate) stats: Vec<RivenStatView>,
+    pub(crate) stats: Vec<StatEvidence>,
     pub(crate) complete: bool,
     pub(crate) verdict: Option<String>,
 }
@@ -119,10 +119,9 @@ fn project_with_side(
             && export.is_none_or(|data| known(data, stat))
             && names.insert(cycle::canonical_stat_name(&stat.name).to_lowercase())
         {
-            selected.push(RivenStatView {
-                text: stat.text.clone(),
-                ..Default::default()
-            });
+            let mut evidence = StatEvidence::new(stat.clone());
+            evidence.text.clone_from(&stat.text);
+            selected.push(evidence);
         }
     }
     if selected.len() < 2 {
@@ -141,7 +140,7 @@ fn project_with_side(
     let rank = rank.filter(|rank| *rank <= riven::formula::MAX_RANK);
     if complete {
         let weapon = export.and_then(|data| find_with_side(data, &title, catalog, side));
-        let graded = super::riven_overlay::roll(&body, true, rank, weapon, export);
+        let graded = riven_details::project_preview_evidence(&body, &parsed, rank, weapon, export);
         if graded.len() == selected.len() {
             selected = graded;
         }
@@ -205,15 +204,11 @@ fn apply_verdict_with_side(
     let mut buffs = Vec::new();
     let mut curse = None;
     for displayed in &preview.stats {
-        let mut parsed = cycle::parse_stats(&displayed.text);
-        if parsed.len() != 1 {
-            return;
-        }
-        let stat = parsed.remove(0);
+        let stat = &displayed.printed;
         let Some((tag, base)) = super::riven_overlay::stat_base(data, class, &stat.name) else {
             return;
         };
-        match cycle::is_curse(&stat, tag, base) {
+        match cycle::is_curse(stat, tag, base) {
             Some(false) => buffs.push(tag),
             Some(true) if curse.is_none() => curse = Some(tag),
             _ => return,

@@ -115,18 +115,21 @@ pub(super) fn scene(
         }
         ManualView::Kiosk(view) => kiosk_scene(size, hud, view, KioskFrame::settled(view), measure),
         ManualView::Riven(view) => riven_scene(size, hud, view, measure),
-        ManualView::Preview(view) => overlay::riven_preview_scene(
-            size,
-            hud,
-            &overlay::RivenPreview {
-                title: Some(&view.title),
-                rank: view.rank,
-                stats: &view.stats,
-                complete: view.complete,
-                verdict: view.verdict.as_deref(),
-            },
-            measure,
-        ),
+        ManualView::Preview(view) => {
+            let stats: Vec<_> = view.stats.iter().map(|stat| stat.view()).collect();
+            overlay::riven_preview_scene(
+                size,
+                hud,
+                &overlay::RivenPreview {
+                    title: Some(&view.title),
+                    rank: view.rank,
+                    stats: &stats,
+                    complete: view.complete,
+                    verdict: view.verdict.as_deref(),
+                },
+                measure,
+            )
+        }
     }
 }
 
