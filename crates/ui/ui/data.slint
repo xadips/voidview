@@ -57,6 +57,12 @@ export struct InvasionCard {
     progress-known: bool,
 }
 
+export struct CircuitReward {
+    name: string,
+    image: image,
+    has-image: bool,
+}
+
 export struct SectionData {
     title: string,
     rows: [Stat],
@@ -66,13 +72,19 @@ export struct SectionData {
     fissures-steel: [FissureCard],
     fissures-storm: [FissureCard],
     invasions: [InvasionCard],
+    circuit-clock: string,
+    circuit-normal: [CircuitReward],
+    circuit-steel: [CircuitReward],
 }
 
-export enum TimerSection { cycles, arbitration, resets, rotations, traders, nightwave, daily-deals, alerts, fissures }
+export enum TimerSection { cycles, arbitration, resets, rotations, circuit, traders, nightwave, daily-deals, alerts, fissures }
 
 export struct TimerNext {
     text: string,
     identity: string,
+    reminder-identity: string,
+    due: string,
+    label: string,
     section: TimerSection,
     section-index: int,
     tab: int,

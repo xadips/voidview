@@ -112,18 +112,16 @@ fn add_rotations(changes: &mut Vec<Change>, state: &Worldstate, now: i64) {
             row += 1 + entry.missions.len() as i32;
         }
     }
-    if let Some(entry) = &state.circuit
-        && window(
+    if let Some(entry) = &state.circuit {
+        window(
             changes,
             now,
             entry.window,
-            TimerSection::Rotations,
-            row,
+            TimerSection::Circuit,
+            0,
             "Circuit".into(),
             format!("{entry:?}"),
-        )
-    {
-        row += 1;
+        );
     }
     for entry in &state.archimedea {
         if window(
@@ -245,17 +243,40 @@ fn add_activities(changes: &mut Vec<Change>, state: &Worldstate, now: i64) {
     }
 }
 
-pub(super) fn next(
-    state: Option<&Worldstate>,
-    arbitration: &ArbitrationSlice,
-    now: i64,
-) -> TimerNext {
+fn semantic_identity(change: &Change) -> String {
+    format!(
+        "{:?}|{}|{}|{}|{}",
+        change.section, change.at, change.tab, change.label, change.source
+    )
+}
+
+fn changes(state: Option<&Worldstate>, arbitration: &ArbitrationSlice, now: i64) -> Vec<Change> {
     let mut changes = Vec::new();
     add_basics(&mut changes, state, arbitration, now);
     if let Some(state) = state {
         add_rotations(&mut changes, state, now);
         add_activities(&mut changes, state, now);
     }
+    changes
+}
+
+pub(crate) fn contains(
+    state: Option<&Worldstate>,
+    arbitration: &ArbitrationSlice,
+    now: i64,
+    identity: &str,
+) -> bool {
+    changes(state, arbitration, now)
+        .iter()
+        .any(|change| semantic_identity(change) == identity)
+}
+
+pub(super) fn next(
+    state: Option<&Worldstate>,
+    arbitration: &ArbitrationSlice,
+    now: i64,
+) -> TimerNext {
+    let mut changes = changes(state, arbitration, now);
     changes.sort_by_key(|entry| entry.at);
     let Some(first) = changes.first() else {
         return TimerNext::default();
@@ -281,9 +302,60 @@ pub(super) fn next(
             first.section, first.at, first.row, first.tab, first.label, first.source
         )
         .into(),
+        reminder_identity: semantic_identity(first).into(),
+        due: first.at.to_string().into(),
+        label: first.label.clone().into(),
         section: first.section,
         section_index: -1,
         tab: first.tab,
         row: first.row,
+    }
+}
+
+#[cfg(test)]
+mod reminder_tests {
+    use super::*;
+    use runtime::worldstate::data::{Alert, Reward};
+
+    fn alert(node: &str, expiry_ms: i64) -> Alert {
+        Alert {
+            window: Window {
+                activation_ms: 0,
+                expiry_ms,
+            },
+            node: node.into(),
+            mission_type: String::new(),
+            faction: String::new(),
+            min_level: 0,
+            max_level: 0,
+            reward: Reward::default(),
+        }
+    }
+
+    #[test]
+    fn original_event_survives_earlier_event_and_row_reorder() {
+        let mut state = Worldstate::default();
+        state.alerts.push(alert("original", 20_000));
+        let arbitration = ArbitrationSlice::default();
+        let original = next(Some(&state), &arbitration, 1_000);
+        assert_eq!(original.label.as_str(), "Alert: original ends");
+        state.alerts.insert(0, alert("earlier", 10_000));
+        assert_ne!(
+            next(Some(&state), &arbitration, 1_000).reminder_identity,
+            original.reminder_identity
+        );
+        assert!(contains(
+            Some(&state),
+            &arbitration,
+            1_000,
+            original.reminder_identity.as_str()
+        ));
+        state.alerts.remove(1);
+        assert!(!contains(
+            Some(&state),
+            &arbitration,
+            1_000,
+            original.reminder_identity.as_str()
+        ));
     }
 }

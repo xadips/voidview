@@ -141,6 +141,14 @@ export component MainWindow inherits Window {
     callback dashboard-toggle(int);
     callback dashboard-more(int);
     callback timer-target-current(string) -> bool;
+    in-out property <bool> timer-reminder-active;
+    in-out property <string> timer-reminder-label;
+    in-out property <bool> arbitration-reminder-active;
+    in-out property <bool> reminder-available;
+    in-out property <string> reminder-message;
+    callback toggle-timer-reminder();
+    callback toggle-arbitration-reminder();
+    callback reminder-notification(string);
     in property <bool> setup-can-confirm;
     in property <string> setup-review;
     in property <string> setup-result;
@@ -782,6 +790,11 @@ export component MainWindow inherits Window {
             }
         }
         Rule { }
+        if root.reminder-message != "": HorizontalLayout {
+            padding: Tokens.tight; spacing: Tokens.tight;
+            Label { text: root.reminder-message; horizontal-stretch: 1; wrap: true; accessible-role: text; accessible-label: root.reminder-message; }
+            Stamp { text: "DISMISS"; accessible-label: "Dismiss reminder"; clicked => { root.reminder-message = ""; } }
+        }
         HorizontalLayout {
             vertical-stretch: 1;
             min-height: 0px;
@@ -835,6 +848,8 @@ export component MainWindow inherits Window {
                         dashboard-toggle(index) => { root.dashboard-toggle(index); }
                         dashboard-more(index) => { root.dashboard-more(index); }
                         timer-target-current(identity) => { return root.timer-target-current(identity); }
+                        timer-reminder-active: root.timer-reminder-active; timer-reminder-label: root.timer-reminder-label; reminder-available: root.reminder-available;
+                        toggle-timer-reminder => { root.toggle-timer-reminder(); }
                         data: root.pages[root.page];
                         action => { root.page-action(root.page); }
                         secondary-action => { root.page-secondary-action(root.page); }
@@ -844,6 +859,8 @@ export component MainWindow inherits Window {
                         status: root.arbitrations-status; schedule-available: root.arbitrations-schedule-available; search-text <=> root.arbitrations-search-text; search-hint: root.arbitrations-search-hint;
                         current: root.arbitrations-current; current-tier: root.arbitrations-current-tier; countdown: root.arbitrations-countdown;
                         next-rotation: root.arbitrations-next; next-tier: root.arbitrations-next-tier;
+                        reminder-active: root.arbitration-reminder-active; reminder-available: root.reminder-available;
+                        toggle-reminder => { root.toggle-arbitration-reminder(); }
                         tier: root.arbitrations-tier; tier-known: root.arbitrations-tier-known; upcoming: root.arbitrations-upcoming; past: root.arbitrations-past;
                         upcoming-page: root.arbitrations-upcoming-page; past-page: root.arbitrations-past-page;
                         upcoming-previous: root.arbitrations-upcoming-previous; upcoming-next: root.arbitrations-upcoming-next;

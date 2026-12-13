@@ -78,6 +78,8 @@ impl State {
             let mut view = self.collection.borrow_mut();
             self.relic_browser.borrow_mut().tick(ui, &mut view, true);
             view.pause_warm();
+        } else if ui.get_page() == Page::Timers.index() as i32 {
+            self.collection.borrow_mut().tick_warm();
         } else {
             let mut view = self.collection.borrow_mut();
             view.set_relic_wanted(Default::default());

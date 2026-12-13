@@ -81,6 +81,9 @@ Fold temporary fixup commits into the final commit before landing the change.
 
 ## Releasing (maintainers)
 
+A version tag runs the Linux and Windows release builds, native package smokes, and pinned OCR
+checks. Run the manual **Release packages** rehearsal only when a separate package check is needed.
+
 In-app updates only trust a `windows-update.json` or `linux-update.json` that carries a
 [minisign](https://jedisct1.github.io/minisign/) signature from a maintainer key. The secret
 key never touches CI: CI builds a release draft, and the maintainer signs and publishes it

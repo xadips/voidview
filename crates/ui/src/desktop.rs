@@ -98,6 +98,17 @@ impl Desktop {
         let dispatch = Rc::new(RefCell::new(Dispatch { receiver, services }));
         // Desktop owns the receiver and services so they are dropped
         // synchronously even if the event loop exits with a wake pending.
+        shell
+            .window()
+            .set_reminder_available(dispatch.borrow().services.is_some());
+        let reminder_dispatch = Rc::downgrade(&dispatch);
+        shell.window().on_reminder_notification(move |message| {
+            if let Some(dispatch) = reminder_dispatch.upgrade() {
+                dispatch
+                    .borrow()
+                    .send(Command::Reminder(message.to_string()));
+            }
+        });
         let state = Rc::downgrade(&dispatch);
         let weak = shell.window().as_weak();
         slint::spawn_local(poll_fn(move |cx| {

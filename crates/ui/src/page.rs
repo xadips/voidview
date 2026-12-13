@@ -92,7 +92,12 @@ impl Page {
             ],
             Self::Rivens => &[SliceId::Rivens, SliceId::Setup],
             Self::Relics => &[SliceId::Collection, SliceId::Health],
-            Self::Timers => &[SliceId::Worldstate, SliceId::Arbitrations, SliceId::Health],
+            Self::Timers => &[
+                SliceId::Worldstate,
+                SliceId::Arbitrations,
+                SliceId::Health,
+                SliceId::Collection,
+            ],
             Self::Setup => &[SliceId::Setup, SliceId::Health],
             Self::Diagnostics => &SliceId::ALL,
         }

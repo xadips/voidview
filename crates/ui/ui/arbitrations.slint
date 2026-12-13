@@ -113,6 +113,9 @@ export component ArbitrationsPage inherits Rectangle {
     in property <string> next-rotation;
     in property <string> next-tier;
     in property <string> countdown;
+    in property <bool> reminder-active;
+    in property <bool> reminder-available;
+    callback toggle-reminder();
     in property <int> tier;
     in property <bool> tier-known;
     in property <[ArbitrationRow]> upcoming;
@@ -179,6 +182,7 @@ export component ArbitrationsPage inherits Rectangle {
                         spacing: Tokens.tight;
                         if root.next-tier != "": TierBadge { tier: root.next-tier; }
                         Label { text: root.next-rotation; font-family: ReadingType.sans; font-size: ReadingType.body-size; wrap: true; horizontal-stretch: 1; accessible-role: text; accessible-label: self.text; }
+                        Stamp { text: root.reminder-active ? "CANCEL" : "REMIND ME"; enabled: root.reminder-available && root.next-tier != ""; accessible-label: root.reminder-active ? "Cancel next Arbitration reminder" : "Remind me when the next Arbitration starts"; clicked => { root.toggle-reminder(); } }
                     }
                 }
             }

@@ -13,7 +13,7 @@ pub(crate) mod freshness;
 #[path = "rewards.rs"]
 mod rewards;
 #[path = "timers.rs"]
-mod timers;
+pub(crate) mod timers;
 
 pub(crate) fn page_range(
     total: usize,

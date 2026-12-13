@@ -15,6 +15,7 @@ mod market_listings;
 mod mastery_helper;
 mod relic_browser;
 mod relics;
+mod reminders;
 mod rivens;
 mod selling;
 mod setup;
@@ -112,6 +113,8 @@ struct State {
     notifier: Cell<NotifierState>,
     #[cfg(feature = "live-checks")]
     live: Option<LiveState>,
+    reminders: RefCell<reminders::Reminders>,
+    circuit_artwork: RefCell<timers::CircuitArtwork>,
     arbitrations: RefCell<arbitrations::ArbitrationView>,
     arbitrations_timer: slint::Timer,
     collection: RefCell<CollectionView>,
@@ -327,6 +330,9 @@ impl State {
                 || page.feeds().iter().any(|id| dirty.contains(id))
             {
                 let data = view::page(page, &slices, &context);
+                if page == Page::Timers && ui.get_page() == Page::Timers.index() as i32 {
+                    self.circuit_art(&data);
+                }
                 if first {
                     self.pages.push(data);
                 } else {
@@ -509,6 +515,8 @@ impl Shell {
             notifier: Cell::new(NotifierState::Pending),
             #[cfg(feature = "live-checks")]
             live,
+            reminders: RefCell::new(reminders::Reminders::default()),
+            circuit_artwork: RefCell::default(),
             arbitrations: RefCell::new(arbitrations::ArbitrationView::default()),
             arbitrations_timer: slint::Timer::default(),
             collection: RefCell::new(CollectionView::with_artwork_wake(
@@ -556,6 +564,7 @@ impl Shell {
         }
 
         Self::wire_views(&ui, &state);
+        reminders::wire(&state);
 
         Self::wire_notifier(&ui, &state, &graphics_api);
         let (ages, timer_overview) = Self::start_timers(&state);
@@ -612,7 +621,7 @@ impl Shell {
             move |index| {
                 if let Some(state) = weak.upgrade()
                     && let Some(ui) = state.ui.upgrade()
-                    && (0..16).contains(&index)
+                    && (0..17).contains(&index)
                 {
                     ui.set_dashboard_hidden(ui.get_dashboard_hidden() ^ (1 << index));
                 }
@@ -623,7 +632,7 @@ impl Shell {
             move |index| {
                 if let Some(state) = weak.upgrade()
                     && let Some(ui) = state.ui.upgrade()
-                    && (0..16).contains(&index)
+                    && (0..17).contains(&index)
                 {
                     ui.set_dashboard_all(ui.get_dashboard_all() ^ (1 << index));
                 }

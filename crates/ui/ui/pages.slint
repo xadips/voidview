@@ -4,6 +4,7 @@ import { PageData, SectionData } from "data.slint";
 import { VerticalScrollBar, Label, Rule, Figure, ReadoutRow, Section, Stamp, StateMark, WindowControl, ScrollBackground } from "components.slint";
 import { TierBadge } from "arbitrations.slint";
 import { ActivitySection } from "timer-activities.slint";
+import { CircuitSection } from "timer-circuit.slint";
 
 component CyclePhaseIcon inherits Label {
     in property <string> phase;
@@ -119,7 +120,13 @@ component DashboardItem inherits VerticalLayout {
         toggle => { root.toggle(); }
         more => { root.more(); }
     }
-    if !root.activity: DashboardSection {
+    if root.compact-controls && root.section.title == "CIRCUIT": CircuitSection {
+        section: root.section; collapsed: root.collapsed;
+        reveal-serial: root.reveal-serial;
+        reveal(y) => { root.reveal(y); }
+        toggle => { root.toggle(); }
+    }
+    if !root.activity && (!root.compact-controls || root.section.title != "CIRCUIT"): DashboardSection {
         section: root.section; collapsed: root.collapsed; show-all: root.show-all; compact-controls: root.compact-controls;
         reveal-serial: root.reveal-serial; reveal-row: root.reveal-row;
         reveal(y) => { root.reveal(y); }
@@ -152,6 +159,10 @@ export component PageView inherits Rectangle {
     property <int> jump-row;
     property <string> jump-identity;
     property <string> jump-feedback;
+    in property <bool> timer-reminder-active;
+    in property <string> timer-reminder-label;
+    in property <bool> reminder-available;
+    callback toggle-timer-reminder();
     callback timer-target-current(string) -> bool;
     property <string> current-target: root.data.timer-next.identity;
     changed current-target => {
@@ -204,13 +215,25 @@ export component PageView inherits Rectangle {
         : title == "DAILY DEALS" ? 6 : title == "ALERTS" ? 7 : title == "VOID FISSURES" ? 8
         : title == "INVASIONS" ? 9 : title == "DATASETS" ? 10 : title == "BACKENDS" ? 11
         : title == "SHAREABLE REPORT" ? 12 : title == "LAST INVENTORY READ" ? 13
-        : title == "ARBITRATION" ? 15 : 14
+        : title == "ARBITRATION" ? 15 : title == "CIRCUIT" ? 16 : 14
+    }
+    // At three columns put the fissures after the short Arbitration card, so
+    // they do not stack under Cycles. Keep sparse lists in their normal order.
+    pure function timer-item-index(row: int, column: int) -> int {
+        let index = row * root.timer-columns + column;
+        root.timer-columns <= 2 && root.data.sections.length >= 6
+            && root.data.sections[2].title == "INVASIONS" && root.data.sections[5].title == "CIRCUIT"
+            && (index == 2 || index == 5)
+            ? 7 - index
+            : root.timer-columns == 3 && row == 1 && root.data.sections.length >= 5 && column < 2
+            ? row * root.timer-columns + 1 - column
+            : index
     }
     pure function hidden(title: string) -> bool {
-        mod(floor(root.dashboard-hidden / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768][root.section-index(title)]), 2) == 1
+        mod(floor(root.dashboard-hidden / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768,65536][root.section-index(title)]), 2) == 1
     }
     pure function show-all(title: string) -> bool {
-        mod(floor(root.dashboard-all / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768][root.section-index(title)]), 2) == 1
+        mod(floor(root.dashboard-all / [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768,65536][root.section-index(title)]), 2) == 1
     }
     // Data is republished for countdowns, but only a different destination resets its scroll.
     property <string> page-identity: root.data.route;
@@ -307,32 +330,49 @@ export component PageView inherits Rectangle {
                 }
             }
 
-            if root.data.route == "timers" && root.data.timer-next.text != "": Rectangle {
-                min-height: cue-label.preferred-height + 12px;
-                background: cue-focus.has-focus || cue-area.has-hover ? Tokens.raised : Tokens.plate;
-                border-width: cue-focus.has-focus ? 2px : 1px;
-                border-color: cue-focus.has-focus ? Tokens.gold : Tokens.rule-control;
-                accessible-role: button;
-                accessible-label: root.data.timer-next.text + ". Open event";
-                accessible-action-default => { root.jump(); }
-                forward-focus: cue-focus;
-                cue-focus := FocusScope {
-                    key-pressed(event) => {
-                        if event.text == Key.Return || event.text == " " {
-                            root.jump();
-                            return accept;
+            if root.data.route == "timers" && root.data.timer-next.text != "": HorizontalLayout {
+                spacing: Tokens.tight;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    min-height: cue-label.preferred-height + 12px;
+                    background: cue-focus.has-focus || cue-area.has-hover ? Tokens.raised : Tokens.plate;
+                    border-width: cue-focus.has-focus ? 2px : 1px;
+                    border-color: cue-focus.has-focus ? Tokens.gold : Tokens.rule-control;
+                    accessible-role: button;
+                    accessible-label: root.data.timer-next.text + ". Open event";
+                    accessible-action-default => { root.jump(); }
+                    forward-focus: cue-focus;
+                    cue-focus := FocusScope {
+                        key-pressed(event) => {
+                            if event.text == Key.Return || event.text == " " {
+                                root.jump();
+                                return accept;
+                            }
+                            return reject;
                         }
-                        return reject;
+                        cue-area := TouchArea {
+                            clicked => { cue-focus.focus(); root.jump(); }
+                        }
                     }
-                    cue-area := TouchArea {
-                        clicked => { cue-focus.focus(); root.jump(); }
+                    cue-label := Label {
+                        x: 8px; y: 6px; width: parent.width - 16px;
+                        text: root.data.timer-next.text + "  ↗"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700;
+                        tint: Tokens.platinum; wrap: true;
                     }
                 }
-                cue-label := Label {
-                    x: 8px; y: 6px; width: parent.width - 16px;
-                    text: root.data.timer-next.text + "  ↗"; font-family: ReadingType.sans; font-size: 14px; font-weight: 700;
-                    tint: Tokens.platinum; wrap: true;
+                Stamp {
+                    cross-axis-self-alignment: start;
+                    text: root.timer-reminder-active ? "CANCEL REMINDER" : "REMIND ME";
+                    enabled: root.reminder-available;
+                    accessible-label: root.timer-reminder-active ? "Cancel next event reminder" : "Remind me when the next event changes";
+                    clicked => { root.toggle-timer-reminder(); }
                 }
+            }
+            if root.data.route == "timers" && root.timer-reminder-active: Label {
+                text: "Reminder set · " + root.timer-reminder-label + ". Keep Voidview open.";
+                font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.gold; wrap: true;
+                accessible-role: text; accessible-label: self.text;
             }
             if root.data.route == "timers" && root.jump-feedback != "": Label {
                 text: root.jump-feedback; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true;
@@ -404,9 +444,9 @@ export component PageView inherits Rectangle {
                     alignment: start; spacing: Tokens.tight; horizontal-stretch: 1;
                     min-width: 0px; preferred-width: 0px;
                     for row in ceil((root.data.sections.length - column) / root.timer-columns): DashboardItem {
-                        section: root.data.sections[row * root.timer-columns + column];
+                        section: root.data.sections[root.timer-item-index(row, column)];
                         compact-controls: true;
-                        reveal-serial: root.jump-section == row * root.timer-columns + column && reveal-timer.running ? root.reveal-serial : 0;
+                        reveal-serial: root.jump-section == root.timer-item-index(row, column) && reveal-timer.running ? root.reveal-serial : 0;
                         reveal-row: root.jump-row;
                         reveal(y) => { if root.current-target != root.jump-identity || !root.timer-target-current(root.jump-identity) { reveal-timer.running = false; flick.content-y = 0px; root.jump-feedback = "Event changed. Check the next event."; return; } reveal-timer.running = false; flick.content-y = min(0px, max(min(0px, flick.height - flick.content-height), flick.content-y + flick.absolute-position.y - y + 8px)); }
                         wide: root.width / root.timer-columns >= 700px;
@@ -417,7 +457,7 @@ export component PageView inherits Rectangle {
                         more => { root.dashboard-more(root.section-index(self.section.title)); }
                         property <int> jump: root.jump-serial;
                         changed jump => {
-                            if root.jump-section == row * root.timer-columns + column && root.jump-serial > 0 && reveal-timer.running {
+                            if root.jump-section == root.timer-item-index(row, column) && root.jump-serial > 0 && reveal-timer.running {
                                 if root.hidden(self.section.title) { root.dashboard-toggle(root.section-index(self.section.title)); }
                                 if !root.show-all(self.section.title) { root.dashboard-more(root.section-index(self.section.title)); }
                                 if root.jump-tab >= 0 { root.fissure-tab = root.jump-tab; }

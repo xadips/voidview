@@ -154,8 +154,12 @@ fn dashboard_fixture_renders_at_minimum_and_wide_sizes() {
             ui.set_arbitrations_tier(filter);
         }
     });
-    for width in [900, 1350] {
-        let height = if width == 900 { 560 } else { 850 };
+    for width in [900, 1350, 2536] {
+        let height = match width {
+            900 => 560,
+            2536 => 1380,
+            _ => 850,
+        };
         for (page, name) in [
             (Page::Timers, "timers"),
             (Page::Diagnostics, "diagnostics"),
@@ -167,6 +171,17 @@ fn dashboard_fixture_renders_at_minimum_and_wide_sizes() {
             ui.set_arbitrations_open(false);
             save(&ui, name, width, height);
             if page == Page::Timers {
+                if width >= 1350 {
+                    let position = |title: &str| {
+                        harness::element(&ui, &format!("Minimize {title}")).absolute_position()
+                    };
+                    let cycles = position("CYCLES");
+                    let fissures = position("VOID FISSURES");
+                    let invasions = position("INVASIONS");
+                    assert_ne!(cycles.x, fissures.x, "separate cycles and fissures");
+                    assert_ne!(cycles.x, invasions.x, "separate cycles and invasions");
+                    assert_ne!(fissures.x, invasions.x, "separate fissures and invasions");
+                }
                 let data = ui.get_pages().row_data(Page::Timers.index()).unwrap();
                 let header = format!("Timers. {}", data.note);
                 assert!(

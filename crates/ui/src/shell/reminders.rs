@@ -1,0 +1,242 @@
+//! One-shot reminders for displayed public activities during the running session.
+use std::rc::Rc;
+
+use slint::Model;
+
+use super::{State, view};
+use crate::view::Page;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Reminder {
+    identity: String,
+    due_ms: i64,
+    label: String,
+}
+
+#[derive(Default)]
+pub(super) struct Reminders {
+    timer: Option<Reminder>,
+    arbitration: Option<Reminder>,
+}
+
+impl Reminders {
+    fn toggle(slot: &mut Option<Reminder>, candidate: Option<Reminder>, now: i64) {
+        if *slot == candidate && slot.is_some() {
+            *slot = None;
+        } else {
+            *slot = candidate.filter(|target| target.due_ms > now);
+        }
+    }
+
+    fn advance(
+        slot: &mut Option<Reminder>,
+        current: Option<&Reminder>,
+        now: i64,
+    ) -> Option<String> {
+        let target = slot.as_ref()?;
+        if now < target.due_ms {
+            if current != Some(target) {
+                *slot = None;
+            }
+            return None;
+        }
+        // Avoid surprising notifications after a suspended machine resumes much later.
+        let message = (now - target.due_ms <= 60_000).then(|| target.label.clone());
+        *slot = None;
+        message
+    }
+}
+
+fn now_ms() -> i64 {
+    i64::try_from(platform::unix_now().unwrap_or(0))
+        .unwrap_or(i64::MAX / 1_000)
+        .saturating_mul(1_000)
+}
+
+fn timer_target(state: &State) -> Option<Reminder> {
+    let snapshot = state.runtime.snapshot();
+    let next = view::page(Page::Timers, &snapshot.slices, &state.context()).timer_next;
+    Some(Reminder {
+        identity: next.reminder_identity.to_string(),
+        due_ms: next.due.parse().ok()?,
+        label: next.label.to_string(),
+    })
+}
+
+fn arbitration_target(state: &State, now: i64) -> Option<Reminder> {
+    let snapshot = state.runtime.snapshot();
+    let schedule = snapshot.slices.arbitrations.schedule.as_ref()?;
+    let next = schedule
+        .rotations
+        .partition_point(|rotation| rotation.start.saturating_mul(1_000) <= now);
+    let rotation = schedule.rotations.get(next)?;
+    let node = runtime::worldstate::data::names::node_info(&rotation.node)
+        .map_or_else(|| rotation.node.clone(), |info| info.value.clone());
+    Some(Reminder {
+        identity: format!("{}|{}", rotation.start, rotation.node),
+        due_ms: rotation.start.saturating_mul(1_000),
+        label: format!("Arbitration started at {node}"),
+    })
+}
+
+fn update_ui(state: &State) {
+    if let Some(ui) = state.ui.upgrade() {
+        let reminders = state.reminders.borrow();
+        ui.set_timer_reminder_active(reminders.timer.is_some());
+        ui.set_timer_reminder_label(
+            reminders
+                .timer
+                .as_ref()
+                .map_or("", |target| target.label.as_str())
+                .into(),
+        );
+        ui.set_arbitration_reminder_active(reminders.arbitration.is_some());
+    }
+}
+
+pub(super) fn wire(state: &Rc<State>) {
+    let Some(ui) = state.ui.upgrade() else { return };
+    ui.set_reminder_available(true);
+    let weak = Rc::downgrade(state);
+    ui.on_toggle_timer_reminder(move || {
+        if let Some(state) = weak.upgrade() {
+            let now = now_ms();
+            let mut reminders = state.reminders.borrow_mut();
+            if reminders.timer.is_some() {
+                reminders.timer = None;
+            } else {
+                let displayed = state.pages.row_data(Page::Timers.index());
+                let target = timer_target(&state).filter(|target| {
+                    displayed.as_ref().is_some_and(|page| {
+                        page.timer_next.reminder_identity.as_str() == target.identity
+                    })
+                });
+                Reminders::toggle(&mut reminders.timer, target, now);
+            }
+            drop(reminders);
+            update_ui(&state);
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_toggle_arbitration_reminder(move || {
+        if let Some(state) = weak.upgrade() {
+            let now = now_ms();
+            let mut reminders = state.reminders.borrow_mut();
+            if reminders.arbitration.is_some() {
+                reminders.arbitration = None;
+            } else {
+                Reminders::toggle(
+                    &mut reminders.arbitration,
+                    arbitration_target(&state, now),
+                    now,
+                );
+            }
+            drop(reminders);
+            update_ui(&state);
+        }
+    });
+}
+
+pub(super) fn tick(state: &State) {
+    let now = now_ms();
+    let reminders = state.reminders.borrow();
+    if reminders.timer.is_none() && reminders.arbitration.is_none() {
+        return;
+    }
+    let timer = reminders.timer.as_ref().and_then(|target| {
+        let snapshot = state.runtime.snapshot();
+        view::timers::imminent::contains(
+            snapshot.slices.worldstate.state.as_deref(),
+            &snapshot.slices.arbitrations,
+            now,
+            &target.identity,
+        )
+        .then(|| target.clone())
+    });
+    let arbitration = reminders
+        .arbitration
+        .as_ref()
+        .and_then(|_| arbitration_target(state, now));
+    let timer_changed = reminders
+        .timer
+        .as_ref()
+        .is_some_and(|target| now < target.due_ms && timer.as_ref() != Some(target));
+    let arbitration_changed = reminders
+        .arbitration
+        .as_ref()
+        .is_some_and(|target| now < target.due_ms && arbitration.as_ref() != Some(target));
+    drop(reminders);
+    let mut reminders = state.reminders.borrow_mut();
+    let messages = [
+        Reminders::advance(&mut reminders.timer, timer.as_ref(), now),
+        Reminders::advance(&mut reminders.arbitration, arbitration.as_ref(), now),
+    ];
+    drop(reminders);
+    if let Some(ui) = state.ui.upgrade() {
+        if timer_changed || arbitration_changed {
+            ui.set_reminder_message("A reminder was cancelled because its event changed.".into());
+        }
+        let message = messages
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        if !message.is_empty() {
+            let previous = ui.get_reminder_message();
+            let banner = if previous.is_empty() {
+                message.clone()
+            } else {
+                format!("{previous} · {message}")
+            };
+            ui.set_reminder_message(banner.into());
+            #[cfg(windows)]
+            {
+                use slint::ComponentHandle;
+                use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+                ui.window().with_winit_window(|window| {
+                    window.request_user_attention(Some(UserAttentionType::Informational));
+                });
+            }
+            ui.invoke_reminder_notification(message.into());
+        }
+    }
+    update_ui(state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event() -> Reminder {
+        Reminder {
+            identity: "one".into(),
+            due_ms: 10_000,
+            label: "Event starts".into(),
+        }
+    }
+
+    #[test]
+    fn toggles_cancels_and_fires_once() {
+        let mut slot = None;
+        Reminders::toggle(&mut slot, Some(event()), 5_000);
+        assert_eq!(Reminders::advance(&mut slot, Some(&event()), 9_999), None);
+        assert_eq!(
+            Reminders::advance(&mut slot, None, 10_000),
+            Some("Event starts".into())
+        );
+        assert_eq!(Reminders::advance(&mut slot, None, 10_001), None);
+        Reminders::toggle(&mut slot, Some(event()), 5_000);
+        Reminders::toggle(&mut slot, Some(event()), 5_000);
+        assert!(slot.is_none());
+    }
+
+    #[test]
+    fn discards_changed_and_stale_events() {
+        let mut slot = Some(event());
+        assert_eq!(Reminders::advance(&mut slot, None, 5_000), None);
+        assert!(slot.is_none());
+        slot = Some(event());
+        assert_eq!(Reminders::advance(&mut slot, None, 70_001), None);
+        assert!(slot.is_none());
+    }
+}

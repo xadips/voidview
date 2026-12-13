@@ -1,0 +1,76 @@
+import { SectionData, CircuitReward } from "data.slint";
+import { Tokens } from "tokens.slint";
+import { Label, WindowControl } from "components.slint";
+
+component CircuitTile inherits Rectangle {
+    in property <CircuitReward> reward;
+    in property <bool> steel-path;
+    background: Tokens.raised;
+    border-radius: Tokens.corner-radius;
+    border-width: 1px;
+    border-color: Tokens.rule-bright;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    min-height: 100px;
+    accessible-role: text;
+    accessible-label: (root.steel-path ? "Steel Path: " : "Normal: ") + root.reward.name;
+    VerticalLayout {
+        padding: 5px;
+        Rectangle {
+            height: 62px;
+            if root.reward.has-image: Image { source: root.reward.image; width: 100%; height: 100%; image-fit: contain; }
+            if !root.reward.has-image: Label { text: "◇"; tint: Tokens.platinum-dim; h-align: center; v-align: center; }
+        }
+        Label { text: root.reward.name; tint: Tokens.platinum; font-weight: 700; h-align: center; v-align: center; wrap: true; }
+    }
+}
+
+export component CircuitSection inherits Rectangle {
+    in property <SectionData> section;
+    in property <bool> collapsed;
+    in property <int> reveal-serial;
+    callback reveal(length);
+    callback toggle();
+    background: Tokens.plate;
+    border-width: 1px;
+    border-color: Tokens.rule;
+    border-radius: Tokens.corner-radius;
+    VerticalLayout {
+        padding: Tokens.tight; spacing: 6px;
+        HorizontalLayout {
+            property <int> serial: root.reveal-serial;
+            changed serial => { if self.serial > 0 { root.reveal(self.absolute-position.y); } }
+            spacing: Tokens.tight;
+            Label { text: "◇"; tint: Tokens.timer-accent; font-size: Tokens.size-mark; v-align: center; }
+            Label { text: "CIRCUIT"; font-weight: 700; tint: Tokens.platinum; horizontal-stretch: 1; v-align: center; }
+            Label { text: root.section.circuit-clock; tint: Tokens.platinum-dim; v-align: center; }
+            WindowControl {
+                label: (root.collapsed ? "Expand " : "Minimize ") + "CIRCUIT";
+                accessible-expanded: !root.collapsed;
+                clicked => { root.toggle(); }
+                Path {
+                    width: 12px; height: 8px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    viewbox-width: 12; viewbox-height: 8;
+                    commands: root.collapsed ? "M 1 2 L 6 7 L 11 2" : "M 1 6 L 6 1 L 11 6";
+                    stroke: Tokens.platinum; stroke-width: 1.5px;
+                }
+            }
+        }
+        if !root.collapsed: VerticalLayout {
+            spacing: 5px;
+            Label { text: "NORMAL ROTATION"; tint: Tokens.timer-accent; font-weight: 700; }
+            if root.section.circuit-normal.length == 0: Label { text: "Rewards unavailable"; tint: Tokens.platinum-dim; }
+            if root.section.circuit-normal.length > 0: HorizontalLayout {
+                spacing: 4px;
+                for reward in root.section.circuit-normal: CircuitTile { reward: reward; }
+            }
+            Label { text: "STEEL PATH ROTATION"; tint: Tokens.gold; font-weight: 700; }
+            if root.section.circuit-steel.length == 0: Label { text: "Rewards unavailable"; tint: Tokens.platinum-dim; }
+            if root.section.circuit-steel.length > 0: HorizontalLayout {
+                spacing: 4px;
+                for reward in root.section.circuit-steel: CircuitTile { reward: reward; steel-path: true; }
+            }
+        }
+    }
+}

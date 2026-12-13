@@ -1,7 +1,9 @@
 #[path = "timers/activities.rs"]
 mod activities;
+#[path = "timers/circuit.rs"]
+mod circuit;
 #[path = "timers/imminent.rs"]
-mod imminent;
+pub(crate) mod imminent;
 
 use runtime::worldstate::WorldstateSlice;
 use runtime::worldstate::data::cycles;
@@ -82,47 +84,12 @@ fn rotations(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
     if let Some(hunt) = &state.archon_hunt {
         sortie_rows("ARCHON HUNT", hunt, now, &mut rows);
     }
-    if let Some(circuit) = &state.circuit
-        && let Some(time) = timing(circuit.window, now)
-    {
-        rows.push(stat(
-            "CIRCUIT",
-            format!(
-                "{time} · Warframes: {} · Steel Path: {}",
-                circuit.warframes.join(", "),
-                circuit.weapons.join(", ")
-            ),
-            Tone::Plain,
-        ));
-    }
     for archimedea in &state.archimedea {
         if let Some(time) = timing(archimedea.window, now) {
             rows.push(stat(archimedea.kind.label(), time, Tone::Plain));
         }
     }
     push_section(sections, "ROTATIONS", rows);
-
-    let mut rows = Vec::new();
-    for (trader, label) in [
-        (&state.baro, "BARO"),
-        (&state.resurgence, "PRIME RESURGENCE"),
-    ] {
-        if let Some(trader) = trader
-            && let Some(time) = timing(trader.window, now)
-        {
-            let items = if trader.item_count > 0 && trader.window.is_active(now) {
-                format!(" · {} items", trader.item_count)
-            } else {
-                String::new()
-            };
-            rows.push(stat(
-                label,
-                format!("{} at {} · {time}{items}", trader.name, trader.location),
-                Tone::Plain,
-            ));
-        }
-    }
-    push_section(sections, "TRADERS", rows);
 
     let mut rows = Vec::new();
     if let Some(wave) = &state.nightwave
@@ -314,20 +281,30 @@ pub(super) fn page_timers(
     ));
     if let Some(state) = state {
         rotations(state, now, &mut sections);
+        if let Some(circuit) = circuit::section(state, now) {
+            sections.push(circuit);
+        }
     }
+    circuit::traders(state, now, &mut sections);
     sections.push(current_arbitration(arbitration, context.now));
+    let has_circuit = sections.iter().any(|section| section.title == "CIRCUIT");
+    // The dashboard distributes sections round-robin. Start the longer cards in
+    // separate columns and keep this order independent of countdown values.
     sections.sort_by_key(|section| match section.title.as_str() {
         "CYCLES" => 0,
         "ARBITRATION" => 1,
-        "RESETS" => 2,
+        "INVASIONS" => 2,
         "VOID FISSURES" => 3,
-        "INVASIONS" => 4,
-        "ROTATIONS" => 5,
-        "TRADERS" => 6,
-        "ALERTS" => 7,
-        "NIGHTWAVE" => 8,
-        "DAILY DEALS" => 9,
-        _ => 10,
+        "RESETS" => 4,
+        "CIRCUIT" => 5,
+        "NIGHTWAVE" if !has_circuit => 5,
+        "ROTATIONS" => 6,
+        "NIGHTWAVE" => 7,
+        "ALERTS" if !has_circuit => 7,
+        "ALERTS" => 8,
+        "TRADERS" => 9,
+        "DAILY DEALS" => 10,
+        _ => 11,
     });
     let mut next = imminent::next(state, arbitration, now);
     let section_name = match next.section {
@@ -335,6 +312,7 @@ pub(super) fn page_timers(
         crate::TimerSection::Arbitration => "ARBITRATION",
         crate::TimerSection::Resets => "RESETS",
         crate::TimerSection::Rotations => "ROTATIONS",
+        crate::TimerSection::Circuit => "CIRCUIT",
         crate::TimerSection::Traders => "TRADERS",
         crate::TimerSection::Nightwave => "NIGHTWAVE",
         crate::TimerSection::DailyDeals => "DAILY DEALS",

@@ -178,6 +178,203 @@ fn fixture_shows_rotations_and_retained_failure() {
 }
 
 #[test]
+fn circuit_displays_both_reward_paths_and_expires_at_reset() {
+    let mut slice = fixture();
+    let state = Arc::make_mut(slice.state.as_mut().unwrap());
+    let circuit = state.circuit.as_mut().unwrap();
+    circuit.weapons = vec!["AckAndBrunt".into(), "NamiSolo".into()];
+    let slices = Slices {
+        worldstate: Arc::new(slice.clone()),
+        ..Slices::default()
+    };
+    let project = |now| {
+        page(
+            Page::Timers,
+            &slices,
+            &ViewContext {
+                now: now / 1_000,
+                ..ViewContext::default()
+            },
+        )
+    };
+    let data = project(NOW as u64);
+    let circuit = data
+        .sections
+        .iter()
+        .find(|section| section.title == "CIRCUIT")
+        .unwrap();
+    assert_eq!(
+        circuit
+            .circuit_normal
+            .iter()
+            .map(|reward| reward.name.to_string())
+            .collect::<Vec<_>>(),
+        ["Gara", "Khora", "Revenant"]
+    );
+    assert_eq!(
+        circuit
+            .circuit_steel
+            .iter()
+            .map(|reward| reward.name.to_string())
+            .collect::<Vec<_>>(),
+        ["Ack & Brunt", "Nami Solo"]
+    );
+    assert!(circuit.circuit_clock.starts_with("ends in"));
+    let expired = project(1_795_392_000_000);
+    assert!(
+        !expired
+            .sections
+            .iter()
+            .any(|section| section.title == "CIRCUIT")
+    );
+}
+
+#[test]
+fn teshin_offer_remains_visible_without_worldstate() {
+    let text = render(
+        WorldstateSlice::default(),
+        1_796_601_600_000,
+        AccessMode::Companion,
+    );
+    assert!(
+        text.contains("TESHIN: Zaw Riven Mod · 75 Steel Essence"),
+        "{text}"
+    );
+    assert!(text.contains("rotation estimate"), "{text}");
+}
+
+#[test]
+fn circuit_tiles_render_and_collapse_independently() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::WindowEvent;
+    use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalSize, VecModel};
+    use ui::view::pages;
+
+    harness::set_headless_platform(false);
+    let slices = Slices {
+        worldstate: Arc::new(fixture()),
+        ..Slices::default()
+    };
+    let context = ViewContext {
+        now: (NOW / 1_000) as u64,
+        ..ViewContext::default()
+    };
+    let ui = ui::MainWindow::new().unwrap();
+    ui.set_pages(ModelRc::new(VecModel::from(pages(&slices, &context))));
+    ui.set_page(Page::Timers.index() as i32);
+    let weak = ui.as_weak();
+    ui.on_dashboard_toggle(move |index| {
+        let ui = weak.unwrap();
+        ui.set_dashboard_hidden(ui.get_dashboard_hidden() ^ (1 << index));
+    });
+    ui.show().unwrap();
+    ui.window().set_size(PhysicalSize::new(2400, 1300));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: LogicalSize::new(2400.0, 1300.0),
+    });
+    let image = ui.window().take_snapshot().unwrap();
+    if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_some() {
+        harness::write_png(
+            &image,
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-output/circuit-wide.png"),
+        );
+    }
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Normal: Gara")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Steel Path: Strun")
+            .next()
+            .is_some()
+    );
+    harness::click(&ui, "Minimize CIRCUIT");
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Normal: Gara")
+            .next()
+            .is_none()
+    );
+    harness::click(&ui, "Expand CIRCUIT");
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Normal: Gara")
+            .next()
+            .is_some()
+    );
+    ui.hide().unwrap();
+}
+
+#[test]
+fn imminent_circuit_jump_expands_and_reveals_its_card() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::WindowEvent;
+    use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalSize, VecModel};
+    use ui::view::pages;
+
+    harness::set_headless_platform(false);
+    let mut worldstate = fixture();
+    let state = Arc::make_mut(worldstate.state.as_mut().unwrap());
+    state.circuit.as_mut().unwrap().window.expiry_ms = NOW + 1_000;
+    let slices = Slices {
+        worldstate: Arc::new(worldstate),
+        ..Default::default()
+    };
+    let context = ViewContext {
+        now: (NOW / 1_000) as u64,
+        ..Default::default()
+    };
+    let data = pages(&slices, &context);
+    let cue = &data[Page::Timers.index()].timer_next;
+    assert_eq!(cue.section, ui::TimerSection::Circuit);
+    assert_eq!(
+        data[Page::Timers.index()]
+            .sections
+            .row_data(cue.section_index as usize)
+            .unwrap()
+            .title,
+        "CIRCUIT"
+    );
+    let label = format!("{}. Open event", cue.text);
+    let ui = ui::MainWindow::new().unwrap();
+    ui.set_pages(ModelRc::new(VecModel::from(data)));
+    ui.set_page(Page::Timers.index() as i32);
+    ui.set_dashboard_hidden(1 << 16);
+    ui.on_timer_target_current(|_| true);
+    let weak = ui.as_weak();
+    ui.on_dashboard_toggle(move |index| {
+        let ui = weak.unwrap();
+        ui.set_dashboard_hidden(ui.get_dashboard_hidden() ^ (1 << index));
+    });
+    ui.show().unwrap();
+    ui.window().set_size(PhysicalSize::new(900, 560));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: LogicalSize::new(900.0, 560.0),
+    });
+    ui.window().take_snapshot().unwrap();
+    ElementHandle::find_by_accessible_label(&ui, &label)
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    for _ in 0..10 {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(35));
+        ui.window().take_snapshot().unwrap();
+    }
+    assert_eq!(ui.get_dashboard_hidden() & (1 << 16), 0);
+    let header = ElementHandle::find_by_accessible_label(&ui, "Minimize CIRCUIT")
+        .next()
+        .unwrap();
+    let y = header.absolute_position().y;
+    assert!(
+        y >= 40.0 && y + header.size().height <= 560.0,
+        "Circuit header visible: {y}"
+    );
+    ui.hide().unwrap();
+}
+
+#[test]
 fn activity_windows_switch_at_boundaries_and_expired_rows_disappear() {
     let mut slice = fixture();
     let state = Arc::make_mut(slice.state.as_mut().unwrap());

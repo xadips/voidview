@@ -294,12 +294,87 @@ pub const fn next_weekly_reset(now_ms: i64) -> i64 {
     (now_ms - FIRST_MONDAY).div_euclid(WEEK) * WEEK + FIRST_MONDAY + WEEK
 }
 
+/// A projected Steel Path Honors offer. The public worldstate does not publish this shop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SteelPathOffer {
+    pub item: &'static str,
+    pub steel_essence: u16,
+}
+
+/// Teshin's eight-week rotation, anchored to the observed 2026-12-07 weekly reset.
+/// Returns no estimate for times before that anchor, when the schedule may have differed.
+pub fn steel_path_offer(now_ms: i64) -> Option<SteelPathOffer> {
+    // Both dated reports identify the 2026-12-07 offer as a Zaw Riven Mod.
+    // https://www.reddit.com/r/Warframe/comments/1yexpfu/weekly_missionsrewards/
+    // https://note.com/matchaos/n/ne94942d6579a
+    const ANCHOR: i64 = 1_796_601_600_000;
+    const OFFERS: [SteelPathOffer; 8] = [
+        SteelPathOffer {
+            item: "Zaw Riven Mod",
+            steel_essence: 75,
+        },
+        SteelPathOffer {
+            item: "30,000 Endo",
+            steel_essence: 150,
+        },
+        SteelPathOffer {
+            item: "Rifle Riven Mod",
+            steel_essence: 75,
+        },
+        SteelPathOffer {
+            item: "Shotgun Riven Mod",
+            steel_essence: 75,
+        },
+        SteelPathOffer {
+            item: "Umbra Forma Blueprint",
+            steel_essence: 150,
+        },
+        SteelPathOffer {
+            item: "50,000 Kuva",
+            steel_essence: 55,
+        },
+        SteelPathOffer {
+            item: "Kitgun Riven Mod",
+            steel_essence: 75,
+        },
+        SteelPathOffer {
+            item: "3 Forma",
+            steel_essence: 75,
+        },
+    ];
+    let weeks = now_ms.checked_sub(ANCHOR)?.checked_div(WEEK)?;
+    if now_ms < ANCHOR {
+        return None;
+    }
+    Some(OFFERS[usize::try_from(weeks.rem_euclid(8)).ok()?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// 2026-11-17T18:47:05Z, the worldstate fixture's `Time`.
     const FIXTURE_NOW: i64 = 1_794_941_225_000;
+
+    #[test]
+    fn steel_path_offer_changes_at_monday_reset_and_repeats() {
+        const ANCHOR: i64 = 1_796_601_600_000;
+        assert_eq!(steel_path_offer(ANCHOR - 1), None);
+        assert_eq!(steel_path_offer(ANCHOR).unwrap().item, "Zaw Riven Mod");
+        assert_eq!(
+            steel_path_offer(ANCHOR + WEEK - 1).unwrap().steel_essence,
+            75
+        );
+        assert_eq!(steel_path_offer(ANCHOR + WEEK).unwrap().item, "30,000 Endo");
+        assert_eq!(
+            steel_path_offer(ANCHOR + 5 * WEEK).unwrap().steel_essence,
+            55
+        );
+        assert_eq!(
+            steel_path_offer(ANCHOR + 8 * WEEK),
+            steel_path_offer(ANCHOR)
+        );
+    }
 
     // Expected values were calculated with an injected clock at the same instants.
 

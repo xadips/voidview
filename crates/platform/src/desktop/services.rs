@@ -11,9 +11,10 @@ use tokio::sync::mpsc;
 const SHOW_SHORTCUT: &str = "io.github.xadips.voidview.show";
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Command {
     Notify,
+    Reminder(String),
     BindShortcuts,
 }
 
@@ -40,6 +41,11 @@ impl Services {
                         match command {
                             Command::Notify => {
                                 tokio::spawn(notify("Voidview desktop integration is working."));
+                            }
+                            Command::Reminder(body) => {
+                                tokio::spawn(async move {
+                                    notify(&escape_markup(&body)).await;
+                                });
                             }
                             Command::BindShortcuts
                                 if shortcuts
@@ -74,6 +80,12 @@ impl Drop for Services {
             let _ = worker.join();
         }
     }
+}
+
+fn escape_markup(body: &str) -> String {
+    body.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 async fn notify(body: &str) {
@@ -161,6 +173,11 @@ async fn portal_inner(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reminder_markup_is_escaped() {
+        assert_eq!(super::escape_markup("A & <b>"), "A &amp; &lt;b&gt;");
+    }
+
     use super::*;
     use crate::desktop::action_channel;
     use std::collections::HashMap;
