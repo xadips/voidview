@@ -736,14 +736,14 @@ impl InventoryBackend for LiveInventory {
         }
         let data = self
             .store
-            .call(|store| store.load_collection_facts())
+            .call(|store| store.load_collection_facts_with_extended())
             .map_err(store_call_error)?
             .map_err(|_| BackendError::Store("saved account evidence could not be read".into()))?;
-        Ok(data.and_then(|(audit_id, bytes)| {
-            Some((
-                audit_id,
-                warframe_acquisition::MasteryFacts::decode_snapshot(&bytes)?,
-            ))
+        Ok(data.and_then(|(audit_id, bytes, extended)| {
+            let facts = extended
+                .and_then(|bytes| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))
+                .or_else(|| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))?;
+            Some((audit_id, facts))
         }))
     }
     fn load_saved_rivens(&self) -> Result<Option<runtime::rivens::SavedRivens>, BackendError> {
@@ -822,15 +822,23 @@ impl InventoryBackend for LiveInventory {
     ) -> Result<bool, BackendError> {
         let facts = self
             .account_storage_is_private()
-            .then(|| facts.and_then(|facts| facts.encode_snapshot()))
+            .then(|| {
+                facts.and_then(|facts| {
+                    let base = facts.encode_legacy_snapshot()?;
+                    let extended = facts.encode_snapshot().filter(|bytes| *bytes != base);
+                    Some((base, extended))
+                })
+            })
             .flatten();
         let account_saved = facts.is_some();
         self.store
             .call(move |store| {
-                store.replace_collection_with_facts_ordered(
+                store.replace_collection_with_extended_facts_ordered(
                     &snapshot,
                     &meta,
-                    facts.as_deref(),
+                    facts
+                        .as_ref()
+                        .map(|(base, extended)| (base.as_slice(), extended.as_deref())),
                     revision,
                 )
             })
@@ -1375,6 +1383,28 @@ mod tests {
         let (audit_id, saved_facts) = backend.load_saved_facts().unwrap().unwrap();
         assert_eq!(Some(audit_id), saved.saved_audit_id);
         assert_eq!(Some(saved_facts), read.facts);
+    }
+
+    #[test]
+    fn invalid_extended_facts_fall_back_to_the_compatible_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqliteStore::in_memory().unwrap();
+        let facts = warframe_acquisition::MasteryFacts::from_parts(
+            [("/Lotus/Weapons/Tenno/Rifle/Braton".to_owned(), 42)].into(),
+            Default::default(),
+        );
+        let legacy = facts.encode_legacy_snapshot().unwrap();
+        store
+            .replace_collection_with_extended_facts_ordered(
+                &runtime::collection::InventorySnapshot::coherent(vec![]).unwrap(),
+                &SnapshotMeta::fake("saved").unwrap(),
+                Some((&legacy, Some(b"invalid"))),
+                1,
+            )
+            .unwrap();
+        let items = LiveItemData::offline(dir.path().join("catalog"), dir.path().join("prices"));
+        let backend = LiveInventory::with_store(store, items).unwrap();
+        assert_eq!(backend.load_saved_facts().unwrap().unwrap().1, facts);
     }
 
     #[cfg(windows)]

@@ -194,6 +194,88 @@ fn account_audit_identity_distinguishes_same_second_and_rejects_older_writes() {
 }
 
 #[test]
+fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("inventory.sqlite3");
+    let mut store = SqliteStore::open(&path).unwrap();
+    let meta = SnapshotMeta::fake("same-second").unwrap();
+    let rows = snapshot(vec![entry("lex", "Lex", Category::Weapon, 4, false)]);
+    store
+        .replace_collection_with_extended_facts_ordered(
+            &rows,
+            &meta,
+            Some((b"legacy", Some(b"extended"))),
+            10,
+        )
+        .unwrap();
+    let (id, legacy) = store.load_collection_facts().unwrap().unwrap();
+    assert_eq!(legacy, b"legacy");
+    assert_eq!(
+        store.load_collection_extended_facts().unwrap(),
+        Some((id, b"extended".to_vec()))
+    );
+    store
+        .replace_collection_with_extended_facts_ordered(
+            &rows,
+            &meta,
+            Some((b"stale", Some(b"stale extension"))),
+            9,
+        )
+        .unwrap();
+    assert_eq!(
+        store.load_collection_extended_facts().unwrap(),
+        Some((id, b"extended".to_vec()))
+    );
+    // Simulate the released app updating the old table and audit while leaving the new table.
+    let mut old_client = rusqlite::Connection::open(&path).unwrap();
+    let transaction = old_client.transaction().unwrap();
+    transaction.execute(
+        "INSERT INTO snapshot_audit (observed_at, game_build, source, item_count) VALUES ('1785492000', 'old', 'old', 1)",
+        [],
+    ).unwrap();
+    let old_audit = transaction.last_insert_rowid();
+    transaction
+        .execute(
+            "UPDATE collection_facts SET audit_id=?1, body=?2 WHERE id=1",
+            rusqlite::params![old_audit, b"old app refresh".as_slice()],
+        )
+        .unwrap();
+    transaction.commit().unwrap();
+    let (old_id, base) = store.load_collection_facts().unwrap().unwrap();
+    assert_ne!(old_id, id);
+    assert_eq!(base, b"old app refresh");
+    assert!(store.load_collection_extended_facts().unwrap().is_none());
+    store
+        .replace_collection_with_extended_facts_ordered(
+            &rows,
+            &meta,
+            Some((b"new legacy", Some(b"new extended"))),
+            11,
+        )
+        .unwrap();
+    let (new_id, base) = store.load_collection_facts().unwrap().unwrap();
+    assert_ne!(new_id, old_id);
+    assert_eq!(base, b"new legacy");
+    assert_eq!(
+        store.load_collection_extended_facts().unwrap(),
+        Some((new_id, b"new extended".to_vec()))
+    );
+    store
+        .replace_collection_with_extended_facts_ordered(
+            &rows,
+            &meta,
+            Some((b"legacy only", None)),
+            12,
+        )
+        .unwrap();
+    assert!(store.load_collection_extended_facts().unwrap().is_none());
+    assert_eq!(
+        store.load_collection_facts().unwrap().unwrap().1,
+        b"legacy only"
+    );
+}
+
+#[test]
 fn snapshot_metadata_rejects_blank_fields() {
     let observed_at = local_store::SnapshotInstant::from_unix_seconds(1_785_492_000).unwrap();
     assert!(SnapshotMeta::new(observed_at, "\t".into(), "test".into()).is_err());

@@ -110,26 +110,26 @@ impl Write for BoundedWriter {
 }
 
 impl MasteryFacts {
+    fn valid_base(&self) -> bool {
+        valid_paths(&self.progress.xp)
+            && valid_rank_caps(&self.progress.rank_caps)
+            && valid_paths(&self.pending)
+            && self
+                .foundry
+                .as_ref()
+                .is_none_or(|evidence| valid_foundry(evidence))
+    }
+
     /// Encode normalized account evidence for a local snapshot, subject to size and path limits.
     pub fn encode_snapshot(&self) -> Option<Vec<u8>> {
-        if !valid_paths(&self.progress.xp)
-            || !valid_rank_caps(&self.progress.rank_caps)
-            || !valid_paths(&self.pending)
+        if !self.valid_base()
             || !valid_installed(&self.incarnon_installed)
-            || self
-                .zaw
-                .as_ref()
-                .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
-            || [&self.kitgun, &self.amp]
+            || [&self.zaw, &self.kitgun, &self.amp]
                 .into_iter()
                 .flatten()
                 .any(|evidence| {
                     !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain)
                 })
-            || self
-                .foundry
-                .as_ref()
-                .is_some_and(|evidence| !valid_foundry(evidence))
         {
             return None;
         }
@@ -144,6 +144,28 @@ impl MasteryFacts {
             zaw: self.zaw.as_ref(),
             kitgun: self.kitgun.as_ref(),
             amp: self.amp.as_ref(),
+        };
+        let mut writer = BoundedWriter(Vec::new());
+        serde_json::to_writer(&mut writer, &snapshot).ok()?;
+        Some(writer.0)
+    }
+
+    /// Encode the fields understood by the released version 0.2.5 snapshot reader.
+    pub fn encode_legacy_snapshot(&self) -> Option<Vec<u8>> {
+        if !self.valid_base() {
+            return None;
+        }
+        let snapshot = SnapshotRef {
+            version: SNAPSHOT_VERSION,
+            xp: &self.progress.xp,
+            rank_caps: &self.progress.rank_caps,
+            pending: &self.pending,
+            coverage: &self.coverage,
+            foundry: self.foundry.as_deref(),
+            incarnon_installed: &BTreeSet::new(),
+            zaw: None,
+            kitgun: None,
+            amp: None,
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -237,6 +259,65 @@ mod tests {
         assert!(restored.incarnon_installed(WEAPON));
         assert!(restored.xp_complete());
         assert!(!restored.pending_complete());
+    }
+
+    #[test]
+    fn legacy_snapshot_excludes_all_new_fields_and_retains_foundry() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct ReleasedSnapshot {
+            version: u32,
+            xp: BTreeMap<String, u64>,
+            rank_caps: BTreeMap<String, RankCap>,
+            pending: BTreeMap<String, u32>,
+            coverage: ChecklistCoverage,
+            foundry: Option<FoundryEvidence>,
+        }
+        let section = FoundrySection {
+            identified: true,
+            counts: [(WEAPON.to_owned(), 2)].into(),
+            uncertain: BTreeSet::new(),
+        };
+        let facts = MasteryFacts {
+            progress: Arc::new(MasteryProgress {
+                xp: [(WEAPON.to_owned(), 42)].into(),
+                rank_caps: BTreeMap::new(),
+            }),
+            pending: [(RECIPE.to_owned(), 1)].into(),
+            coverage: ChecklistCoverage::default(),
+            foundry: Some(Arc::new(FoundryEvidence {
+                long_guns: section.clone(),
+                ..FoundryEvidence::default()
+            })),
+            incarnon_installed: [WEAPON.to_owned()].into(),
+            zaw: Some(section.clone()),
+            kitgun: Some(section.clone()),
+            amp: Some(section),
+        };
+        let base = facts.encode_legacy_snapshot().unwrap();
+        let released: ReleasedSnapshot = serde_json::from_slice(&base).unwrap();
+        assert_eq!(released.version, 1);
+        assert_eq!(released.xp.get(WEAPON), Some(&42));
+        assert!(released.rank_caps.is_empty());
+        assert_eq!(released.pending.get(RECIPE), Some(&1));
+        assert_eq!(released.coverage, facts.coverage);
+        assert_eq!(released.foundry.unwrap().long_guns.counts[WEAPON], 2);
+        assert_eq!(
+            MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()),
+            Some(facts)
+        );
+    }
+
+    #[test]
+    fn invalid_new_evidence_does_not_prevent_saving_legacy_facts() {
+        let mut facts = MasteryFacts::from_parts([(WEAPON.to_owned(), 1)].into(), BTreeMap::new());
+        facts.incarnon_installed.insert("invalid".into());
+        assert!(facts.encode_snapshot().is_none());
+        let legacy = facts.encode_legacy_snapshot().unwrap();
+        assert_eq!(
+            MasteryFacts::decode_snapshot(&legacy).unwrap().progress,
+            facts.progress
+        );
     }
 
     #[test]
