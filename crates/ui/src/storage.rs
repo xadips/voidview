@@ -139,8 +139,10 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
                 files.push(std::path::PathBuf::from(name));
             }
             if config_exists {
+                let setup = paths.setup_file();
+                files.push(backends::setup::whisper_notifications_path(&setup));
+                files.push(setup);
                 for name in [
-                    "setup.json",
                     "timer-columns",
                     "riven-columns",
                     "density",
@@ -278,9 +280,12 @@ mod tests {
         ] {
             fs::write(paths.config.join(name), "setting").unwrap();
         }
+        let whispers = backends::setup::whisper_notifications_path(&paths.setup_file());
+        fs::write(&whispers, "true").unwrap();
         fs::write(paths.models_dir().join("model"), "model").unwrap();
         clear(&paths, ClearStorage::Data).unwrap();
         assert!(!paths.setup_file().exists());
+        assert!(!whispers.exists());
         assert!(!paths.config.join("timer-columns").exists());
         assert!(!paths.config.join("riven-columns").exists());
         assert!(!paths.config.join("density").exists());

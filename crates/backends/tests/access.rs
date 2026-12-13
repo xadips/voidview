@@ -11,7 +11,7 @@ use probe::Probe;
 use setup::setup;
 use wait::wait_until;
 
-use backends::setup::SetupFile;
+use backends::setup::{SetupFile, whisper_notifications_path};
 
 use std::fs;
 use std::sync::Arc;
@@ -71,7 +71,7 @@ fn every_access_mode_round_trips_as_the_only_durable_setup_state() {
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             format!(
-                r#"{{"access_mode":"{}","mastery_marks":true,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true,"whisper_notifications":false}}"#,
+                r#"{{"access_mode":"{}","mastery_marks":true,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true}}"#,
                 mode.as_str()
             ),
         );
@@ -86,7 +86,7 @@ fn every_access_mode_round_trips_as_the_only_durable_setup_state() {
     .unwrap();
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
-        r#"{"access_mode":"full","mastery_marks":false,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true,"whisper_notifications":false}"#
+        r#"{"access_mode":"full","mastery_marks":false,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true}"#
     );
 }
 
@@ -333,7 +333,10 @@ fn failed_setup_persist_preserves_the_existing_target_and_can_retry() {
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("sentinel"), b"unchanged").unwrap();
     let file = SetupFile::new(&target);
-    assert!(file.save_setup(&setup(AccessMode::Full)).is_err());
+    let mut requested = setup(AccessMode::Full);
+    requested.preferences.whisper_notifications = true;
+    assert!(file.save_setup(&requested).is_err());
+    assert!(!whisper_notifications_path(&target).exists());
     assert_eq!(
         std::fs::read(target.join("sentinel")).unwrap(),
         b"unchanged"
@@ -363,4 +366,76 @@ fn overlay_preferences_migrate_and_persist_independently() {
     assert!(!loaded.preferences.riven_overlay);
     assert!(loaded.preferences.kiosk_overlay);
     assert!(!loaded.preferences.relic_overlay);
+}
+
+#[test]
+fn whisper_preferences_keep_the_released_setup_format() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("setup.json");
+    let file = SetupFile::new(&path);
+    let mut setup = setup(AccessMode::Overlay);
+    file.save_setup(&setup).unwrap();
+    let released_setup = fs::read(&path).unwrap();
+
+    setup.preferences.whisper_notifications = true;
+    file.save_setup(&setup).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), released_setup);
+    assert_eq!(file.load_setup().unwrap(), Some(setup));
+
+    setup.preferences.whisper_notifications = false;
+    file.save_setup(&setup).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), released_setup);
+    assert_eq!(file.load_setup().unwrap(), Some(setup));
+}
+
+#[test]
+fn developer_setup_migrates_inline_whisper_preferences_on_save() {
+    let dir = tempdir().unwrap();
+    for enabled in [true, false] {
+        let path = dir.path().join(format!("{enabled}.json"));
+        fs::write(
+            &path,
+            r#"{"access_mode":"full","whisper_notifications":true}"#,
+        )
+        .unwrap();
+        let file = SetupFile::new(&path);
+        let mut setup = file.load_setup().unwrap().unwrap();
+        assert!(setup.preferences.whisper_notifications);
+        setup.preferences.whisper_notifications = enabled;
+        file.save_setup(&setup).unwrap();
+
+        let document: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(document.get("whisper_notifications").is_none());
+        assert_eq!(file.load_setup().unwrap(), Some(setup));
+    }
+}
+
+#[test]
+fn malformed_or_unreadable_whisper_preferences_leave_setup_available() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("setup.json");
+    let preference = whisper_notifications_path(&path);
+    let file = SetupFile::new(&path);
+    fs::write(&preference, "true").unwrap();
+    assert_eq!(file.load_setup().unwrap(), None);
+    fs::remove_file(&preference).unwrap();
+    fs::write(
+        &path,
+        r#"{"access_mode":"full","whisper_notifications":"yes"}"#,
+    )
+    .unwrap();
+    assert_eq!(file.load_setup().unwrap(), Some(setup(AccessMode::Full)));
+    let inline_setup = r#"{"access_mode":"full","whisper_notifications":true}"#;
+    fs::write(&path, inline_setup).unwrap();
+    fs::write(&preference, "{bad").unwrap();
+    assert_eq!(file.load_setup().unwrap(), Some(setup(AccessMode::Full)));
+    fs::remove_file(&preference).unwrap();
+    fs::create_dir(&preference).unwrap();
+    assert_eq!(file.load_setup().unwrap(), Some(setup(AccessMode::Full)));
+    file.save_setup(&setup(AccessMode::Full)).unwrap();
+    let mut requested = setup(AccessMode::Full);
+    requested.preferences.whisper_notifications = true;
+    assert!(file.save_setup(&requested).is_err());
+    assert_eq!(file.load_setup().unwrap(), Some(setup(AccessMode::Full)));
 }

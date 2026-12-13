@@ -1,7 +1,7 @@
 //! File-backed setup and memory-access preflight.
 use runtime::access::{AccessBackend, AccessMode, PersistedSetup, Preferences};
 use runtime::{BackendError, BackendIssue};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -33,8 +33,22 @@ struct SetupDocument {
     kiosk_overlay: bool,
     #[serde(default = "default_enabled")]
     relic_overlay: bool,
-    #[serde(default)]
+    // Read the old development format while keeping new writes readable by 0.2.5.
+    #[serde(default, skip_serializing, deserialize_with = "read_inline_whispers")]
     whisper_notifications: bool,
+}
+
+/// Returns the separate opt-in file for this setup document.
+pub fn whisper_notifications_path(setup: &Path) -> PathBuf {
+    let mut name = setup.as_os_str().to_owned();
+    name.push(".whisper-notifications");
+    name.into()
+}
+
+fn read_inline_whispers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(serde_json::Value::deserialize(deserializer)?
+        .as_bool()
+        .unwrap_or(false))
 }
 
 fn default_enabled() -> bool {
@@ -83,22 +97,29 @@ impl SetupFile {
         self
     }
 
-    /// Writes next to the target and atomically replaces it.
-    fn write_atomically(&self, bytes: &[u8]) -> io::Result<()> {
-        let parent = self
-            .path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        fs::create_dir_all(parent)?;
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(bytes)?;
-        temp.as_file().sync_all()?;
-        temp.persist(&self.path).map_err(|error| error.error)?;
-        #[cfg(unix)]
-        let _ = fs::File::open(parent).and_then(|directory| directory.sync_all());
-        Ok(())
+    fn whisper_notifications_override(&self) -> Option<bool> {
+        match fs::read(whisper_notifications_path(&self.path)) {
+            Ok(bytes) => Some(serde_json::from_slice(&bytes).unwrap_or(false)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(_) => Some(false),
+        }
     }
+}
+
+/// Writes next to the target and atomically replaces it.
+fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|error| error.error)?;
+    #[cfg(unix)]
+    let _ = fs::File::open(parent).and_then(|directory| directory.sync_all());
+    Ok(())
 }
 
 impl AccessBackend for SetupFile {
@@ -145,7 +166,9 @@ impl AccessBackend for SetupFile {
                 riven_overlay: document.riven_overlay,
                 kiosk_overlay: document.kiosk_overlay,
                 relic_overlay: document.relic_overlay,
-                whisper_notifications: document.whisper_notifications,
+                whisper_notifications: self
+                    .whisper_notifications_override()
+                    .unwrap_or(document.whisper_notifications),
             },
         }))
     }
@@ -164,6 +187,33 @@ impl AccessBackend for SetupFile {
             whisper_notifications: setup.preferences.whisper_notifications,
         })
         .map_err(store_error)?;
-        self.write_atomically(&bytes).map_err(store_error)
+        let saved = fs::read(&self.path).ok();
+        let inline_whispers = saved
+            .as_deref()
+            .and_then(|bytes| serde_json::from_slice::<SetupDocument>(bytes).ok())
+            .is_some_and(|document| document.whisper_notifications);
+        let current_override = self.whisper_notifications_override();
+        let enabled = setup.preferences.whisper_notifications;
+        let change_override = current_override.unwrap_or(false) != enabled;
+        let newly_enabled = enabled && !current_override.unwrap_or(inline_whispers);
+        let save_override = || {
+            write_atomically(
+                &whisper_notifications_path(&self.path),
+                if enabled { b"true" } else { b"false" },
+            )
+            .map_err(store_error)
+        };
+        // Migrate an existing opt-in before removing the inline field. Apply opt-outs before
+        // changing setup, and make new opt-ins effective only after setup has been saved.
+        if change_override && !newly_enabled {
+            save_override()?;
+        }
+        if saved.as_deref() != Some(&bytes) {
+            write_atomically(&self.path, &bytes).map_err(store_error)?;
+        }
+        if change_override && newly_enabled {
+            save_override()?;
+        }
+        Ok(())
     }
 }
