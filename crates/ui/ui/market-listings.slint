@@ -441,7 +441,7 @@ export component MarketListingsPanel inherits Rectangle {
                                     text: "";
                                     accessible-label: "Post order";
                                     enabled: root.can-post && !root.order-pending;
-                                    background: self.enabled ? Tokens.gold : Tokens.raised;
+                                    background: !self.enabled ? Tokens.raised : self.hovered ? Tokens.gold.brighter(0.18) : Tokens.gold;
                                     border-color: self.has-focus ? Tokens.platinum : Tokens.rule-control;
                                     opacity: 1;
                                     clicked => { root.post(); }
