@@ -611,7 +611,6 @@ struct PendingProton {
     new_file: bool,
 }
 
-/// Avoid replaying an old realtime stream after an EE.log uptime rollback.
 fn discard_old_proton(session: &mut Session, pending: &mut PendingProton) {
     pending.rewards.clear();
     pending.whispers.clear();
