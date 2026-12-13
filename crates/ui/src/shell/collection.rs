@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use runtime::collection::{CollectionIntent, CollectionQuery, MasteryFilter, Ownership};
 use runtime::{IntentId, Outcome, SliceId, Slices};
+use slint::Model;
 
 use super::State;
 use crate::collection::CATEGORIES;
@@ -79,6 +80,9 @@ impl State {
             self.relic_browser.borrow_mut().tick(ui, &mut view, true);
             view.pause_warm();
         } else if ui.get_page() == Page::Timers.index() as i32 {
+            if let Some(data) = self.pages.row_data(Page::Timers.index()) {
+                self.circuit_art(&data);
+            }
             self.collection.borrow_mut().tick_warm();
         } else {
             let mut view = self.collection.borrow_mut();

@@ -332,8 +332,11 @@ impl State {
                 || page.feeds().iter().any(|id| dirty.contains(id))
             {
                 let data = view::page(page, &slices, &context);
-                if page == Page::Timers && ui.get_page() == Page::Timers.index() as i32 {
-                    self.circuit_art(&data);
+                if page == Page::Timers
+                    && ui.get_page() == Page::Timers.index() as i32
+                    && self.circuit_art(&data)
+                {
+                    self.invalidate_artwork();
                 }
                 if first {
                     self.pages.push(data);
