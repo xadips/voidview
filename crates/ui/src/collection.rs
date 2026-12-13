@@ -229,9 +229,9 @@ pub(crate) fn update_progress(
         inventory_copy(
             collection.inventory,
             [
-                "Inventory refresh failed; saved snapshot, ownership and Mastery unknown",
-                "Refreshing inventory; saved snapshot, ownership and Mastery unknown",
-                "Saved inventory snapshot; checklist ownership and Mastery are unknown",
+                "Inventory refresh failed; saved snapshot, ownership data and Mastery unavailable",
+                "Refreshing inventory; saved snapshot, ownership data and Mastery unavailable",
+                "Saved inventory snapshot; checklist ownership data and Mastery are unavailable",
             ],
         )
         .to_owned()
@@ -285,7 +285,7 @@ impl CollectionView {
         self.rows_dirty = true;
         ui.set_collection_cards(ModelRc::default());
         ui.set_collection_verified(false);
-        ui.set_collection_summary("Ownership unknown · Mastered unknown".into());
+        ui.set_collection_summary("No ownership data · Mastered unknown".into());
     }
 
     #[cfg(test)]
@@ -440,13 +440,18 @@ impl CollectionView {
             } else {
                 format!("Mastered: {}", counts.mastered)
             };
+            let unavailable = if counts.unknown > 0 {
+                format!(" · No ownership data: {}", counts.unknown)
+            } else {
+                String::new()
+            };
             format!(
-                "All Items: {} · Owned: {} · Unowned: {} · Ownership unknown: {} · {}",
-                collection.total_entries, counts.owned, counts.unowned, counts.unknown, mastery
+                "All Items: {} · Owned: {} · Unowned: {}{} · {}",
+                collection.total_entries, counts.owned, counts.unowned, unavailable, mastery
             )
         } else {
             format!(
-                "All Items: {} · Ownership unknown · Mastered unknown",
+                "All Items: {} · No ownership data · Mastered unknown",
                 collection.total_entries
             )
         };

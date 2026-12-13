@@ -164,7 +164,7 @@ impl Row<'_> {
                 OrderStatus::Missing | OrderStatus::Overshoot { .. }
             );
         let owned = row.display_owned.map_or_else(
-            || "Owned unknown".to_owned(),
+            || "No ownership data".to_owned(),
             |owned| {
                 if row.owned_saved {
                     format!("{owned} owned (saved)")
@@ -733,7 +733,7 @@ mod tests {
             (Some(3), false, "3 owned"),
             (Some(3), true, "3 owned (saved)"),
             (Some(0), false, "0 owned"),
-            (None, false, "Owned unknown"),
+            (None, false, "No ownership data"),
         ] {
             let order = OrderRow {
                 side: OrderSide::Buy,

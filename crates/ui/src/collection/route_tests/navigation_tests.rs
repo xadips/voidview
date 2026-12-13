@@ -90,7 +90,7 @@ fn pending_query_keeps_completed_page_until_latest_result_and_withdraws_evidence
     view.tick(&ui);
     let card = ui.get_collection_cards().row_data(0).unwrap();
     assert_eq!(card.name, test_row(4).name);
-    assert!(!card.mastered && !card.unowned && card.detail.contains("Ownership unknown"));
+    assert!(!card.mastered && !card.unowned && !card.detail.contains("Ownership unknown"));
 }
 
 #[test]

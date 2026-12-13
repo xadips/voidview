@@ -290,7 +290,7 @@ export component MasteryHelperPage inherits Rectangle {
                 selected(_) => { root.set-progress(self.current-index); }
             }
             ComboBox {
-                model: ["All items", "Owned", "Missing / unowned", "In foundry", "Ownership unknown"];
+                model: ["All items", "Owned", "Missing / unowned", "In foundry", "No ownership data"];
                 current-index: root.filter; accessible-label: "Mastery helper filter";
                 selected(_) => { root.set-filter(self.current-index); }
             }

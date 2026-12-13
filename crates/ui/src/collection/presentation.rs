@@ -72,7 +72,7 @@ pub(super) fn card_details(row: &CollectionRow, verified: bool) -> (String, Stri
     let ownership = match (verified, row.checklist_ownership) {
         (true, ChecklistOwnership::Owned) => format!("{} held", row.quantity),
         (true, ChecklistOwnership::Unowned) => "Unowned".to_owned(),
-        _ => "Ownership unknown".to_owned(),
+        _ => String::new(),
     };
     let rank = row.rank_label().or_else(|| {
         (owned && row.is_unranked_upgrade()).then(|| match row.max_rank {
@@ -80,7 +80,11 @@ pub(super) fn card_details(row: &CollectionRow, verified: bool) -> (String, Stri
             None => "Rank 0".to_owned(),
         })
     });
-    let detail = rank.map_or(ownership.clone(), |rank| format!("{rank} · {ownership}"));
+    let detail = [rank.unwrap_or_default(), ownership]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
     let equipped = if owned {
         row.equipped
             .filter(|count| *count > 0)
@@ -88,15 +92,19 @@ pub(super) fn card_details(row: &CollectionRow, verified: bool) -> (String, Stri
     } else {
         String::new()
     };
-    let mut accessible = detail.clone();
+    let mut accessible_parts = Vec::new();
+    if !detail.is_empty() {
+        accessible_parts.push(detail.as_str());
+    }
     if !equipped.is_empty() {
-        accessible.push_str(&format!(", {equipped}"));
+        accessible_parts.push(equipped.as_str());
     }
     if verified && row.checklist_mastery == ChecklistMastery::Mastered {
-        accessible.push_str(", Mastered");
+        accessible_parts.push("Mastered");
     } else if row.checklist_mastery == ChecklistMastery::Unknown {
-        accessible.push_str(", Mastery unknown");
+        accessible_parts.push("Mastery unknown");
     }
+    let accessible = accessible_parts.join(", ");
     (detail, equipped, accessible)
 }
 
@@ -127,16 +135,18 @@ mod tests {
         assert_eq!(card_details(&row, true).0, "Rank 5 · 1 held");
         assert_eq!(card_details(&row, true).1, "");
         row.checklist_ownership = ChecklistOwnership::Unknown;
-        assert_eq!(card_details(&row, true).0, "Rank 5 · Ownership unknown");
+        assert_eq!(card_details(&row, true).0, "Rank 5");
         assert_eq!(card_details(&row, true).1, "");
         row.checklist_ownership = ChecklistOwnership::Unowned;
         assert_eq!(card_details(&row, true).0, "Rank 5 · Unowned");
-        assert_eq!(card_details(&row, false).0, "Rank 5 · Ownership unknown");
+        assert_eq!(card_details(&row, false).0, "Rank 5");
         row.rank = None;
         row.checklist_ownership = ChecklistOwnership::Unknown;
-        assert_eq!(card_details(&row, true).0, "Ownership unknown");
+        let (detail, _, accessible) = card_details(&row, true);
+        assert_eq!(detail, "");
+        assert!(!accessible.starts_with(','));
         row.checklist_ownership = ChecklistOwnership::Owned;
-        assert_eq!(card_details(&row, false).0, "Ownership unknown");
+        assert_eq!(card_details(&row, false).0, "");
         row.category = Some(Category::PrimePart);
         row.rank = None;
         row.checklist_ownership = ChecklistOwnership::Owned;

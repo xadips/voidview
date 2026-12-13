@@ -351,7 +351,7 @@ fn card(
         ItemState::InFoundry => "In foundry",
         ItemState::Missing if row.foundry_complete => "Missing",
         ItemState::Missing => "Unowned",
-        ItemState::Unknown => "Ownership unknown",
+        ItemState::Unknown => "No ownership data",
     };
     let estimate = match row.estimate {
         Estimate::Complete(value) => {

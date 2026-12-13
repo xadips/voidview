@@ -219,12 +219,12 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     assert!(
         ui.get_collection_cards().iter().all(|card| !card.mastered
             && !card.unowned
-            && card.detail.contains("Ownership unknown"))
+            && !card.detail.contains("Ownership unknown"))
     );
     assert!(!ui.get_collection_verified());
     assert_eq!(
         ui.get_collection_summary(),
-        "All Items: 2 · Ownership unknown · Mastered unknown"
+        "All Items: 2 · No ownership data · Mastered unknown"
     );
     assert_eq!(ui.get_collection_catalogue_age(), "Catalogue: age unknown");
     assert!(
@@ -330,7 +330,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     until(&|| ui.get_collection_verified() && ui.get_collection_cards().row_count() == 7);
     assert_eq!(
         ui.get_collection_summary(),
-        "All Items: 7 · Owned: 1 · Unowned: 3 · Ownership unknown: 3 · Mastered: 1"
+        "All Items: 7 · Owned: 1 · Unowned: 3 · No ownership data: 3 · Mastered: 1"
     );
     assert_eq!(shell.slices().collection.item_catalog_fetched_unix, Some(1));
     assert!(ui.get_collection_catalogue_age().starts_with("Catalogue: "));
@@ -564,7 +564,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         .find(|row| row.category == "Archwings")
         .unwrap();
     assert_eq!(archwings.ownership, "0 / 3");
-    assert_eq!(archwings.ownership_detail, "3 unknown");
+    assert_eq!(archwings.ownership_detail, "3 without ownership data");
     assert_eq!(archwings.mastery, "0 / 3");
     assert_eq!(archwings.mastery_detail, "3 unmastered");
     let mods = ui
@@ -710,7 +710,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     );
     assert_eq!(
         ui.get_collection_summary(),
-        "All Items: 7 · Owned: 1 · Unowned: 3 · Ownership unknown: 3 · Mastered: 1"
+        "All Items: 7 · Owned: 1 · Unowned: 3 · No ownership data: 3 · Mastered: 1"
     );
     // Rapid edits compose before the runtime processes either request.
     ui.invoke_collection_ownership(ui::OwnershipFilter::Missing);
@@ -749,7 +749,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         .iter()
         .find(|card| card.name == "Sold frame")
         .unwrap();
-    assert!(!sold.unowned && !sold.mastered && sold.detail.contains("Ownership unknown"));
+    assert!(!sold.unowned && !sold.mastered && !sold.detail.contains("Ownership unknown"));
     ui.invoke_collection_ownership(ui::OwnershipFilter::Owned);
     ui.invoke_collection_mastery_filter(ui::MasterySelection::Unmastered);
     until(&|| {
@@ -766,7 +766,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     assert!(
         ui.get_collection_cards().iter().all(|card| !card.unowned
             && !card.mastered
-            && card.detail.contains("Ownership unknown"))
+            && !card.detail.contains("Ownership unknown"))
     );
     assert!(!shell.slices().mastery.available);
     for label in [
@@ -857,7 +857,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         .find(|row| row.category == "Warframes")
         .unwrap();
     assert_eq!(frame.ownership, "0 / 1");
-    assert_eq!(frame.ownership_detail, "1 unknown");
+    assert_eq!(frame.ownership_detail, "1 without ownership data");
     assert_eq!(frame.mastery, "0 / 1");
     assert_eq!(frame.mastery_detail, "1 unknown");
     assert!(
@@ -866,7 +866,7 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     );
     assert_eq!(
         ui.get_collection_summary(),
-        "All Items: 7 · Ownership unknown · Mastered unknown"
+        "All Items: 7 · No ownership data · Mastered unknown"
     );
     ui.hide().unwrap();
     drop(shell);

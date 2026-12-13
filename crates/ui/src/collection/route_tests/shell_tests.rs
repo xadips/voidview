@@ -330,7 +330,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     let first = cards.row_data(0).unwrap();
     let second = cards.row_data(1).unwrap();
     assert_eq!(first.name, second.name);
-    assert_eq!(first.detail, "Rank 0/10 · Ownership unknown");
+    assert_eq!(first.detail, "Rank 0/10");
     assert!(second.detail.starts_with("Rank 1/10"), "{}", second.detail);
     assert!(cards.iter().all(
             |card| !card.detail.contains("unmastered") && !card.detail.contains("mastery n/a")
@@ -340,7 +340,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     assert!(
         cards
             .iter()
-            .any(|card| card.detail.contains("Ownership unknown"))
+            .all(|card| !card.detail.contains("Ownership unknown"))
     );
     let slices = shell.slices();
     let broad_category = slices

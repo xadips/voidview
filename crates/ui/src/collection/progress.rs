@@ -9,7 +9,7 @@ pub(super) fn progress_row(category: &str, counts: &ChecklistCounts) -> Collecti
         ownership_details.push(format!("{} unowned", counts.unowned));
     }
     if counts.unknown > 0 {
-        ownership_details.push(format!("{} unknown", counts.unknown));
+        ownership_details.push(format!("{} without ownership data", counts.unknown));
     }
     let applicable_or_unknown = counts.mastery_known + counts.mastery_unknown;
     let mastery = if applicable_or_unknown == 0 {
@@ -59,7 +59,7 @@ mod tests {
         );
         assert_eq!(row.ownership, "3 / 6");
         assert_eq!(row.mastery, "2 / 4");
-        assert_eq!(row.ownership_detail, "2 unowned · 1 unknown");
+        assert_eq!(row.ownership_detail, "2 unowned · 1 without ownership data");
         assert_eq!(
             row.mastery_detail,
             "1 unmastered · 1 unknown · 2 not applicable"

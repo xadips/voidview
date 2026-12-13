@@ -1410,7 +1410,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         if !row.buy {
             assert_eq!(row.add_hint, "+1: invalid lot terms");
         }
-        assert_eq!(row.owned, "Owned unknown");
+        assert_eq!(row.owned, "No ownership data");
         assert!(
             !row.can_compare && !row.can_match && !row.can_edit && !row.can_add && !row.can_sold
         );

@@ -453,7 +453,7 @@ export component CollectionPage inherits Rectangle {
                         border-width: root.hair;
                         border-color: Tokens.rule;
                         accessible-role: list-item;
-                        accessible-label: card.name + ", " + card.accessible-detail;
+                        accessible-label: card.name + (card.accessible-detail != "" ? ", " + card.accessible-detail : "");
                         VerticalLayout {
                             padding: 6px;
                             spacing: 3px;
@@ -488,8 +488,8 @@ export component CollectionPage inherits Rectangle {
                                 }
                             }
                             Label { text: card.name; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
-                            Label { text: card.detail; font-family: ReadingType.sans; font-size: ReadingType.body-size; tint: Tokens.platinum; elide: true; }
-                            Label { text: card.equipped; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
+                            if card.detail != "": Label { text: card.detail; font-family: ReadingType.sans; font-size: ReadingType.body-size; tint: Tokens.platinum; elide: true; }
+                            if card.equipped != "": Label { text: card.equipped; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
                         }
                     }
                 }
