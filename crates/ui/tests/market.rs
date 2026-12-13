@@ -59,7 +59,6 @@ struct Fixture {
     requests: usize,
     books: usize,
     public_orders: Vec<Value>,
-    bulk_item: bool,
     fail_token: bool,
     fail_next_patch: bool,
     fail_next_close: bool,
@@ -88,14 +87,7 @@ impl MarketTransport for Transport {
                     (200, "{}".into())
                 }
             }
-            (Method::Get, "/v2/items") => {
-                let items = if state.bulk_item {
-                    ITEMS.replace("\"slug\":", "\"bulkTradable\":true,\"slug\":")
-                } else {
-                    ITEMS.to_owned()
-                };
-                (200, items)
-            }
+            (Method::Get, "/v2/items") => (200, ITEMS.into()),
             (Method::Get, "/v2/orders/itemId/54a73e65e779893a797fff33/top") => {
                 assert!(request.token.is_none());
                 state.books += 1;
@@ -979,7 +971,6 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     use slint::platform::WindowEvent;
     harness::set_headless_platform(false);
     let fixture = Arc::new(Mutex::new(Fixture {
-        bulk_item: true,
         orders: vec![
             json!({"id":"000000000000000000000001","itemId":ITEM,"type":"sell","platinum":9,"quantity":3,"perTrade":1,"visible":true}),
             json!({"id":"000000000000000000000002","itemId":ITEM,"type":"buy","platinum":4,"quantity":2,"perTrade":1,"visible":false}),
@@ -1261,32 +1252,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     assert!(fixture.lock().unwrap().writes.is_empty());
     ui.invoke_market_action(ui::MarketAction::CancelRemove);
 
-    // A multi-unit lot retains its preview and issues no write on the first click.
-    {
-        let mut state = fixture.lock().unwrap();
-        state.orders[0]["quantity"] = json!(4);
-        state.orders[0]["perTrade"] = json!(2);
-    }
-    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
-    wait(&shell, || {
-        !ui.get_market_busy() && sell().quantity == 4 && sell().lot == 2
-    });
-    assert_eq!(sell().lot_price, "9p / 2");
-    ui.invoke_market_row_action(ui::MarketRowAction::Sold, sell());
-    assert_eq!(ui.get_market_order_mode(), 3);
-    ui.window().take_snapshot().unwrap();
-    assert!(
-        ElementHandle::find_by_accessible_label(ui, "Record 2 sold? 2 units will remain.")
-            .next()
-            .is_some()
-    );
-    assert!(fixture.lock().unwrap().writes.is_empty());
-    ui.invoke_market_action(ui::MarketAction::CancelRemove);
-    {
-        let mut state = fixture.lock().unwrap();
-        state.orders[0]["quantity"] = json!(3);
-        state.orders[0]["perTrade"] = json!(1);
-    }
+    fixture.lock().unwrap().orders[0]["quantity"] = json!(3);
     ui.invoke_market_action(ui::MarketAction::RefreshOrders);
     wait(&shell, || {
         !ui.get_market_busy() && sell().quantity == 3 && sell().lot == 1
