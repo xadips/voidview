@@ -690,7 +690,7 @@ impl State {
                 self.market_select_editor(ui, &id, EditorMode::Repair, false);
                 return;
             }
-            MarketRowAction::Sold if row.can_sold => {
+            MarketRowAction::Sold if row.can_sold && (per_trade != 1 || quantity <= 1) => {
                 self.market_select_editor(ui, &id, EditorMode::Sold, false);
                 return;
             }
@@ -740,21 +740,23 @@ impl State {
                 old_quantity: quantity,
                 per_trade,
             },
-            MarketRowAction::ConfirmSold if row.can_sold => {
-                let state = self.market.borrow();
-                if state.editor != EditorMode::Sold
-                    || state.selected_order != id
-                    || state.sold_preview != Some((quantity, per_trade))
-                {
-                    drop(state);
-                    self.market_select_editor(ui, &id, EditorMode::Sold, false);
-                    return;
+            MarketRowAction::Sold | MarketRowAction::ConfirmSold if row.can_sold => {
+                if action == MarketRowAction::ConfirmSold {
+                    let state = self.market.borrow();
+                    if state.editor != EditorMode::Sold
+                        || state.selected_order != id
+                        || state.sold_preview != Some((quantity, per_trade))
+                    {
+                        drop(state);
+                        self.market_select_editor(ui, &id, EditorMode::Sold, false);
+                        return;
+                    }
                 }
                 MarketIntent::CloseOrderLot {
                     order_id: id.clone(),
                     old_quantity: quantity,
                     per_trade,
-                    confirm_last: quantity == per_trade,
+                    confirm_last: action == MarketRowAction::ConfirmSold && quantity == per_trade,
                 }
             }
             _ => return,

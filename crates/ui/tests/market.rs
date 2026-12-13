@@ -59,8 +59,11 @@ struct Fixture {
     requests: usize,
     books: usize,
     public_orders: Vec<Value>,
+    bulk_item: bool,
     fail_token: bool,
     fail_next_patch: bool,
+    fail_next_close: bool,
+    hold_next_close: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     uncertain_next_patch: bool,
     hold_next_patch: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     fail_next_read: bool,
@@ -85,7 +88,14 @@ impl MarketTransport for Transport {
                     (200, "{}".into())
                 }
             }
-            (Method::Get, "/v2/items") => (200, ITEMS.into()),
+            (Method::Get, "/v2/items") => {
+                let items = if state.bulk_item {
+                    ITEMS.replace("\"slug\":", "\"bulkTradable\":true,\"slug\":")
+                } else {
+                    ITEMS.to_owned()
+                };
+                (200, items)
+            }
             (Method::Get, "/v2/orders/itemId/54a73e65e779893a797fff33/top") => {
                 assert!(request.token.is_none());
                 state.books += 1;
@@ -163,6 +173,30 @@ impl MarketTransport for Transport {
                     }
                     if let Some(visible) = value.get("visible") {
                         state.orders[0]["visible"] = visible.clone();
+                    }
+                    (200, "{}".into())
+                }
+            }
+            (Method::Post, "/v2/order/000000000000000000000001/close") => {
+                let value: Value =
+                    serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
+                state.writes.push(("close".into(), value.clone()));
+                if let Some((entered, release)) = state.hold_next_close.take() {
+                    drop(state);
+                    entered.send(()).unwrap();
+                    release.recv_timeout(Duration::from_secs(10)).unwrap();
+                    state = self.0.lock().unwrap();
+                }
+                if state.fail_next_close {
+                    state.fail_next_close = false;
+                    (429, String::new())
+                } else {
+                    let remaining = state.orders[0]["quantity"].as_u64().unwrap()
+                        - value["quantity"].as_u64().unwrap();
+                    if remaining == 0 {
+                        state.orders.remove(0);
+                    } else {
+                        state.orders[0]["quantity"] = json!(remaining);
                     }
                     (200, "{}".into())
                 }
@@ -945,6 +979,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     use slint::platform::WindowEvent;
     harness::set_headless_platform(false);
     let fixture = Arc::new(Mutex::new(Fixture {
+        bulk_item: true,
         orders: vec![
             json!({"id":"000000000000000000000001","itemId":ITEM,"type":"sell","platinum":9,"quantity":3,"perTrade":1,"visible":true}),
             json!({"id":"000000000000000000000002","itemId":ITEM,"type":"buy","platinum":4,"quantity":2,"perTrade":1,"visible":false}),
@@ -1163,13 +1198,99 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     let original = sell();
     ui.invoke_market_row_action(ui::MarketRowAction::Edit, original.clone());
     ui.invoke_market_action(ui::MarketAction::CancelRemove);
-    ui.invoke_market_row_action(ui::MarketRowAction::Sold, original.clone());
-    assert_eq!(ui.get_market_order_mode(), 3);
-    ui.invoke_market_action(ui::MarketAction::CancelRemove);
     ui.invoke_public_listings_compare(original.id.clone());
     assert!(ui.get_public_listings_open());
     ui.invoke_public_listings_close();
     assert!(fixture.lock().unwrap().writes.is_empty());
+
+    // The green check records one unit immediately. A definite failure restores its quantity.
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    {
+        let mut state = fixture.lock().unwrap();
+        state.fail_next_close = true;
+        state.hold_next_close = Some((entered_tx, release_rx));
+    }
+    type_into(ui, "Record one unit sold of Braton Prime Blueprint", "");
+    assert_eq!(sell().quantity, 2);
+    assert_eq!(ui.get_market_order_sell_value(), "18p");
+    assert_eq!(ui.get_market_order_mode(), 0);
+    assert!(sell().pending);
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release_tx.send(()).unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(sell().quantity, 3);
+    assert_eq!(ui.get_market_order_sell_value(), "27p");
+    assert!(ui.get_market_result().contains("limiting"));
+    assert_eq!(
+        fixture.lock().unwrap().writes,
+        vec![("close".into(), json!({"quantity":1}))]
+    );
+    fixture.lock().unwrap().writes.clear();
+
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    fixture.lock().unwrap().hold_next_close = Some((entered_tx, release_rx));
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, sell());
+    assert_eq!(sell().quantity, 2);
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release_tx.send(()).unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(sell().quantity, 2);
+    assert_eq!(
+        fixture.lock().unwrap().writes,
+        vec![("close".into(), json!({"quantity":1}))]
+    );
+
+    // Closing the final unit still requires the separate confirmation.
+    {
+        let mut state = fixture.lock().unwrap();
+        state.orders[0]["quantity"] = json!(1);
+        state.writes.clear();
+    }
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || !ui.get_market_busy() && sell().quantity == 1);
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, sell());
+    assert_eq!(ui.get_market_order_mode(), 3);
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Close final lot")
+            .next()
+            .is_some()
+    );
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_action(ui::MarketAction::CancelRemove);
+
+    // A multi-unit lot retains its preview and issues no write on the first click.
+    {
+        let mut state = fixture.lock().unwrap();
+        state.orders[0]["quantity"] = json!(4);
+        state.orders[0]["perTrade"] = json!(2);
+    }
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || {
+        !ui.get_market_busy() && sell().quantity == 4 && sell().lot == 2
+    });
+    assert_eq!(sell().lot_price, "9p / 2");
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, sell());
+    assert_eq!(ui.get_market_order_mode(), 3);
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Record 2 sold? 2 units will remain.")
+            .next()
+            .is_some()
+    );
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_action(ui::MarketAction::CancelRemove);
+    {
+        let mut state = fixture.lock().unwrap();
+        state.orders[0]["quantity"] = json!(3);
+        state.orders[0]["perTrade"] = json!(1);
+    }
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&shell, || {
+        !ui.get_market_busy() && sell().quantity == 3 && sell().lot == 1
+    });
 
     // A pointer match removes the first row from the filtered list. The next row may
     // not exist in Slint until the model is rendered; focus must still reach it.
