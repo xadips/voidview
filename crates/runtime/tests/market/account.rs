@@ -242,8 +242,9 @@ fn replacement_waits_for_a_registered_link_whose_event_is_queued() {
             lock(&core_blocked).recv_timeout(WAIT).unwrap();
         }
     });
-    subscription.changes();
+    // Arm before clearing the pending wake so a racing publish cannot consume the trigger.
     gate.store(true, Ordering::SeqCst);
+    subscription.changes();
     h.runtime.dispatch(AccessIntent::SetMasteryMarks(false));
     core_waiting.recv_timeout(WAIT).unwrap();
     let replacement = h.runtime.dispatch(MarketIntent::SetPresence {
