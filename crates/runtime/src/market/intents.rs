@@ -64,22 +64,11 @@ pub(crate) fn handle(
             },
             ctx,
         ),
-        MarketIntent::SetOrderPrice {
-            order_id,
-            old_platinum,
-            platinum,
-        } => set_order_price(
-            state,
-            backend,
-            verified,
-            id,
-            (order_id, old_platinum, platinum),
-            ctx,
-        ),
-        MarketIntent::SetOrderVisibility {
-            order_id,
-            old_visible,
-        } => set_order_visibility(state, backend, verified, id, (order_id, old_visible), ctx),
+        intent @ (MarketIntent::SetOrderPrice { .. }
+        | MarketIntent::SetOrderVisibility { .. }
+        | MarketIntent::SetOrderQuantity { .. }) => {
+            direct_order_intent(state, backend, verified, id, intent, ctx)
+        }
         MarketIntent::AddOrderLot {
             order_id,
             old_quantity,
@@ -108,9 +97,6 @@ pub(crate) fn handle(
         ),
         MarketIntent::RemoveOrder { order_id } => {
             remove_order(state, backend, verified, id, order_id, ctx)
-        }
-        MarketIntent::SetOrderQuantity { order_id } => {
-            set_order_quantity(state, backend, verified, id, order_id, ctx)
         }
         MarketIntent::UpdateOrder {
             order_id,
@@ -154,6 +140,39 @@ pub(crate) fn handle(
             (row_id, platinum, quantity, visible),
             ctx,
         ),
+    }
+}
+
+/// Dispatches direct edits to the terms of an existing order.
+fn direct_order_intent(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    verified: bool,
+    id: IntentId,
+    intent: MarketIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match intent {
+        MarketIntent::SetOrderPrice {
+            order_id,
+            old_platinum,
+            platinum,
+        } => set_order_price(
+            state,
+            backend,
+            verified,
+            id,
+            (order_id, old_platinum, platinum),
+            ctx,
+        ),
+        MarketIntent::SetOrderVisibility {
+            order_id,
+            old_visible,
+        } => set_order_visibility(state, backend, verified, id, (order_id, old_visible), ctx),
+        MarketIntent::SetOrderQuantity { order_id } => {
+            set_order_quantity(state, backend, verified, id, order_id, ctx)
+        }
+        _ => unreachable!("only direct order edits are routed here"),
     }
 }
 
