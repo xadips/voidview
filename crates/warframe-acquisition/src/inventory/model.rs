@@ -507,6 +507,22 @@ pub(super) struct RawInventory {
     pub(super) kahl_load_outs: Vec<serde_json::Value>,
 }
 
+pub(super) fn incarnon_installed(raw: &RawInventory) -> BTreeSet<String> {
+    const INCARNON_GENESIS: u64 = 512;
+
+    [&raw.long_guns, &raw.pistols, &raw.melee]
+        .into_iter()
+        .flat_map(|section| &section.rows)
+        .filter_map(|row| {
+            row.get("Features")?
+                .as_u64()
+                .filter(|features| features & INCARNON_GENESIS != 0)?;
+            let item = serde_json::from_value::<RawEntry>(row.clone()).ok()?;
+            validate_item_type(&item.item_type).then_some(item.item_type)
+        })
+        .collect()
+}
+
 /// Parse a section that may be absent, null or a list; reject unknown shapes.
 fn rows<'de, D: serde::Deserializer<'de>>(
     deserializer: D,

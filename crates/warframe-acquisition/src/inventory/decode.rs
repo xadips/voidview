@@ -1,11 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use warframe_domain::{CatalogItem, Category, InventoryEntry, InventorySnapshot, ItemId};
 
 use super::gear_copy::copy_is_unaltered;
 use super::model::{
     ChecklistCoverage, FoundryEvidence, MasteryFacts, MasteryProgress, RawEntry, RawInventory,
-    RawXpEntry, RivenHoldings, mastery_threshold, riven_holdings, validate_item_type,
+    RawXpEntry, RivenHoldings, incarnon_installed, mastery_threshold, riven_holdings,
+    validate_item_type,
 };
 use crate::{AcquisitionError, CatalogIndex, SnapshotDecoder};
 
@@ -437,22 +438,6 @@ fn checklist_coverage(raw: &RawInventory) -> ChecklistCoverage {
             && raw.recipes.valid_stack_counts()
             && raw.pending_recipes.valid_stack_counts(),
     }
-}
-
-fn incarnon_installed(raw: &RawInventory) -> BTreeSet<String> {
-    const INCARNON_GENESIS: u64 = 512;
-
-    [&raw.long_guns, &raw.pistols, &raw.melee]
-        .into_iter()
-        .flat_map(|section| &section.rows)
-        .filter_map(|row| {
-            row.get("Features")?
-                .as_u64()
-                .filter(|features| features & INCARNON_GENESIS != 0)?;
-            let item = serde_json::from_value::<RawEntry>(row.clone()).ok()?;
-            validate_item_type(&item.item_type).then_some(item.item_type)
-        })
-        .collect()
 }
 
 fn foundry_evidence(raw: &RawInventory) -> FoundryEvidence {
