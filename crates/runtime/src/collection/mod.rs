@@ -180,6 +180,8 @@ pub(crate) struct Holdings<'a> {
     pub rows: &'a Arc<[CollectionRow]>,
     pub snapshot: Option<&'a SnapshotMeta>,
     pub verified: bool,
+    pub facts: Option<&'a Arc<MasteryFacts>>,
+    pub catalog: Option<&'a Arc<CatalogIndex>>,
 }
 
 impl From<&InventoryEntry> for CollectionRow {

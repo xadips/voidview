@@ -618,6 +618,7 @@ struct Builder {
     snapshot: Option<i64>,
     token: Option<&'static str>,
     catalog: Option<Arc<warframe_acquisition::CatalogIndex>>,
+    facts: Option<warframe_acquisition::MasteryFacts>,
 }
 
 fn world() -> Builder {
@@ -627,6 +628,7 @@ fn world() -> Builder {
         snapshot: Some(SNAPSHOT_TIME),
         token: Some("fake-token"),
         catalog: None,
+        facts: None,
     }
 }
 
@@ -656,6 +658,11 @@ impl Builder {
         self
     }
 
+    fn facts(mut self, facts: warframe_acquisition::MasteryFacts) -> Self {
+        self.facts = Some(facts);
+        self
+    }
+
     fn build(self) -> Harness {
         self.build_with_direct_store(false)
     }
@@ -667,6 +674,8 @@ impl Builder {
         let saved = InventoryRead {
             rows: self.rows,
             meta: self.snapshot.map(snapshot),
+            saved_audit_id: Some(17),
+            facts: self.facts.clone(),
             ..InventoryRead::default()
         };
         let mut fake = FakeBackend::new()
@@ -676,6 +685,7 @@ impl Builder {
             .with_market_transport(Net(Arc::clone(&net)))
             .with_presence(Arc::clone(&presence) as Arc<dyn PresenceConnector>);
         fake.set_game_read(saved);
+        fake.set_saved_facts(self.facts.map(|facts| (17, facts)));
         if let Some(catalog) = self.catalog {
             fake = fake.with_catalog(catalog);
         }

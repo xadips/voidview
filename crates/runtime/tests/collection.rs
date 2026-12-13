@@ -3628,3 +3628,60 @@ fn old_saved_archwing_rows_do_not_claim_a_split_without_catalogue_metadata() {
             .contains_key(&ChecklistGroup::Archwing)
     );
 }
+
+#[test]
+fn prime_part_absence_uses_complete_inventory_sections() {
+    use runtime::collection::ChecklistOwnership;
+    let path = "/Lotus/Types/Recipes/Suits/PrimeFrameSystemsBlueprint";
+    let barrel = "/Lotus/Types/Recipes/Weapons/WeaponParts/AcceltraPrimeBarrel";
+    let index = catalog(br#"[
+      {"uniqueName":"/Lotus/Powersuits/PrimeFrame/PrimeFrame","name":"Fixture Prime","type":"Warframe","category":"Warframes","masterable":true,"components":[
+        {"uniqueName":"/Lotus/Types/Recipes/Suits/PrimeFrameSystemsBlueprint","name":"Systems","tradable":true,"ducats":45}]},
+      {"uniqueName":"/Lotus/Weapons/Tenno/Rifle/AcceltraPrime","name":"Acceltra Prime","type":"Rifle","category":"Primary","masterable":true,"components":[
+        {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/AcceltraPrimeBarrel","name":"Barrel","tradable":true,"ducats":15}]}
+    ]"#);
+    let decode = |payload: &[u8]| {
+        InventoryJsonDecoder::default()
+            .decode_with_facts(payload)
+            .unwrap()
+            .1
+    };
+    let fake = FakeBackend::new()
+        .with_setup(setup(AccessMode::Full))
+        .with_catalog(index);
+    fake.set_game_read(InventoryRead {
+        facts: Some(decode(
+            br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"MiscItems":[],"Recipes":[],"PendingRecipes":[]}"#,
+        )),
+        ..InventoryRead::default()
+    });
+    let mut session = Session::start(fake);
+    session.query(CollectionQuery {
+        catalogue: true,
+        ..Default::default()
+    });
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    assert_eq!(
+        by_id(&session.collection().rows, path).checklist_ownership,
+        ChecklistOwnership::Unowned
+    );
+    assert_eq!(
+        by_id(&session.collection().rows, barrel).checklist_ownership,
+        ChecklistOwnership::Unowned
+    );
+    session.fake.set_game_read(InventoryRead {
+        facts: Some(decode(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"MiscItems":[]}"#)),
+        ..InventoryRead::default()
+    });
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    assert_eq!(
+        by_id(&session.collection().rows, path).checklist_ownership,
+        ChecklistOwnership::Unknown
+    );
+}

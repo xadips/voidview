@@ -247,6 +247,12 @@ impl CollectionState {
             rows: &self.rows,
             snapshot: self.snapshot.as_ref(),
             verified: self.live_inventory_verified(),
+            facts: if self.saved_display_at().is_some() {
+                self.saved_facts.as_ref()
+            } else {
+                self.checklist_live_facts.as_ref()
+            },
+            catalog: self.catalog.as_ref(),
         }
     }
 

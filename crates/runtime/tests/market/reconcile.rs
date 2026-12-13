@@ -290,3 +290,46 @@ fn rank_specific_owned_counts_survive_a_newer_order_and_saved_inventory() {
             .all(|order| order.status == OrderStatus::Unverifiable)
     );
 }
+
+#[test]
+fn absent_weapon_part_is_zero_only_with_inventory_section_evidence() {
+    use warframe_acquisition::{CatalogIndex, InventoryJsonDecoder};
+    const PATH: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/AcceltraPrimeBarrel";
+    let catalog = Arc::new(CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Tenno/Rifle/AcceltraPrime","name":"Acceltra Prime","category":"Primary","type":"Rifle","masterable":true,"components":[
+        {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/AcceltraPrimeBarrel","name":"Barrel","tradable":true,"ducats":15}]}]"#).unwrap());
+    let decode = |payload: &[u8]| {
+        InventoryJsonDecoder::default()
+            .decode_with_facts(payload)
+            .unwrap()
+            .1
+    };
+    let mut buy = sell("000000000000000000000001", BRATON_ID, 1);
+    buy.kind = "buy";
+    let items = ITEMS.replace(BRATON_PATH, PATH);
+    let mut h = world()
+        .catalog(catalog)
+        .facts(decode(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"MiscItems":[]}"#))
+        .build();
+    h.net.script("GET /v2/items", ok(&items));
+    h.net.script("GET /v2/orders/my", ok(&orders_json(&[buy])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    wait_until("saved zero ownership", || {
+        h.orders()
+            .first()
+            .is_some_and(|row| row.display_owned == Some(0))
+    });
+    assert!(h.orders()[0].owned_saved);
+    assert_eq!(h.orders()[0].status, OrderStatus::Unverifiable);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.orders()[0].display_owned, Some(0));
+    assert!(!h.orders()[0].owned_saved);
+    h.fake.set_game_read(InventoryRead {
+        rows: vec![],
+        meta: Some(snapshot(SNAPSHOT_TIME)),
+        facts: Some(decode(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}]}"#)),
+        ..InventoryRead::default()
+    });
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.orders()[0].display_owned, None);
+}

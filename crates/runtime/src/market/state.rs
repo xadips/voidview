@@ -32,6 +32,8 @@ pub(super) struct Inputs {
     pub(super) verified: bool,
     pub(super) rows: Option<Arc<[CollectionRow]>>,
     pub(super) observed: Option<SnapshotInstant>,
+    pub(super) facts: Option<Arc<warframe_acquisition::MasteryFacts>>,
+    pub(super) catalog: Option<Arc<warframe_acquisition::CatalogIndex>>,
     pub(super) orders: Option<Arc<[MarketOrder]>>,
     pub(super) items: Option<Arc<MarketItems>>,
     pub(super) sets: Arc<crate::selling::SetDetails>,
@@ -46,6 +48,8 @@ impl Inputs {
             && self.verified == other.verified
             && self.observed == other.observed
             && arcs(&self.rows, &other.rows)
+            && arcs(&self.facts, &other.facts)
+            && arcs(&self.catalog, &other.catalog)
             && arcs(&self.orders, &other.orders)
             && arcs(&self.items, &other.items)
             && (Arc::ptr_eq(&self.sets, &other.sets) || self.sets == other.sets)
@@ -415,6 +419,12 @@ impl MarketState {
                 .snapshot
                 .filter(|_| can_display_inventory)
                 .map(local_store::SnapshotMeta::observed_at),
+            facts: can_display_inventory
+                .then(|| holdings.facts.cloned())
+                .flatten(),
+            catalog: can_display_inventory
+                .then(|| holdings.catalog.cloned())
+                .flatten(),
             orders: self.orders.clone(),
             items,
             sets: Arc::clone(sets),
@@ -475,6 +485,44 @@ impl MarketState {
                     {
                         row.owned = Some(0);
                         row.display_owned = Some(0);
+                    } else if can_display_inventory
+                        && holdings.snapshot.is_some()
+                        && row.comparison_supported
+                        && row
+                            .row_id
+                            .as_deref()
+                            .and_then(|id| items.holding_listing(id))
+                            .is_some_and(|listing| {
+                                listing.item_id == row.item_id
+                                    && listing.rank == row.rank
+                                    && listing.subtype == row.subtype.as_deref()
+                            })
+                        && holdings
+                            .facts
+                            .zip(holdings.catalog)
+                            .is_some_and(|(facts, catalog)| {
+                                items.catalog_path(&row.item_id).is_some_and(|path| {
+                                    let metadata = catalog.resolve(path);
+                                    facts.checklist_absence_known(
+                                        path,
+                                        metadata.and_then(|item| item.category()),
+                                        metadata.is_some_and(|item| item.inventory_suit()),
+                                    ) || catalog
+                                        .inventory_weapon_section(path)
+                                        .is_some_and(|section| facts.weapon_absence_known(section))
+                                        || catalog.inventory_weapon_part_section(path).is_some_and(
+                                            |section| facts.weapon_part_absence_known(section),
+                                        )
+                                        || metadata.is_some_and(|item| {
+                                            item.category()
+                                                == Some(crate::collection::Category::PrimePart)
+                                                && facts.prime_parts_complete()
+                                        })
+                                })
+                            })
+                    {
+                        row.display_owned = Some(0);
+                        row.owned_saved = !evidence;
                     }
                 }
             }

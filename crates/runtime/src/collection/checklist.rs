@@ -99,17 +99,19 @@ impl CollectionState {
                     row.catalog_path(),
                     row.category,
                     metadata.is_some_and(|item| item.inventory_suit()),
-                ) || self.catalog.as_ref().is_some_and(|catalog| {
-                    (row.category == Some(super::Category::Mod)
-                        && catalog.checklist_upgrade_mod(row.catalog_path())
-                        && facts.upgrades_absence_known())
-                        || catalog
-                            .inventory_weapon_section(row.catalog_path())
-                            .is_some_and(|section| facts.weapon_absence_known(section))
-                        || catalog
-                            .inventory_weapon_part_section(row.catalog_path())
-                            .is_some_and(|section| facts.weapon_part_absence_known(section))
-                })
+                ) || (row.category == Some(super::Category::PrimePart)
+                    && facts.prime_parts_complete())
+                    || self.catalog.as_ref().is_some_and(|catalog| {
+                        (row.category == Some(super::Category::Mod)
+                            && catalog.checklist_upgrade_mod(row.catalog_path())
+                            && facts.upgrades_absence_known())
+                            || catalog
+                                .inventory_weapon_section(row.catalog_path())
+                                .is_some_and(|section| facts.weapon_absence_known(section))
+                            || catalog
+                                .inventory_weapon_part_section(row.catalog_path())
+                                .is_some_and(|section| facts.weapon_part_absence_known(section))
+                    })
             }) {
                 ChecklistOwnership::Unowned
             } else {
