@@ -10,7 +10,8 @@ use super::{
 };
 use orders::{
     PriceMatch, add_order_lot, close_order_lot, create_buy_order, create_order, create_set_order,
-    match_order_price, remove_order, set_order_quantity, set_order_visibility, update_order,
+    match_order_price, remove_order, set_order_price, set_order_quantity, set_order_visibility,
+    update_order,
 };
 
 pub(crate) fn handle(
@@ -61,6 +62,18 @@ pub(crate) fn handle(
                 benchmark_id,
                 book_key,
             },
+            ctx,
+        ),
+        MarketIntent::SetOrderPrice {
+            order_id,
+            old_platinum,
+            platinum,
+        } => set_order_price(
+            state,
+            backend,
+            verified,
+            id,
+            (order_id, old_platinum, platinum),
             ctx,
         ),
         MarketIntent::SetOrderVisibility {

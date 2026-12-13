@@ -278,6 +278,12 @@ pub enum MarketIntent {
         benchmark_id: String,
         book_key: crate::mastery_prices::BookKey,
     },
+    /// Changes only the price of an existing account order.
+    SetOrderPrice {
+        order_id: String,
+        old_platinum: u32,
+        platinum: u32,
+    },
     SetOrderVisibility {
         order_id: String,
         old_visible: bool,

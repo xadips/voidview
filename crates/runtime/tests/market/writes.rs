@@ -1013,3 +1013,51 @@ fn zero_lot_is_visible_but_cannot_be_closed_or_increased() {
     );
     assert!(!h.net.wrote());
 }
+
+#[test]
+fn manual_price_edit_checks_the_current_order_and_patches_only_the_price() {
+    for kind in ["sell", "buy"] {
+        let mut h = world().mode(AccessMode::Companion).build();
+        let mut order = sell("000000000000000000000001", BRATON_ID, 3);
+        order.kind = kind;
+        order.visible = false;
+        h.load(&[order.clone()]);
+        let make = |id: &str, old_platinum, platinum| MarketIntent::SetOrderPrice {
+            order_id: id.into(),
+            old_platinum,
+            platinum,
+        };
+        assert_eq!(
+            h.run(make("000000000000000000000002", 12, 9)),
+            refused("Order no longer available")
+        );
+        assert_eq!(
+            h.run(make("000000000000000000000001", 11, 9)),
+            refused("Order price changed; review the current price")
+        );
+        assert_eq!(
+            h.run(make("000000000000000000000001", 12, 0)),
+            refused(runtime::market::OUT_OF_BOUNDS)
+        );
+        assert_eq!(
+            h.run(make("000000000000000000000001", 12, 12)),
+            refused("Order price is unchanged")
+        );
+        assert!(!h.net.wrote());
+
+        order.platinum = 9;
+        let route = "PATCH /v2/order/000000000000000000000001";
+        h.net.script(route, ok("{}"));
+        h.net
+            .script("GET /v2/orders/my", ok(&orders_json(&[order])));
+        assert_eq!(
+            h.run(make("000000000000000000000001", 12, 9)),
+            Outcome::Done
+        );
+        assert_eq!(h.net.bodies(route), vec![r#"{"platinum":9}"#]);
+        let row = &h.orders()[0];
+        assert_eq!(row.platinum, 9);
+        assert_eq!(row.quantity, 3);
+        assert!(!row.visible);
+    }
+}

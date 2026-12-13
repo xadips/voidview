@@ -107,6 +107,39 @@ pub(super) fn match_order_price(
     )
 }
 
+pub(super) fn set_order_price(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    verified: bool,
+    id: IntentId,
+    (order_id, old_platinum, platinum): (String, u32, u32),
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if let Some(refusal) = write_gate(state, false, verified, ctx) {
+        return refusal;
+    }
+    let Some(row) = state.rows.iter().find(|row| row.order_id == order_id) else {
+        return refused("Order no longer available");
+    };
+    if row.platinum != old_platinum {
+        return refused("Order price changed; review the current price");
+    }
+    if !(1..=warframe_market::MAX_ORDER_PLATINUM).contains(&platinum) {
+        return refused(super::super::OUT_OF_BOUNDS);
+    }
+    if platinum == old_platinum {
+        return refused("Order price is unchanged");
+    }
+    start_write(
+        state,
+        backend,
+        id,
+        order_id.clone(),
+        Write::Price { order_id, platinum },
+        ctx,
+    )
+}
+
 pub(super) fn set_order_visibility(
     state: &mut MarketState,
     backend: &Arc<dyn MarketBackend>,
