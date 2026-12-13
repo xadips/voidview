@@ -12,9 +12,7 @@ use runtime::{BackendError, IntentError, IntentId, Outcome, Slices};
 use slint::Model;
 
 use super::{Page, State};
-use crate::{EquippedFilter, MainWindow};
-
-const FAVORITES_FILE: &str = "market-favorites.json";
+use crate::{EquippedFilter, MainWindow, storage::MARKET_FAVORITES_FILE};
 
 #[derive(Default)]
 pub(super) struct InventoryState {
@@ -56,7 +54,7 @@ pub(super) fn publish_outcome_uncertain(error: &IntentError) -> bool {
 impl InventoryState {
     pub(super) fn load(paths: Option<&platform::paths::Paths>) -> Self {
         let favorites = paths
-            .and_then(|paths| std::fs::read(paths.config.join(FAVORITES_FILE)).ok())
+            .and_then(|paths| std::fs::read(paths.config.join(MARKET_FAVORITES_FILE)).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         Self {
@@ -113,7 +111,7 @@ impl InventoryState {
         if let Some(paths) = paths {
             let sorted: std::collections::BTreeSet<_> = self.favorites.iter().collect();
             let stored = serde_json::to_string(&sorted)?;
-            super::column_preferences::save_at(&paths.config, FAVORITES_FILE, stored)?;
+            super::column_preferences::save_at(&paths.config, MARKET_FAVORITES_FILE, stored)?;
         }
         Ok(())
     }

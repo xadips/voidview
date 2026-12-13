@@ -4,6 +4,8 @@ use std::path::{Component, Path};
 
 use platform::paths::Paths;
 
+pub(crate) const MARKET_FAVORITES_FILE: &str = "market-favorites.json";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ClearStorage {
     Data,
@@ -144,6 +146,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
                     "density",
                     "rounded-corners",
                     "update-dismissed-version",
+                    MARKET_FAVORITES_FILE,
                 ] {
                     files.push(paths.config.join(name));
                 }
@@ -271,6 +274,7 @@ mod tests {
             "density",
             "rounded-corners",
             "update-dismissed-version",
+            MARKET_FAVORITES_FILE,
         ] {
             fs::write(paths.config.join(name), "setting").unwrap();
         }
@@ -282,6 +286,7 @@ mod tests {
         assert!(!paths.config.join("density").exists());
         assert!(!paths.config.join("rounded-corners").exists());
         assert!(!paths.config.join("update-dismissed-version").exists());
+        assert!(!paths.config.join(MARKET_FAVORITES_FILE).exists());
         assert!(paths.models_dir().join("model").is_file());
         assert!(!paths.database().exists());
         clear(&paths, ClearStorage::Data).unwrap();
