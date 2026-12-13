@@ -265,7 +265,7 @@ component InventoryCard inherits Rectangle {
                 text: root.card.stock; label: root.card.name + ": " + root.card.stock;
                 hint: root.card.breakdown;
                 height: 26px; active: root.explanation-open;
-                tone: root.card.stock-tone == 1 ? #244341 : root.card.stock-tone == 2 ? #5c4125 : transparent;
+                tone: root.card.stock-tone == 1 ? #354962 : root.card.stock-tone == 2 ? #5c4125 : transparent;
                 focus-request: root.focus-action == 3 ? root.focus-revision : 0;
                 changed keyboard-focused => {
                     root.action-focus(3, self.keyboard-focused);
