@@ -52,7 +52,10 @@ pub(crate) fn save_at(
         .write(true)
         .create_new(true)
         .open(&temporary)
-        .and_then(|mut file| writeln!(file, "{value}"))
+        .and_then(|mut file| {
+            writeln!(file, "{value}")?;
+            file.sync_all()
+        })
         .and_then(|()| std::fs::rename(&temporary, directory.join(name)));
     if result.is_err() {
         let _ = std::fs::remove_file(temporary);
