@@ -5,7 +5,7 @@ use runtime::arbitrations::{ArbitrationSlice, HOUR, Rotation, Tiers};
 use slint::{ModelRc, VecModel};
 
 use super::State;
-use crate::{ArbitrationRow, MainWindow, view::Page};
+use crate::{ArbitrationRow, MainWindow, view::Page, view::timers::node_label};
 
 const PAGE_SIZE: usize = 8;
 
@@ -50,17 +50,6 @@ fn tier_for<'a>(tiers: Option<&'a Tiers>, node: &str) -> &'a str {
 
 fn row(rotation: &Rotation) -> String {
     format!("{} · {}", utc(rotation.start), node_label(&rotation.node))
-}
-
-fn node_label(node: &str) -> String {
-    let Some(info) = runtime::worldstate::data::names::node_info(node) else {
-        return node.to_owned();
-    };
-    if info.kind.is_empty() {
-        info.value.clone()
-    } else {
-        format!("{} · {}", info.value, info.kind)
-    }
 }
 
 fn matches_filter(rotation: &Rotation, tiers: Option<&Tiers>, filter: i32) -> bool {

@@ -167,6 +167,17 @@ fn reset(label: &str, remaining: i64) -> Stat {
     row
 }
 
+pub(crate) fn node_label(node: &str) -> String {
+    let Some(info) = runtime::worldstate::data::names::node_info(node) else {
+        return node.to_owned();
+    };
+    if info.kind.is_empty() {
+        info.value.clone()
+    } else {
+        format!("{} · {}", info.value, info.kind)
+    }
+}
+
 fn current_arbitration(
     arbitration: &runtime::arbitrations::ArbitrationSlice,
     now: u64,
@@ -178,7 +189,7 @@ fn current_arbitration(
             .map(|index| &schedule.rotations[index])
     });
     let mut current_row = if let Some(rotation) = current {
-        let node = runtime::worldstate::data::names::node(&rotation.node);
+        let node = node_label(&rotation.node);
         let tier = arbitration.tiers.as_ref().map_or("Tier unknown", |tiers| {
             tiers
                 .nodes

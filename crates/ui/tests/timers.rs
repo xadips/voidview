@@ -147,6 +147,33 @@ fn header_cycle_phases_and_current_arbitration_keep_evidence_distinct() {
         nodes: BTreeMap::from([("FixtureNode".into(), "A".into())]),
     }));
     assert_eq!(tier(project(arbitration.clone())), "A");
+    let current_detail = |data: ui::PageData| {
+        data.sections
+            .iter()
+            .find(|section| section.title == "ARBITRATION")
+            .unwrap()
+            .rows
+            .row_data(0)
+            .unwrap()
+            .detail
+            .to_string()
+    };
+    assert_eq!(current_detail(project(arbitration.clone())), "FixtureNode");
+    Arc::make_mut(arbitration.schedule.as_mut().unwrap()).rotations[0].node = "ClanNode7".into();
+    assert_eq!(
+        current_detail(project(arbitration.clone())),
+        "Cholistan (Europa) · Dark Sector Excavation"
+    );
+    arbitration.schedule_error = Some("fixture failure".into());
+    assert_eq!(
+        current_detail(project(arbitration.clone())),
+        "Cholistan (Europa) · Dark Sector Excavation · retained schedule"
+    );
+    Arc::make_mut(arbitration.schedule.as_mut().unwrap()).rotations[0].node = "SolNode148".into();
+    assert_eq!(
+        current_detail(project(arbitration.clone())),
+        "Cerium (Ceres) · retained schedule"
+    );
     Arc::make_mut(arbitration.schedule.as_mut().unwrap()).rotations[0].start -= HOUR;
     assert_eq!(tier(project(arbitration.clone())), "");
     arbitration.schedule = None;
