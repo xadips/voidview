@@ -511,9 +511,10 @@ fn project_order<'a>(
     if category != 0 && category != category_index {
         return None;
     }
-    let artwork = order
-        .image_name
-        .as_deref()
+    let artwork = (category_index == 6)
+        .then(|| catalog.and_then(|catalog| set_artwork(order, slices, catalog)))
+        .flatten()
+        .or(order.image_name.as_deref())
         .or_else(|| path.and_then(|path| catalog.and_then(|catalog| catalog.artwork_name(path))));
     let key = book_key(order);
     let benchmark = books
@@ -558,6 +559,30 @@ fn project_order<'a>(
         estimate,
         dump_date,
     })
+}
+
+/// Resolve a set's finished item without relying on the user's inventory.
+fn set_artwork<'a>(
+    order: &OrderRow,
+    slices: &'a Slices,
+    catalog: &'a warframe_acquisition::CatalogIndex,
+) -> Option<&'a str> {
+    if let Some(artwork) = slices.selling.rows.iter().find_map(|row| {
+        (row.listing_id == order.item_id && !order.item_id.is_empty())
+            .then(|| catalog.artwork_name(row.item.catalog_path()))
+            .flatten()
+    }) {
+        return Some(artwork);
+    }
+    let name = order.name.as_deref()?.strip_suffix(" Set")?;
+    let mut matches = catalog
+        .classified_items()
+        .filter(|(_, item)| item.masterable() && item.name() == name);
+    let (path, _) = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    catalog.artwork_name(path)
 }
 
 /// The daily estimate for an order's item, only when no other item shares its name and variant.
@@ -652,6 +677,55 @@ pub(crate) fn publish(ui: &MainWindow, cards: Vec<MarketOrderCard>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_art_uses_the_unique_finished_item_without_inventory() {
+        use std::sync::Arc;
+        let catalog = warframe_acquisition::CatalogIndex::from_wfcd_json(br#"[
+            {"uniqueName":"/Lotus/Weapons/Stropha","name":"Stropha","type":"Melee","category":"Melee","masterable":true,"imageName":"stropha.png"},
+            {"uniqueName":"/Lotus/Powersuits/RhinoPrime","name":"Rhino Prime","type":"Warframe","category":"Warframes","masterable":true,"imageName":"rhino.png"},
+            {"uniqueName":"/Lotus/Weapons/AmbiguousA","name":"Ambiguous","type":"Melee","category":"Melee","masterable":true,"imageName":"a.png"},
+            {"uniqueName":"/Lotus/Weapons/AmbiguousB","name":"Ambiguous","type":"Melee","category":"Melee","masterable":true,"imageName":"b.png"}
+        ]"#).unwrap();
+        let mut slices = Slices::default();
+        Arc::make_mut(&mut slices.collection).overlay_data.catalog = Some(Arc::new(catalog));
+        let project = |name: &str, slug: &str, image: Option<&str>| {
+            let order = OrderRow {
+                name: Some(name.into()),
+                listing_slug: Some(slug.into()),
+                image_name: image.map(str::to_owned),
+                ..Default::default()
+            };
+            project_order(
+                &order,
+                &slices,
+                &BTreeMap::new(),
+                &HashSet::new(),
+                false,
+                None,
+                ("", 0, 0, false),
+            )
+            .unwrap()
+            .artwork
+            .map(str::to_owned)
+        };
+        assert_eq!(
+            project("Stropha Set", "stropha_set", Some("part.png")),
+            Some("stropha.png".into())
+        );
+        assert_eq!(
+            project("Rhino Prime Set", "rhino_prime_set", None),
+            Some("rhino.png".into())
+        );
+        assert_eq!(
+            project("Ambiguous Set", "ambiguous_set", Some("fallback.png")),
+            Some("fallback.png".into())
+        );
+        assert_eq!(
+            project("Stropha", "stropha", Some("original.png")),
+            Some("original.png".into())
+        );
+    }
 
     #[test]
     fn buy_card_reports_verified_or_unknown_stock_without_sell_actions() {
