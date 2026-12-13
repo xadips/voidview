@@ -55,6 +55,13 @@ pub struct RivenCycleCue {
     pub observed_at: Option<std::time::Instant>,
 }
 
+/// A content-free private chat tab cue.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WhisperCue {
+    pub sequence: u64,
+    pub observed_at: Option<std::time::Instant>,
+}
+
 /// Latest log cue for the mission relic picker. A missing timestamp closes the visit.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RelicPickerCue {

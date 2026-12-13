@@ -325,6 +325,10 @@ pub enum Observation {
         open: bool,
         at: LogStamp,
     },
+    /// A private chat tab opened, with no sender or message content.
+    WhisperTab {
+        at: LogStamp,
+    },
     /// A Ducat Kiosk event read from the log.
     Kiosk {
         event: KioskEvent,

@@ -801,3 +801,56 @@ fn overlay_preferences_serialize_bursts_and_failed_save_keeps_confirmed_values()
     assert!(saved.kiosk_overlay);
     assert!(!saved.relic_overlay);
 }
+
+#[test]
+fn whisper_cues_require_opt_in_live_monitor_and_fresh_observations() {
+    let (fake, runtime, mut probe) = started(AccessMode::Overlay);
+    let sink = fake.monitor_sinks().remove(0);
+    let cue = || Observation::WhisperTab {
+        at: Default::default(),
+    };
+    assert!(sink.send(cue()));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 0);
+
+    let id = runtime.dispatch(AccessIntent::SetWhisperNotifications(true));
+    assert_eq!(probe.finish(id), Outcome::Done);
+    assert!(
+        fake.saved_setup()
+            .unwrap()
+            .preferences
+            .whisper_notifications
+    );
+    assert!(sink.send(Observation::WhisperTab {
+        at: runtime_api::LogStamp {
+            stale_ms: 1_000,
+            ..Default::default()
+        },
+    }));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 0);
+    assert!(sink.send(cue()));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 1);
+    assert!(sink.send(Observation::WhisperTab {
+        at: runtime_api::LogStamp {
+            stale_ms: 60_001,
+            ..Default::default()
+        },
+    }));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 1);
+    let id = runtime.dispatch(AccessIntent::SetWhisperNotifications(false));
+    assert_eq!(probe.finish(id), Outcome::Done);
+    assert!(sink.send(cue()));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 1);
+
+    assert_eq!(
+        set_mode(&runtime, &mut probe, AccessMode::Companion),
+        Outcome::Done
+    );
+    assert!(!sink.send(cue()));
+    runtime.flush().unwrap();
+    assert_eq!(runtime.snapshot().slices.whisper.sequence, 1);
+}

@@ -71,7 +71,7 @@ fn every_access_mode_round_trips_as_the_only_durable_setup_state() {
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             format!(
-                r#"{{"access_mode":"{}","mastery_marks":true,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true}}"#,
+                r#"{{"access_mode":"{}","mastery_marks":true,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true,"whisper_notifications":false}}"#,
                 mode.as_str()
             ),
         );
@@ -86,7 +86,7 @@ fn every_access_mode_round_trips_as_the_only_durable_setup_state() {
     .unwrap();
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
-        r#"{"access_mode":"full","mastery_marks":false,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true}"#
+        r#"{"access_mode":"full","mastery_marks":false,"riven_overlay":true,"kiosk_overlay":true,"relic_overlay":true,"whisper_notifications":false}"#
     );
 }
 

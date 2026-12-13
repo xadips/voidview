@@ -87,6 +87,7 @@ struct State {
     subscription: Subscription,
     slices: RefCell<Slices>,
     delivered: Cell<[u64; SliceId::ALL.len()]>,
+    last_whisper: Cell<u64>,
     /// Epochs from the same subscription read as `slices`.
     epochs: Cell<Epochs>,
     wakeups: Cell<u64>,
@@ -266,6 +267,7 @@ impl State {
             slices.apply(&changes);
             self.delivered.set(delivered);
         }
+        reminders::whisper(self, &ui, changes.whisper.as_deref());
         self.absorb_outcomes(&changes.outcomes);
         self.pump_collection(&changes.outcomes, changes.outcomes_missed);
 
@@ -459,6 +461,7 @@ impl Shell {
         crate::selling::init(&ui);
 
         let subscription = subscribe(&runtime, &ui);
+        let last_whisper = runtime.snapshot().slices.whisper.sequence;
 
         let pages = Rc::new(VecModel::<PageData>::default());
         ui.set_pages(ModelRc::from(Rc::clone(&pages)));
@@ -490,6 +493,7 @@ impl Shell {
             subscription,
             slices: RefCell::new(Slices::default()),
             delivered: Cell::new([0; SliceId::ALL.len()]),
+            last_whisper: Cell::new(last_whisper),
             epochs: Cell::new(Epochs::default()),
             wakeups: Cell::new(0),
             pages,

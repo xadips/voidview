@@ -12,7 +12,7 @@ use crate::market;
 use crate::monitor;
 use crate::overlay::{
     OverlayScanRequest, OverlayScanResult, OverlayScanStatus, RelicPickerCue, RivenChatCue,
-    RivenCycleCue,
+    RivenCycleCue, WhisperCue,
 };
 use crate::reward_session;
 use crate::rivens;
@@ -180,6 +180,7 @@ impl Core {
                             | access::AccessIntent::SetRivenOverlay(_)
                             | access::AccessIntent::SetKioskOverlay(_)
                             | access::AccessIntent::SetRelicOverlay(_)
+                            | access::AccessIntent::SetWhisperNotifications(_)
                     );
                 let dropping_capture = matches!(&i, access::AccessIntent::SetAccessMode(mode)
                     if *mode < self.access.mode() && (!mode.policy().allows(Capability::Capture) || backends.access.portal_capture_status().is_some()));
@@ -368,6 +369,25 @@ impl Core {
                         &mut self.riven_chat_sequence,
                         open.then(|| at.observed_at.unwrap_or_else(Instant::now)),
                     ));
+                }
+            }
+            Observation::WhisperTab { at } => {
+                let observed_at = at.observed_at.unwrap_or_else(Instant::now);
+                let event_at =
+                    observed_at.checked_sub(std::time::Duration::from_millis(at.stale_ms));
+                if ctx.policy().allows(Capability::EeLog)
+                    && self.access.slice().preferences.whisper_notifications
+                    && !self.access.transition_pending()
+                    && at.stale_ms <= 60_000
+                    && event_at
+                        .zip(self.whisper_enabled_since)
+                        .is_some_and(|(event, enabled)| event >= enabled)
+                {
+                    self.whisper_sequence = self.whisper_sequence.wrapping_add(1);
+                    ctx.publish(SliceUpdate::Whisper(Arc::new(WhisperCue {
+                        sequence: self.whisper_sequence,
+                        observed_at: Some(observed_at),
+                    })));
                 }
             }
             Observation::Kiosk { event, at } => {

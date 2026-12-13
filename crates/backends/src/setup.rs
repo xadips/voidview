@@ -33,6 +33,8 @@ struct SetupDocument {
     kiosk_overlay: bool,
     #[serde(default = "default_enabled")]
     relic_overlay: bool,
+    #[serde(default)]
+    whisper_notifications: bool,
 }
 
 fn default_enabled() -> bool {
@@ -143,6 +145,7 @@ impl AccessBackend for SetupFile {
                 riven_overlay: document.riven_overlay,
                 kiosk_overlay: document.kiosk_overlay,
                 relic_overlay: document.relic_overlay,
+                whisper_notifications: document.whisper_notifications,
             },
         }))
     }
@@ -158,6 +161,7 @@ impl AccessBackend for SetupFile {
             riven_overlay: setup.preferences.riven_overlay,
             kiosk_overlay: setup.preferences.kiosk_overlay,
             relic_overlay: setup.preferences.relic_overlay,
+            whisper_notifications: setup.preferences.whisper_notifications,
         })
         .map_err(store_error)?;
         self.write_atomically(&bytes).map_err(store_error)

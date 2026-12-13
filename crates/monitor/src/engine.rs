@@ -1,6 +1,11 @@
 //! Convert process and EE.log updates into runtime observations, one tick at a time.
 #[path = "engine_riven.rs"]
 mod riven;
+#[path = "engine_wine.rs"]
+mod wine;
+use wine::duplicate_wine_record;
+#[path = "engine_whisper.rs"]
+mod whisper;
 use riven::{
     RivenKind, RivenMarker, observe_ee_riven, observe_proton_riven, select_realtime_authority,
     withdraw_chat,
@@ -94,6 +99,7 @@ struct Session {
     echoes: VecDeque<(u64, LogSource, u64)>,
     riven_echoes: VecDeque<(u64, LogSource, RivenKind, Option<u64>)>,
     riven_chat: crate::riven_chat::Machine,
+    whisper_echoes: VecDeque<(u64, u64)>,
     riven_chat_proton_untimed: bool,
     wine_wide: VecDeque<(u64, (u32, u32), u64)>,
     /// A look for the log has happened since the process was attached.
@@ -126,6 +132,7 @@ impl Session {
             echoes: VecDeque::new(),
             riven_echoes: VecDeque::new(),
             riven_chat: crate::riven_chat::Machine::default(),
+            whisper_echoes: VecDeque::new(),
             riven_chat_proton_untimed: false,
             wine_wide: VecDeque::new(),
             resolved_once: false,
@@ -174,6 +181,7 @@ impl Session {
         self.last_uptime_ms = None;
         self.echoes.clear();
         self.riven_echoes.clear();
+        self.whisper_echoes.clear();
         self.wine_wide.clear();
     }
 }
@@ -359,6 +367,7 @@ fn step_session(
     let mut kiosk_lines = Vec::new();
     let mut picker_lines = Vec::new();
     let mut riven_lines = Vec::new();
+    let mut whisper_lines = Vec::new();
     let prior_identity = session.proton.identity().map(str::to_owned);
     let mut proton_new_file = false;
     if let Ok(chunk) = session.proton.poll() {
@@ -392,6 +401,14 @@ fn step_session(
                         .map(str::to_owned),
                 );
                 picker_lines.extend(record.text.lines().filter_map(PickerMarker::parse));
+                let remaining = 128 - whisper_lines.len();
+                whisper_lines.extend(
+                    record
+                        .text
+                        .lines()
+                        .filter_map(whisper::tab_hash)
+                        .take(remaining),
+                );
                 let remaining = 128 - riven_lines.len();
                 riven_lines.extend(
                     record
@@ -416,10 +433,16 @@ fn step_session(
         picker: picker_lines,
         rewards: proton_lines,
         riven: riven_lines,
+        whispers: whisper_lines,
         new_file: proton_new_file,
     };
     read_lines(session, gate, &ee_bytes, &mut pending, now, out);
     observe_proton_riven(session, pending.riven, now, out);
+    for hash in pending.whispers {
+        let mut at = session.stamp(0);
+        at.source = LogSource::ProtonDebugStr;
+        whisper::observe(session, hash, at, now, out);
+    }
     while let Some(line) = pending.rewards.pop_front() {
         observe_reward(
             session,
@@ -431,34 +454,6 @@ fn step_session(
             out,
         );
     }
-}
-
-fn duplicate_wine_record(session: &mut Session, record: &proton::Record, now_ms: u64) -> bool {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    record.text.hash(&mut hasher);
-    let hash = hasher.finish();
-    session
-        .wine_wide
-        .retain(|(at, _, _)| now_ms.saturating_sub(*at) <= 1_000);
-    let previous = record.thread.and_then(|thread| {
-        session
-            .wine_wide
-            .iter()
-            .position(|(_, old_thread, _)| *old_thread == thread)
-            .and_then(|index| session.wine_wide.remove(index))
-    });
-    if !record.wide && previous.is_some_and(|(_, _, old_hash)| hash == old_hash) {
-        return true;
-    }
-    if record.wide
-        && let Some(thread) = record.thread
-    {
-        if session.wine_wide.len() == 64 {
-            session.wine_wide.pop_front();
-        }
-        session.wine_wide.push_back((now_ms, thread, hash));
-    }
-    false
 }
 
 /// Points the session at `candidate`: the first log found beside a game that is already writing
@@ -612,6 +607,7 @@ struct PendingProton {
     picker: Vec<PickerMarker>,
     rewards: VecDeque<String>,
     riven: Vec<RivenMarker>,
+    whispers: Vec<u64>,
     new_file: bool,
 }
 
@@ -636,6 +632,7 @@ fn read_lines(
     // only a newly identified Proton file qualifies; otherwise EE supplies this batch.
     if restart_at.is_some() && !pending.new_file {
         pending.rewards.clear();
+        pending.whispers.clear();
         pending.picker.clear();
         pending
             .riven
@@ -736,6 +733,9 @@ fn read_lines(
             session
                 .picker
                 .ee(&text, at, now.mono_ms, now.unix_secs, out);
+            if let Some(hash) = whisper::tab_hash(&text) {
+                whisper::observe(session, hash, at, now, out);
+            }
         }
         if !session.kiosk_proton {
             for event in session.kiosk.observe_line(&text) {

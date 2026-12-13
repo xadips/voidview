@@ -140,7 +140,12 @@ impl Core {
                     inventory_lost(&mut self.selling, &mut self.collection);
                     self.collection.on_game_lost(&mut ctx);
                 }
+                let was_enabled = self.access.slice().preferences.whisper_notifications;
                 apply_policy = access::on_event(&mut self.access, e, &mut ctx);
+                let enabled = self.access.slice().preferences.whisper_notifications;
+                if enabled != was_enabled {
+                    self.whisper_enabled_since = enabled.then(std::time::Instant::now);
+                }
             }
             Event::Collection(e) => {
                 if let collection::Event::InventoryRefreshed {

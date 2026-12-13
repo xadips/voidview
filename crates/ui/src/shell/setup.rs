@@ -18,6 +18,7 @@ pub(super) enum ResultTarget {
     Relic = 5,
     Mastery = 6,
     Capture = 7,
+    Whisper = 8,
 }
 
 fn mode_index(mode: AccessMode) -> i32 {
@@ -72,6 +73,7 @@ impl State {
         ui.set_setup_riven_overlay(slices.setup.preferences.riven_overlay);
         ui.set_setup_kiosk_overlay(slices.setup.preferences.kiosk_overlay);
         ui.set_setup_relic_overlay(slices.setup.preferences.relic_overlay);
+        ui.set_setup_whisper_notifications(slices.setup.preferences.whisper_notifications);
         ui.set_setup_portal_available(slices.health.portal_capture.is_some());
         ui.set_setup_portal_status(
             slices
@@ -193,6 +195,16 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                 AccessIntent::SetRelicOverlay(on),
                 "RELIC REWARDS",
                 ResultTarget::Relic,
+            );
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_setup_whisper_notifications_changed(move |on| {
+        if let Some(state) = weak.upgrade() {
+            state.setup_dispatch(
+                AccessIntent::SetWhisperNotifications(on),
+                "WHISPER ALERTS",
+                ResultTarget::Whisper,
             );
         }
     });

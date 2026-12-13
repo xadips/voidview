@@ -94,7 +94,8 @@ impl MonitorBackend for LogMonitor {
                 match &mut observation {
                     runtime_api::Observation::RewardScreen { at, .. }
                     | runtime_api::Observation::RivenCycle { at }
-                    | runtime_api::Observation::RivenChatPreview { at, .. } => {
+                    | runtime_api::Observation::RivenChatPreview { at, .. }
+                    | runtime_api::Observation::WhisperTab { at } => {
                         at.observed_at = Some(Instant::now())
                     }
                     _ => {}

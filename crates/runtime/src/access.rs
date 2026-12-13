@@ -145,6 +145,7 @@ pub struct Preferences {
     pub riven_overlay: bool,
     pub kiosk_overlay: bool,
     pub relic_overlay: bool,
+    pub whisper_notifications: bool,
 }
 
 impl Default for Preferences {
@@ -154,6 +155,7 @@ impl Default for Preferences {
             riven_overlay: true,
             kiosk_overlay: true,
             relic_overlay: true,
+            whisper_notifications: false,
         }
     }
 }
@@ -183,6 +185,7 @@ pub enum AccessIntent {
     SetRivenOverlay(bool),
     SetKioskOverlay(bool),
     SetRelicOverlay(bool),
+    SetWhisperNotifications(bool),
     /// Portal grant from setup.
     AuthorizeScreenCapture,
     /// Runs the memory-access preflight again, for a UI whose user has just changed

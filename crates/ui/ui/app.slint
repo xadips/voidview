@@ -133,6 +133,7 @@ export component MainWindow inherits Window {
     in property <bool> setup-riven-overlay;
     in property <bool> setup-kiosk-overlay;
     in property <bool> setup-relic-overlay;
+    in property <bool> setup-whisper-notifications;
     in property <bool> setup-busy;
     in property <bool> setup-portal-available;
     in property <string> setup-portal-status;
@@ -550,6 +551,7 @@ export component MainWindow inherits Window {
     callback setup-riven-overlay-changed(bool);
     callback setup-kiosk-overlay-changed(bool);
     callback setup-relic-overlay-changed(bool);
+    callback setup-whisper-notifications-changed(bool);
     callback setup-recheck();
     callback setup-authorize-capture();
     callback setup-clear-storage(int);
@@ -1160,6 +1162,7 @@ export component MainWindow inherits Window {
                     riven-overlay: root.setup-riven-overlay;
                     kiosk-overlay: root.setup-kiosk-overlay;
                     relic-overlay: root.setup-relic-overlay;
+                    whisper-notifications: root.setup-whisper-notifications;
                     busy: root.setup-busy;
                     portal-available: root.setup-portal-available;
                     portal-status: root.setup-portal-status;
@@ -1176,6 +1179,7 @@ export component MainWindow inherits Window {
                     set-riven-overlay(on) => { root.setup-riven-overlay-changed(on); }
                     set-kiosk-overlay(on) => { root.setup-kiosk-overlay-changed(on); }
                     set-relic-overlay(on) => { root.setup-relic-overlay-changed(on); }
+                    set-whisper-notifications(on) => { root.setup-whisper-notifications-changed(on); }
                     recheck => { root.setup-recheck(); }
                     authorize-capture => { root.setup-authorize-capture(); }
                 }

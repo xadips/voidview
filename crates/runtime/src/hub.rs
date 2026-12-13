@@ -12,7 +12,7 @@ use crate::kiosk_poller::KioskSlice;
 use crate::market::MarketSlice;
 use crate::model::HealthSlice;
 use crate::overlay::{
-    OverlayScanRequest, OverlayScanResult, RelicPickerCue, RivenChatCue, RivenCycleCue,
+    OverlayScanRequest, OverlayScanResult, RelicPickerCue, RivenChatCue, RivenCycleCue, WhisperCue,
 };
 use crate::reward_session::RewardSlice;
 use crate::rivens::RivensSlice;
@@ -112,6 +112,7 @@ define_slices! {
     Kiosk => kiosk: KioskSlice,
     RivenCycle => riven_cycle: RivenCycleCue,
     RivenChat => riven_chat: RivenChatCue,
+    Whisper => whisper: WhisperCue,
     OverlayScan => overlay_scan: OverlayScanRequest,
     OverlayScanStatus => overlay_scan_status: OverlayScanResult,
     Market => market: MarketSlice,

@@ -312,6 +312,37 @@ pub(super) fn tick(state: &State) {
     update_ui(state);
 }
 
+/// Show a fresh content-free private-chat cue while its setting remains active.
+pub(super) fn whisper(
+    state: &State,
+    ui: &crate::MainWindow,
+    cue: Option<&runtime::overlay::WhisperCue>,
+) {
+    if let Some(cue) = cue {
+        let previous = state.last_whisper.replace(cue.sequence);
+        let current = state.runtime.snapshot();
+        if cue.sequence != previous
+            && state.setup_pending.get().is_none()
+            && current.slices.setup.preferences.whisper_notifications
+            && current.slices.setup.mode != runtime::access::AccessMode::Companion
+            && cue
+                .observed_at
+                .is_some_and(|at| at.elapsed() <= std::time::Duration::from_secs(2))
+        {
+            let message = "Warframe opened a private chat";
+            ui.set_reminder_message(message.into());
+            #[cfg(windows)]
+            {
+                use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+                ui.window().with_winit_window(|window| {
+                    window.request_user_attention(Some(UserAttentionType::Informational));
+                });
+            }
+            ui.invoke_reminder_notification(message.into());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

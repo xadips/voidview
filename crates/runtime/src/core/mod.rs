@@ -238,6 +238,8 @@ struct Core {
     kiosk_poller: KioskPollerState,
     riven_cycle_sequence: u64,
     riven_chat_sequence: u64,
+    whisper_sequence: u64,
+    whisper_enabled_since: Option<std::time::Instant>,
     relic_picker_sequence: u64,
     overlay_scan_sequence: u64,
     cache: SliceCache,
@@ -294,6 +296,11 @@ impl Core {
             ..HealthSlice::default()
         };
         let cache = SliceCache::new(access.policy());
+        let whisper_enabled_since = access
+            .slice()
+            .preferences
+            .whisper_notifications
+            .then(std::time::Instant::now);
         Self {
             hub,
             commands,
@@ -317,6 +324,8 @@ impl Core {
             kiosk_poller: KioskPollerState::default(),
             riven_cycle_sequence: 0,
             riven_chat_sequence: 0,
+            whisper_sequence: 0,
+            whisper_enabled_since,
             relic_picker_sequence: 0,
             overlay_scan_sequence: 0,
             cache,
@@ -374,6 +383,7 @@ impl Core {
             SliceUpdate::Kiosk(Arc::default()),
             SliceUpdate::RivenCycle(Arc::default()),
             SliceUpdate::RivenChat(Arc::default()),
+            SliceUpdate::Whisper(Arc::default()),
             SliceUpdate::OverlayScan(Arc::default()),
             SliceUpdate::OverlayScanStatus(Arc::default()),
             SliceUpdate::Market(Arc::new(self.market.slice(&*self.backends.market))),
