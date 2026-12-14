@@ -256,6 +256,8 @@ pub struct MarketSlice {
     pub set_commitments: Arc<[(String, Option<u64>)]>,
     /// Every item an order can be composed for, sorted by name; empty until the item table loads.
     pub item_options: Arc<[MarketItemOption]>,
+    /// Items that can be browsed but have unsupported order dimensions.
+    pub browse_only: Arc<[MarketItemOption]>,
     pub presence: PresenceView,
 }
 

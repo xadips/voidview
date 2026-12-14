@@ -36,6 +36,9 @@ pub use items::{
     ItemShape, Listing, MAX_ITEMS_BYTES, MAX_SET_BYTES, MarketItems, MarketSet, SetMember,
 };
 
+mod history;
+pub use history::{History, HistoryPoint, public_history};
+
 mod quotes;
 pub use quotes::{
     BookOrder, LiveQuote, MAX_QUOTES_BYTES, OnlineStatus, OrderBook, plain_trader_name,

@@ -94,6 +94,7 @@ pub struct MarketState {
     /// The composer's item list and the table it was built from, rebuilt only when a new table
     /// arrives.
     pub(super) item_options: Arc<[super::MarketItemOption]>,
+    pub(super) browse_only: Arc<[super::MarketItemOption]>,
     options_source: Option<Arc<MarketItems>>,
     /// The slice last handed to the hub, so an unchanged one is not published again.
     pub(super) published: RefCell<Option<MarketSlice>>,
@@ -131,6 +132,7 @@ impl Default for MarketState {
             listable_sets: Arc::default(),
             set_commitments: Arc::default(),
             item_options: Arc::default(),
+            browse_only: Arc::default(),
             options_source: None,
             published: RefCell::new(None),
         }
@@ -348,6 +350,7 @@ impl MarketState {
             listable_sets: Arc::clone(&self.listable_sets),
             set_commitments: Arc::clone(&self.set_commitments),
             item_options: Arc::clone(&self.item_options),
+            browse_only: Arc::clone(&self.browse_only),
             presence: PresenceView {
                 status: self.presence.committed,
                 wanted: self.presence.wanted,
@@ -638,39 +641,50 @@ impl MarketState {
             return;
         }
         self.options_source = items.map(Arc::clone);
-        self.item_options = items.map_or_else(Arc::default, |items| {
-            let mut options: Vec<super::MarketItemOption> = items
-                .shapes()
-                .filter(|(_, shape)| !shape.star_counted)
-                .filter_map(|(id, shape)| {
-                    let subtypes: Vec<_> = shape
-                        .subtypes
-                        .iter()
-                        .filter(|subtype| items.actionable_subtype(id, subtype))
-                        .cloned()
-                        .collect();
-                    if !shape.subtypes.is_empty() && subtypes.is_empty() {
-                        return None;
-                    }
-                    Some(super::MarketItemOption {
-                        item_id: id.to_owned(),
-                        name: shape.name.to_owned(),
-                        slug: shape.slug.map(str::to_owned),
-                        max_rank: shape.max_rank,
-                        subtypes: subtypes.into(),
-                        per_trade: shape.bulk_tradable.then_some(1),
-                        is_set: shape.is_set,
-                    })
-                })
-                .collect();
-            options.sort_by(|a, b| {
+        let mut actionable = Vec::new();
+        let mut browse_only = Vec::new();
+        if let Some(items) = items {
+            for (id, shape) in items.shapes() {
+                let subtypes: Vec<_> = shape
+                    .subtypes
+                    .iter()
+                    .filter(|subtype| items.actionable_subtype(id, subtype))
+                    .cloned()
+                    .collect();
+                let supported =
+                    !shape.star_counted && (shape.subtypes.is_empty() || !subtypes.is_empty());
+                let option = super::MarketItemOption {
+                    item_id: id.to_owned(),
+                    name: shape.name.to_owned(),
+                    slug: shape.slug.map(str::to_owned),
+                    max_rank: shape.max_rank,
+                    subtypes: if supported {
+                        subtypes.into()
+                    } else {
+                        shape.subtypes.to_vec().into()
+                    },
+                    per_trade: shape.bulk_tradable.then_some(1),
+                    is_set: shape.is_set,
+                };
+                if supported {
+                    actionable.push(option);
+                } else {
+                    browse_only.push(option);
+                }
+            }
+        }
+        let sort = |rows: &mut Vec<super::MarketItemOption>| {
+            rows.sort_by(|a, b| {
                 a.name
                     .to_lowercase()
                     .cmp(&b.name.to_lowercase())
                     .then_with(|| a.item_id.cmp(&b.item_id))
-            });
-            options.into()
-        });
+            })
+        };
+        sort(&mut actionable);
+        sort(&mut browse_only);
+        self.item_options = actionable.into();
+        self.browse_only = browse_only.into();
     }
 
     fn reconcile_sets(
@@ -779,6 +793,16 @@ mod input_generation_tests {
                 .item_options
                 .iter()
                 .any(|option| option.item_id == "stock")
+        );
+        assert_eq!(
+            state
+                .browse_only
+                .iter()
+                .find(|row| row.item_id == "stock")
+                .unwrap()
+                .subtypes
+                .as_ref(),
+            ["crafted"]
         );
         assert_eq!(
             super::super::authorize::authorize_buy(&items, "stock", None, None, None, 1),

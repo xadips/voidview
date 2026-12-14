@@ -230,6 +230,13 @@ impl Core {
         ) {
             selling::mastery_quotes_retired(&mut self.selling);
         }
+        if matches!(
+            result,
+            Ok(Event::Selling(selling::Event::History(_)))
+                | Err(Event::Selling(selling::Event::History(_)))
+        ) {
+            selling::history_retired(&mut self.selling);
+        }
         if let Some(intent) = intent {
             self.outcomes
                 .push((intent, Outcome::Failed(IntentError::Cancelled)));

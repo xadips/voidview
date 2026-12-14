@@ -363,12 +363,7 @@ impl MarketItems {
     /// A vetted public catalogue slug, never an inventory-derived URL segment.
     pub fn public_slug(&self, id: &str) -> Option<&str> {
         let slug = self.entries.get(id)?.slug.as_deref()?;
-        (!slug.is_empty()
-            && slug.len() <= 128
-            && slug
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
-        .then_some(slug)
+        valid_public_slug(slug).then_some(slug)
     }
 
     /// Lot-size dimension used by the public order book for this catalogue item.
@@ -779,4 +774,12 @@ fn path_is_comparable(path: Option<&str>, name: Option<&str>, subtypes: Option<&
         return false;
     }
     !name.is_some_and(|name| name.trim().ends_with(" Set"))
+}
+
+pub(crate) fn valid_public_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && slug
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
 }

@@ -15,6 +15,8 @@ use crate::slices::same_arc;
 use crate::worker::{CancelToken, Capability};
 
 mod estimates;
+mod history;
+pub use history::{HistoryPoint, MarketHistory};
 mod nonprime_sets;
 
 pub use estimates::DailyEstimates;
@@ -87,6 +89,7 @@ pub struct SellingSlice {
     pub rows: Arc<[SellingRow]>,
     pub mastery_quotes: Arc<[crate::mastery_prices::PartQuote]>,
     pub public_books: Arc<[crate::mastery_prices::PublicBook]>,
+    pub history: Option<Arc<MarketHistory>>,
     /// The daily statistics behind each row's `platinum`, for items that have no row.
     pub estimates: DailyEstimates,
 }
@@ -109,10 +112,13 @@ pub enum SellingIntent {
     SetMasteryQuotes(Vec<crate::mastery_prices::QuoteKey>),
     SetPublicBooks(Vec<crate::mastery_prices::BookKey>),
     RefreshPublicBook(crate::mastery_prices::BookKey),
+    SetHistory(Option<crate::mastery_prices::BookKey>),
+    RefreshHistory(crate::mastery_prices::BookKey),
 }
 #[derive(Debug)]
 pub enum Event {
     MasteryPrices(crate::mastery_prices::Event),
+    History(history::Event),
     Listings(Result<Arc<MarketItems>, MarketError>),
     ListingsPanicked,
     SetDetailsPanicked {
@@ -136,6 +142,7 @@ pub(crate) struct Inputs<'a> {
 #[derive(Default)]
 pub(crate) struct SellingState {
     mastery_prices: crate::mastery_prices::State,
+    history: history::State,
     query: SellingQuery,
     status: Listings,
     items: Option<Arc<MarketItems>>,
@@ -243,6 +250,16 @@ pub(crate) fn handle(
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
     match intent {
+        SellingIntent::SetHistory(key) => {
+            state.history.select(key);
+            state.seen = None;
+            Outcome::Done
+        }
+        SellingIntent::RefreshHistory(key) => {
+            state.history.refresh(&key);
+            state.seen = None;
+            Outcome::Done
+        }
         SellingIntent::SetPublicBooks(keys) => {
             state.mastery_prices.set_books(keys);
             state.seen = None;
@@ -305,6 +322,10 @@ pub(crate) fn handle(
 }
 pub(crate) fn on_event(state: &mut SellingState, event: Event, ctx: &mut Ctx<'_>) {
     match event {
+        Event::History(event) => {
+            state.history.event(event);
+            state.seen = None;
+        }
         Event::MasteryPrices(event) => {
             state.mastery_prices.on_event(event);
             state.seen = None;
@@ -687,6 +708,7 @@ pub(crate) fn on_derived(
         rows: rows.into(),
         mastery_quotes: state.mastery_prices.rows(),
         public_books: state.mastery_prices.books(),
+        history: state.history.view(),
         estimates: DailyEstimates {
             prices: inputs.prices.cloned(),
         },
@@ -703,11 +725,17 @@ pub(crate) fn start_mastery_quotes(
     backend: &Arc<dyn MarketBackend>,
     ctx: &mut Ctx<'_>,
 ) -> bool {
-    let changed = state.mastery_prices.start(market, backend, ctx);
+    let changed = state.mastery_prices.start(market, backend, ctx)
+        | state.history.start(market, backend, ctx);
     if changed {
         state.seen = None;
     }
     changed
+}
+
+pub(crate) fn history_retired(state: &mut SellingState) {
+    state.history.retired();
+    state.seen = None;
 }
 
 pub(crate) fn mastery_quotes_retired(state: &mut SellingState) {
