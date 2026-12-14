@@ -29,25 +29,33 @@ fn utc(timestamp: i64) -> String {
 }
 
 fn display_time(timestamp: i64) -> String {
-    chrono::DateTime::from_timestamp(timestamp, 0).map_or_else(
-        || utc(timestamp),
-        |at| {
-            let local = at.with_timezone(&chrono::Local).fixed_offset();
-            format_times(at, local)
-        },
-    )
+    let Ok(at) = time::OffsetDateTime::from_unix_timestamp(timestamp) else {
+        return utc(timestamp);
+    };
+    let Ok(offset) = time::UtcOffset::local_offset_at(at) else {
+        return utc(timestamp);
+    };
+    format_times(at, at.to_offset(offset))
 }
 
-fn format_times(
-    at: chrono::DateTime<chrono::Utc>,
-    local: chrono::DateTime<chrono::FixedOffset>,
-) -> String {
-    let format = if local.date_naive() == at.date_naive() {
-        "%H:%M local"
+fn format_times(at: time::OffsetDateTime, local: time::OffsetDateTime) -> String {
+    let local_date = if local.date() == at.date() {
+        String::new()
     } else {
-        "%Y-%m-%d %H:%M local"
+        format!(
+            "{:04}-{:02}-{:02} ",
+            local.year(),
+            u8::from(local.month()),
+            local.day()
+        )
     };
-    format!("{} · {}", utc(at.timestamp()), local.format(format))
+    format!(
+        "{} · {}{:02}:{:02} local",
+        utc(at.unix_timestamp()),
+        local_date,
+        local.hour(),
+        local.minute()
+    )
 }
 
 pub(super) fn next_rotation(
@@ -754,18 +762,22 @@ mod tests {
 
     #[test]
     fn local_times_include_date_when_the_local_day_differs() {
-        let at = chrono::DateTime::from_timestamp(1_766_968_800, 0).unwrap();
-        let east = chrono::FixedOffset::east_opt(3 * 3600 + 1800).unwrap();
-        let west = chrono::FixedOffset::west_opt(8 * 3600).unwrap();
-        let east_label = format_times(at, at.with_timezone(&east));
-        let west_label = format_times(at, at.with_timezone(&west));
-        assert!(east_label.contains("UTC · "));
-        assert!(east_label.ends_with("local"));
-        assert!(west_label.ends_with("local"));
-        assert_ne!(east_label, west_label);
-        let at = chrono::DateTime::from_timestamp(1_767_052_800 - 3600, 0).unwrap();
-        let east_label = format_times(at, at.with_timezone(&east));
-        assert!(east_label.contains(&at.with_timezone(&east).date_naive().to_string()));
+        let at = time::OffsetDateTime::from_unix_timestamp(1_766_966_400).unwrap();
+        let east = time::UtcOffset::from_hms(3, 30, 0).unwrap();
+        let west = time::UtcOffset::from_hms(-8, 0, 0).unwrap();
+        assert_eq!(
+            format_times(at, at.to_offset(east)),
+            "2025-12-29 00:00 UTC · 03:30 local"
+        );
+        assert_eq!(
+            format_times(at, at.to_offset(west)),
+            "2025-12-29 00:00 UTC · 2025-12-28 16:00 local"
+        );
+        let at = time::OffsetDateTime::from_unix_timestamp(1_767_049_200).unwrap();
+        assert_eq!(
+            format_times(at, at.to_offset(east)),
+            "2025-12-29 23:00 UTC · 2025-12-30 02:30 local"
+        );
     }
 
     #[test]
