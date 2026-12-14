@@ -1,5 +1,5 @@
-//! `cargo xtask loc`: production and test lines per crate, counted by the file budget. Every line
-//! under a crate's `tests/` directory is a test.
+//! `cargo xtask loc`: estimated production and test lines per crate, plus separate Slint totals.
+//! Test filenames and directories are classified as tests independently of the file budget.
 
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -8,37 +8,49 @@ use std::path::Path;
 use super::file_budget::{self, Lines};
 
 pub(super) fn run(root: &Path, out: &mut impl Write) -> io::Result<bool> {
-    let Some(sources) =
-        file_budget::tracked_rust_files(root, file_budget::BUDGET_PATHSPECS, &mut io::stderr())?
-    else {
+    let mut pathspecs = file_budget::BUDGET_PATHSPECS.to_vec();
+    pathspecs.extend([
+        ":(glob)crates/*/tests/**/*.rs",
+        ":(glob)xtask/tests/**/*.rs",
+        ":(glob)**/*.slint",
+    ]);
+    let Some(paths) = file_budget::tracked_rust_files(root, &pathspecs, &mut io::stderr())? else {
         return Ok(false);
     };
-    let Some(tests) = file_budget::tracked_rust_files(
-        root,
-        &[":(glob)crates/*/tests/**/*.rs"],
-        &mut io::stderr(),
-    )?
-    else {
-        return Ok(false);
-    };
-    write_table(&tally(root, &sources, &tests)?, out)?;
+    let (table, slint) = tally(root, &paths)?;
+    writeln!(out, "Rust (test filenames and directories are estimates):")?;
+    write_table(&table, out)?;
+    writeln!(out, "Slint lines: {slint}")?;
     Ok(true)
 }
 
-fn tally<'a>(
-    root: &Path,
-    sources: &'a [String],
-    tests: &'a [String],
-) -> io::Result<BTreeMap<&'a str, Lines>> {
+fn tally<'a>(root: &Path, paths: &'a [String]) -> io::Result<(BTreeMap<&'a str, Lines>, usize)> {
     let mut table: BTreeMap<&str, Lines> = BTreeMap::new();
-    for path in sources {
-        *table.entry(crate_name(path)).or_default() += file_budget::read_lines(root, path)?;
-    }
-    for path in tests {
+    let mut slint = 0;
+    for path in paths {
         let lines = file_budget::read_lines(root, path)?;
-        table.entry(crate_name(path)).or_default().test += lines.physical();
+        if path.ends_with(".slint") {
+            slint += lines.physical();
+        } else {
+            let entry = table.entry(crate_name(path)).or_default();
+            if is_external_test(path) {
+                entry.test += lines.physical();
+            } else {
+                *entry += lines;
+            }
+        }
     }
-    Ok(table)
+    Ok((table, slint))
+}
+
+// A naming convention, not a Rust module resolver: label the report accordingly.
+fn is_external_test(path: &str) -> bool {
+    let path = Path::new(path);
+    path.components().any(|part| part.as_os_str() == "tests")
+        || path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == "tests.rs" || name.ends_with("_tests.rs"))
 }
 
 /// `crates/<name>/...` belongs to `<name>`; `xtask/...` belongs to `xtask`.
@@ -101,6 +113,11 @@ mod tests {
         );
         write_file(dir.path(), "crates/alpha/src/extra.rs", "x\ny\n");
         write_file(dir.path(), "crates/alpha/tests/it.rs", "a\nb\nc\n");
+        write_file(dir.path(), "crates/alpha/src/widget_tests.rs", "a\nb\n");
+        write_file(dir.path(), "crates/alpha/src/widget/tests.rs", "a\nb\n");
+        write_file(dir.path(), "ui/view.slint", "one\ntwo\n");
+        write_file(dir.path(), "crates/alpha/src/tests/nested/helper.rs", "a\n");
+        write_file(dir.path(), "xtask/tests/it.rs", "a\nb\n");
         write_file(dir.path(), "crates/beta/build.rs", "fn main() {}\n");
         write_file(
             dir.path(),
@@ -110,18 +127,23 @@ mod tests {
         let sources = [
             "crates/alpha/src/lib.rs",
             "crates/alpha/src/extra.rs",
+            "crates/alpha/src/widget_tests.rs",
+            "crates/alpha/src/widget/tests.rs",
+            "crates/alpha/tests/it.rs",
+            "xtask/tests/it.rs",
+            "ui/view.slint",
+            "crates/alpha/src/tests/nested/helper.rs",
             "crates/beta/build.rs",
             "xtask/src/main.rs",
         ]
         .map(str::to_owned);
-        let tests = ["crates/alpha/tests/it.rs".to_owned()];
-
-        let table = tally(dir.path(), &sources, &tests).unwrap();
+        let (table, slint) = tally(dir.path(), &sources).unwrap();
+        assert_eq!(slint, 2);
         assert_eq!(
             table["alpha"],
             Lines {
                 production: 3,
-                test: 6
+                test: 11
             }
         );
         assert_eq!(
@@ -135,7 +157,7 @@ mod tests {
             table["xtask"],
             Lines {
                 production: 1,
-                test: 5
+                test: 7
             }
         );
 
@@ -143,7 +165,7 @@ mod tests {
         write_table(&table, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
         let total: Vec<&str> = text.lines().last().unwrap().split_whitespace().collect();
-        assert_eq!(total, ["total", "5", "11", "16"]);
+        assert_eq!(total, ["total", "5", "18", "23"]);
     }
 
     #[test]
