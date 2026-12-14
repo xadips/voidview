@@ -130,6 +130,18 @@ fn overall_state_is_the_worst_backend_row() {
     );
 
     assert!(degraded.issue.is_none());
+    health.prices = BackendHealth::new(HealthState::Failed, "prices unavailable");
+    health.riven_export = BackendHealth::new(HealthState::Failed, "export unavailable");
+    health.riven_sheet = BackendHealth::new(HealthState::Degraded, "sheet unavailable");
+    let datasets = overall(&setup, &health);
+    assert_eq!(datasets.name, "FAILED");
+    assert!(datasets.detail.contains("PRICES: prices unavailable"));
+    assert!(datasets.issue.is_none());
+    health.memory_access = BackendHealth::new(HealthState::Degraded, "permission needed");
+    assert_eq!(
+        overall(&setup, &health).issue.as_deref(),
+        Some("MEMORY ACCESS: permission needed")
+    );
     health.market = BackendHealth::new(HealthState::Failed, "unreachable");
     health.game_running = true;
     health.game_presence_observed = true;
@@ -140,7 +152,7 @@ fn overall_state_is_the_worst_backend_row() {
     assert_eq!(failed.issue.as_deref(), Some("MARKET: unreachable"));
     assert_eq!(
         failed.detail,
-        "OVERLAY ACCESS · GAME RUNNING · MARKET: unreachable"
+        "OVERLAY ACCESS · GAME RUNNING · PRICES: prices unavailable"
     );
 
     // Off rows (prohibited by the mode) and Idle rows are not problems.
@@ -154,6 +166,7 @@ fn overall_state_is_the_worst_backend_row() {
         ..HealthSlice::default()
     };
     assert_eq!(overall(&setup, &riven_failure).name, "FAILED");
+    assert!(overall(&setup, &riven_failure).issue.is_none());
 }
 
 #[test]

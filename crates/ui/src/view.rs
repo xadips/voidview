@@ -294,8 +294,10 @@ pub fn overall(setup: &SetupSlice, health: &HealthSlice) -> Overall {
     let issue = [HealthState::Failed, HealthState::Degraded]
         .into_iter()
         .find_map(|state| {
-            rows.iter()
-                .find(|(_, label, row)| *label != "CATALOGUE" && row.state == state)
+            rows.iter().find(|(key, _, row)| {
+                !matches!(*key, "catalog" | "prices" | "riven_export" | "riven_sheet")
+                    && row.state == state
+            })
         })
         .map(|(_, label, row)| format!("{label}: {}", row.message));
     Overall {
