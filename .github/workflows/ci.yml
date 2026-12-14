@@ -65,6 +65,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Cache dependencies for affected test planning
+        if: ${{ inputs.base && !inputs.ocr_only && !inputs.ocr_replay && !inputs.release_version }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Plan workspace tests
         id: scope
         env:
