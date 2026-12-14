@@ -5,14 +5,7 @@
 //! A kiosk's own input subscription is not a close; a foreign subscription or HUD exit is.
 //! Readability remains separate from visit presence.
 
-/// A kiosk event worth acting on: open the overlay, re-anchor it because the grid was
-/// (re)populated, or take it down.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum KioskLogEvent {
-    KioskOpened,
-    GridPopulated,
-    KioskClosed,
-}
+use runtime_api::KioskEvent;
 
 const MODE_MARKER: &str = "InventoryTest - CurrMode: Selling Prime Parts";
 const SWF_MARKER: &str = "/Lotus/Interface/InventoryTest.swf";
@@ -28,7 +21,6 @@ const SUBSCRIBE_MARKER: &str = "Subscribing for /Lotus/Interface/";
 #[derive(Default)]
 pub struct KioskLogMachine {
     open: bool,
-    carry: Vec<u8>,
 }
 
 impl KioskLogMachine {
@@ -37,37 +29,16 @@ impl KioskLogMachine {
         self.open
     }
 
-    /// Feed raw log bytes; complete lines only are processed, partial tails are carried over,
-    /// same contract as `RewardLogMachine::observe_bytes`, because both machines are fed from the
-    /// same byte stream.
-    pub fn observe_bytes(&mut self, bytes: &[u8]) -> Vec<KioskLogEvent> {
-        self.carry.extend_from_slice(bytes);
-        let complete = self
-            .carry
-            .iter()
-            .rposition(|byte| *byte == b'\n')
-            .map_or(0, |index| index + 1);
-        if complete == 0 {
-            // A marker longer than this cannot be coming; drop the tail rather than grow forever
-            // if a log stops ending in newlines.
-            if self.carry.len() > 64 * 1024 {
-                self.carry.clear();
-            }
-            return Vec::new();
-        }
-        let lines = self.carry.drain(..complete).collect::<Vec<_>>();
-        String::from_utf8_lossy(&lines)
-            .lines()
-            .flat_map(|line| self.observe_line(line))
-            .collect()
-    }
-
-    /// The state a stretch of log ends in, folded without reporting the transitions. Used once
-    /// at attach: the app can start with the kiosk already on screen, and the open marker for
-    /// that session scrolled past before anything was watching.
+    /// Fold complete lines from an attach tail, ignoring its incomplete final line.
     pub fn state_after(bytes: &[u8]) -> bool {
         let mut machine = Self::default();
-        machine.observe_bytes(bytes);
+        let complete = bytes
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(0, |i| i + 1);
+        for line in String::from_utf8_lossy(&bytes[..complete]).lines() {
+            machine.observe_line(line);
+        }
         machine.open
     }
 
@@ -77,24 +48,24 @@ impl KioskLogMachine {
         self.open = true;
     }
 
-    pub fn observe_line(&mut self, line: &str) -> Vec<KioskLogEvent> {
+    pub fn observe_line(&mut self, line: &str) -> Option<KioskEvent> {
         if self.open {
             // Close before anything else: the exit line and the open lines both name the
             // screen, and a session that is ending has nothing else worth reporting.
             if line.contains(CLOSE_MARKER) || input_left_the_kiosk(line) {
                 self.open = false;
-                return vec![KioskLogEvent::KioskClosed];
+                return Some(KioskEvent::Closed);
             }
             if line.contains(POPULATE_MARKER) {
-                return vec![KioskLogEvent::GridPopulated];
+                return Some(KioskEvent::GridPopulated);
             }
-            return Vec::new();
+            return None;
         }
         if line.contains(MODE_MARKER) || line.contains(SWF_MARKER) {
             self.open = true;
-            return vec![KioskLogEvent::KioskOpened];
+            return Some(KioskEvent::Opened);
         }
-        Vec::new()
+        None
     }
 }
 
@@ -132,46 +103,37 @@ mod tests {
     #[test]
     fn opening_emits_opened_then_populated() {
         let mut m = KioskLogMachine::default();
-        assert!(
-            m.observe_line(MODE_LINE)
-                .contains(&KioskLogEvent::KioskOpened)
-        );
+        assert_eq!(m.observe_line(MODE_LINE), Some(KioskEvent::Opened));
         assert_eq!(
             m.observe_line(POPULATE_LINE),
-            vec![KioskLogEvent::GridPopulated]
+            Some(KioskEvent::GridPopulated)
         );
     }
 
     #[test]
     fn swf_marker_also_opens() {
         let mut m = KioskLogMachine::default();
-        assert!(
-            m.observe_line(SWF_LINE)
-                .contains(&KioskLogEvent::KioskOpened)
-        );
+        assert_eq!(m.observe_line(SWF_LINE), Some(KioskEvent::Opened));
     }
 
     #[test]
     fn populate_before_open_is_ignored() {
         let mut m = KioskLogMachine::default();
-        assert!(m.observe_line(POPULATE_LINE).is_empty());
+        assert!(m.observe_line(POPULATE_LINE).is_none());
     }
 
     #[test]
     fn repeated_open_markers_do_not_reopen() {
         let mut m = KioskLogMachine::default();
         let _ = m.observe_line(MODE_LINE);
-        assert!(m.observe_line(MODE_LINE).is_empty());
+        assert!(m.observe_line(MODE_LINE).is_none());
     }
 
     #[test]
     fn the_hud_vis_zero_line_closes_the_session() {
         let mut m = KioskLogMachine::default();
         let _ = m.observe_line(MODE_LINE);
-        assert_eq!(
-            m.observe_line(HUD_VIS_ZERO_LINE),
-            vec![KioskLogEvent::KioskClosed]
-        );
+        assert_eq!(m.observe_line(HUD_VIS_ZERO_LINE), Some(KioskEvent::Closed));
     }
 
     #[test]
@@ -182,11 +144,7 @@ mod tests {
         ] {
             let mut m = KioskLogMachine::default();
             let _ = m.observe_line(MODE_LINE);
-            assert_eq!(
-                m.observe_line(taker),
-                vec![KioskLogEvent::KioskClosed],
-                "{taker}"
-            );
+            assert_eq!(m.observe_line(taker), Some(KioskEvent::Closed), "{taker}");
         }
     }
 
@@ -194,10 +152,10 @@ mod tests {
     fn the_kiosks_own_subscription_does_not_close_it() {
         let mut m = KioskLogMachine::default();
         let _ = m.observe_line(MODE_LINE);
-        assert!(m.observe_line(SUBSCRIBE_LINE).is_empty());
+        assert!(m.observe_line(SUBSCRIBE_LINE).is_none());
         assert_eq!(
             m.observe_line(POPULATE_LINE),
-            vec![KioskLogEvent::GridPopulated],
+            Some(KioskEvent::GridPopulated),
             "the session is still open and still re-anchoring"
         );
     }
@@ -206,30 +164,27 @@ mod tests {
     fn the_screen_reopens_after_a_close() {
         let mut m = KioskLogMachine::default();
         let _ = m.observe_line(MODE_LINE);
-        assert_eq!(
-            m.observe_line(HUD_VIS_ZERO_LINE),
-            vec![KioskLogEvent::KioskClosed]
-        );
+        assert_eq!(m.observe_line(HUD_VIS_ZERO_LINE), Some(KioskEvent::Closed));
         assert_eq!(
             m.observe_line(SWF_LINE),
-            vec![KioskLogEvent::KioskOpened],
+            Some(KioskEvent::Opened),
             "the popup's return builds the screen again"
         );
         assert_eq!(
             m.observe_line(POPULATE_LINE),
-            vec![KioskLogEvent::GridPopulated]
+            Some(KioskEvent::GridPopulated)
         );
     }
 
     #[test]
     fn close_markers_before_any_open_are_ignored() {
         let mut m = KioskLogMachine::default();
-        assert!(m.observe_line(HUD_VIS_ZERO_LINE).is_empty());
+        assert!(m.observe_line(HUD_VIS_ZERO_LINE).is_none());
         assert!(
             m.observe_line(
                 "75585.0 Input [Info]: Subscribing for /Lotus/Interface/TopMenu.swf with input filter x"
             )
-            .is_empty()
+            .is_none()
         );
     }
 
@@ -249,44 +204,32 @@ mod tests {
             "75584.766 Script [Info]: InventoryTest.lua: DBG: HudVis 0",
             "75584.812 Input [Info]: Subscribing for /Lotus/Interface/ThemedButtonBar.swf with input filter /EE/Types/Input/MenuInputFilter",
         ];
-        let events: Vec<KioskLogEvent> = transcript
+        let events: Vec<KioskEvent> = transcript
             .iter()
-            .flat_map(|line| m.observe_line(line))
+            .filter_map(|line| m.observe_line(line))
             .collect();
         assert_eq!(
             events,
             vec![
-                KioskLogEvent::KioskOpened,
-                KioskLogEvent::GridPopulated,
-                KioskLogEvent::KioskClosed,
+                KioskEvent::Opened,
+                KioskEvent::GridPopulated,
+                KioskEvent::Closed,
             ],
             "one open, one populate, one close -- the shape of every session in the census"
         );
     }
 
     #[test]
-    fn observe_bytes_splits_on_newlines_across_chunks() {
-        let mut m = KioskLogMachine::default();
-        let line = MODE_LINE.as_bytes().to_vec();
-        let split = line.len() - 10;
-        assert!(
-            m.observe_bytes(&line[..split]).is_empty(),
-            "partial line is carried"
-        );
-        assert!(
-            m.observe_bytes(&[&line[split..], b"\n"].concat())
-                .contains(&KioskLogEvent::KioskOpened)
-        );
-        assert!(
-            m.observe_bytes(&[POPULATE_LINE.as_bytes(), b"\n"].concat())
-                .contains(&KioskLogEvent::GridPopulated),
-            "a complete newline-terminated populate line emits"
-        );
+    fn attach_ignores_incomplete_final_line() {
+        assert!(!KioskLogMachine::state_after(MODE_LINE.as_bytes()));
+        assert!(KioskLogMachine::state_after(
+            format!("{MODE_LINE}\n{HUD_VIS_ZERO_LINE}").as_bytes()
+        ));
     }
 
     #[test]
     fn unrelated_lines_produce_nothing() {
         let mut m = KioskLogMachine::default();
-        assert!(m.observe_line("Hello squad sync stuff").is_empty());
+        assert!(m.observe_line("Hello squad sync stuff").is_none());
     }
 }

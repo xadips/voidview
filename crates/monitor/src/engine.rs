@@ -24,7 +24,7 @@ use runtime_api::{
 
 use crate::config::Config;
 use crate::discovery::{self, Candidate};
-use crate::kiosk_log::{KioskLogEvent, KioskLogMachine, is_kiosk_line};
+use crate::kiosk_log::{KioskLogMachine, is_kiosk_line};
 use crate::lines::{
     ATTACH_GRACE_SECS, REWARD_STALE_LIMIT_MS, UptimeTracker, complete_lines,
     is_authoritative_uptime, is_inventory_sync_line, latest_session_start, leading_uptime_ms,
@@ -741,13 +741,10 @@ fn read_lines(
                 whisper::observe(session, hash, at, now, out);
             }
         }
-        if !session.kiosk_proton {
-            for event in session.kiosk.observe_line(&text) {
-                out.push(Observation::Kiosk {
-                    event: kiosk_event(&event),
-                    at,
-                });
-            }
+        if !session.kiosk_proton
+            && let Some(event) = session.kiosk.observe_line(&text)
+        {
+            out.push(Observation::Kiosk { event, at });
         }
     }
 }
@@ -762,7 +759,9 @@ fn observe_proton_kiosk(session: &mut Session, line: &str, out: &mut Vec<Observa
         session.kiosk_proton = true;
         tracing::debug!("kiosk events now come from the Proton stream");
         // A visit adopted from the EE.log tail may be stale; a fresh open marker proves it ended.
-        if session.kiosk.is_open() && KioskLogMachine::state_after(format!("{line}\n").as_bytes()) {
+        if session.kiosk.is_open()
+            && KioskLogMachine::default().observe_line(line) == Some(KioskEvent::Opened)
+        {
             session.kiosk = KioskLogMachine::default();
             out.push(Observation::Kiosk {
                 event: KioskEvent::Closed,
@@ -770,11 +769,8 @@ fn observe_proton_kiosk(session: &mut Session, line: &str, out: &mut Vec<Observa
             });
         }
     }
-    for event in session.kiosk.observe_line(line) {
-        out.push(Observation::Kiosk {
-            event: kiosk_event(&event),
-            at,
-        });
+    if let Some(event) = session.kiosk.observe_line(line) {
+        out.push(Observation::Kiosk { event, at });
     }
 }
 
@@ -880,14 +876,6 @@ fn reward_event(event: RewardLogEvent, stale_ms: u64, pre_restart: bool) -> Opti
             None
         }
         _ => Some(event),
-    }
-}
-
-const fn kiosk_event(event: &KioskLogEvent) -> KioskEvent {
-    match event {
-        KioskLogEvent::KioskOpened => KioskEvent::Opened,
-        KioskLogEvent::GridPopulated => KioskEvent::GridPopulated,
-        KioskLogEvent::KioskClosed => KioskEvent::Closed,
     }
 }
 
