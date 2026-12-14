@@ -138,8 +138,10 @@ fn progress_scrolls_by_keyboard_at_the_minimum_size() {
         window.dispatch_event(WindowEvent::KeyReleased { text: key.into() });
         window.take_snapshot().unwrap();
     };
-    press(Key::Tab);
-    press(Key::Tab);
+    // From the rail, Tab passes Catalogue and Mastery Helper before the list.
+    for _ in 0..3 {
+        press(Key::Tab);
+    }
     let top = row.absolute_position().y;
     let list_top = list.absolute_position().y;
     let list_bottom = list_top + list.size().height;
@@ -223,13 +225,17 @@ fn progress_scrolls_by_keyboard_at_the_minimum_size() {
             && pos.x + size.width <= 1280.0
             && pos.y + size.height <= 800.0
     );
+    // Shift-Tab passes Mastery Helper to reach Catalogue.
+    press(Key::Backtab);
     press(Key::Backtab);
     press(Key::Return);
-    assert!(
-        ElementHandle::find_by_accessible_label(ui, "PROGRESS")
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(ui, "Catalogue")
             .next()
-            .is_some(),
-        "Back returns to the collection catalogue"
+            .unwrap()
+            .accessible_checked(),
+        Some(true),
+        "Catalogue returns to the collection catalogue"
     );
     ui.hide().unwrap();
     runtime.shutdown();
