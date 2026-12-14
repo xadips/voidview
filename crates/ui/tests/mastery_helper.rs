@@ -441,6 +441,16 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         .next()
         .unwrap()
         .invoke_accessible_default_action();
+    let switch_to_progress_and_back = || {
+        for label in ["PROGRESS", "MASTERY HELPER"] {
+            ElementHandle::find_by_accessible_label(ui, label)
+                .next()
+                .unwrap()
+                .invoke_accessible_default_action();
+            settle();
+        }
+    };
+    switch_to_progress_and_back();
     let model = ui.get_mastery_helper_rows();
     let updated = model.row_data(0).unwrap();
     let mut artwork = updated.artwork.row_data(0).unwrap();
@@ -747,16 +757,7 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
     window.take_snapshot().unwrap();
     let offset = ui.get_mastery_helper_scroll_offset();
     assert!(offset < 0.0);
-    ElementHandle::find_by_accessible_label(ui, "PROGRESS")
-        .next()
-        .unwrap()
-        .invoke_accessible_default_action();
-    settle();
-    ElementHandle::find_by_accessible_label(ui, "MASTERY HELPER")
-        .next()
-        .unwrap()
-        .invoke_accessible_default_action();
-    settle();
+    switch_to_progress_and_back();
     assert!(
         (ui.get_mastery_helper_scroll_offset() - offset).abs() < 1.0,
         "switching tabs restores the helper scroll position"

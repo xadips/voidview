@@ -857,10 +857,11 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             && let Some(ui) = state.ui.upgrade()
         {
             let opening = !ui.get_mastery_helper_open();
-            ui.set_mastery_helper_open(opening);
             if opening {
+                state.mastery_helper.restore_expansion(&ui);
                 ui.set_collection_progress_open(false);
             }
+            ui.set_mastery_helper_open(opening);
             state.refresh(&ui, &[]);
         }
     });
