@@ -12,7 +12,7 @@ use runtime::mastery_prices::BookKey;
 use runtime::{BackendError, IntentError, IntentId, Outcome, Slices};
 use slint::{Model, ModelRc, SharedString, VecModel};
 
-use super::Inspection;
+use super::{Inspection, key_for};
 use crate::shell::State;
 use crate::shell::selling::{PublishIssue, check_publish, market_failure_text, publish_intent};
 use crate::{MainWindow, PriceLine};
@@ -163,30 +163,6 @@ fn find_option(slices: &Slices, item_id: &str) -> Option<MarketItemOption> {
         .iter()
         .find(|option| option.item_id == item_id)
         .cloned()
-}
-
-/// The book identity an item, rank and subtype name: a ranked item always has a rank (the unranked
-/// stack is rank 0) and an item with subtypes always one of them.
-pub(super) fn key_for(
-    option: &MarketItemOption,
-    rank: Option<u32>,
-    subtype: Option<&str>,
-) -> BookKey {
-    BookKey {
-        item_id: option.item_id.clone(),
-        rank: option.max_rank.map(|max| rank.unwrap_or(0).min(max)),
-        subtype: if option.subtypes.is_empty() {
-            None
-        } else {
-            Some(
-                subtype
-                    .filter(|wanted| option.subtypes.iter().any(|own| own == wanted))
-                    .unwrap_or(option.subtypes[0].as_str())
-                    .to_owned(),
-            )
-        },
-        per_trade: option.per_trade,
-    }
 }
 
 fn lot_of(key: &BookKey) -> u32 {

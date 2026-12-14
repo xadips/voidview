@@ -1,4 +1,4 @@
-use super::{Inspection, State, composer};
+use super::{Inspection, State, key_for};
 use crate::{MainWindow, MarketBrowseItem};
 use runtime::market::MarketItemOption;
 use slint::{Model, ModelRc, VecModel};
@@ -186,7 +186,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             state.open_public_listings(
                 &ui,
                 Inspection {
-                    key: composer::key_for(&option, None, None),
+                    key: key_for(&option, None, None),
                     name: option.name,
                     slug: option.slug,
                     buy: true,

@@ -8,7 +8,7 @@ pub(super) use composer::Composer;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use runtime::market::OrderSide;
+use runtime::market::{MarketItemOption, OrderSide};
 use runtime::mastery_prices::{BookKey, OnlineStatus, QuoteStatus};
 use runtime::selling::SellingIntent;
 use slint::{Model, ModelRc, VecModel};
@@ -23,6 +23,26 @@ pub(super) struct Inspection {
     buy: bool,
     own_order_ids: Option<HashSet<String>>,
     edit_order: Option<runtime::market::OrderRow>,
+}
+
+/// The book identity an item, rank and subtype name: a ranked item always has a rank (the unranked
+/// stack is rank 0) and an item with subtypes always one of them.
+fn key_for(option: &MarketItemOption, rank: Option<u32>, subtype: Option<&str>) -> BookKey {
+    BookKey {
+        item_id: option.item_id.clone(),
+        rank: option.max_rank.map(|max| rank.unwrap_or(0).min(max)),
+        subtype: if option.subtypes.is_empty() {
+            None
+        } else {
+            Some(
+                subtype
+                    .filter(|wanted| option.subtypes.iter().any(|own| own == wanted))
+                    .unwrap_or(option.subtypes[0].as_str())
+                    .to_owned(),
+            )
+        },
+        per_trade: option.per_trade,
+    }
 }
 
 impl State {
