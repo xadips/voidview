@@ -148,13 +148,12 @@ fn ring_colour(label: &str) -> [u8; 3] {
 }
 
 fn ringed(ui: &MainWindow, label: &str) -> bool {
-    ui.window().take_snapshot().unwrap();
+    let image = ui.window().take_snapshot().unwrap();
     let Some(item) = ElementHandle::find_by_accessible_label(ui, label).next() else {
         return false;
     };
     let position = item.absolute_position();
     let size = item.size();
-    let image = ui.window().take_snapshot().unwrap();
     let x = (position.x + size.width / 2.0) as usize;
     let y = position.y as usize + 1;
     let offset = (y * image.width() as usize + x) * 4;
@@ -166,7 +165,6 @@ fn ringed(ui: &MainWindow, label: &str) -> bool {
 fn inside_dialog(ui: &MainWindow, label: &str) -> bool {
     let dialog = element(ui, "Public listings for Braton Prime Blueprint");
     let (origin, extent) = (dialog.absolute_position(), dialog.size());
-    ui.window().take_snapshot().unwrap();
     let Some(item) = ElementHandle::find_by_accessible_label(ui, label).next() else {
         return false;
     };
@@ -178,7 +176,7 @@ fn inside_dialog(ui: &MainWindow, label: &str) -> bool {
 }
 
 fn snapshot(ui: &MainWindow, name: &str) {
-    if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_none() {
+    if !harness::screenshots_enabled() {
         return;
     }
     let image = ui.window().take_snapshot().unwrap();
@@ -921,7 +919,6 @@ const CONTROLS: [&str; 14] = [
 /// Whether an element with this label is drawn over `point`.
 #[track_caller]
 fn covers(ui: &MainWindow, label: &str, point: LogicalPosition) -> bool {
-    ui.window().take_snapshot().unwrap();
     ElementHandle::find_by_accessible_label(ui, label).any(|item| {
         let (at, size) = (item.absolute_position(), item.size());
         point.x >= at.x

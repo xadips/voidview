@@ -19,6 +19,9 @@ use ui::{
 };
 
 fn capture(shell: &Shell, name: &str) {
+    if !harness::screenshots_enabled() {
+        return;
+    }
     let image = shell.window().window().take_snapshot().unwrap();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-tests");
     harness::write_png(&image, &dir.join(name));

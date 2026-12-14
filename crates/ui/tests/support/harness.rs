@@ -127,3 +127,7 @@ pub fn write_png(image: &SharedPixelBuffer<Rgba8Pixel>, path: &Path) {
         .write_image_data(image.as_bytes())
         .unwrap();
 }
+
+pub fn screenshots_enabled() -> bool {
+    std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_some()
+}

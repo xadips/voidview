@@ -79,6 +79,9 @@ fn search_schedule(now: i64) -> Schedule {
 }
 
 fn save(ui: &ui::MainWindow, name: &str) {
+    if !harness::screenshots_enabled() {
+        return;
+    }
     let image = ui.window().take_snapshot().unwrap();
     let directory = std::env::var_os("VOIDVIEW_AGENT_LOG_DIR").map_or_else(
         || {

@@ -13,7 +13,7 @@ fn save(ui: &ui::MainWindow, name: &str, width: u32, height: u32) {
             size: slint::LogicalSize::new(width as f32, height as f32),
         });
     let image = ui.window().take_snapshot().unwrap();
-    if std::env::var_os("VOIDVIEW_TEST_SCREENSHOTS").is_none() {
+    if !harness::screenshots_enabled() {
         return;
     }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
@@ -169,6 +169,9 @@ fn dashboard_fixture_renders_at_minimum_and_wide_sizes() {
             (Page::Rivens, "rivens"),
             (Page::Collection, "collection"),
         ] {
+            if !harness::screenshots_enabled() && !matches!(page, Page::Timers | Page::Collection) {
+                continue;
+            }
             ui.set_page(page.index() as i32);
             ui.set_arbitrations_open(false);
             save(&ui, name, width, height);

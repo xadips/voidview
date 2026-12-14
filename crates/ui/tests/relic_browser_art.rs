@@ -62,41 +62,42 @@ fn fixture_relic_reward_art_is_visible() {
             );
             let image = slint::Image::from_rgba8(buffer);
             for reward in card.rewards.iter() {
-                if let Some(mut artwork) = reward.artwork.row_data(0) {
-                    artwork.image = image.clone();
-                    artwork.has_image = true;
-                    reward.artwork.set_row_data(0, artwork);
-                }
+                let mut artwork = reward.artwork.row_data(0).expect("reward artwork slot");
+                artwork.image = image.clone();
+                artwork.has_image = true;
+                reward.artwork.set_row_data(0, artwork);
             }
             break;
         }
         assert!(Instant::now() < deadline, "relic rewards did not load");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let directory = std::env::var_os("VOIDVIEW_AGENT_LOG_DIR").map_or_else(
-        || {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../target/test-output/relic-browser")
-        },
-        std::path::PathBuf::from,
-    );
-    std::fs::create_dir_all(&directory).unwrap();
-    for (width, height, scale) in [(900, 560, 1.0), (900, 560, 1.6), (1500, 850, 1.0)] {
-        ui.window().dispatch_event(WindowEvent::ScaleFactorChanged {
-            scale_factor: scale,
-        });
-        ui.window().set_size(PhysicalSize::new(
-            (width as f32 * scale) as u32,
-            (height as f32 * scale) as u32,
-        ));
-        ui.window().dispatch_event(WindowEvent::Resized {
-            size: LogicalSize::new(width as f32, height as f32),
-        });
-        let snapshot = ui.window().take_snapshot().unwrap();
-        harness::write_png(
-            &snapshot,
-            &directory.join(format!("relic-browser-meso-d1-{width}-{scale}.png")),
+    if harness::screenshots_enabled() {
+        let directory = std::env::var_os("VOIDVIEW_AGENT_LOG_DIR").map_or_else(
+            || {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../target/test-output/relic-browser")
+            },
+            std::path::PathBuf::from,
         );
+        std::fs::create_dir_all(&directory).unwrap();
+        for (width, height, scale) in [(900, 560, 1.0), (900, 560, 1.6), (1500, 850, 1.0)] {
+            ui.window().dispatch_event(WindowEvent::ScaleFactorChanged {
+                scale_factor: scale,
+            });
+            ui.window().set_size(PhysicalSize::new(
+                (width as f32 * scale) as u32,
+                (height as f32 * scale) as u32,
+            ));
+            ui.window().dispatch_event(WindowEvent::Resized {
+                size: LogicalSize::new(width as f32, height as f32),
+            });
+            let snapshot = ui.window().take_snapshot().unwrap();
+            harness::write_png(
+                &snapshot,
+                &directory.join(format!("relic-browser-meso-d1-{width}-{scale}.png")),
+            );
+        }
     }
     ui.hide().unwrap();
     runtime.shutdown();
