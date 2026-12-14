@@ -119,6 +119,7 @@ component HelperCard inherits Rectangle {
     in property <bool> currency-art-available;
     in property <length> scroll-offset;
     in property <length> viewport-height;
+    in property <length> rank-width;
     property <bool> in-viewport: self.y + root.scroll-offset < root.viewport-height && self.y + self.height + root.scroll-offset > 0px;
     callback visibility(string, bool);
     changed in-viewport => { root.visibility(root.card.path, root.in-viewport); }
@@ -162,12 +163,12 @@ component HelperCard inherits Rectangle {
                 Label { text: root.card.action; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.platinum; wrap: true; }
             }
             VerticalLayout {
-                spacing: 3px; width: 225px; alignment: start;
+                spacing: 3px; width: root.rank-width; alignment: start;
                 Label { text: root.card.rank-label; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum; wrap: true; }
                 Label { text: root.card.remaining-label; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; }
                 HorizontalLayout {
                     Rectangle {
-                        width: 200px; height: 8px; background: Tokens.well; border-width: 1px; border-color: Tokens.rule-bright;
+                        width: root.rank-width - 20px; height: 8px; background: Tokens.well; border-width: 1px; border-color: Tokens.rule-bright;
                         if root.card.cap-known && root.card.cap-fraction < 1: Rectangle {
                             x: parent.width * root.card.cap-fraction; y: 1px; height: parent.height - 2px;
                             width: max(0px, parent.width * (1 - root.card.cap-fraction) - 1px); background: Tokens.rule-bright;
@@ -306,9 +307,9 @@ export component MasteryHelperPage inherits Rectangle {
             label: "Mastery helper";
             content-offset <=> root.saved-scroll-offset;
             VerticalLayout {
-                spacing: 4px;
+                spacing: 4px; padding-right: 12px;
                 for row in root.rows: HelperCard {
-                    card: row; view: root.view;
+                    card: row; view: root.view; rank-width: min(420px, max(225px, root.width * 0.35));
                     currency-art: root.currency-art; currency-art-available: root.currency-art-available;
                     scroll-offset: scroll.content-offset; viewport-height: scroll.viewport-height;
                     visibility(path, visible) => { root.card-visibility(path, visible); }

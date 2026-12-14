@@ -404,6 +404,17 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         ] {
             snapshot::assert_text_ink(&image, &card, index, scale, description, last_line);
         }
+        let list = ElementHandle::find_by_accessible_label(
+            ui,
+            "Mastery helper. Use arrow keys, Page Up, Page Down, Home and End to scroll",
+        )
+        .next()
+        .unwrap();
+        assert!(
+            card.absolute_position().x + card.size().width
+                <= list.absolute_position().x + list.size().width - 12.0,
+            "cards leave room for the scrollbar at scale {scale}"
+        );
         assert!(card.absolute_position().y >= 0.0 && card.absolute_position().y < 560.0);
         assert!(!name.contains("Lith A1 Intact (3 owned)"));
         assert_eq!(
