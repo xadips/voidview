@@ -14,7 +14,7 @@ pub(super) fn evidence(raw: &RawInventory) -> (FoundrySection, FoundrySection) {
                     || path
                         .starts_with("/Lotus/Weapons/SolarisUnited/Secondary/LotusModularSecondary")
             },
-            crate::is_kitgun_chamber,
+            |_, part| crate::is_kitgun_chamber(part),
         );
     }
     let mut amp = FoundrySection {
@@ -25,7 +25,7 @@ pub(super) fn evidence(raw: &RawInventory) -> (FoundrySection, FoundrySection) {
         &raw.operator_amps,
         &mut amp,
         |path| path == "/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon",
-        crate::is_amp_prism,
+        |_, part| crate::is_amp_prism(part),
     );
     (kitgun, amp)
 }
@@ -34,7 +34,7 @@ fn collect(
     section: &ObservedRows,
     result: &mut FoundrySection,
     is_build: impl Fn(&str) -> bool,
-    is_part: impl Fn(&str) -> bool,
+    is_part: impl Fn(&str, &str) -> bool,
 ) {
     for row in &section.rows {
         let Some(path) = row.get("ItemType").and_then(serde_json::Value::as_str) else {
@@ -52,7 +52,7 @@ fn collect(
         };
         let mut identities = parts
             .iter()
-            .filter_map(|part| part.as_str().filter(|part| is_part(part)));
+            .filter_map(|part| part.as_str().filter(|part| is_part(path, part)));
         let Some(identity) = identities.next() else {
             result.identified = false;
             continue;
@@ -113,4 +113,37 @@ pub(super) fn zaw_evidence(raw: &RawInventory) -> FoundrySection {
         *count = count.saturating_add(1);
     }
     result
+}
+
+pub(super) fn equipment_evidence(raw: &RawInventory) -> (FoundrySection, FoundrySection) {
+    let mut companions = FoundrySection {
+        identified: raw.moa_pets.valid_items(),
+        ..Default::default()
+    };
+    collect(
+        &raw.moa_pets,
+        &mut companions,
+        |_| true,
+        |base, part| {
+            base.starts_with("/Lotus/Types/Friendly/Pets/")
+                && crate::catalog::modular::is_modular_equipment_base(base)
+                && crate::is_modular_companion_part(part)
+                && (base.contains("/MoaPets/") == part.contains("/MoaPets/"))
+        },
+    );
+    let mut kdrive = FoundrySection {
+        identified: raw.hoverboards.valid_items(),
+        ..Default::default()
+    };
+    collect(
+        &raw.hoverboards,
+        &mut kdrive,
+        |_| true,
+        |base, part| {
+            base.starts_with("/Lotus/Types/Vehicles/Hoverboard/")
+                && crate::catalog::modular::is_modular_equipment_base(base)
+                && crate::is_modular_kdrive_part(part)
+        },
+    );
+    (companions, kdrive)
 }

@@ -18,6 +18,8 @@ pub struct MasteryFacts {
     pub(super) zaw: Option<FoundrySection>,
     pub(super) kitgun: Option<FoundrySection>,
     pub(super) amp: Option<FoundrySection>,
+    pub(super) modular_companion: Option<FoundrySection>,
+    pub(super) modular_kdrive: Option<FoundrySection>,
 }
 
 /// Counts retain their source section so a malformed, identified row only affects that item.
@@ -80,6 +82,8 @@ impl MasteryFacts {
             zaw: None,
             kitgun: None,
             amp: None,
+            modular_companion: None,
+            modular_kdrive: None,
         }
     }
 
@@ -118,7 +122,19 @@ impl MasteryFacts {
         Some(section.count(&canonical))
     }
 
-    pub fn modular_weapon_count(&self, path: &str) -> Option<(u32, bool)> {
+    pub fn modular_equipment_count(&self, path: &str) -> Option<(u32, bool)> {
+        if crate::is_modular_companion_part(path) {
+            return self
+                .modular_companion
+                .as_ref()
+                .map(|section| section.count(path));
+        }
+        if crate::is_modular_kdrive_part(path) {
+            return self
+                .modular_kdrive
+                .as_ref()
+                .map(|section| section.count(path));
+        }
         if crate::is_kitgun_chamber(path) {
             return self.kitgun.as_ref().map(|section| section.count(path));
         }
@@ -492,16 +508,17 @@ pub(super) struct RawInventory {
     pub(super) fusion_treasures: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]
     pub(super) crew_ship_weapons: Vec<serde_json::Value>,
-    // Read for their builds only, never as holdings: an exalted weapon, the Parazon, a K-Drive, a
-    // Railjack or the Operator keeps its mods here.
+    // Read for installed builds, never as holdings: an exalted weapon, the Parazon, a K-Drive,
+    // a Railjack or the Operator keeps its mods here. Modular equipment identities are tracked
+    // separately from the dedicated companion and hoverboard sections.
     #[serde(default, deserialize_with = "rows")]
     pub(super) special_items: Vec<serde_json::Value>,
-    #[serde(default, deserialize_with = "rows")]
-    pub(super) hoverboards: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "observed_rows")]
+    pub(super) hoverboards: ObservedRows,
     #[serde(default, deserialize_with = "rows")]
     pub(super) antiques: Vec<serde_json::Value>,
-    #[serde(default, deserialize_with = "rows")]
-    pub(super) moa_pets: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "observed_rows")]
+    pub(super) moa_pets: ObservedRows,
     #[serde(default, deserialize_with = "rows")]
     pub(super) scoops: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]

@@ -59,12 +59,16 @@ pub(super) fn checklist_upgrade_mod(item: &WfcdItem) -> bool {
                     }))))
 }
 
+fn excluded_path(path: &str) -> bool {
+    is_khora_companion(path)
+        || is_modular_weapon_part(path)
+        || super::modular::is_auxiliary_equipment_part(path)
+        || super::modular::is_modular_equipment_base(path)
+}
+
 pub(super) fn checklist_classification(item: &WfcdItem) -> Option<ChecklistClassification> {
     let path = item.unique_name.as_str();
-    if is_khora_companion(path)
-        || is_modular_weapon_part(path)
-        || item.category.eq_ignore_ascii_case("enemy")
-    {
+    if excluded_path(path) || item.category.eq_ignore_ascii_case("enemy") {
         Some(ChecklistClassification::Excluded)
     } else if (item.category.eq_ignore_ascii_case("pets")
         && item.item_type.eq_ignore_ascii_case("pet parts")
@@ -128,7 +132,7 @@ impl CatalogIndex {
         if let Some(exception) = self.zaw_checklist_exception(path) {
             return Some(exception);
         }
-        if is_khora_companion(path) || is_modular_weapon_part(path) {
+        if excluded_path(path) {
             return Some(ChecklistClassification::Excluded);
         }
         self.checklist_classifications.get(path).copied().flatten()

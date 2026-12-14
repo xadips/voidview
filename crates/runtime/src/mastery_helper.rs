@@ -215,10 +215,7 @@ fn modular_count(
     facts: &warframe_acquisition::MasteryFacts,
     path: &str,
 ) -> Option<Option<(u32, bool)>> {
-    (warframe_acquisition::canonical_zaw_strike(path).is_some()
-        || warframe_acquisition::is_kitgun_chamber(path)
-        || warframe_acquisition::is_amp_prism(path))
-    .then(|| facts.modular_weapon_count(path))
+    warframe_acquisition::is_modular_mastery_part(path).then(|| facts.modular_equipment_count(path))
 }
 
 fn estimate_parts(components: &[MissingComponent]) -> Estimate {

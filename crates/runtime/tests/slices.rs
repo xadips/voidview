@@ -225,6 +225,99 @@ fn kitguns_and_amps_show_owned_builds_without_counting_loose_parts() {
 }
 
 #[test]
+fn modular_companions_and_kdrives_use_assembled_ownership() {
+    use runtime::collection::{ChecklistOwnership, CollectionQuery};
+    const MOA: &str = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadLambeo";
+    const HOUND: &str = "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadA";
+    const DECK: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardSolarisA/HoverboardSolarisADeck";
+    const LOOSE: &str = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadOloro";
+    const AUX: &str = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetEngineArcotek";
+    const MOA_BASE: &str = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit";
+    const HOUND_BASE: &str = "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetPowerSuit";
+    const BOARD_BASE: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit";
+    let catalogue = Arc::new(CatalogIndex::from_wfcd_json(serde_json::json!([
+        {"uniqueName":MOA,"name":"Lambeo Moa","type":"Pets","category":"Pets","masterable":true},
+        {"uniqueName":HOUND,"name":"Dorma Hound","type":"Pets","category":"Pets","masterable":true},
+        {"uniqueName":DECK,"name":"Bad Baby","type":"K-Drive Component","category":"Misc","masterable":true},
+        {"uniqueName":LOOSE,"name":"Oloro Moa","type":"Pets","category":"Pets","masterable":true}
+    ]).to_string().as_bytes()).unwrap());
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "MoaPets":[{"ItemType":MOA_BASE,"ModularParts":[MOA,AUX]},
+                   {"ItemType":HOUND_BASE,"ModularParts":[HOUND]}],
+        "Hoverboards":[{"ItemType":BOARD_BASE,"ModularParts":[DECK]}],
+        "MiscItems":[{"ItemType":LOOSE,"ItemCount":5},{"ItemType":AUX,"ItemCount":2}],
+        "XPInfo":[{"ItemType":LOOSE,"XP":1000}]});
+    for complete in [true, false] {
+        let mut payload = payload.clone();
+        if !complete {
+            payload.as_object_mut().unwrap().remove("MoaPets");
+        }
+        let (inventory, facts) = InventoryJsonDecoder::with_catalog(&catalogue)
+            .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+            .unwrap();
+        let fake = FakeBackend::new()
+            .with_setup(setup(AccessMode::Full))
+            .with_catalog(catalogue.clone());
+        fake.set_game_read(InventoryRead {
+            rows: inventory
+                .entries()
+                .iter()
+                .map(CollectionRow::from)
+                .collect(),
+            facts: Some(facts),
+            ..Default::default()
+        });
+        let mut session = Session::start(fake);
+        session.run(CollectionIntent::SetQuery(CollectionQuery {
+            catalogue: true,
+            ..Default::default()
+        }));
+        session.refresh();
+        let slices = session.snapshot().slices;
+        let collection = &slices.collection;
+        let helper = runtime::mastery_helper::query(
+            &slices.mastery,
+            &catalogue,
+            None,
+            collection.mastery_helper_holdings.as_ref(),
+            None,
+        );
+        assert_eq!(
+            by_id(&collection.rows, LOOSE).checklist_ownership,
+            if complete {
+                ChecklistOwnership::Unowned
+            } else {
+                ChecklistOwnership::Unknown
+            }
+        );
+        assert_eq!(
+            helper.iter().find(|row| row.path == LOOSE).unwrap().state,
+            if complete {
+                runtime::mastery_helper::State::Missing
+            } else {
+                runtime::mastery_helper::State::Unknown
+            }
+        );
+        for path in [AUX, MOA_BASE, HOUND_BASE, BOARD_BASE] {
+            assert!(!ids(&collection.rows).contains(&path));
+        }
+        if complete {
+            for path in [MOA, HOUND, DECK] {
+                let row = by_id(&collection.rows, path);
+                assert_eq!(
+                    (row.quantity, row.checklist_ownership),
+                    (1, ChecklistOwnership::Owned)
+                );
+                assert_eq!(
+                    helper.iter().find(|row| row.path == path).unwrap().state,
+                    runtime::mastery_helper::State::ToLevel
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn assembled_zaws_show_owned_independently_of_loose_strikes_and_mastery() {
     use runtime::collection::{ChecklistOwnership, CollectionQuery};
     const BALLA: &str = "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne";

@@ -73,10 +73,8 @@ impl CollectionState {
         let verified = self.checklist_data_available();
         for row in &mut union {
             let path = row.catalog_path();
-            let modular = (warframe_acquisition::canonical_zaw_strike(path).is_some()
-                || warframe_acquisition::is_kitgun_chamber(path)
-                || warframe_acquisition::is_amp_prism(path))
-            .then(|| facts.and_then(|facts| facts.modular_weapon_count(path)));
+            let modular = warframe_acquisition::is_modular_mastery_part(path)
+                .then(|| facts.and_then(|facts| facts.modular_equipment_count(path)));
             if let Some(count) = modular {
                 row.quantity = count.map_or(0, |(quantity, _)| quantity);
             }

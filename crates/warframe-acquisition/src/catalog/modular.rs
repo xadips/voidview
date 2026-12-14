@@ -24,3 +24,62 @@ pub fn is_amp_prism(path: &str) -> bool {
             | "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartC"
     )
 }
+
+/// Mastery identities for modular companions and K-Drives.
+pub(crate) fn is_modular_companion_part(path: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadLambeo"
+            | "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadMelee"
+            | "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadOloro"
+            | "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadPara"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadA"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadB"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadC"
+    )
+}
+
+pub(crate) fn is_modular_kdrive_part(path: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardSolarisA/HoverboardSolarisADeck"
+            | "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck"
+            | "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusB/HoverboardCorpusBDeck"
+            | "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusC/HoverboardCorpusCDeck"
+            | "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardInfestedB/HoverboardInfestedBDeck"
+    )
+}
+
+/// Whether a path identifies the mastery-granting part of assembled modular equipment.
+pub fn is_modular_mastery_part(path: &str) -> bool {
+    super::canonical_zaw_strike(path).is_some()
+        || is_kitgun_chamber(path)
+        || is_amp_prism(path)
+        || is_modular_companion_part(path)
+        || is_modular_kdrive_part(path)
+}
+
+pub(super) fn is_auxiliary_equipment_part(path: &str) -> bool {
+    [
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/",
+        "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/",
+        "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
+        && !path.ends_with("Blueprint")
+        && !is_modular_companion_part(path)
+        && !is_modular_kdrive_part(path)
+}
+
+pub(crate) fn is_modular_equipment_base(path: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetPowerSuit"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetAPowerSuit"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetBPowerSuit"
+            | "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetCPowerSuit"
+            | "/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit"
+    )
+}

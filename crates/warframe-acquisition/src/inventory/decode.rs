@@ -113,6 +113,7 @@ impl InventoryJsonDecoder<'_> {
         let foundry = foundry_evidence(&raw);
         let zaw = super::modular::zaw_evidence(&raw);
         let (kitgun, amp) = super::modular::evidence(&raw);
+        let (modular_companion, modular_kdrive) = super::modular::equipment_evidence(&raw);
         let incarnon_installed = incarnon_installed(&raw);
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
@@ -230,6 +231,8 @@ impl InventoryJsonDecoder<'_> {
                 zaw: Some(zaw),
                 kitgun: Some(kitgun),
                 amp: Some(amp),
+                modular_companion: Some(modular_companion),
+                modular_kdrive: Some(modular_kdrive),
             },
             rivens,
         ))
@@ -531,10 +534,10 @@ fn installed_copies(raw: &RawInventory) -> InstalledCopies {
         &raw.space_suits,
         &raw.space_guns.rows,
         &raw.space_melee.rows,
-        &raw.hoverboards,
+        &raw.hoverboards.rows,
         &raw.operator_amps.rows,
         &raw.antiques,
-        &raw.moa_pets,
+        &raw.moa_pets.rows,
         &raw.scoops,
         &raw.horses,
         &raw.drifter_guns,

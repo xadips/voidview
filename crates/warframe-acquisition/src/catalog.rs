@@ -6,7 +6,7 @@ mod checklist;
 mod classification;
 mod companion;
 mod equipment;
-mod modular;
+pub(crate) mod modular;
 mod public_export;
 mod reward;
 mod validation;
@@ -15,7 +15,8 @@ mod zaw;
 
 pub use checklist::ChecklistClassification;
 pub use equipment::{EquipmentGroup, PrimaryWeaponSubtype};
-pub use modular::{is_amp_prism, is_kitgun_chamber};
+pub use modular::{is_amp_prism, is_kitgun_chamber, is_modular_mastery_part};
+pub(crate) use modular::{is_modular_companion_part, is_modular_kdrive_part};
 pub use zaw::canonical_zaw_strike;
 
 use classification::classify_item;

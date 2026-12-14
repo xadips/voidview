@@ -32,6 +32,10 @@ struct SnapshotRef<'a> {
     kitgun: Option<&'a FoundrySection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     amp: Option<&'a FoundrySection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modular_companion: Option<&'a FoundrySection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modular_kdrive: Option<&'a FoundrySection>,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +56,10 @@ struct Snapshot {
     kitgun: Option<FoundrySection>,
     #[serde(default)]
     amp: Option<FoundrySection>,
+    #[serde(default)]
+    modular_companion: Option<FoundrySection>,
+    #[serde(default)]
+    modular_kdrive: Option<FoundrySection>,
 }
 
 fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
@@ -124,12 +132,16 @@ impl MasteryFacts {
     pub fn encode_snapshot(&self) -> Option<Vec<u8>> {
         if !self.valid_base()
             || !valid_installed(&self.incarnon_installed)
-            || [&self.zaw, &self.kitgun, &self.amp]
-                .into_iter()
-                .flatten()
-                .any(|evidence| {
-                    !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain)
-                })
+            || [
+                &self.zaw,
+                &self.kitgun,
+                &self.amp,
+                &self.modular_companion,
+                &self.modular_kdrive,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|evidence| !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain))
         {
             return None;
         }
@@ -144,6 +156,8 @@ impl MasteryFacts {
             zaw: self.zaw.as_ref(),
             kitgun: self.kitgun.as_ref(),
             amp: self.amp.as_ref(),
+            modular_companion: self.modular_companion.as_ref(),
+            modular_kdrive: self.modular_kdrive.as_ref(),
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -166,6 +180,8 @@ impl MasteryFacts {
             zaw: None,
             kitgun: None,
             amp: None,
+            modular_companion: None,
+            modular_kdrive: None,
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -187,12 +203,15 @@ impl MasteryFacts {
                 .zaw
                 .as_ref()
                 .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
-            || [&snapshot.kitgun, &snapshot.amp]
-                .into_iter()
-                .flatten()
-                .any(|evidence| {
-                    !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain)
-                })
+            || [
+                &snapshot.kitgun,
+                &snapshot.amp,
+                &snapshot.modular_companion,
+                &snapshot.modular_kdrive,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|evidence| !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain))
             || snapshot
                 .foundry
                 .as_ref()
@@ -212,6 +231,8 @@ impl MasteryFacts {
             zaw: snapshot.zaw,
             kitgun: snapshot.kitgun,
             amp: snapshot.amp,
+            modular_companion: snapshot.modular_companion,
+            modular_kdrive: snapshot.modular_kdrive,
         })
     }
 }
@@ -250,6 +271,8 @@ mod tests {
             zaw: None,
             kitgun: None,
             amp: None,
+            modular_companion: None,
+            modular_kdrive: None,
         };
         let encoded = facts.encode_snapshot().expect("encoded");
         let restored = MasteryFacts::decode_snapshot(&encoded).expect("decoded");
@@ -292,7 +315,9 @@ mod tests {
             incarnon_installed: [WEAPON.to_owned()].into(),
             zaw: Some(section.clone()),
             kitgun: Some(section.clone()),
-            amp: Some(section),
+            amp: Some(section.clone()),
+            modular_companion: Some(section.clone()),
+            modular_kdrive: Some(section),
         };
         let base = facts.encode_legacy_snapshot().unwrap();
         let released: ReleasedSnapshot = serde_json::from_slice(&base).unwrap();

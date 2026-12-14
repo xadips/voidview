@@ -30,8 +30,9 @@ pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ChecklistClassification, ComponentKind,
     DucatTable, EquipmentGroup, PrimaryWeaponSubtype, Recipe, RecipeComponent, RewardCatalogEntry,
     canonical_zaw_strike, holding_matches_reward, is_amp_prism, is_kitgun_chamber,
-    reward_name_matches,
+    is_modular_mastery_part, reward_name_matches,
 };
+pub(crate) use catalog::{is_modular_companion_part, is_modular_kdrive_part};
 pub use catalog_cache::{
     CatalogCache, CatalogCacheError, CatalogLoad, CatalogLoadSource, RelicCatalogCache,
     RelicCatalogLoad, RelicCatalogSource, WFCD_RELICS_JSON_URL,

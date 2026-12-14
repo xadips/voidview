@@ -22,23 +22,26 @@ fn kitgun_and_amp_builds_have_independent_saved_ownership_evidence() {
     let (_, facts) = InventoryJsonDecoder::default()
         .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
         .unwrap();
-    assert_eq!(facts.modular_weapon_count(CATCHMOON), Some((1, true)));
-    assert_eq!(facts.modular_weapon_count(SPORELACER), Some((1, true)));
-    assert_eq!(facts.modular_weapon_count(RAPLAK), Some((1, true)));
-    assert_eq!(facts.modular_weapon_count(PRISMONLY), Some((0, true)));
+    assert_eq!(facts.modular_equipment_count(CATCHMOON), Some((1, true)));
+    assert_eq!(facts.modular_equipment_count(SPORELACER), Some((1, true)));
+    assert_eq!(facts.modular_equipment_count(RAPLAK), Some((1, true)));
+    assert_eq!(facts.modular_equipment_count(PRISMONLY), Some((0, true)));
     assert_eq!(facts.foundry_count("MiscItems", PRISMONLY), Some((3, true)));
     let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
-    assert_eq!(restored.modular_weapon_count(CATCHMOON), Some((1, true)));
-    assert_eq!(restored.modular_weapon_count(RAPLAK), Some((1, true)));
-    assert_eq!(MasteryFacts::default().modular_weapon_count(RAPLAK), None);
+    assert_eq!(restored.modular_equipment_count(CATCHMOON), Some((1, true)));
+    assert_eq!(restored.modular_equipment_count(RAPLAK), Some((1, true)));
+    assert_eq!(
+        MasteryFacts::default().modular_equipment_count(RAPLAK),
+        None
+    );
 
     let partial = serde_json::json!({"LastInventorySync":1, "LongGuns":[], "Pistols":[],
         "OperatorAmps":[{"ItemType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon", "ModularParts":[{"ItemType":RAPLAK}]}], "XPInfo":[]});
     let (_, facts) = InventoryJsonDecoder::default()
         .decode_with_facts(&serde_json::to_vec(&partial).unwrap())
         .unwrap();
-    assert_eq!(facts.modular_weapon_count(RAPLAK), Some((0, false)));
-    assert_eq!(facts.modular_weapon_count(CATCHMOON), Some((0, true)));
+    assert_eq!(facts.modular_equipment_count(RAPLAK), Some((0, false)));
+    assert_eq!(facts.modular_equipment_count(CATCHMOON), Some((0, true)));
 }
 
 #[test]
@@ -1453,4 +1456,47 @@ fn snapshot_quantity(snapshot: &warframe_domain::InventorySnapshot, id: &str) ->
         .find(|entry| entry.item.id.as_str() == id)
         .unwrap_or_else(|| panic!("no entry for {id}"))
         .quantity
+}
+
+#[test]
+fn modular_companions_and_kdrives_keep_independent_assembled_evidence() {
+    const MOA: &str = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadLambeo";
+    const HOUND: &str = "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadB";
+    const DECK: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck";
+    const OTHER: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusB/HoverboardCorpusBDeck";
+    let payload = serde_json::json!({"LastInventorySync":1,
+        "MoaPets":[
+          {"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[MOA]},
+          {"ItemType":"/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetBPowerSuit","ModularParts":[HOUND]}],
+        "Hoverboards":[{"ItemType":"/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit","ModularParts":[DECK]}],
+        "MiscItems":[{"ItemType":OTHER,"ItemCount":5}], "XPInfo":[{"ItemType":OTHER,"XP":900000}]
+    });
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .unwrap();
+    for path in [MOA, HOUND, DECK] {
+        assert_eq!(facts.modular_equipment_count(path), Some((1, true)));
+    }
+    assert_eq!(facts.modular_equipment_count(OTHER), Some((0, true)));
+    let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+    assert_eq!(restored.modular_equipment_count(HOUND), Some((1, true)));
+    assert_eq!(restored.modular_equipment_count(DECK), Some((1, true)));
+    let old = MasteryFacts::decode_snapshot(&facts.encode_legacy_snapshot().unwrap()).unwrap();
+    assert_eq!(old.modular_equipment_count(MOA), None);
+    assert_eq!(old.modular_equipment_count(DECK), None);
+    let partial = serde_json::json!({"LastInventorySync":1,
+        "MoaPets":[{"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[]}], "Hoverboards":[], "MiscItems":[{"ItemType":OTHER}]});
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&partial).unwrap())
+        .unwrap();
+    assert_eq!(facts.modular_equipment_count(MOA), Some((0, false)));
+    assert_eq!(facts.modular_equipment_count(DECK), Some((0, true)));
+    let mixed = serde_json::json!({"LastInventorySync":1,
+        "MoaPets":[{"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[HOUND]}],
+        "Hoverboards":[{"ItemType":"/Lotus/Types/Vehicles/Hoverboard/UnrecognizedSuit","ModularParts":[DECK]}], "MiscItems":[{"ItemType":OTHER}]});
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&mixed).unwrap())
+        .unwrap();
+    assert_eq!(facts.modular_equipment_count(HOUND), Some((0, false)));
+    assert_eq!(facts.modular_equipment_count(DECK), Some((0, false)));
 }

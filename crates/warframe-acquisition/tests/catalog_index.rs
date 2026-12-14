@@ -1255,3 +1255,32 @@ fn companion_native_precepts_are_told_from_family_wide_ones() {
     assert!(!native("Maul") && !native("Regen") && !native("Bond"));
     assert!(!native("Ambush") && !native("Plain"));
 }
+
+#[test]
+fn modular_equipment_checklist_excludes_auxiliary_parts_and_bases() {
+    use warframe_acquisition::{ChecklistClassification::Excluded, is_modular_mastery_part};
+    let catalog = CatalogIndex::default();
+    for path in [
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetLegA",
+        "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartTailC",
+        "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusAEngine",
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit",
+        "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetBPowerSuit",
+        "/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit",
+    ] {
+        assert_eq!(
+            catalog.checklist_classification(path),
+            Some(Excluded),
+            "{path}"
+        );
+    }
+    assert_eq!(catalog.checklist_classification("/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeckBlueprint"), None);
+    for path in [
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadPara",
+        "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadC",
+        "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck",
+    ] {
+        assert!(is_modular_mastery_part(path));
+        assert_eq!(catalog.checklist_classification(path), None);
+    }
+}
