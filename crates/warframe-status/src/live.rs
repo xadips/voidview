@@ -783,75 +783,6 @@ mod handshake_tests {
     }
 
     #[test]
-    fn a_signed_in_link_asks_for_the_status_it_holds() {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("test listener binds");
-        let address = listener.local_addr().expect("listener has an address");
-        let url = format!("ws://{}/", address);
-
-        let (commands, inbox) = std::sync::mpsc::channel();
-        let committed = std::sync::Arc::new(Mutex::new(None));
-
-        let server = thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("the client connects");
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .expect("socket timeout is set");
-            let mut socket = accept_socket(stream);
-            assert_eq!(
-                read_text(&mut socket),
-                Some(String::from_utf8_lossy(&sign_in_frame("test-token")).into_owned()),
-                "the client announces its credential"
-            );
-            // Accept it, and send nothing else. The earlier bug waited for a status event from
-            // the server as its go-ahead; a server that never volunteers one left the link
-            // authenticated but silent, holding a status that was never sent.
-            socket
-                .send(tungstenite::Message::Text(
-                    r#"{"route":"@wfm|cmd/auth/signIn:ok","payload":{}}"#.into(),
-                ))
-                .expect("the go-ahead is sent");
-            assert_eq!(
-                read_text(&mut socket),
-                Some(set_status_frame(Presence::Ingame)),
-                "accepted clients ask for the status they hold"
-            );
-            socket
-                .send(tungstenite::Message::Text(
-                    r#"{"route":"@wfm|event/status/set","payload":"ingame"}"#.into(),
-                ))
-                .expect("the committed status is echoed");
-            // Hold the connection the way the real server does, until the client closes it. A
-            // session that ended right after committing would be wiped by the reconnect loop.
-            let _ = socket.get_ref().set_read_timeout(None);
-            while socket.read().is_ok() {}
-        });
-
-        let client_committed = std::sync::Arc::clone(&committed);
-        let client = thread::spawn(move || {
-            run(
-                &url,
-                "test-token",
-                Presence::Ingame,
-                &inbox,
-                &client_committed,
-            )
-        });
-
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while *committed.lock().expect("committed status") != Some(Presence::Ingame) {
-            assert!(
-                Instant::now() < deadline,
-                "the asked-for status was never committed; the link never asked for it"
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
-
-        let _ = commands.send(Command::Close);
-        client.join().expect("the client thread finishes");
-        server.join().expect("the server thread finishes");
-    }
-
-    #[test]
     fn a_link_settles_on_the_status_hand_picked_after_following() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test listener binds");
         let address = listener.local_addr().expect("listener has an address");
@@ -871,6 +802,7 @@ mod handshake_tests {
                 Some(String::from_utf8_lossy(&sign_in_frame("test-token")).into_owned()),
                 "the client announces its credential"
             );
+            // Sign-in succeeds without an unsolicited status; the client must request its own.
             socket
                 .send(tungstenite::Message::Text(
                     r#"{"route":"@wfm|cmd/auth/signIn:ok","payload":{}}"#.into(),
