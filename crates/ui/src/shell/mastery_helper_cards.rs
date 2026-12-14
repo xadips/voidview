@@ -18,7 +18,6 @@ pub(super) fn same_cards(current: ModelRc<MasteryHelperCard>, next: &[MasteryHel
                 && a.details == b.details
                 && a.state == b.state
                 && a.show_state == b.show_state
-                && a.foundry_in_details == b.foundry_in_details
                 && a.action == b.action
                 && a.estimate == b.estimate
                 && a.rank_label == b.rank_label

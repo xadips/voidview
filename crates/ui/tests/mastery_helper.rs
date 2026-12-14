@@ -154,6 +154,11 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
     settle();
     assert!(ui.get_mastery_helper_open());
     assert_eq!(ui.get_mastery_helper_rows().row_count(), 25);
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "DETAILS for Paracesis")
+            .next()
+            .is_none()
+    );
     assert_eq!(
         ui.get_mastery_helper_rows().row_data(0).unwrap().name,
         "Paracesis"
@@ -339,6 +344,13 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
                 .is_none()
         );
     }
+    assert!(frame.has_recipe);
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Open Fixture Prime in Foundry")
+            .next()
+            .is_some(),
+        "recipe action is visible without expanding details"
+    );
     for scale in [1.0, 1.6] {
         let window = ui.window();
         window.dispatch_event(WindowEvent::ScaleFactorChanged {
@@ -400,6 +412,16 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         );
         save_snapshot(&image, scale);
     }
+    ui.window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+    ui.window().set_size(PhysicalSize::new(1280, 800));
+    settle();
+    let action = ElementHandle::find_by_accessible_label(ui, "Open Fixture Prime in Foundry")
+        .next()
+        .unwrap();
+    assert!(action.absolute_position().x + action.size().width <= 1280.0);
+    ui.window().set_size(PhysicalSize::new(900, 560));
+    settle();
     ElementHandle::find_by_accessible_label(ui, "SHOW PARTS for Fixture Prime")
         .next()
         .unwrap()
@@ -655,7 +677,7 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
             .next()
             .is_some()
     );
-    // From the rail, Tab reaches Back, the filter, and the named list. End/Home scroll it.
+    // From the rail, Tab reaches the collection tabs, filter, and named list.
     let window = ui.window();
     let position = slint::LogicalPosition::new(
         ui.invoke_rail_centre_x(),
@@ -669,7 +691,7 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         position,
         button: PointerEventButton::Left,
     });
-    for key in [Key::Tab; 8] {
+    for key in [Key::Tab; 9] {
         window.dispatch_event(WindowEvent::KeyPressed { text: key.into() });
         window.dispatch_event(WindowEvent::KeyReleased { text: key.into() });
     }
@@ -705,6 +727,29 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
             );
         }
     }
+    window.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::End.into(),
+    });
+    window.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::End.into(),
+    });
+    window.take_snapshot().unwrap();
+    let offset = ui.get_mastery_helper_scroll_offset();
+    assert!(offset < 0.0);
+    ElementHandle::find_by_accessible_label(ui, "PROGRESS")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    settle();
+    ElementHandle::find_by_accessible_label(ui, "MASTERY HELPER")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    settle();
+    assert!(
+        (ui.get_mastery_helper_scroll_offset() - offset).abs() < 1.0,
+        "switching tabs restores the helper scroll position"
+    );
     // A known-unowned frame is not called missing when the foundry section is absent.
     let (partial_snapshot, partial_facts) = InventoryJsonDecoder::with_catalog(&catalog)
         .decode_with_facts(

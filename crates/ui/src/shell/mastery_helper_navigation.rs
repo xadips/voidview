@@ -17,6 +17,7 @@ impl State {
         self.mastery_helper.restore_expansion(ui);
         ui.set_mastery_helper_restore_list_focus(true);
         ui.set_mastery_helper_open(true);
+        ui.set_collection_progress_open(false);
         ui.set_page(crate::view::Page::Collection.index() as i32);
         ui.invoke_page_changed(crate::view::Page::Collection.index() as i32);
     }

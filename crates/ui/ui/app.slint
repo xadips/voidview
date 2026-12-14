@@ -931,6 +931,7 @@ export component MainWindow inherits Window {
                     status: root.collection-progress-status;
                     rows: root.collection-progress-rows;
                     back => { root.collection-progress-toggle(); }
+                    open-helper => { root.mastery-helper-toggle(); }
                 }
                 if root.page < root.pages.length && root.pages[root.page].route == "collection" && root.mastery-helper-open: MasteryHelperPage {
                     rows: root.mastery-helper-rows; status: root.mastery-helper-status;
@@ -944,6 +945,7 @@ export component MainWindow inherits Window {
                     search-text <=> root.mastery-helper-search-text;
                     can-previous: root.mastery-helper-can-previous; can-next: root.mastery-helper-can-next;
                     back => { root.mastery-helper-toggle(); }
+                    open-progress => { root.collection-progress-toggle(); }
                     set-filter(value) => { root.mastery-helper-set-filter(value); }
                     set-view(value) => { root.mastery-helper-set-view(value); }
                     set-category(value) => { root.mastery-helper-set-category(value); }

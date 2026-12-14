@@ -1,0 +1,51 @@
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { Label } from "components.slint";
+
+// Destinations have a tab-like underline, distinct from bordered action buttons.
+component CollectionDestination inherits Rectangle {
+    border-radius: Tokens.corner-radius;
+    in property <string> text;
+    in property <string> description: root.text;
+    in property <bool> current: false;
+    callback clicked;
+    height: 26px;
+    min-width: label.preferred-width + 12px;
+    preferred-width: label.preferred-width + 12px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { if !root.current { root.clicked(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        enabled: !root.current;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+        area := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+    }
+    label := Label {
+        text: root.text; font-family: ReadingType.sans; font-size: ReadingType.body-size;
+        font-weight: 700;
+        tint: root.current ? Tokens.gold : Tokens.platinum;
+        width: parent.width; height: parent.height; h-align: center; v-align: center;
+    }
+    Rectangle {
+        x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
+        background: root.current || focus.has-focus ? Tokens.gold : (area.has-hover ? Tokens.rule-control : transparent);
+    }
+}
+
+
+export component CollectionTabs inherits HorizontalLayout {
+    in property <int> selected;
+    callback select(int);
+    spacing: 4px; horizontal-stretch: 0;
+    CollectionDestination { text: "Catalogue"; description: "Catalogue"; current: root.selected == 0; clicked => { root.select(0); } }
+    CollectionDestination { text: "Progress"; description: "PROGRESS"; current: root.selected == 1; clicked => { root.select(1); } }
+    CollectionDestination { text: "Mastery Helper"; description: "MASTERY HELPER"; current: root.selected == 2; clicked => { root.select(2); } }
+    Rectangle { horizontal-stretch: 1; }
+}

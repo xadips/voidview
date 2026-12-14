@@ -1,6 +1,7 @@
+import { CollectionTabs } from "collection-tabs.slint";
 import { Tokens } from "tokens.slint";
 import { ReadingType } from "reading-type.slint";
-import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { KeyboardScroll, Label } from "components.slint";
 import { CollectionProgressRow } from "data.slint";
 
 export component CollectionProgressPage inherits Rectangle {
@@ -8,15 +9,11 @@ export component CollectionProgressPage inherits Rectangle {
     in property <string> status;
     in property <[CollectionProgressRow]> rows;
     callback back();
+    callback open-helper();
 
     VerticalLayout {
-        padding: Tokens.step; spacing: Tokens.tight;
-        HorizontalLayout {
-            spacing: Tokens.tight;
-            Label { text: "Progress"; font-family: ReadingType.sans; font-size: 19px; font-weight: 700; v-align: center; }
-            Stamp { text: "BACK TO COLLECTION"; clicked => { root.back(); } }
-            Rectangle { horizontal-stretch: 1; }
-        }
+        padding: 8px; spacing: Tokens.tight;
+        CollectionTabs { selected: 1; select(index) => { if index == 0 { root.back(); } else if index == 2 { root.open-helper(); } } }
         Label { text: root.summary; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.summary; }
         Label { text: root.status; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
         VerticalLayout {

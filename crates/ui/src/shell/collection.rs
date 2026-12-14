@@ -368,7 +368,11 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
         {
-            ui.set_collection_progress_open(!ui.get_collection_progress_open());
+            let opening = !ui.get_collection_progress_open();
+            ui.set_collection_progress_open(opening);
+            if opening {
+                ui.set_mastery_helper_open(false);
+            }
             state.refresh(&ui, &[]);
         }
     });

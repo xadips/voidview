@@ -264,11 +264,13 @@ fn mastery_details(row: &Row) -> String {
 
 fn component_details(row: &Row) -> Vec<String> {
     match &row.components {
-        None => vec![match row.state {
-            ItemState::ToLevel | ItemState::OwnedUnknown => "Already owned".to_owned(),
-            ItemState::InFoundry => "Build in foundry".to_owned(),
-            _ => "Tracked market components unavailable; check Foundry requirements".to_owned(),
-        }],
+        None => match row.state {
+            ItemState::ToLevel | ItemState::OwnedUnknown => Vec::new(),
+            ItemState::InFoundry => vec!["Build in foundry".to_owned()],
+            _ => {
+                vec!["Tracked market components unavailable; check Foundry requirements".to_owned()]
+            }
+        },
         Some(components) => {
             let heading = if row.state == ItemState::Unknown || !row.foundry_complete {
                 "If needed: recipe coverage partial; resources and crafting costs are not included"
@@ -410,7 +412,6 @@ fn card(
         details: details.join("\n").into(),
         state: format!("{state}{foundry}").into(),
         show_state: row.state != ItemState::ToLevel,
-        foundry_in_details: matches!(row.state, ItemState::ToLevel | ItemState::OwnedUnknown),
         action: next_action(row, routes, projector, view).into(),
         estimate: if row.components.is_some() {
             format!("Cached estimate · {conditional}{estimate}")
@@ -855,9 +856,12 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
         {
-            ui.set_mastery_helper_open(!ui.get_mastery_helper_open());
-            state.mastery_helper.page.set(0);
-            navigation::refresh_for_user(&state, &ui);
+            let opening = !ui.get_mastery_helper_open();
+            ui.set_mastery_helper_open(opening);
+            if opening {
+                ui.set_collection_progress_open(false);
+            }
+            state.refresh(&ui, &[]);
         }
     });
     navigation::wire_filters(ui, state);

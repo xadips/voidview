@@ -25,7 +25,8 @@ fn historical_credit_is_not_reduced_to_a_reset_copys_cap() {
     let catalog = warframe_acquisition::CatalogIndex::default();
     let routes = runtime::mastery_helper::relics::query(&catalog, None, None);
     let display = card(&row, &routes, None, 0, None);
-    assert!(!display.show_state && display.foundry_in_details);
+    assert!(!display.show_state);
+    assert!(display.details.is_empty());
     assert!(display.action.contains("owned gear"));
     let text = mastery_details(&row);
     assert!(text.contains("500 Mastery remaining"));

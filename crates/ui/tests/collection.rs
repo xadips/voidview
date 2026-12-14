@@ -533,9 +533,34 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
     };
     // Open the progress view through its accessible control at the minimum window size.
     let before_progress = ui.get_collection_progress_rows().iter().collect::<Vec<_>>();
+    let tab_positions = || {
+        ["Catalogue", "PROGRESS", "MASTERY HELPER"].map(|name| {
+            let tab = find(name);
+            (tab.absolute_position().x, tab.size().width)
+        })
+    };
+    let positions = tab_positions();
     find("PROGRESS").invoke_accessible_default_action();
     settle();
     assert!(ui.get_collection_progress_open());
+    assert_eq!(find("PROGRESS").accessible_checked(), Some(true));
+    assert_eq!(tab_positions(), positions);
+    find("MASTERY HELPER").invoke_accessible_default_action();
+    settle();
+    assert!(ui.get_mastery_helper_open());
+    assert!(!ui.get_collection_progress_open());
+    assert_eq!(find("MASTERY HELPER").accessible_checked(), Some(true));
+    assert_eq!(tab_positions(), positions);
+    find("PROGRESS").invoke_accessible_default_action();
+    settle();
+    assert!(ui.get_collection_progress_open());
+    assert!(!ui.get_mastery_helper_open());
+    find("Catalogue").invoke_accessible_default_action();
+    settle();
+    assert!(!ui.get_collection_progress_open());
+    assert_eq!(find("Catalogue").accessible_checked(), Some(true));
+    find("PROGRESS").invoke_accessible_default_action();
+    settle();
     assert!(
         ui.get_collection_progress_status()
             .contains("Live inventory")
