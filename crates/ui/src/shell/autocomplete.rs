@@ -1,4 +1,5 @@
 //! Bounded, local suggestions for free-text item filters.
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -15,6 +16,8 @@ pub(super) struct Autocomplete {
     weapons: Arc<[String]>,
     orders: Arc<[runtime::market::OrderRow]>,
     listable: Arc<[runtime::market::ListableRow]>,
+    market_items: Arc<[runtime::market::MarketItemOption]>,
+    holdings: Option<Arc<[runtime::collection::CollectionRow]>>,
     order_index: Index,
     inventory_index: Index,
     items_index: Index,
@@ -89,15 +92,38 @@ impl Autocomplete {
             );
             self.orders = slices.market.orders.clone();
         }
-        if !Arc::ptr_eq(&self.listable, &slices.market.listable_details) {
+        let holdings = slices
+            .collection
+            .mastery_helper_holdings
+            .as_ref()
+            .or(slices.collection.saved_mastery_helper_holdings.as_ref())
+            .map(|h| &h.rows);
+        if !Arc::ptr_eq(&self.listable, &slices.market.listable_details)
+            || !Arc::ptr_eq(&self.market_items, &slices.market.item_options)
+            || !same(&self.holdings, holdings)
+        {
+            let known: HashSet<_> = slices
+                .market
+                .item_options
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect();
+            let held = holdings
+                .into_iter()
+                .flat_map(|rows| rows.iter())
+                .filter(|row| row.quantity > 0 && known.contains(row.name.as_str()))
+                .map(|row| row.name.clone());
             self.inventory_index = Index::new(
                 slices
                     .market
                     .listable_details
                     .iter()
-                    .map(|row| row.name.clone()),
+                    .map(|row| row.name.clone())
+                    .chain(held),
             );
             self.listable = slices.market.listable_details.clone();
+            self.market_items = slices.market.item_options.clone();
+            self.holdings = holdings.cloned();
         }
         if !Arc::ptr_eq(&self.weapons, &slices.rivens.weapons) {
             self.weapon_index = Index::new(slices.rivens.weapons.iter().cloned());
@@ -115,7 +141,7 @@ impl Autocomplete {
         ModelRc::from(Rc::new(VecModel::from(index.query(text))))
     }
 }
-fn same<T>(old: &Option<Arc<T>>, new: Option<&Arc<T>>) -> bool {
+fn same<T: ?Sized>(old: &Option<Arc<T>>, new: Option<&Arc<T>>) -> bool {
     match (old, new) {
         (None, None) => true,
         (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -166,5 +192,44 @@ mod tests {
         assert!(index.query("  ").is_empty());
         let many = Index::new((0..20).map(|i| format!("Item {i}")));
         assert_eq!(many.query("item").len(), 8);
+    }
+    #[test]
+    fn saved_owned_suggestions_follow_catalog_and_holdings_changes() {
+        let mut slices = Slices::default();
+        Arc::make_mut(&mut slices.market).item_options = vec![runtime::market::MarketItemOption {
+            item_id: "braton".into(),
+            name: "Braton Prime".into(),
+            slug: None,
+            max_rank: None,
+            subtypes: Arc::from([]),
+            per_trade: None,
+            is_set: false,
+        }]
+        .into();
+        let collection = Arc::make_mut(&mut slices.collection);
+        collection.saved_mastery_helper_holdings =
+            Some(runtime::collection::MasteryHelperHoldings {
+                rows: vec![
+                    runtime::collection::CollectionRow {
+                        name: "Braton Prime".into(),
+                        quantity: 1,
+                        ..Default::default()
+                    },
+                    runtime::collection::CollectionRow {
+                        name: "Untradable".into(),
+                        quantity: 1,
+                        ..Default::default()
+                    },
+                ]
+                .into(),
+                facts: Arc::default(),
+            });
+        let mut index = Autocomplete::default();
+        index.refresh(&slices);
+        assert_eq!(index.inventory_index.query("braton")[0], "Braton Prime");
+        assert!(index.inventory_index.query("untradable").is_empty());
+        Arc::make_mut(&mut slices.collection).saved_mastery_helper_holdings = None;
+        index.refresh(&slices);
+        assert!(index.inventory_index.query("braton").is_empty());
     }
 }
