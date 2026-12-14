@@ -297,16 +297,7 @@ fn wire_foundry_status(ui: &MainWindow, state: &Rc<State>) {
     });
 }
 
-pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
-    let weak = Rc::downgrade(state);
-    ui.on_collection_progress_toggle(move || {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            ui.set_collection_progress_open(!ui.get_collection_progress_open());
-            state.refresh(&ui, &[]);
-        }
-    });
+fn wire_filters(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.on_collection_search(move |text| {
         if let Some(state) = weak.upgrade() {
@@ -369,6 +360,19 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             });
         }
     });
+}
+
+pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.on_collection_progress_toggle(move || {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            ui.set_collection_progress_open(!ui.get_collection_progress_open());
+            state.refresh(&ui, &[]);
+        }
+    });
+    wire_filters(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_collection_mastery_action_clicked(move |action| {
         if let Some(state) = weak.upgrade() {
