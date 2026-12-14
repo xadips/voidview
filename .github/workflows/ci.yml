@@ -427,6 +427,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # These Ubuntu jobs build the same xtask dependencies as the planner.
+      - &xtask-cache
+        name: Restore planning dependencies
+        if: ${{ inputs.base && !inputs.ocr_replay && !inputs.release_version }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: scope
+          save-if: 'false'
       - name: Test affected scope and release baselines
         if: >-
           fromJSON(needs.scope.outputs.check_scope).mode == 'full' ||
@@ -459,5 +467,6 @@ jobs:
           tar -xzf "${archive}" gitleaks
       - name: Scan history
         run: ./gitleaks git --redact --verbose --exit-code 1
+      - *xtask-cache
       - name: Test pre-push routing and secret scanning
         run: PATH="$PATH:$PWD" cargo xtask ci hook
