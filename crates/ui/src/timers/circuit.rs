@@ -179,15 +179,23 @@ pub(super) fn traders(state: Option<&Worldstate>, now: i64, sections: &mut Vec<S
         }
     }
     if let Some(offer) = cycles::steel_path_offer(now) {
+        let price = format!("{} Steel Essence", offer.steel_essence);
         let remaining = duration(cycles::next_weekly_reset(now) - now);
+        let reset = format!("Resets in {remaining} · rotation estimate");
         rows.push(stat(
             "TESHIN",
-            format!(
-                "{} · {} Steel Essence · resets in {remaining} · rotation estimate",
-                offer.item, offer.steel_essence
-            ),
+            format!("{} · {price} · {reset}", offer.item),
             Tone::Plain,
         ));
+        let mut section = dashboard_section("TRADERS", rows);
+        section.teshin_price = price.into();
+        section.teshin_reset = reset.into();
+        section.teshin_art = model(vec![crate::CircuitReward {
+            name: offer.item.into(),
+            ..Default::default()
+        }]);
+        sections.push(section);
+    } else {
+        push_section(sections, "TRADERS", rows);
     }
-    push_section(sections, "TRADERS", rows);
 }

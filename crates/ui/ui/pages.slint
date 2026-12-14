@@ -73,7 +73,27 @@ component DashboardSection inherits Rectangle {
                 property <int> serial: root.reveal-serial;
                 changed serial => { if self.serial > 0 && i == root.reveal-row { root.reveal(self.absolute-position.y); } }
                 background: Tokens.raised;
-                if row.clock == "": HorizontalLayout {
+                property <bool> teshin: root.section.title == "TRADERS" && row.label == "TESHIN" && root.section.teshin-art.length > 0;
+                if row.clock == "" && self.teshin: Rectangle {
+                    accessible-role: text;
+                    accessible-label: row.label + ": " + row.value;
+                    HorizontalLayout {
+                        padding: 6px; spacing: Tokens.tight;
+                        Rectangle {
+                            width: 72px; height: 72px; background: Tokens.raised;
+                            border-radius: Tokens.corner-radius; border-width: 1px; border-color: Tokens.rule-bright;
+                            if root.section.teshin-art[0].has-image: Image { source: root.section.teshin-art[0].image; width: 100%; height: 100%; image-fit: contain; }
+                            if !root.section.teshin-art[0].has-image: Label { text: "◇"; tint: Tokens.platinum-dim; h-align: center; v-align: center; }
+                        }
+                        VerticalLayout {
+                            spacing: 2px; horizontal-stretch: 1; min-width: 0px;
+                            Label { text: "TESHIN · " + root.section.teshin-art[0].name; font-weight: 700; tint: Tokens.platinum; wrap: true; }
+                            Label { text: root.section.teshin-price; tint: Tokens.platinum-dim; wrap: true; }
+                            Label { text: root.section.teshin-reset; tint: Tokens.platinum-dim; wrap: true; }
+                        }
+                    }
+                }
+                if row.clock == "" && !self.teshin: HorizontalLayout {
                     padding: 6px; spacing: Tokens.tight;
                     Label { text: row.label; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 13px; font-weight: 700; tint: Tokens.platinum; width: 110px; wrap: true; }
                     Label { text: row.value; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 14px; horizontal-stretch: 1; tint: Tokens.tone(row.tone); wrap: true; }

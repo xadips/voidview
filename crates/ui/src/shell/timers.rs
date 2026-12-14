@@ -13,8 +13,22 @@ use view::Page;
 pub(super) struct CircuitArtwork {
     catalogue: Option<Weak<CatalogIndex>>,
     rewards: Vec<SharedString>,
+    offer: Option<SharedString>,
     urls: HashMap<String, String>,
     images: HashMap<String, Image>,
+}
+
+fn offer_image(name: &str) -> Option<&'static str> {
+    match name {
+        "Zaw Riven Mod" | "Rifle Riven Mod" | "Shotgun Riven Mod" | "Kitgun Riven Mod" => {
+            Some("OmegaMod.png")
+        }
+        "Umbra Forma Blueprint" => Some("FormaUmbra.png"),
+        "50,000 Kuva" => Some("Kuva.png"),
+        "30,000 Endo" => Some("EndoIconRenderLarge.png"),
+        "3 Forma" => Some("GenericComponent.png"),
+        _ => None,
+    }
 }
 
 impl CircuitArtwork {
@@ -22,18 +36,20 @@ impl CircuitArtwork {
         &mut self,
         catalogue: Option<&Arc<CatalogIndex>>,
         rewards: Vec<SharedString>,
+        offer: Option<SharedString>,
     ) -> bool {
         let same_catalogue = match (self.catalogue.as_ref(), catalogue) {
             (Some(current), Some(next)) => current.ptr_eq(&Arc::downgrade(next)),
             (None, None) => true,
             _ => false,
         };
-        if same_catalogue && self.rewards == rewards {
+        if same_catalogue && self.rewards == rewards && self.offer == offer {
             return false;
         }
         self.catalogue = catalogue.map(Arc::downgrade);
         self.rewards = rewards;
-        let urls: HashMap<_, _> = catalogue
+        self.offer = offer;
+        let mut urls: HashMap<_, _> = catalogue
             .into_iter()
             .flat_map(|catalogue| catalogue.classified_items())
             .filter(|(_, item)| {
@@ -46,6 +62,11 @@ impl CircuitArtwork {
                     .map(|image| (item.name().to_owned(), crate::present::artwork_url(image)))
             })
             .collect();
+        if let Some(offer) = self.offer.as_ref()
+            && let Some(image) = offer_image(offer)
+        {
+            urls.insert(offer.to_string(), crate::present::artwork_url(image));
+        }
         let changed = self.urls != urls;
         self.images
             .retain(|url, _| urls.values().any(|wanted| wanted == url));
@@ -59,28 +80,38 @@ impl CircuitArtwork {
         catalogue: Option<&Arc<CatalogIndex>>,
         collection: &mut crate::collection::CollectionView,
     ) -> bool {
-        let Some(section) = data
+        let circuit = data
             .sections
             .iter()
-            .find(|section| section.title == "CIRCUIT")
-        else {
-            collection.set_relic_wanted(Default::default());
-            self.update(catalogue, Vec::new());
-            return false;
-        };
-        let changed = self.update(
-            catalogue,
-            section
-                .circuit_normal
-                .iter()
-                .chain(section.circuit_steel.iter())
-                .map(|reward| reward.name)
-                .collect(),
-        );
+            .find(|section| section.title == "CIRCUIT");
+        let traders = data
+            .sections
+            .iter()
+            .find(|section| section.title == "TRADERS");
+        let rewards = circuit
+            .as_ref()
+            .map(|section| {
+                section
+                    .circuit_normal
+                    .iter()
+                    .chain(section.circuit_steel.iter())
+                    .map(|reward| reward.name)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let offer = traders
+            .as_ref()
+            .and_then(|section| section.teshin_art.row_data(0))
+            .map(|reward| reward.name);
+        let changed = self.update(catalogue, rewards, offer);
         collection.set_relic_wanted(self.urls.values().cloned().collect());
         let now = Instant::now();
         let mut outstanding = false;
-        for model in [&section.circuit_normal, &section.circuit_steel] {
+        let models = circuit
+            .iter()
+            .flat_map(|section| [&section.circuit_normal, &section.circuit_steel])
+            .chain(traders.iter().map(|section| &section.teshin_art));
+        for model in models {
             for (index, mut reward) in model.iter().enumerate() {
                 if reward.has_image && !changed {
                     continue;
@@ -100,7 +131,7 @@ impl CircuitArtwork {
                     .or_else(|| collection.poll_relic_art(&url));
                 if let Some(image) = image {
                     // Retain the current rotation across navigation even if the shared LRU is busy.
-                    if self.images.len() < 8 {
+                    if self.images.len() < 9 {
                         self.images.insert(url, image.clone());
                     }
                     reward.image = image;
@@ -199,6 +230,69 @@ mod tests {
             }])),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn all_teshin_offers_have_artwork() {
+        let anchor = 1_796_601_600_000;
+        let week = 7 * 24 * 60 * 60 * 1000;
+        for offset in 0..8 {
+            let offer = runtime::worldstate::data::cycles::steel_path_offer(anchor + offset * week)
+                .unwrap();
+            assert!(offer_image(offer.item).is_some(), "{}", offer.item);
+        }
+    }
+
+    #[test]
+    fn standalone_teshin_art_loads_and_rotates() {
+        set_headless_platform(false);
+        let fake = Arc::new(FakeBackend::new());
+        let shell = Shell::new(
+            Runtime::start(fake.backends()).unwrap(),
+            ShellOptions::default(),
+        )
+        .unwrap();
+        let slot = Slot::default();
+        shell.set_test_loader(Box::new(Held(slot.clone())));
+        let page = |name: &str| PageData {
+            sections: ModelRc::new(VecModel::from(vec![SectionData {
+                title: "TRADERS".into(),
+                teshin_art: ModelRc::new(VecModel::from(vec![CircuitReward {
+                    name: name.into(),
+                    ..Default::default()
+                }])),
+                ..Default::default()
+            }])),
+            ..Default::default()
+        };
+        let first = page("30,000 Endo");
+        assert!(shell.state.circuit_art(&first));
+        *slot.borrow_mut() = Some(pixel([12, 34, 56, 255]));
+        shell.state.circuit_art(&first);
+        assert!(
+            first
+                .sections
+                .row_data(0)
+                .unwrap()
+                .teshin_art
+                .row_data(0)
+                .unwrap()
+                .has_image
+        );
+        let next = page("50,000 Kuva");
+        assert!(shell.state.circuit_art(&next));
+        assert!(
+            !next
+                .sections
+                .row_data(0)
+                .unwrap()
+                .teshin_art
+                .row_data(0)
+                .unwrap()
+                .has_image
+        );
+        assert_eq!(shell.state.circuit_artwork.borrow().urls.len(), 1);
+        assert!(shell.state.circuit_artwork.borrow().urls["50,000 Kuva"].contains("Kuva.png"));
     }
 
     #[test]
