@@ -171,6 +171,10 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
             );
         }
     }
+    // The synthetic rows below must survive the scale event's normal runtime refresh.
+    let scale = Rc::new(Cell::new(0.0));
+    let observed_scale = scale.clone();
+    ui.on_scale_changed(move |value| observed_scale.set(value));
     let fixtures = [
         (
             "Inventory",
@@ -427,6 +431,7 @@ fn freshness_control_opens_on_hover_and_supports_pinning() {
         ),
     );
     assert!(ui.get_freshness_open());
+    assert!((scale.get() - 1.6_f32).abs() < f32::EPSILON);
     capture(&shell, "freshness-open-1.6.png");
     let panel = ElementHandle::find_by_accessible_label(ui, "Data freshness details")
         .next()
