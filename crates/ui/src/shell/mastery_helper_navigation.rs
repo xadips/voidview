@@ -23,56 +23,23 @@ impl State {
 }
 
 pub(super) fn wire_filters(ui: &MainWindow, state: &Rc<State>) {
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_set_filter(move |filter| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.mastery_helper.filter.set(filter.clamp(0, 4));
-            state.mastery_helper.page.set(0);
-            refresh_for_user(&state, &ui);
+    let selection = |field: fn(&State) -> &std::cell::Cell<i32>, max| {
+        let weak = Rc::downgrade(state);
+        move |value: i32| {
+            if let Some(state) = weak.upgrade()
+                && let Some(ui) = state.ui.upgrade()
+            {
+                field(&state).set(value.clamp(0, max));
+                state.mastery_helper.page.set(0);
+                refresh_for_user(&state, &ui);
+            }
         }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_set_view(move |value| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.mastery_helper.view.set(value.clamp(0, 2));
-            state.mastery_helper.page.set(0);
-            refresh_for_user(&state, &ui);
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_set_category(move |value| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.mastery_helper.category.set(value.clamp(0, 4));
-            state.mastery_helper.page.set(0);
-            refresh_for_user(&state, &ui);
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_set_progress(move |value| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.mastery_helper.progress.set(value.clamp(0, 3));
-            state.mastery_helper.page.set(0);
-            refresh_for_user(&state, &ui);
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.on_mastery_helper_set_sort(move |value| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            state.mastery_helper.sort.set(value.clamp(0, 3));
-            state.mastery_helper.page.set(0);
-            refresh_for_user(&state, &ui);
-        }
-    });
+    };
+    ui.on_mastery_helper_set_filter(selection(|state| &state.mastery_helper.filter, 4));
+    ui.on_mastery_helper_set_view(selection(|state| &state.mastery_helper.view, 2));
+    ui.on_mastery_helper_set_category(selection(|state| &state.mastery_helper.category, 4));
+    ui.on_mastery_helper_set_progress(selection(|state| &state.mastery_helper.progress, 3));
+    ui.on_mastery_helper_set_sort(selection(|state| &state.mastery_helper.sort, 3));
     let weak = Rc::downgrade(state);
     ui.on_mastery_helper_search(move |value| {
         if let Some(state) = weak.upgrade()
