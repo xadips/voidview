@@ -118,6 +118,7 @@ export component ArbitrationsPage inherits Rectangle {
     in property <string> status;
     in property <bool> schedule-available;
     in property <string> search-hint;
+    in property <string> jump-hint;
     in property <string> current;
     in property <string> current-tier;
     in property <string> next-rotation;
@@ -140,20 +141,21 @@ export component ArbitrationsPage inherits Rectangle {
     in property <bool> past-next;
     in-out property <string> search-text;
     property <bool> filters-open: false;
+    property <string> jump-text;
     pure function selected(bit: int) -> bool {
         mod(floor(root.tier / bit), 2) == 1
-    }
-    pure function selected-label() -> string {
-        root.tier == 0 ? "All tiers" :
-            (root.selected(1) ? "S " : "") + (root.selected(2) ? "A " : "")
-            + (root.selected(4) ? "B " : "") + (root.selected(8) ? "C " : "")
-            + (root.selected(16) ? "D " : "") + (root.selected(32) ? "Unrated" : "")
     }
     property <bool> sources-open: false;
     property <bool> history-open: false;
     property <int> scroll-revision;
     callback set-tier(int);
     callback search(string);
+    callback jump(string) -> int;
+    function jump-to-date() {
+        let destination = root.jump(root.jump-text);
+        if destination == 2 { root.history-open = true; }
+        if destination > 0 { root.scroll-revision += 1; }
+    }
     callback change-upcoming(int);
     callback change-past(int);
 
@@ -162,7 +164,22 @@ export component ArbitrationsPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.tight;
             Label { text: "ARBITRATIONS"; font-family: ReadingType.sans; font-size: ReadingType.label-size; font-weight: 700; horizontal-stretch: 1; v-align: center; }
+            for label[i] in ["S", "A", "B", "C", "D", "Unrated"]: HorizontalLayout {
+                if root.selected([1, 2, 4, 8, 16, 32][i]): Stamp {
+                    text: label + " ×";
+                    min-width: label == "Unrated" ? 78px : 44px;
+                    preferred-width: label == "Unrated" ? 78px : 44px;
+                    accessible-label: "Remove Arbitration tier " + label;
+                    clicked => { root.set-tier(i + 1); }
+                }
+            }
             Stamp { text: root.filters-open ? "FILTERS ▲" : "FILTERS ▼"; clicked => { root.filters-open = !root.filters-open; } }
+            Stamp {
+                text: root.history-open ? "RECENT HISTORY ▲" : "RECENT HISTORY ▼";
+                accessible-label: root.history-open ? "Hide recent Arbitration history" : "Show recent Arbitration history";
+                accessible-expanded: root.history-open;
+                clicked => { root.history-open = !root.history-open; }
+            }
         }
         Rectangle {
             background: Tokens.raised; border-radius: Tokens.corner-radius;
@@ -214,9 +231,9 @@ export component ArbitrationsPage inherits Rectangle {
                         checked: root.selected([1, 2, 4, 8, 16, 32][i]);
                         toggled => { root.set-tier(i + 1); }
                     }
-                    Stamp { text: "CLEAR"; accessible-label: "Clear Arbitration tier filters"; clicked => { root.set-tier(0); } }
+                    Stamp { text: "CLEAR"; min-width: 72px; preferred-width: 72px; accessible-label: "Clear Arbitration tier filters"; clicked => { root.set-tier(0); } }
+                    Stamp { text: "DONE"; min-width: 72px; preferred-width: 72px; accessible-label: "Apply Arbitration tier filters"; clicked => { root.filters-open = false; } }
                 }
-                Label { text: root.tier == 0 ? "All tiers" : "Selected tiers apply to upcoming and past rotations"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; }
             }
         }
         if root.tier != 0 && !root.tier-known: Label {
@@ -248,9 +265,28 @@ export component ArbitrationsPage inherits Rectangle {
                 accessible-label: "Clear Arbitration search";
                 clicked => { root.search(""); root.scroll-revision += 1; }
             }
+            LineEdit {
+                min-width: 140px; preferred-width: 175px;
+                text <=> root.jump-text;
+                placeholder-text: "YYYY-MM-DD UTC";
+                accessible-label: "Arbitration date to jump to (UTC)";
+                font-family: ReadingType.sans;
+                font-size: ReadingType.body-size;
+                accepted => {
+                    root.jump-to-date();
+                }
+            }
+            Stamp {
+                text: "JUMP";
+                accessible-label: "Jump to Arbitration date";
+                enabled: root.schedule-available;
+                clicked => {
+                    root.jump-to-date();
+                }
+            }
         }
-        Label {
-            text: root.search-hint != "" ? root.search-hint : "Searches the full published schedule. Enter a node or mission, or a UTC date and hour such as 2026-12-15 18:00 UTC.";
+        if root.search-hint != "" || root.jump-hint != "": Label {
+            text: root.search-hint != "" ? root.search-hint : root.jump-hint;
             font-family: ReadingType.sans; font-size: ReadingType.detail-size;
             tint: Tokens.platinum-dim; wrap: true;
             accessible-role: text; accessible-label: self.text;
@@ -264,13 +300,7 @@ export component ArbitrationsPage inherits Rectangle {
                 tint: Tokens.platinum-dim; v-align: center; horizontal-stretch: 1;
                 accessible-role: text; accessible-label: self.text;
             }
-            Stamp {
-                text: root.history-open ? "RECENT HISTORY ▲" : "RECENT HISTORY ▼";
-                accessible-label: root.history-open ? "Hide recent Arbitration history" : "Show recent Arbitration history";
-                accessible-expanded: root.history-open;
-                clicked => { root.history-open = !root.history-open; }
-            }
-            Label { text: root.selected-label(); font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; h-align: right; }
+            if root.tier == 0: Label { text: "All tiers"; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; v-align: center; h-align: right; }
         }
         if root.sources-open: Label { text: root.status; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.status; }
         KeyboardScroll {

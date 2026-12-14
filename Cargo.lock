@@ -6921,6 +6921,7 @@ dependencies = [
  "atomicwrites",
  "backends",
  "build-info",
+ "chrono",
  "clap",
  "flate2",
  "hashlink",

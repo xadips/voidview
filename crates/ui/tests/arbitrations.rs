@@ -200,8 +200,14 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     a.invoke_accessible_default_action();
     assert_eq!(s.accessible_checked(), Some(true));
     assert_eq!(a.accessible_checked(), Some(true));
+    click(ui, "Apply Arbitration tier filters");
+    let chip = ElementHandle::find_by_accessible_label(ui, "Remove Arbitration tier S")
+        .next()
+        .unwrap();
+    chip.invoke_accessible_default_action();
+    assert_eq!(ui.get_arbitrations_tier(), 2);
+    ui.invoke_arbitrations_set_tier(1);
     ui.invoke_arbitrations_set_tier(0);
-    click(ui, "FILTERS ▲");
     ui.invoke_arbitrations_set_tier(1);
     assert!(ui.get_arbitrations_current().contains("UnknownA"));
     assert_eq!(ui.get_arbitrations_upcoming().row_count(), 0);
@@ -267,6 +273,17 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     let mission = ui.get_arbitrations_upcoming().row_data(0).unwrap();
     assert!(mission.node.contains("Aphrodite (Venus)"));
     assert!(mission.node.contains("Mobile Defense"));
+    let target = ui.get_arbitrations_upcoming().row_data(7).unwrap();
+    let utc_target = target.time.split(" · ").next().unwrap();
+    assert_eq!(ui.invoke_arbitrations_jump(utc_target.into()), 1);
+    assert_eq!(
+        ui.get_arbitrations_upcoming().row_data(0).unwrap().identity,
+        target.identity
+    );
+    assert_eq!(ui.get_arbitrations_search_text(), "mobile defense");
+    assert!(ui.get_arbitrations_jump_hint().contains("upcoming"));
+    ui.invoke_arbitrations_change_upcoming(-1);
+    assert!(ui.get_arbitrations_jump_hint().is_empty());
     let exact_time = mission.time.to_string();
     ui.invoke_arbitrations_search(exact_time.as_str().into());
     assert_eq!(ui.get_arbitrations_upcoming().row_count(), 1);
@@ -294,6 +311,22 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
     assert_eq!(ui.get_arbitrations_upcoming().row_count(), 8);
 
     let past_time = ui.get_arbitrations_past().row_data(0).unwrap().time;
+    let past_utc = past_time.split(" · ").next().unwrap();
+    click(ui, "Arbitration date to jump to (UTC)");
+    for character in past_utc.chars() {
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: character.to_string().into(),
+            });
+    }
+    click(ui, "Jump to Arbitration date");
+    assert!(ui.get_arbitrations_jump_hint().contains("past"));
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "Hide recent Arbitration history")
+            .next()
+            .is_some()
+    );
+    click(ui, "Hide recent Arbitration history");
     click(ui, "Find Arbitration by node, mission or UTC date/time");
     for character in past_time.chars() {
         ui.window()
@@ -352,6 +385,19 @@ fn navigation_reloads_changed_data_and_filters_keep_current_visible() {
         .dispatch_event(slint::platform::WindowEvent::Resized {
             size: slint::LogicalSize::new(900.0, 560.0),
         });
+    ui.invoke_arbitrations_set_tier(0);
+    for tier in 1..=6 {
+        ui.invoke_arbitrations_set_tier(tier);
+    }
+    for tier in ["S", "A", "B", "C", "D", "Unrated"] {
+        let chip =
+            ElementHandle::find_by_accessible_label(ui, &format!("Remove Arbitration tier {tier}"))
+                .next()
+                .unwrap();
+        assert!(chip.absolute_position().x + chip.size().width <= 900.0);
+    }
+    save(ui, "arbitrations-all-tier-filters");
+    ui.invoke_arbitrations_set_tier(0);
     // Synthetic current and scheduled rows exercise the rendered badge and accessibility.
     click(ui, "Show recent Arbitration history");
     ui.set_arbitrations_upcoming(ModelRc::new(VecModel::from(vec![

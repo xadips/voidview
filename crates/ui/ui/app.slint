@@ -162,6 +162,7 @@ export component MainWindow inherits Window {
     in property <bool> arbitrations-schedule-available;
     in-out property <string> arbitrations-search-text;
     in property <string> arbitrations-search-hint;
+    in property <string> arbitrations-jump-hint;
     in-out property <bool> rounded-corners <=> Tokens.rounded-corners;
     in property <string> setup-corners-result;
     callback rounded-corners-selected(bool);
@@ -186,6 +187,7 @@ export component MainWindow inherits Window {
     in property <bool> arbitrations-past-next;
     callback arbitrations-back();
     callback arbitrations-search(string);
+    callback arbitrations-jump(string) -> int;
     callback arbitrations-set-tier(int);
     callback arbitrations-change-upcoming(int);
     callback arbitrations-change-past(int);
@@ -866,6 +868,7 @@ export component MainWindow inherits Window {
                     if root.arbitrations-open: ArbitrationsPage {
                         vertical-stretch: 1;
                         status: root.arbitrations-status; schedule-available: root.arbitrations-schedule-available; search-text <=> root.arbitrations-search-text; search-hint: root.arbitrations-search-hint;
+                        jump-hint: root.arbitrations-jump-hint;
                         current: root.arbitrations-current; current-tier: root.arbitrations-current-tier; countdown: root.arbitrations-countdown;
                         next-rotation: root.arbitrations-next; next-tier: root.arbitrations-next-tier;
                         reminders: root.arbitration-reminders; reminder-available: root.reminder-available;
@@ -877,6 +880,7 @@ export component MainWindow inherits Window {
                         upcoming-previous: root.arbitrations-upcoming-previous; upcoming-next: root.arbitrations-upcoming-next;
                         past-previous: root.arbitrations-past-previous; past-next: root.arbitrations-past-next;
                         search(value) => { root.arbitrations-search(value); }
+                        jump(value) => { return root.arbitrations-jump(value); }
                         set-tier(index) => { root.arbitrations-set-tier(index); }
                         change-upcoming(delta) => { root.arbitrations-change-upcoming(delta); }
                         change-past(delta) => { root.arbitrations-change-past(delta); }

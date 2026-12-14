@@ -12,10 +12,11 @@ const PAGE_SIZE: usize = 8;
 #[derive(Default)]
 pub(super) struct ArbitrationView {
     tier: i32,
-    upcoming_page: usize,
-    past_page: usize,
+    upcoming_offset: usize,
+    past_offset: usize,
     search: String,
     hour: Option<i64>,
+    jump_hint: String,
 }
 
 fn utc(timestamp: i64) -> String {
@@ -25,6 +26,28 @@ fn utc(timestamp: i64) -> String {
         warframe_acquisition::civil_date(timestamp),
         (timestamp / 3600) % 24
     )
+}
+
+fn display_time(timestamp: i64) -> String {
+    chrono::DateTime::from_timestamp(timestamp, 0).map_or_else(
+        || utc(timestamp),
+        |at| {
+            let local = at.with_timezone(&chrono::Local).fixed_offset();
+            format_times(at, local)
+        },
+    )
+}
+
+fn format_times(
+    at: chrono::DateTime<chrono::Utc>,
+    local: chrono::DateTime<chrono::FixedOffset>,
+) -> String {
+    let format = if local.date_naive() == at.date_naive() {
+        "%H:%M local"
+    } else {
+        "%Y-%m-%d %H:%M local"
+    };
+    format!("{} · {}", utc(at.timestamp()), local.format(format))
 }
 
 pub(super) fn next_rotation(
@@ -49,7 +72,11 @@ fn tier_for<'a>(tiers: Option<&'a Tiers>, node: &str) -> &'a str {
 }
 
 fn row(rotation: &Rotation) -> String {
-    format!("{} · {}", utc(rotation.start), node_label(&rotation.node))
+    format!(
+        "{} · {}",
+        display_time(rotation.start),
+        node_label(&rotation.node)
+    )
 }
 
 fn matches_filter(rotation: &Rotation, tiers: Option<&Tiers>, filter: i32) -> bool {
@@ -101,7 +128,8 @@ fn search_filter<'a>(
         return (ScheduleSearch::All, String::new());
     }
     if looks_like_utc_date(query) {
-        return match parse_utc_date(query) {
+        let utc_query = query.split_once(" UTC · ").map_or(query, |(date, _)| date);
+        return match parse_utc_date(utc_query) {
             Ok(filter) => (filter, String::new()),
             Err(hint) => (ScheduleSearch::NoMatches, hint),
         };
@@ -206,14 +234,14 @@ fn page(
     tiers: Option<&Tiers>,
 ) -> (ModelRc<ArbitrationRow>, String, bool, bool) {
     let pages = rows.len().div_ceil(PAGE_SIZE).max(1);
-    *page = (*page).min(pages - 1);
+    *page = (*page).min(rows.len().saturating_sub(1));
     let items: Vec<ArbitrationRow> = rows
         .iter()
-        .skip(*page * PAGE_SIZE)
+        .skip(*page)
         .take(PAGE_SIZE)
         .map(|rotation| ArbitrationRow {
             identity: rotation_identity(rotation).into(),
-            time: utc(rotation.start).into(),
+            time: display_time(rotation.start).into(),
             node: node_label(&rotation.node).into(),
             tier: tier_for(tiers, &rotation.node).into(),
         })
@@ -221,19 +249,61 @@ fn page(
     let label = if rows.is_empty() {
         "0 rotations · page 1 of 1".to_owned()
     } else {
-        let first = *page * PAGE_SIZE + 1;
+        let first = *page + 1;
         let last = (first + PAGE_SIZE - 1).min(rows.len());
-        format!(
-            "{first}–{last} of {} · page {} of {pages}",
-            rows.len(),
-            *page + 1
-        )
+        let range = format!("{first}–{last} of {}", rows.len());
+        if (*page).is_multiple_of(PAGE_SIZE) {
+            format!("{range} · page {} of {pages}", *page / PAGE_SIZE + 1)
+        } else {
+            range
+        }
     };
     (
         ModelRc::new(VecModel::from(items)),
         label,
         *page > 0,
-        *page + 1 < pages,
+        *page + PAGE_SIZE < rows.len(),
+    )
+}
+
+fn jump_to(
+    query: &str,
+    schedule: &runtime::arbitrations::Schedule,
+    upcoming: &[&Rotation],
+    past: &[&Rotation],
+    now: i64,
+    upcoming_page: &mut usize,
+    past_page: &mut usize,
+) -> (String, i32) {
+    let filter = match parse_utc_date(query.trim()) {
+        Ok(filter) => filter,
+        Err(error) => return (error, 0),
+    };
+    let (start, end) = match filter {
+        ScheduleSearch::UtcDay { start, end } => (start, end),
+        ScheduleSearch::UtcHour(start) => (start, start + HOUR),
+        _ => unreachable!(),
+    };
+    if end <= schedule.start() || start >= schedule.end() {
+        return ("Date is outside the published schedule coverage.".into(), 0);
+    }
+    if let Some(index) = upcoming
+        .iter()
+        .position(|rotation| filter.matches(rotation))
+    {
+        *upcoming_page = index;
+        return ("Showing a matching upcoming rotation.".into(), 1);
+    }
+    if let Some(index) = past.iter().position(|rotation| filter.matches(rotation)) {
+        *past_page = index;
+        return ("Showing a matching past rotation.".into(), 2);
+    }
+    if start <= now && now < end {
+        return ("The current rotation is shown above.".into(), 3);
+    }
+    (
+        "No rotation at this date matches the current search and tier filters.".into(),
+        0,
     )
 }
 
@@ -285,6 +355,16 @@ fn schedule_status(slice: &ArbitrationSlice, schedule: &runtime::arbitrations::S
 
 impl State {
     pub(super) fn refresh_arbitrations(&self, ui: &MainWindow, slice: &ArbitrationSlice, now: i64) {
+        self.refresh_arbitrations_with_jump(ui, slice, now, None);
+    }
+
+    fn refresh_arbitrations_with_jump(
+        &self,
+        ui: &MainWindow,
+        slice: &ArbitrationSlice,
+        now: i64,
+        jump: Option<&str>,
+    ) -> i32 {
         let mut view = self.arbitrations.borrow_mut();
         view.hour = Some(now.div_euclid(HOUR));
         ui.set_arbitrations_tier(view.tier);
@@ -293,6 +373,14 @@ impl State {
         let Some(schedule) = &slice.schedule else {
             ui.set_arbitrations_schedule_available(false);
             ui.set_arbitrations_search_hint("".into());
+            ui.set_arbitrations_jump_hint(
+                if jump.is_some() {
+                    "Schedule unavailable."
+                } else {
+                    ""
+                }
+                .into(),
+            );
             ui.set_arbitrations_status(format!("Schedule unavailable. {} Sources: browse.wf and Arbitration Goons (arbi.guide).", slice.schedule_error.as_deref().unwrap_or("Public source unavailable or still loading.")).into());
             ui.set_arbitrations_current("No schedule available".into());
             ui.set_arbitrations_current_tier("".into());
@@ -308,12 +396,12 @@ impl State {
             ui.set_arbitrations_upcoming_next(false);
             ui.set_arbitrations_past_previous(false);
             ui.set_arbitrations_past_next(false);
-            return;
+            return 0;
         };
         ui.set_arbitrations_schedule_available(true);
         let tiers = slice.tiers.as_deref();
         let (search, search_hint) = search_filter(&view.search, schedule);
-        ui.set_arbitrations_search_hint(search_hint.into());
+
         ui.set_arbitrations_status(schedule_status(slice, schedule).into());
         let current = schedule.current(now);
         ui.set_arbitrations_current(
@@ -358,18 +446,41 @@ impl State {
                     && matches_filter(rotation, tiers, view.tier)
             })
             .collect();
-        let (items, label, previous, next) = page(&upcoming, &mut view.upcoming_page, tiers);
+        let result = if let Some(query) = jump {
+            let ArbitrationView {
+                upcoming_offset,
+                past_offset,
+                ..
+            } = &mut *view;
+            let (hint, result) = jump_to(
+                query,
+                schedule,
+                &upcoming,
+                &past,
+                now,
+                upcoming_offset,
+                past_offset,
+            );
+            view.jump_hint = hint;
+            result
+        } else {
+            0
+        };
+        ui.set_arbitrations_search_hint(search_hint.into());
+        ui.set_arbitrations_jump_hint(view.jump_hint.clone().into());
+        let (items, label, previous, next) = page(&upcoming, &mut view.upcoming_offset, tiers);
         ui.set_arbitrations_upcoming(items);
         ui.set_arbitrations_upcoming_page(label.into());
         ui.set_arbitrations_upcoming_previous(previous);
         ui.set_arbitrations_upcoming_next(next);
-        let (items, label, previous, next) = page(&past, &mut view.past_page, tiers);
+        let (items, label, previous, next) = page(&past, &mut view.past_offset, tiers);
         ui.set_arbitrations_past(items);
         ui.set_arbitrations_past_page(label.into());
         ui.set_arbitrations_past_previous(previous);
         ui.set_arbitrations_past_next(next);
         drop(view);
         self.arbitrations_countdown(ui, slice, now);
+        result
     }
 
     fn arbitrations_countdown(&self, ui: &MainWindow, slice: &ArbitrationSlice, now: i64) {
@@ -402,6 +513,42 @@ impl State {
     }
 }
 
+fn wire_search_and_jump(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.on_arbitrations_search(move |query| {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            {
+                let mut view = state.arbitrations.borrow_mut();
+                view.search = query.to_string();
+                view.jump_hint.clear();
+                view.upcoming_offset = 0;
+                view.past_offset = 0;
+            }
+            state.refresh_arbitrations(
+                &ui,
+                &state.slices.borrow().arbitrations,
+                i64::try_from(platform::unix_now().unwrap_or(0)).unwrap_or(0),
+            );
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_arbitrations_jump(move |query| {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            return state.refresh_arbitrations_with_jump(
+                &ui,
+                &state.slices.borrow().arbitrations,
+                i64::try_from(platform::unix_now().unwrap_or(0)).unwrap_or(0),
+                Some(&query),
+            );
+        }
+        0
+    });
+}
+
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.on_arbitrations_back(move || {
@@ -412,24 +559,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             state.arbitrations_timer.stop();
         }
     });
-    let weak = Rc::downgrade(state);
-    ui.on_arbitrations_search(move |query| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            {
-                let mut view = state.arbitrations.borrow_mut();
-                view.search = query.to_string();
-                view.upcoming_page = 0;
-                view.past_page = 0;
-            }
-            state.refresh_arbitrations(
-                &ui,
-                &state.slices.borrow().arbitrations,
-                i64::try_from(platform::unix_now().unwrap_or(0)).unwrap_or(0),
-            );
-        }
-    });
+    wire_search_and_jump(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_arbitrations_set_tier(move |tier| {
         if let Some(state) = weak.upgrade()
@@ -437,13 +567,14 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         {
             {
                 let mut view = state.arbitrations.borrow_mut();
+                view.jump_hint.clear();
                 if tier == 0 {
                     view.tier = 0;
                 } else if (1..=6).contains(&tier) {
                     view.tier ^= 1 << (tier - 1);
                 }
-                view.upcoming_page = 0;
-                view.past_page = 0;
+                view.upcoming_offset = 0;
+                view.past_offset = 0;
             }
             state.refresh_arbitrations(
                 &ui,
@@ -459,7 +590,10 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         {
             {
                 let mut view = state.arbitrations.borrow_mut();
-                view.upcoming_page = view.upcoming_page.saturating_add_signed(delta as isize);
+                view.jump_hint.clear();
+                view.upcoming_offset = view
+                    .upcoming_offset
+                    .saturating_add_signed(delta as isize * PAGE_SIZE as isize);
             }
             state.refresh_arbitrations(
                 &ui,
@@ -475,7 +609,10 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         {
             {
                 let mut view = state.arbitrations.borrow_mut();
-                view.past_page = view.past_page.saturating_add_signed(delta as isize);
+                view.jump_hint.clear();
+                view.past_offset = view
+                    .past_offset
+                    .saturating_add_signed(delta as isize * PAGE_SIZE as isize);
             }
             state.refresh_arbitrations(
                 &ui,
@@ -489,6 +626,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slint::Model;
     use std::collections::BTreeMap;
 
     #[test]
@@ -612,6 +750,121 @@ mod tests {
 
         let (_, hint) = search_filter("2026-12-15 +1:00 UTC", &schedule);
         assert!(hint.contains("UTC date and time"));
+    }
+
+    #[test]
+    fn local_times_include_date_when_the_local_day_differs() {
+        let at = chrono::DateTime::from_timestamp(1_766_968_800, 0).unwrap();
+        let east = chrono::FixedOffset::east_opt(3 * 3600 + 1800).unwrap();
+        let west = chrono::FixedOffset::west_opt(8 * 3600).unwrap();
+        let east_label = format_times(at, at.with_timezone(&east));
+        let west_label = format_times(at, at.with_timezone(&west));
+        assert!(east_label.contains("UTC · "));
+        assert!(east_label.ends_with("local"));
+        assert!(west_label.ends_with("local"));
+        assert_ne!(east_label, west_label);
+        let at = chrono::DateTime::from_timestamp(1_767_052_800 - 3600, 0).unwrap();
+        let east_label = format_times(at, at.with_timezone(&east));
+        assert!(east_label.contains(&at.with_timezone(&east).date_naive().to_string()));
+    }
+
+    #[test]
+    fn date_jump_finds_matching_filtered_rotation_and_rejects_bad_dates() {
+        let start = runtime::arbitrations::VERIFIED_START;
+        let schedule = runtime::arbitrations::Schedule {
+            rotations: (0..60)
+                .map(|hour| Rotation {
+                    start: start + hour * HOUR,
+                    node: "SolNode2".into(),
+                })
+                .collect(),
+            source: "fixture".into(),
+        };
+        let now = start + 24 * HOUR;
+        let future: Vec<_> = schedule
+            .rotations
+            .iter()
+            .filter(|r| r.start > now)
+            .collect();
+        let past: Vec<_> = schedule
+            .rotations
+            .iter()
+            .rev()
+            .filter(|r| r.start + HOUR <= now)
+            .collect();
+        let mut future_offset = 0;
+        let mut past_offset = 0;
+        let target = future[7];
+        assert_eq!(
+            jump_to(
+                &utc(target.start),
+                &schedule,
+                &future,
+                &past,
+                now,
+                &mut future_offset,
+                &mut past_offset
+            )
+            .1,
+            1
+        );
+        assert_eq!(future_offset, 7);
+        let (rows, label, previous, next) = page(&future, &mut future_offset, None);
+        assert_eq!(
+            rows.row_data(0).unwrap().identity,
+            rotation_identity(target)
+        );
+        assert!(label.starts_with("8–15 of "));
+        assert!(!label.contains("page"));
+        assert!(previous && next);
+        let target = past[13];
+        assert_eq!(
+            jump_to(
+                &utc(target.start),
+                &schedule,
+                &future,
+                &past,
+                now,
+                &mut future_offset,
+                &mut past_offset
+            )
+            .1,
+            2
+        );
+        assert_eq!(past_offset, 13);
+        let (hint, result) = jump_to(
+            "2027-02-31",
+            &schedule,
+            &future,
+            &past,
+            now,
+            &mut future_offset,
+            &mut past_offset,
+        );
+        assert_eq!(result, 0);
+        assert!(hint.contains("real calendar date"));
+        let (hint, result) = jump_to(
+            "2036-01-01",
+            &schedule,
+            &future,
+            &past,
+            now,
+            &mut future_offset,
+            &mut past_offset,
+        );
+        assert_eq!(result, 0);
+        assert!(hint.contains("outside"));
+        let (hint, result) = jump_to(
+            &utc(start + 35 * HOUR),
+            &schedule,
+            &[],
+            &[],
+            now,
+            &mut future_offset,
+            &mut past_offset,
+        );
+        assert_eq!(result, 0);
+        assert!(hint.contains("current search and tier filters"));
     }
 
     #[test]
