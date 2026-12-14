@@ -348,6 +348,11 @@ jobs:
             fi
           else
             args=(--locked)
+            # Routine tests can skip backend optimization. Keep the default for OCR
+            # replays and for scopes that reuse this build in the private X11 step.
+            if [[ "$profile" == hosted ]] && jq -e '.packages | index("x11") == null' <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--config 'profile.test.package.backends.opt-level=0')
+            fi
             if [[ "$profile" == ocr-smoke ]]; then
               args+=(--lib --test ppocr --test riven_cycle --test reward_pipeline)
             fi
