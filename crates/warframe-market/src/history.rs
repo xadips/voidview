@@ -44,7 +44,16 @@ struct Row {
     mod_rank: Option<u32>,
     subtype: Option<String>,
 }
-fn points(rows: Vec<Row>, rank: Option<u32>, subtype: Option<&str>) -> Vec<HistoryPoint> {
+fn points(
+    rows: Vec<Row>,
+    rank: Option<u32>,
+    subtype: Option<&str>,
+    bucket_seconds: i64,
+    buckets: usize,
+) -> Vec<HistoryPoint> {
+    let valid_price = |price: f64| {
+        price.is_finite() && (1.0..=f64::from(crate::MAX_ORDER_PLATINUM)).contains(&price)
+    };
     let mut result: Vec<_> = rows
         .into_iter()
         .filter(|r| r.mod_rank == rank && r.subtype.as_deref() == subtype)
@@ -59,13 +68,13 @@ fn points(rows: Vec<Row>, rank: Option<u32>, subtype: Option<&str>) -> Vec<Histo
             .unix_seconds();
             let low = r.donch_bot.unwrap_or(r.min_price);
             let high = r.donch_top.unwrap_or(r.max_price);
-            if !r.median.is_finite() || !low.is_finite() || !high.is_finite() || low > high {
+            if !valid_price(r.median) || !valid_price(low) || !valid_price(high) || low > high {
                 return None;
             }
             Some(HistoryPoint {
                 time,
                 median: r.median,
-                moving_avg: r.moving_avg.filter(|v| v.is_finite()),
+                moving_avg: r.moving_avg.filter(|v| valid_price(*v)),
                 low,
                 high,
                 volume: r.volume,
@@ -73,7 +82,18 @@ fn points(rows: Vec<Row>, rank: Option<u32>, subtype: Option<&str>) -> Vec<Histo
         })
         .collect();
     result.sort_by_key(|r| r.time);
-    result
+    let mut by_bucket = std::collections::BTreeMap::new();
+    for point in result {
+        by_bucket.insert(point.time.div_euclid(bucket_seconds), point);
+    }
+    let Some(&last) = by_bucket.keys().next_back() else {
+        return Vec::new();
+    };
+    by_bucket
+        .into_iter()
+        .filter(|(bucket, _)| *bucket > last - buckets as i64)
+        .map(|(_, point)| point)
+        .collect()
 }
 pub fn public_history(
     transport: &dyn MarketTransport,
@@ -95,8 +115,20 @@ pub fn public_history(
             let data: Envelope =
                 serde_json::from_slice(&response.body).map_err(|_| MarketError::Malformed)?;
             Ok(History {
-                hours: points(data.payload.statistics_closed.hours, rank, subtype),
-                days: points(data.payload.statistics_closed.days, rank, subtype),
+                hours: points(
+                    data.payload.statistics_closed.hours,
+                    rank,
+                    subtype,
+                    3600,
+                    48,
+                ),
+                days: points(
+                    data.payload.statistics_closed.days,
+                    rank,
+                    subtype,
+                    86_400,
+                    90,
+                ),
             })
         }
         200..=299 => Err(MarketError::Malformed),
@@ -140,5 +172,43 @@ mod tests {
             format!("{API_V1}/items/lith_a1_relic/statistics")
         );
         assert!(public_history(&t, "../bad", None, None).is_err());
+    }
+    #[test]
+    fn bounds_buckets_and_rejects_extreme_prices() {
+        fn row(datetime: String, price: f64) -> Row {
+            Row {
+                datetime,
+                median: price,
+                moving_avg: Some(1e200),
+                min_price: price,
+                max_price: price,
+                donch_bot: None,
+                donch_top: None,
+                volume: 1,
+                mod_rank: None,
+                subtype: None,
+            }
+        }
+        let mut hours = Vec::new();
+        for day in 1..=4 {
+            for hour in 0..24 {
+                hours.push(row(format!("2026-01-{day:02}T{hour:02}:00:00Z"), 10.0));
+            }
+        }
+        hours.push(row("2026-01-04T23:30:00Z".into(), 15.0));
+        hours.push(row("2026-01-05T00:00:00Z".into(), 1e200));
+        let hours = points(hours, None, None, 3600, 48);
+        assert_eq!(hours.len(), 48);
+        assert_eq!(hours.last().unwrap().median, 15.0);
+        assert_eq!(hours.last().unwrap().moving_avg, None);
+        let mut days = Vec::new();
+        for month in 1..=4 {
+            for day in 1..=28 {
+                days.push(row(format!("2026-{month:02}-{day:02}T00:00:00Z"), 10.0));
+            }
+        }
+        let days = points(days, None, None, 86_400, 90);
+        assert!(days.len() <= 90);
+        assert!(days.first().unwrap().time >= days.last().unwrap().time - 89 * 86_400);
     }
 }

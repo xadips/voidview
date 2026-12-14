@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub use warframe_market::HistoryPoint;
-use warframe_market::{History, MarketError, public_history};
+use warframe_market::{History, MarketError, MarketItems, public_history};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarketHistory {
@@ -29,14 +29,31 @@ pub(super) struct State {
     running: bool,
     cancel: Option<CancelToken>,
     force: bool,
+    items: Option<Arc<MarketItems>>,
 }
 #[derive(Debug)]
 pub struct Event {
     revision: u64,
     key: BookKey,
     result: Result<History, MarketError>,
+    items: Option<Arc<MarketItems>>,
 }
 impl State {
+    fn set_items(&mut self, items: Option<Arc<MarketItems>>) -> bool {
+        if crate::slices::same_arc(self.items.as_ref(), items.as_ref()) {
+            return false;
+        }
+        let invalidate = self.items.is_some() || !self.cache.is_empty();
+        self.items = items;
+        if invalidate {
+            self.cache.clear();
+            self.revision = self.revision.wrapping_add(1);
+            if let Some(cancel) = &self.cancel {
+                cancel.cancel();
+            }
+        }
+        invalidate
+    }
     pub(super) fn select(&mut self, key: Option<BookKey>) {
         if self.selected != key {
             self.selected = key;
@@ -85,6 +102,9 @@ impl State {
         if event.revision != self.revision || self.selected.as_ref() != Some(&event.key) {
             return;
         }
+        if let Some(items) = event.items {
+            self.items = Some(items);
+        }
         self.force = false;
         let old = self.cache.get(&event.key).map(|(r, _)| r.clone());
         let row = match event.result {
@@ -131,11 +151,17 @@ impl State {
         backend: &Arc<dyn MarketBackend>,
         ctx: &mut Ctx<'_>,
     ) -> bool {
-        if self.running {
+        // The first worker may load the shared table itself. Observe its result before comparing
+        // table identity, so its own initial load does not cancel and duplicate the request.
+        if self.running && self.items.is_none() {
             return false;
         }
+        let changed = self.set_items(market.cached_public_items());
+        if self.running {
+            return changed;
+        }
         let Some(key) = self.selected.clone() else {
-            return false;
+            return changed;
         };
         if !self.force
             && self.cache.get(&key).is_some_and(|(r, at)| {
@@ -147,7 +173,7 @@ impl State {
                     }
             })
         {
-            return false;
+            return changed;
         }
         let revision = self.revision;
         let work = market.work(backend);
@@ -157,6 +183,7 @@ impl State {
             revision,
             key: key.clone(),
             result: Err(MarketError::Unreachable),
+            items: None,
         };
         let denied_key = key.clone();
         let started = ctx.spawn(
@@ -168,7 +195,8 @@ impl State {
                 let work = work
                     .with_cancel(cancel)
                     .with_secondary_cancel(&worker_cancel);
-                let result = work.items().and_then(|items| {
+                let items = work.items();
+                let result = items.as_ref().map_err(|error| *error).and_then(|items| {
                     items
                         .public_slug(&key.item_id)
                         .ok_or(MarketError::Rejected)
@@ -185,6 +213,7 @@ impl State {
                     revision,
                     key,
                     result,
+                    items: items.ok(),
                 }))
             },
         );
@@ -196,6 +225,7 @@ impl State {
                 revision,
                 key: denied_key,
                 result: Err(MarketError::Unreachable),
+                items: None,
             });
         }
         true
@@ -225,6 +255,7 @@ mod tests {
             revision: old_revision,
             key: first,
             result: Ok(History::default()),
+            items: None,
         });
         assert_eq!(state.view().unwrap().key, second);
         assert_eq!(state.view().unwrap().status, QuoteStatus::Loading);
@@ -242,6 +273,7 @@ mod tests {
                 }],
                 days: vec![],
             }),
+            items: None,
         });
         assert_eq!(state.view().unwrap().status, QuoteStatus::Available);
         state.refresh(&second);
@@ -249,9 +281,42 @@ mod tests {
             revision: state.revision,
             key: second,
             result: Err(MarketError::Unreachable),
+            items: None,
         });
         let view = state.view().unwrap();
         assert_eq!(view.status, QuoteStatus::Stale);
         assert_eq!(view.hours.len(), 1);
+    }
+    #[test]
+    fn replacing_catalogue_clears_cached_history_and_fences_old_result() {
+        fn items(slug: &str) -> Arc<MarketItems> {
+            Arc::new(MarketItems::from_response(format!(r#"{{"data":[{{"id":"first","slug":"{slug}","i18n":{{"en":{{"name":"First"}}}}}}]}}"#).as_bytes()).unwrap())
+        }
+        let first = items("first");
+        let replacement = items("second");
+        let mut state = State::default();
+        assert!(!state.set_items(Some(first.clone())));
+        state.select(Some(key("first")));
+        state.event(Event {
+            revision: state.revision,
+            key: key("first"),
+            result: Ok(History::default()),
+            items: Some(first.clone()),
+        });
+        assert!(!state.set_items(Some(first)));
+        assert_eq!(state.view().unwrap().status, QuoteStatus::NoSellers);
+        let old = state.revision;
+        let cancel = CancelToken::new();
+        state.cancel = Some(cancel.clone());
+        assert!(state.set_items(Some(replacement)));
+        assert!(cancel.is_cancelled());
+        state.event(Event {
+            revision: old,
+            key: key("first"),
+            result: Ok(History::default()),
+            items: None,
+        });
+        assert_eq!(state.view().unwrap().status, QuoteStatus::Loading);
+        assert!(state.cache.is_empty());
     }
 }
