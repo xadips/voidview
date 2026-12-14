@@ -238,7 +238,14 @@ jobs:
           $msvc = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
             -find 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' | Select-Object -First 1
           $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
-          $sdk = Get-ChildItem -LiteralPath $kits -Directory | Sort-Object Name | Select-Object -Last 1 -ExpandProperty Name
+          # Kits also contains non-SDK directories such as wdf and partial installations.
+          $sdk = Get-ChildItem -LiteralPath $kits -Directory |
+            Where-Object {
+              ($_.Name -as [version]) -and
+              (Test-Path -LiteralPath (Join-Path $_.FullName 'um/x64/kernel32.lib') -PathType Leaf) -and
+              (Test-Path -LiteralPath (Join-Path $_.FullName 'ucrt/x64/ucrt.lib') -PathType Leaf)
+            } |
+            Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty Name
           if (!$msvc -or !$sdk) { throw 'MSVC or Windows SDK version is unavailable' }
           $abi = "$((Get-Content -LiteralPath $msvc -Raw).Trim())/$sdk"
           python .github/release-cache/install.py windows $tools
