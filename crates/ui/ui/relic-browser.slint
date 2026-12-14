@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { Pager } from "pager.slint";
 import { Button, ComboBox, LineEdit } from "std-widgets.slint";
 import { KeyboardScroll, Label, Stamp } from "components.slint";
@@ -247,10 +248,11 @@ export component RelicBrowser inherits Rectangle {
         spacing: Tokens.tight;
         HorizontalLayout {
             spacing: Tokens.tight;
-            LineEdit {
+            ItemSearch {
+                scope: "relic";
                 text <=> root.search-text;
                 placeholder-text: "Search relics or rewards";
-                accessible-label: "Search relics or rewards";
+                label: "Search relics or rewards";
                 horizontal-stretch: 1;
                 edited(value) => {
                     root.pending-search = value;

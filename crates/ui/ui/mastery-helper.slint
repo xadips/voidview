@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { CollectionTabs } from "collection-tabs.slint";
 import { Pager } from "pager.slint";
 import { ComboBox, LineEdit } from "std-widgets.slint";
@@ -272,10 +273,10 @@ export component MasteryHelperPage inherits Rectangle {
                 current-index: root.view; accessible-label: "Mastery helper view";
                 selected(_) => { root.set-view(self.current-index); }
             }
-            LineEdit {
+            ItemSearch {
                 horizontal-stretch: 1; text <=> root.search-text;
                 placeholder-text: "Search items, parts or relics";
-                accessible-label: "Search Mastery Helper";
+                label: "Search Mastery Helper";
                 edited(value) => { root.search(value); }
             }
         }

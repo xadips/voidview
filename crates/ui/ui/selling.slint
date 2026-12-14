@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { Pager } from "pager.slint";
 import { EquippedFilter } from "data.slint";
 import { CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
@@ -500,7 +501,7 @@ export component SellingPage inherits Rectangle {
                 commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21";
                 tint: Tokens.platinum-dim;
             } }
-            LineEdit { horizontal-stretch: 1; min-width: 100px; text <=> root.search-text; placeholder-text: "Search owned items"; accessible-label: "Search selling items"; edited(value) => { root.search(value); } }
+            ItemSearch { scope: "inventory"; horizontal-stretch: 1; min-width: 100px; text <=> root.search-text; placeholder-text: "Search owned items"; label: "Search selling items"; edited(value) => { root.search(value); } }
             ComboBox {
                 width: 165px; model: ["Name", "Platinum", "Ducats", "Amount", "Ducats per Platinum", "Sell price", "Buy price (live)"];
                 current-index: root.sort-index; accessible-label: "Sort selling items";

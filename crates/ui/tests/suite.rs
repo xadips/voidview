@@ -11,6 +11,7 @@ mod foundry;
 mod freshness_popover;
 #[path = "support/harness.rs"]
 mod harness;
+mod item_complete;
 mod livecheck;
 mod market;
 mod market_composer;

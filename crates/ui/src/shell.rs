@@ -3,6 +3,7 @@
 //! affected pages. Intents return immediately and their outcomes arrive through the same update.
 
 mod arbitrations;
+mod autocomplete;
 mod collection;
 pub(crate) mod column_preferences;
 mod crafting;
@@ -83,6 +84,7 @@ impl Default for ShellOptions {
 
 struct State {
     ui: slint::Weak<MainWindow>,
+    autocomplete: RefCell<autocomplete::Autocomplete>,
     runtime: Runtime,
     subscription: Subscription,
     slices: RefCell<Slices>,
@@ -322,6 +324,7 @@ impl State {
         let context = self.context();
         let slices = self.slices.borrow();
         let first = self.pages.row_count() == 0;
+        self.autocomplete.borrow_mut().refresh(&slices);
         ui.set_collection_refresh_enabled(
             slices.collection.ownership_verified
                 && slices.collection.inventory != runtime::collection::RefreshState::Running,
@@ -493,6 +496,7 @@ impl Shell {
         ui.set_app_version(env!("CARGO_PKG_VERSION").into());
         let state = Rc::new(State {
             ui: ui.as_weak(),
+            autocomplete: RefCell::default(),
             runtime,
             subscription,
             slices: RefCell::new(Slices::default()),
@@ -604,6 +608,7 @@ impl Shell {
     }
 
     fn wire_views(ui: &MainWindow, state: &Rc<State>) {
+        autocomplete::wire(ui, state);
         Self::wire_common(ui, state);
         arbitrations::wire(ui, state);
         diagnostics::wire(ui, state);

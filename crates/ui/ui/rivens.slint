@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { Pager } from "pager.slint";
 import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
@@ -137,7 +138,7 @@ export component RivensPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.tight;
-            LineEdit { horizontal-stretch: 1; text <=> root.search-text; placeholder-text: "Search weapon"; accessible-label: "Search Riven weapon"; edited(value) => { root.search(value); } }
+            ItemSearch { scope: "riven"; horizontal-stretch: 1; text <=> root.search-text; placeholder-text: "Search weapon"; label: "Search Riven weapon"; edited(value) => { root.search(value); } }
             if !root.public: ComboBox { model: ["All grades", "S or better", "A+ or better", "A or better", "A- or better", "B+ or better", "B or better", "B- or better", "C+ or better", "C or better", "C- or better", "F or better"]; current-index: root.grade; accessible-label: "Minimum Riven grade"; selected(_) => { root.set-grade(self.current-index); } }
         }
         if root.pending != "": Label { text: root.pending; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: root.pending; }

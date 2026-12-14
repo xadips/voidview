@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { CollectionTabs } from "collection-tabs.slint";
 import { Pager } from "pager.slint";
 import { OwnershipFilter, MasterySelection, MasteryAction } from "data.slint";
@@ -196,10 +197,10 @@ export component CollectionPage inherits Rectangle {
             if root.source-qualifier != "": Label { text: root.source-qualifier; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: root.source-warning ? Tokens.gold : Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: root.source-qualifier; }
         }
         Rule { }
-        if root.foundry: LineEdit {
+        if root.foundry: ItemSearch {
             text <=> root.search-text;
             placeholder-text: "Search Foundry";
-            accessible-label: "Search Foundry";
+            label: "Search Foundry";
             edited(value) => { root.search(value); }
         }
         if !root.foundry && root.width >= 1050px: category-scope := FocusScope {
@@ -305,12 +306,11 @@ export component CollectionPage inherits Rectangle {
         Rule { }
         if !root.foundry: HorizontalLayout {
             spacing: 4px;
-            LineEdit {
+            ItemSearch {
                 horizontal-stretch: 1; min-width: 100px;
-                font-family: ReadingType.sans; font-size: ReadingType.body-size;
                 text <=> root.search-text;
                 placeholder-text: "Search collection";
-                accessible-label: "Search collection";
+                label: "Search collection";
                 edited(value) => { root.search(value); }
             }
             Label { text: "Ownership"; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; v-align: center; }

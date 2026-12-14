@@ -1,0 +1,112 @@
+import { LineEdit } from "std-widgets.slint";
+import { Label } from "components.slint";
+import { Tokens } from "tokens.slint";
+
+export global ItemAutocomplete {
+    pure callback suggestions(string, string) -> [string];
+    in-out property <[string]> names;
+    in-out property <int> selected;
+    in-out property <bool> open;
+    in-out property <string> owner;
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-width;
+    in-out property <length> anchor-height;
+    in-out property <string> choice;
+    in-out property <int> choice-revision;
+}
+
+// A free-text filter with optional local catalogue suggestions.
+export component ItemSearch inherits Rectangle {
+    in-out property <string> text;
+    in property <string> scope: "items";
+    in property <string> placeholder-text;
+    in property <string> label;
+    callback edited(string);
+    private property <int> choice-revision: ItemAutocomplete.choice-revision;
+    changed choice-revision => {
+        if ItemAutocomplete.owner == root.label {
+            root.text = ItemAutocomplete.choice;
+            root.edited(root.text);
+            field.focus();
+            field.set-selection-offsets(root.text.character-count, root.text.character-count);
+        }
+    }
+    min-width: 100px;
+    preferred-height: field.preferred-height;
+    horizontal-stretch: 1;
+    forward-focus: field;
+    function update() {
+        ItemAutocomplete.names = ItemAutocomplete.suggestions(root.scope, root.text);
+        ItemAutocomplete.selected = 0;
+        ItemAutocomplete.owner = root.label;
+        ItemAutocomplete.anchor-x = root.absolute-position.x;
+        ItemAutocomplete.anchor-y = root.absolute-position.y + root.height;
+        ItemAutocomplete.anchor-width = root.width;
+        ItemAutocomplete.anchor-height = root.height;
+        ItemAutocomplete.open = ItemAutocomplete.names.length > 0;
+    }
+    function choose(index: int) {
+        ItemAutocomplete.choice = ItemAutocomplete.names[index];
+        ItemAutocomplete.open = false;
+        ItemAutocomplete.choice-revision += 1;
+    }
+    FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape && ItemAutocomplete.open { ItemAutocomplete.open = false; return accept; }
+            if event.text == Key.Tab || event.text == Key.Backtab { ItemAutocomplete.open = false; return reject; }
+            if ItemAutocomplete.open && ItemAutocomplete.owner == root.label && ItemAutocomplete.names.length > 0 {
+                if event.text == Key.DownArrow { ItemAutocomplete.selected = min(ItemAutocomplete.selected + 1, ItemAutocomplete.names.length - 1); return accept; }
+                if event.text == Key.UpArrow { ItemAutocomplete.selected = max(ItemAutocomplete.selected - 1, 0); return accept; }
+                if event.text == Key.Return { root.choose(ItemAutocomplete.selected); return accept; }
+            }
+            if event.text == Key.DownArrow && !ItemAutocomplete.open && root.text != "" { root.update(); return accept; }
+            return reject;
+        }
+        field := LineEdit {
+            width: parent.width; height: parent.height;
+            text <=> root.text;
+            placeholder-text: root.placeholder-text;
+            accessible-label: root.label;
+            changed has-focus => { if !self.has-focus && ItemAutocomplete.owner == root.label { ItemAutocomplete.open = false; } }
+            edited(value) => { root.edited(value); root.update(); }
+        }
+    }
+}
+
+// Placed once over the application, outside page clipping and layout.
+export component ItemSearchOverlay inherits Rectangle {
+    visible: ItemAutocomplete.open;
+    property <length> top: max(0px, ItemAutocomplete.anchor-y - ItemAutocomplete.anchor-height);
+    property <length> bottom: ItemAutocomplete.anchor-y + ItemAutocomplete.names.length * 28px + 2px;
+    TouchArea { x: 0px; y: 0px; width: parent.width; height: root.top; clicked => { ItemAutocomplete.open = false; } }
+    TouchArea { x: 0px; y: root.top; width: ItemAutocomplete.anchor-x; height: root.bottom - root.top; clicked => { ItemAutocomplete.open = false; } }
+    TouchArea { x: ItemAutocomplete.anchor-x + ItemAutocomplete.anchor-width; y: root.top; width: max(0px, parent.width - self.x); height: root.bottom - root.top; clicked => { ItemAutocomplete.open = false; } }
+    TouchArea { x: 0px; y: root.bottom; width: parent.width; height: max(0px, parent.height - self.y); clicked => { ItemAutocomplete.open = false; } }
+    Rectangle {
+        x: ItemAutocomplete.anchor-x;
+        y: ItemAutocomplete.anchor-y;
+        width: ItemAutocomplete.anchor-width;
+        height: ItemAutocomplete.names.length * 28px + 2px;
+        background: Tokens.well; border-width: 1px; border-color: Tokens.rule-control;
+        accessible-role: list; accessible-label: "Item suggestions";
+        VerticalLayout {
+            padding: 1px;
+            for name[index] in ItemAutocomplete.names: Rectangle {
+                height: 28px;
+                background: index == ItemAutocomplete.selected || hover.has-hover ? Tokens.rule-bright : transparent;
+                accessible-role: list-item; accessible-label: "Choose " + name;
+                accessible-action-default => {
+                    ItemAutocomplete.choice = name; ItemAutocomplete.open = false; ItemAutocomplete.choice-revision += 1;
+                }
+                Label { x: 8px; width: parent.width - 16px; height: parent.height; text: name; elide: true; v-align: center; }
+                hover := TouchArea { clicked => {
+                    ItemAutocomplete.choice = name; ItemAutocomplete.open = false; ItemAutocomplete.choice-revision += 1;
+                } }
+            }
+        }
+    }
+}

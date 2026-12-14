@@ -1,3 +1,4 @@
+import { ItemSearch } from "item-search.slint";
 import { MarketCategoryIcons, SellingButton } from "selling.slint";
 import { NavIcon } from "rail.slint";
 import { MarketOrderRow, OrderIconButton } from "market-order-row.slint";
@@ -46,11 +47,6 @@ component CredentialField inherits Rectangle {
 }
 
 component MarketButton inherits Stamp {
-    callback focused(length, length);
-    changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
-}
-
-component MarketField inherits LineEdit {
     callback focused(length, length);
     changed has-focus => { if self.has-focus { root.focused(root.absolute-position.y, root.height); } }
 }
@@ -355,7 +351,7 @@ export component MarketPage inherits Rectangle {
         if root.linked: HorizontalLayout {
             spacing: Tokens.tight;
             NavIcon { commands: "M 10 3 A 7 7 0 1 0 10 17 A 7 7 0 1 0 10 3 M 15 15 L 21 21"; tint: Tokens.platinum-dim; glyph-size: 15px; cross-axis-self-alignment: center; }
-            order-search-control := MarketField { property <int> focus-revision: root.order-focus-revision; changed focus-revision => { if root.order-focus-id == "@search" && self.focus-revision > 0 { self.focus(); } } text <=> root.order-search; placeholder-text: "Search orders"; accessible-label: "Search orders"; horizontal-stretch: 1; edited(_) => { root.order-query(true); } }
+            order-search-control := ItemSearch { scope: "orders"; property <int> focus-revision: root.order-focus-revision; changed focus-revision => { if root.order-focus-id == "@search" && self.focus-revision > 0 { self.focus(); } } text <=> root.order-search; placeholder-text: "Search orders"; label: "Search orders"; horizontal-stretch: 1; edited(_) => { root.order-query(true); } }
             ComboBox {
                 model: ["Name", "Your price", "Market benchmark", "Price difference", "Quantity", "Last update"];
                 accessible-label: "Sort orders";

@@ -1,6 +1,8 @@
 import { MarketBrowseItem } from "data.slint";
 import { HistoryPlotPoint } from "data.slint";
 import { MarketBuy } from "market-buy.slint";
+export { ItemAutocomplete } from "item-search.slint";
+import { ItemSearchOverlay } from "item-search.slint";
 import { MarketListingsPanel } from "market-listings.slint";
 import { PublicListingCard, PriceLine } from "data.slint";
 export { PublicListingCard } from "data.slint";
@@ -1503,6 +1505,8 @@ export component MainWindow inherits Window {
             accessible-role: text; accessible-label: root.startup-status;
         }
     }
+
+    ItemSearchOverlay { width: root.width; height: root.height; }
 
     }
 }
