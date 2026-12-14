@@ -174,8 +174,8 @@ impl SqliteStore {
         let base = self.load_collection_facts()?;
         let extended = self.load_collection_extended_facts()?;
         let has_extra: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('collection_facts_extended') WHERE name='extra')", [], |row| row.get(0))?;
-        let extra: Option<(i64, Vec<u8>)> = if has_extra {
-            transaction.query_row("SELECT audit_id, extra FROM collection_facts_extended WHERE id=1 AND extra IS NOT NULL AND length(extra)<=?1", [16_i64 * 1024 * 1024], |row| Ok((row.get(0)?, row.get(1)?))).optional()?
+        let extra: Option<Vec<u8>> = if let (true, Some((audit_id, _))) = (has_extra, &base) {
+            transaction.query_row("SELECT extra FROM collection_facts_extended WHERE id=1 AND audit_id=?1 AND typeof(extra)='blob' AND length(extra)<=?2", params![audit_id, 16_i64 * 1024 * 1024], |row| row.get(0)).optional()?
         } else {
             None
         };
@@ -187,9 +187,7 @@ impl SqliteStore {
                 extended
                     .filter(|(audit, _)| *audit == id)
                     .map(|(_, body)| body),
-                extra
-                    .filter(|(audit, _)| *audit == id)
-                    .map(|(_, body)| body),
+                extra,
             )
         }))
     }

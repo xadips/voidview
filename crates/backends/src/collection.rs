@@ -32,6 +32,7 @@ use runtime::{StoreCallError, StoreThread};
 
 mod public_catalog_load;
 mod public_read;
+mod saved_facts;
 
 use public_read::{CancellableCatalog, open_catalog, public_read};
 
@@ -739,15 +740,7 @@ impl InventoryBackend for LiveInventory {
             .call(|store| store.load_collection_facts_with_extra())
             .map_err(store_call_error)?
             .map_err(|_| BackendError::Store("saved account evidence could not be read".into()))?;
-        Ok(data.and_then(|(audit_id, bytes, extended, extra)| {
-            let mut facts = extended
-                .and_then(|bytes| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))
-                .or_else(|| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))?;
-            if let Some(extra) = extra {
-                let _ = facts.apply_modular_equipment(&extra);
-            }
-            Some((audit_id, facts))
-        }))
+        Ok(data.and_then(saved_facts::decode))
     }
     fn load_saved_rivens(&self) -> Result<Option<runtime::rivens::SavedRivens>, BackendError> {
         if !self.account_storage_is_private() {
@@ -825,14 +818,7 @@ impl InventoryBackend for LiveInventory {
     ) -> Result<bool, BackendError> {
         let facts = facts
             .filter(|_| self.account_storage_is_private())
-            .and_then(|facts| {
-                let base = facts.encode_legacy_snapshot()?;
-                let extra = facts.encode_modular_equipment();
-                let extended = facts
-                    .encode_snapshot()
-                    .filter(|bytes| *bytes != base || extra.is_some());
-                Some((base, extended, extra))
-            });
+            .and_then(saved_facts::encode);
         let account_saved = facts.is_some();
         self.store
             .call(move |store| {

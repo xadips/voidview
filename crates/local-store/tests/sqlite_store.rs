@@ -230,6 +230,17 @@ fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
         store.load_collection_facts_with_extra().unwrap().unwrap().3,
         Some(b"extra".to_vec())
     );
+    let malformed_client = rusqlite::Connection::open(&path).unwrap();
+    malformed_client
+        .execute(
+            "UPDATE collection_facts_extended SET extra='malformed' WHERE id=1",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        store.load_collection_facts_with_extra().unwrap(),
+        Some((id, b"legacy".to_vec(), Some(b"extended".to_vec()), None))
+    );
     // Simulate the released app updating the old table and audit while leaving the new table.
     let mut old_client = rusqlite::Connection::open(&path).unwrap();
     let transaction = old_client.transaction().unwrap();
