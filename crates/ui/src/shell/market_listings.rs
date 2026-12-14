@@ -298,12 +298,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                             && !order.item_id.is_empty()
                     })?;
                     Some(Inspection {
-                        key: BookKey {
-                            item_id: order.item_id.clone(),
-                            rank: order.rank,
-                            subtype: order.subtype.clone(),
-                            per_trade: order.listing_per_trade,
-                        },
+                        key: order.book_key(),
                         name: order.name.clone()?,
                         slug: order.listing_slug.clone(),
                         buy,
@@ -328,12 +323,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                 .iter()
                 .find(|row| row.order_id == id.as_str() && crate::market_orders::can_compare(row))
                 .map(|row| Inspection {
-                    key: BookKey {
-                        item_id: row.item_id.clone(),
-                        rank: row.rank,
-                        subtype: row.subtype.clone(),
-                        per_trade: row.listing_per_trade,
-                    },
+                    key: row.book_key(),
                     name: row.name.clone().unwrap_or_else(|| "Market item".into()),
                     slug: row.listing_slug.clone(),
                     buy: row.side == OrderSide::Buy,

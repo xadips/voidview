@@ -979,6 +979,8 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         ],
         public_orders: vec![
             json!({"id":"000000000000000000000001","type":"sell","platinum":1,"quantity":3,"perTrade":1,"visible":true,"user":{"status":"online"}}),
+            json!({"type":"sell","platinum":2,"quantity":3,"perTrade":1,"visible":true,"user":{"status":"online"}}),
+            json!({"id":"","type":"sell","platinum":3,"quantity":3,"perTrade":1,"visible":true,"user":{"status":"online"}}),
             json!({"id":"competitor-sell","type":"sell","platinum":7,"quantity":3,"perTrade":1,"visible":true,"user":{"status":"ingame"}}),
             json!({"id":"competitor-buy","type":"buy","platinum":5,"quantity":2,"perTrade":1,"visible":true,"user":{"status":"online"}}),
         ],

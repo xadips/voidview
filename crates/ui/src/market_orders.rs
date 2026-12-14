@@ -4,22 +4,13 @@ use std::collections::{BTreeMap, HashSet};
 use crate::present::artwork_url;
 use runtime::Slices;
 use runtime::collection::Category;
-use runtime::market::{MAX_ORDER_PLATINUM, OrderRow, OrderSide, OrderStatus};
+use runtime::market::{OrderRow, OrderSide, OrderStatus};
 use runtime::mastery_prices::{BookKey, MAX_VISIBLE, QuoteStatus};
 use slint::{Model, ModelRc, VecModel};
 
 use crate::{MainWindow, MarketOrderCard};
 
 pub(crate) const ORDER_PAGE_SIZE: usize = 32;
-
-pub(crate) fn book_key(row: &OrderRow) -> BookKey {
-    BookKey {
-        item_id: row.item_id.clone(),
-        rank: row.rank,
-        subtype: row.subtype.clone(),
-        per_trade: row.listing_per_trade,
-    }
-}
 
 pub(crate) fn valid_lot(row: &OrderRow) -> Option<u32> {
     let lot = row.per_trade;
@@ -44,27 +35,20 @@ pub(crate) fn can_lower(row: &OrderRow) -> bool {
 
 struct Benchmark<'a> {
     id: &'a str,
-    platinum: u32,
-    lot: u32,
+    quote: runtime::market::LiveQuote,
     current: bool,
 }
 
 impl Benchmark<'_> {
     fn target(&self, lot: u32) -> Option<u32> {
-        let target = u64::from(self.platinum) * u64::from(lot);
-        let divisor = u64::from(self.lot);
-        if self.current && target.is_multiple_of(divisor) {
-            u32::try_from(target / divisor)
-                .ok()
-                .filter(|target| (1..=MAX_ORDER_PLATINUM).contains(target))
-        } else {
-            None
-        }
+        self.current
+            .then(|| self.quote.price_for_lot(lot))
+            .flatten()
     }
 
     fn position(&self, order: &OrderRow) -> Ordering {
-        (u64::from(order.platinum) * u64::from(self.lot))
-            .cmp(&(u64::from(self.platinum) * u64::from(order.per_trade)))
+        (u64::from(order.platinum) * u64::from(self.quote.per_trade))
+            .cmp(&(u64::from(self.quote.platinum) * u64::from(order.per_trade)))
     }
 }
 
@@ -121,16 +105,16 @@ impl Row<'_> {
                 Some(price) => (format!("~{price}p"), "Estimate".to_owned(), ""),
                 None => ("—".to_owned(), "".to_owned(), ""),
             },
-            |quote| {
-                let price = price_per_unit(quote.platinum, quote.lot);
-                let mut terms = lot_terms(quote.platinum, quote.lot);
-                if !quote.current {
+            |benchmark| {
+                let price = price_per_unit(benchmark.quote.platinum, benchmark.quote.per_trade);
+                let mut terms = lot_terms(benchmark.quote.platinum, benchmark.quote.per_trade);
+                if !benchmark.current {
                     if !terms.is_empty() {
                         terms.push_str(" · ");
                     }
                     terms.push_str("Stale");
                 }
-                (price, terms, quote.id)
+                (price, terms, benchmark.id)
             },
         );
         (target, match_label, market_price, market_lot, id)
@@ -516,25 +500,17 @@ fn project_order<'a>(
         .flatten()
         .or(order.image_name.as_deref())
         .or_else(|| path.and_then(|path| catalog.and_then(|catalog| catalog.artwork_name(path))));
-    let key = book_key(order);
+    let key = order.book_key();
     let benchmark = books
         .get(&key)
         .filter(|_| can_compare(order) && own_ids_known)
         .and_then(|entry| {
             let book = entry.book.as_deref()?;
-            let candidates = if order.side == OrderSide::Sell {
-                &book.sells
-            } else {
-                &book.buys
-            };
-            let (id, competitor) = candidates.iter().find_map(|candidate| {
-                let id = candidate.id.as_deref()?;
-                (!own.contains(id)).then_some((id, candidate))
-            })?;
+            let (id, quote) =
+                book.competitor(order.side == OrderSide::Sell, |id| own.contains(id))?;
             Some(Benchmark {
                 id,
-                platinum: competitor.quote.platinum,
-                lot: competitor.quote.per_trade,
+                quote,
                 current: entry.status == QuoteStatus::Available,
             })
         });
@@ -621,7 +597,9 @@ fn compare(a: &Row<'_>, b: &Row<'_>, sort: i32, descending: bool) -> Ordering {
         row.benchmark
             .as_ref()
             .filter(|quote| quote.current)
-            .map(|quote| f64::from(quote.platinum) / f64::from(quote.lot))
+            .map(|benchmark| {
+                f64::from(benchmark.quote.platinum) / f64::from(benchmark.quote.per_trade)
+            })
     };
     let directed = |ordering: Ordering| {
         if descending {
@@ -728,6 +706,26 @@ mod tests {
     }
 
     #[test]
+    fn benchmark_only_matches_current_exact_lot_prices() {
+        let mut benchmark = Benchmark {
+            id: "competitor",
+            quote: runtime::market::LiveQuote {
+                platinum: 7,
+                per_trade: 3,
+                stock: 6,
+            },
+            current: true,
+        };
+        assert_eq!(benchmark.target(6), Some(14));
+        assert_eq!(benchmark.target(1), None);
+        benchmark.current = false;
+        assert_eq!(benchmark.target(6), None);
+        benchmark.current = true;
+        benchmark.quote.per_trade = 0;
+        assert_eq!(benchmark.target(1), None);
+    }
+
+    #[test]
     fn buy_card_reports_verified_or_unknown_stock_without_sell_actions() {
         for (owned, saved, expected) in [
             (Some(3), false, "3 owned"),
@@ -746,7 +744,7 @@ mod tests {
             };
             let row = Row {
                 order: &order,
-                key: book_key(&order),
+                key: order.book_key(),
                 name: "Fixture",
                 canonical_name: "fixture".into(),
                 artwork: None,

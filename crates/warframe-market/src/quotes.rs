@@ -23,6 +23,20 @@ pub struct LiveQuote {
     pub stock: u32,
 }
 
+impl LiveQuote {
+    /// Convert a quote to an exact price for another lot, within market limits.
+    pub fn price_for_lot(self, lot: u32) -> Option<u32> {
+        let numerator = u64::from(self.platinum) * u64::from(lot);
+        let denominator = u64::from(self.per_trade);
+        if denominator == 0 || !numerator.is_multiple_of(denominator) {
+            return None;
+        }
+        u32::try_from(numerator / denominator)
+            .ok()
+            .filter(|price| (1..=crate::MAX_ORDER_PLATINUM).contains(price))
+    }
+}
+
 /// A public order's lot terms and availability, and the trader's public in-game name when it is a
 /// plain one.
 ///
@@ -73,19 +87,21 @@ pub struct OrderBook {
 }
 
 impl OrderBook {
-    /// Return only identifiable other orders when comparing against account order IDs.
-    /// Browse the original book to include rows without an ID.
-    pub fn excluding(&self, ids: &[String]) -> Self {
-        let keep = |order: &&BookOrder| {
-            order
+    /// Select the first identifiable order that does not belong to the account.
+    /// Browse the original book to include anonymous rows.
+    pub fn competitor(
+        &self,
+        sell: bool,
+        is_own: impl Fn(&str) -> bool,
+    ) -> Option<(&str, LiveQuote)> {
+        let orders = if sell { &self.sells } else { &self.buys };
+        orders.iter().find_map(|order| {
+            let id = order
                 .id
-                .as_ref()
-                .is_some_and(|id| !id.is_empty() && !ids.contains(id))
-        };
-        Self {
-            sells: self.sells.iter().filter(keep).cloned().collect(),
-            buys: self.buys.iter().filter(keep).cloned().collect(),
-        }
+                .as_deref()
+                .filter(|id| !id.is_empty() && !is_own(id))?;
+            Some((id, order.quote))
+        })
     }
 }
 
@@ -364,9 +380,8 @@ mod tests {
         assert_eq!(book.sells[2].id.as_deref(), Some("other"));
         assert_eq!(book.buys[0].id.as_deref(), Some("own"));
         assert_eq!(book.buys[1].status, OnlineStatus::InGame);
-        let compared = book.excluding(&["own".into()]);
-        assert_eq!(compared.buys[0].id.as_deref(), Some("buyer"));
-        assert_eq!(compared.sells.len(), 2);
+        assert_eq!(book.competitor(false, |id| id == "own").unwrap().0, "buyer");
+        assert_eq!(book.competitor(true, |_| false).unwrap().0, "seller");
         assert_eq!(t.requests.lock().unwrap().len(), 1);
     }
     #[test]

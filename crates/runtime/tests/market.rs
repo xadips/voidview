@@ -336,19 +336,29 @@ fn matching_checks_current_book_and_patches_only_the_price() {
     use runtime::mastery_prices::{BookKey, QuoteStatus};
     use runtime::selling::SellingIntent;
     let mut h = world().build();
-    let mut order = sell("000000000000000000000001", BRATON_ID, 1);
-    order.platinum = 9;
-    h.load(&[order]);
-    let route = format!("GET /v2/orders/itemId/{BRATON_ID}/top");
-    h.net.script(&route, ok(r#"{"data":{"sell":[{"id":"000000000000000000000001","type":"sell","platinum":2,"quantity":1,"visible":true,"user":{"status":"online"}},{"id":"competitor","type":"sell","platinum":7,"quantity":1,"visible":true,"user":{"status":"online"}}],"buy":[]}}"#));
+    let mut single = sell("000000000000000000000001", RELIC_ID, 3);
+    single.subtype = Some("intact");
+    single.platinum = 9;
+    let mut bulk = sell("000000000000000000000002", RELIC_ID, 3);
+    bulk.subtype = Some("intact");
+    bulk.per_trade = 3;
+    bulk.platinum = 9;
+    h.load(&[single, bulk]);
+    let route = format!("GET /v2/orders/itemId/{RELIC_ID}/top?subtype=intact");
+    h.net.script(&route, ok(r#"{"data":{"sell":[
+        {"id":"000000000000000000000001","type":"sell","platinum":1,"quantity":3,"perTrade":1,"subtype":"intact","visible":true,"user":{"status":"online"}},
+        {"type":"sell","platinum":2,"quantity":3,"perTrade":1,"subtype":"intact","visible":true,"user":{"status":"online"}},
+        {"id":"","type":"sell","platinum":3,"quantity":3,"perTrade":1,"subtype":"intact","visible":true,"user":{"status":"online"}},
+        {"id":"competitor","type":"sell","platinum":7,"quantity":3,"perTrade":3,"subtype":"intact","visible":true,"user":{"status":"online"}}
+    ],"buy":[]}}"#));
     let key = BookKey {
-        item_id: BRATON_ID.into(),
+        item_id: RELIC_ID.into(),
         rank: None,
-        subtype: None,
-        per_trade: None,
+        subtype: Some("intact".into()),
+        per_trade: Some(1),
     };
     h.run(SellingIntent::SetPublicBooks(vec![key.clone()]));
-    wait_until("book", || {
+    wait_until("bulk book", || {
         h.runtime
             .snapshot()
             .slices
@@ -357,29 +367,42 @@ fn matching_checks_current_book_and_patches_only_the_price() {
             .first()
             .is_some_and(|b| b.status == QuoteStatus::Available)
     });
-    let make = |target, competitor: &str| MarketIntent::MatchOrderPrice {
-        order_id: "000000000000000000000001".into(),
+    let make = |id: &str, per_trade, target| MarketIntent::MatchOrderPrice {
+        order_id: id.into(),
         old_platinum: 9,
-        old_quantity: 1,
+        old_quantity: 3,
         old_visible: true,
         side: OrderSide::Sell,
-        per_trade: 1,
+        per_trade,
         target_platinum: target,
-        benchmark_id: competitor.into(),
+        benchmark_id: "competitor".into(),
         book_key: key.clone(),
     };
     assert_eq!(
-        h.run(make(2, "000000000000000000000001")),
+        h.run(make("000000000000000000000001", 1, 2)),
         refused("Comparison changed; compare again")
     );
     assert_eq!(
-        h.run(make(8, "competitor")),
+        h.run(make("000000000000000000000002", 3, 8)),
         refused("Comparison changed; compare again")
     );
-    write_ok(&h, "PATCH /v2/order/000000000000000000000001");
-    assert_eq!(h.run(make(7, "competitor")), Outcome::Done);
+    let mut wrong_identity = make("000000000000000000000002", 3, 7);
+    if let MarketIntent::MatchOrderPrice { benchmark_id, .. } = &mut wrong_identity {
+        *benchmark_id = "other".into();
+    }
     assert_eq!(
-        h.net.bodies("PATCH /v2/order/000000000000000000000001"),
+        h.run(wrong_identity),
+        refused("Comparison changed; compare again")
+    );
+    let mut stale = make("000000000000000000000002", 3, 7);
+    if let MarketIntent::MatchOrderPrice { old_platinum, .. } = &mut stale {
+        *old_platinum = 8;
+    }
+    assert_eq!(h.run(stale), refused("Order terms changed; compare again"));
+    write_ok(&h, "PATCH /v2/order/000000000000000000000002");
+    assert_eq!(h.run(make("000000000000000000000002", 3, 7)), Outcome::Done);
+    assert_eq!(
+        h.net.bodies("PATCH /v2/order/000000000000000000000002"),
         vec![r#"{"platinum":7}"#]
     );
 }

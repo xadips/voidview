@@ -57,12 +57,7 @@ pub(super) fn match_order_price(
     {
         return refused("Order terms changed; compare again");
     }
-    let key = crate::mastery_prices::BookKey {
-        item_id: row.item_id.clone(),
-        rank: row.rank,
-        subtype: row.subtype.clone(),
-        per_trade: row.listing_per_trade,
-    };
+    let key = row.book_key();
     if key != book_key {
         return refused("Order variant changed; compare again");
     }
@@ -75,23 +70,13 @@ pub(super) fn match_order_price(
     else {
         return refused("A fresh comparison is required");
     };
-    let own: Vec<String> = state.rows.iter().map(|r| r.order_id.clone()).collect();
-    let compared = book.excluding(&own);
-    let offer = match row.side {
-        OrderSide::Sell => compared.sells.first(),
-        OrderSide::Buy => compared.buys.first(),
-    };
-    let Some(offer) = offer else {
+    let offer = book.competitor(row.side == OrderSide::Sell, |id| {
+        state.rows.iter().any(|row| row.order_id == id)
+    });
+    let Some((offer_id, quote)) = offer else {
         return refused("No identifiable competitor");
     };
-    let numerator = u64::from(offer.quote.platinum) * u64::from(per_trade);
-    let denominator = u64::from(offer.quote.per_trade);
-    if offer.id.as_deref() != Some(benchmark_id.as_str())
-        || denominator == 0
-        || !numerator.is_multiple_of(denominator)
-        || numerator / denominator != u64::from(target_platinum)
-        || !(1..=warframe_market::MAX_ORDER_PLATINUM).contains(&target_platinum)
-    {
+    if offer_id != benchmark_id || quote.price_for_lot(per_trade) != Some(target_platinum) {
         return refused("Comparison changed; compare again");
     }
     start_write(

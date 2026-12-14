@@ -11,7 +11,7 @@ mod reconcile;
 mod state;
 mod work;
 
-pub use warframe_market::{MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MarketError};
+pub use warframe_market::{LiveQuote, MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MarketError};
 
 /// The time allowed to confirm a selected order's removal.
 pub const REMOVE_CONFIRMATION_WINDOW: std::time::Duration = std::time::Duration::from_secs(30);
@@ -183,6 +183,17 @@ pub struct OrderRow {
     pub status: OrderStatus,
     /// Unix seconds of the order's last change on warframe.market.
     pub updated_at: Option<i64>,
+}
+
+impl OrderRow {
+    pub fn book_key(&self) -> crate::mastery_prices::BookKey {
+        crate::mastery_prices::BookKey {
+            item_id: self.item_id.clone(),
+            rank: self.rank,
+            subtype: self.subtype.clone(),
+            per_trade: self.listing_per_trade,
+        }
+    }
 }
 
 /// Display information for an authorized listing identity. The id remains the authority for
