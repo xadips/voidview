@@ -17,11 +17,11 @@ impl State {
             .and_then(|i| slices.selling.history.as_ref().filter(|h| h.key == i.key));
         let status = match history.map(|h| h.status) {
             None | Some(QuoteStatus::Loading) => "Loading statistics…",
-            Some(QuoteStatus::Available) => {
-                "Closed trades · median and moving average in platinum · bars show volume"
-            }
+            Some(QuoteStatus::Available) => "Closed trades · Prices in platinum",
             Some(QuoteStatus::NoSellers) => "No historical data for this item.",
-            Some(QuoteStatus::Unavailable) => "Statistics unavailable. Retry to try again.",
+            Some(QuoteStatus::Unavailable) => {
+                "Statistics unavailable. Select Refresh to try again."
+            }
             Some(QuoteStatus::Stale) => "Cached statistics · Refresh to retry.",
         };
         let points = history
@@ -33,15 +33,6 @@ impl State {
                 }
             })
             .unwrap_or(&[]);
-        let points: Vec<_> = points
-            .iter()
-            .filter(|p| {
-                p.median.is_finite()
-                    && p.low.is_finite()
-                    && p.high.is_finite()
-                    && p.moving_avg.is_none_or(f64::is_finite)
-            })
-            .collect();
         ui.set_public_history_status(
             if points.is_empty()
                 && matches!(history.map(|h| h.status), Some(QuoteStatus::Available))
@@ -52,16 +43,23 @@ impl State {
             }
             .into(),
         );
-        let (low, high) = bounds(&points);
+        let (low, high) = bounds(points);
         ui.set_public_history_low(format!("{low:.1}p").into());
         ui.set_public_history_high(format!("{high:.1}p").into());
         let first = points.first().map_or(0, |p| p.time);
         let last = points.last().map_or(first, |p| p.time);
+        let margin = if ui.get_public_listings_daily() {
+            6.0
+        } else {
+            11.0
+        };
         let x = |n: usize| {
             if last <= first {
                 500.0
             } else {
-                (points[n].time - first) as f64 * 1000.0 / (last - first) as f64
+                margin
+                    + (points[n].time - first) as f64 * (1000.0 - 2.0 * margin)
+                        / (last - first) as f64
             }
         };
         let y = |v: f64| 1000.0 - 1000.0 * ((v - low) / (high - low));
@@ -109,6 +107,7 @@ impl State {
             .enumerate()
             .map(|(i, p)| HistoryPlotPoint {
                 x: (x(i) / 1000.0) as f32,
+                y: (y(p.median) / 1000.0) as f32,
                 date: format_date(p.time).into(),
                 volume: p.volume as f32 / max_volume as f32,
                 detail: point_detail(p).into(),
@@ -124,7 +123,7 @@ impl State {
     }
 }
 
-fn bounds(points: &[&HistoryPoint]) -> (f64, f64) {
+fn bounds(points: &[HistoryPoint]) -> (f64, f64) {
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
     for p in points {
@@ -220,7 +219,7 @@ mod tests {
             high: 10.0,
             volume: 0,
         };
-        let (lo, hi) = bounds(&[&p]);
+        let (lo, hi) = bounds(std::slice::from_ref(&p));
         assert!(lo < 10.0 && hi > 20.0);
         assert_eq!(bounds(&[]), (0.0, 1.0));
         assert!(point_detail(&p).contains("1970-01-01 00:00 UTC"));

@@ -23,6 +23,11 @@ export component MarketBuy inherits Rectangle {
             items-list.content-offset = -(bottom - items-list.viewport-height);
         }
     }
+    function reset-selection() {
+        root.selected = 0;
+        items-list.content-offset = 0px;
+        root.feedback = "";
+    }
     property <string> feedback;
     function open(index: int) {
         let url = root.open-item(index);
@@ -45,14 +50,15 @@ export component MarketBuy inherits Rectangle {
             search-field := LineEdit {
                 text <=> root.query; placeholder-text: "Search items";
                 accessible-label: "Search market items";
-                edited(text) => { root.selected = 0; root.search(text); }
+                edited(text) => { root.reset-selection(); root.search(text); }
             }
             HorizontalLayout {
+                min-height: 32px;
                 spacing: Tokens.tight;
                 Label { text: root.status; tint: Tokens.platinum-dim; horizontal-stretch: 1; v-align: center; }
                 if root.can-retry: Stamp { text: "Retry"; clicked => { root.retry(); } }
-                Stamp { text: "‹ Previous"; enabled: root.can-previous; clicked => { root.selected = 0; root.paginate(-1); } }
-                Stamp { text: "Next ›"; enabled: root.can-next; clicked => { root.selected = 0; root.paginate(1); } }
+                if root.can-previous || root.can-next: Stamp { text: "‹ Previous"; enabled: root.can-previous; clicked => { root.reset-selection(); root.paginate(-1); } }
+                if root.can-previous || root.can-next: Stamp { text: "Next ›"; enabled: root.can-next; clicked => { root.reset-selection(); root.paginate(1); } }
             }
             if root.feedback != "": Label { text: root.feedback; tint: Tokens.gold; }
             items-list := KeyboardScroll {
@@ -60,7 +66,8 @@ export component MarketBuy inherits Rectangle {
                 VerticalLayout {
                     spacing: 4px; padding-right: 12px;
                     for item[index] in root.items: Rectangle {
-                        height: 36px; background: index == root.selected ? Tokens.rule-bright : Tokens.raised;
+                        height: 36px; background: index == root.selected || action.has-hover ? Tokens.rule-bright : Tokens.raised;
+                        action := TouchArea { clicked => { root.open(index); } }
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 4px; spacing: Tokens.tight;
                             Label { text: item.name; horizontal-stretch: 1; v-align: center; elide: true; }

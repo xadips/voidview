@@ -17,7 +17,7 @@ export component MarketStatistics inherits Rectangle {
     callback back();
     public function focus-control() { back-control.focus-control(); }
     property <int> selected: max(0, root.points.length - 1);
-    changed points => { root.selected = max(0, min(root.selected, root.points.length - 1)); }
+    changed points => { root.selected = max(0, root.points.length - 1); }
     background: Tokens.touchstone;
     VerticalLayout {
         padding: Tokens.step; spacing: Tokens.tight;
@@ -52,11 +52,20 @@ export component MarketStatistics inherits Rectangle {
                 Path { width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000; fit: fill; commands: root.average-path; stroke: #b7a89d; stroke-width: 2px; }
                 Path { width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000; fit: fill; commands: root.median-path; stroke: #58a8ff; stroke-width: 3px; }
                 if root.points.length > 0: Rectangle { x: root.points[root.selected].x * parent.width; width: 1px; height: parent.height; background: Tokens.platinum-dim; }
+                Rectangle {
+                    x: root.points[root.selected].x * parent.width - 4px;
+                    y: root.points[root.selected].y * parent.height - 4px;
+                    width: 8px; height: 8px; border-radius: 4px;
+                    background: #58a8ff; border-width: 1px; border-color: Tokens.platinum;
+                }
                 for point[index] in root.points: Rectangle {
                     property <float> start: index == 0 ? 0 : (root.points[index - 1].x + point.x) / 2;
                     property <float> end: index + 1 == root.points.length ? 1 : (root.points[index + 1].x + point.x) / 2;
                     x: self.start * parent.width; width: (self.end - self.start) * parent.width; height: parent.height;
-                    TouchArea { moved => { root.selected = index; } }
+                    TouchArea {
+                        changed has-hover => { if self.has-hover { root.selected = index; } }
+                        clicked => { root.selected = index; }
+                    }
                 }
             }
         }
@@ -70,13 +79,14 @@ export component MarketStatistics inherits Rectangle {
             height: 55px; spacing: 5px;
             Rectangle { width: 48px; Label { text: "Volume"; tint: Tokens.platinum-dim; } }
             Rectangle {
-            for point[index] in root.points: Rectangle {
-                x: point.x * max(0px, parent.width - self.width);
-                width: max(1px, parent.width / root.points.length - 1px);
-                height: point.volume * parent.height;
-                y: parent.height - self.height;
-                background: index == root.selected ? #6abdc2 : #376d75;
-            }
+                for point[index] in root.points: Rectangle {
+                    x: point.x * parent.width - self.width / 2;
+                    width: max(1px, parent.width / (root.daily ? 90 : 48) * 0.72);
+                    height: point.volume * parent.height;
+                    y: parent.height - self.height;
+                    background: index == root.selected ? #6abdc2 : #376d75;
+                    TouchArea { changed has-hover => { if self.has-hover { root.selected = index; } } }
+                }
             }
         }
         if root.points.length > 0: HorizontalLayout {

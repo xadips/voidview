@@ -121,7 +121,11 @@ impl State {
         } else if found.is_empty() {
             "No matching items.".to_owned()
         } else {
-            format!("{} items · Page {} of {}", found.len(), page + 1, pages)
+            match found.len() {
+                1 => "1 item".to_owned(),
+                n if pages == 1 => format!("{n} items"),
+                n => format!("{n} items · Page {} of {pages}", page + 1),
+            }
         };
         ui.set_market_buy_status(text.into());
         ui.set_market_buy_can_retry(

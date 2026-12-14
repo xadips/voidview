@@ -36,6 +36,10 @@ impl MarketTransport for Transport {
             (Method::Get, "/v2/items") => {
                 r#"{"data":[{"id":"fixture-part","slug":"braton_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","bulkTradable":true,"i18n":{"en":{"name":"Braton Prime Blueprint"}}}]}"#
             }
+            (Method::Get, "/v1/items/braton_prime_blueprint/statistics") => {
+                assert!(request.token.is_none());
+                r#"{"payload":{"statistics_closed":{"48hours":[{"datetime":"2025-01-01T00:00:00Z","median":10,"moving_avg":11,"min_price":8,"max_price":15,"volume":4},{"datetime":"2025-01-01T03:00:00Z","median":14,"moving_avg":12,"min_price":7,"max_price":18,"volume":8}],"90days":[{"datetime":"2024-12-01T00:00:00Z","median":12,"moving_avg":11,"min_price":9,"max_price":15,"volume":20}]}}}"#
+            }
             (Method::Get, "/v2/me") => "{}",
             (Method::Get, "/v2/orders/my") => {
                 r#"{"data":[{"id":"fixture-own","itemId":"fixture-part","type":"sell","platinum":9,"quantity":1,"perTrade":1,"visible":true}]}"#
@@ -372,4 +376,57 @@ fn public_listing_columns_line_up_across_rows() {
 
 fn left_edges(cells: &[(f32, f32)]) -> Vec<f32> {
     cells.iter().map(|&(left, _)| left).collect()
+}
+
+#[test]
+fn signed_out_buy_browses_the_catalogue_and_shows_statistics() {
+    if !crate::in_subprocess(
+        "market_listings::signed_out_buy_browses_the_catalogue_and_shows_statistics",
+    ) {
+        return;
+    }
+    harness::set_headless_platform(false);
+    let requests = Arc::new(Requests::default());
+    let fake = FakeBackend::new().with_market_transport(Transport(Arc::clone(&requests)));
+    let runtime = Runtime::start(Arc::new(fake).backends()).unwrap();
+    let shell = Shell::new(
+        runtime,
+        ShellOptions {
+            page: Page::Market,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ui = shell.window();
+    ui.show().unwrap();
+    ui.window().set_size(PhysicalSize::new(900, 560));
+    click(ui, "Buy");
+    ui.invoke_market_buy_search("".into());
+    wait(&shell, || ui.get_market_buy_items().row_count() == 1);
+    assert!(!ui.get_market_linked());
+    assert_eq!(ui.get_market_buy_items().row_data(0).unwrap().name, NAME);
+    assert_eq!(ui.invoke_market_buy_open(0), "");
+    assert!(ui.get_public_listings_open());
+    assert!(!ui.get_public_listings_buy(), "show sellers first");
+    assert!(
+        ui.get_public_listings_order_buy(),
+        "composer starts as Want to Buy"
+    );
+    wait(&shell, || ui.get_public_listings_sells().row_count() == 2);
+    click(ui, "Statistics");
+    wait(&shell, || ui.get_public_history_points().row_count() == 2);
+    assert!(ui.get_public_listings_statistics());
+    assert!(ui.get_public_history_median_path().contains("L "));
+    click(ui, "90 days");
+    assert_eq!(ui.get_public_history_points().row_count(), 1);
+    assert!(
+        ui.get_public_history_points()
+            .row_data(0)
+            .unwrap()
+            .detail
+            .contains("Volume 20")
+    );
+    click(ui, "‹ Listings");
+    assert!(!ui.get_public_listings_statistics());
+    assert_eq!(requests.writes.load(Ordering::SeqCst), 0);
 }
