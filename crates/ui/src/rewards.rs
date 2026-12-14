@@ -1,9 +1,9 @@
 //! Desktop Rewards projections from published, ephemeral observations.
 use runtime::kiosk_poller::{KioskSlice, KioskState};
 use runtime::reward_session::{CardSource, PreReadStage, RewardPhase, RewardSlice};
-use runtime::{HealthState, Slices};
+use runtime::{BackendHealth, HealthState, Slices};
 
-use crate::RewardsAction;
+use crate::{RewardsAction, Stat};
 
 use super::{
     GameStatus, ModelCheck, Page, PageData, SectionData, Tone, ViewContext, capture_stat,
@@ -73,6 +73,9 @@ pub(super) fn page_rewards(slices: &Slices, context: &ViewContext) -> PageData {
         sections,
     );
     data.rewards_action = action;
+    if action == RewardsAction::OpenDiagnostics {
+        data.secondary_action = "Browse relics".into();
+    }
     data
 }
 
@@ -235,6 +238,16 @@ fn rewards_scan_action(
             "Enable the relic reward or Ducat Kiosk overlay to scan that screen.".into(),
             RewardsAction::OpenSettings,
         )
+    } else if matches!(context.models, ModelCheck::Unavailable(_)) {
+        (
+            "OCR models are unavailable. Open Diagnostics for setup and repair information.".into(),
+            RewardsAction::OpenDiagnostics,
+        )
+    } else if slices.health.capture.state == HealthState::Failed {
+        (
+            "Screen capture failed. Open Diagnostics for the cause and next step.".into(),
+            RewardsAction::OpenDiagnostics,
+        )
     } else if game == GameStatus::Unknown {
         (
             "Voidview has yet to confirm whether Warframe is running. You can browse relic drops now."
@@ -246,17 +259,6 @@ fn rewards_scan_action(
             format!("Start Warframe to read {target}. Browse possible drops while you wait."),
             RewardsAction::BrowseRelics,
         )
-    } else if matches!(context.models, ModelCheck::Unavailable(_)) {
-        (
-            "The screen reader needs OCR models. Show reader details to see the setup required."
-                .into(),
-            RewardsAction::OpenDiagnostics,
-        )
-    } else if slices.health.capture.state == HealthState::Failed {
-        (
-            "Screen capture failed. Show reader details for the reported cause.".into(),
-            RewardsAction::OpenDiagnostics,
-        )
     } else {
         (instruction, RewardsAction::Scan)
     }
@@ -267,13 +269,25 @@ fn rewards_reader_details(slices: &Slices, context: &ViewContext) -> SectionData
     section(
         "Reader details",
         vec![
-            model_stat(&context.models),
+            if matches!(context.models, ModelCheck::Unavailable(_)) {
+                stat("OCR MODELS", "unavailable · see Diagnostics", Tone::Oxblood)
+            } else {
+                model_stat(&context.models)
+            },
             capture_stat(slices, context.now),
-            health_stat("LOG MONITOR", &h.log_monitor, context.now),
-            health_stat("REWARD READER", &h.rewards, context.now),
-            health_stat("KIOSK READER", &h.kiosk, context.now),
+            reader_status("LOG MONITOR", &h.log_monitor, context.now),
+            reader_status("REWARD READER", &h.rewards, context.now),
+            reader_status("KIOSK READER", &h.kiosk, context.now),
         ],
     )
+}
+
+fn reader_status(label: &str, health: &BackendHealth, now: u64) -> Stat {
+    if health.message.contains("cargo xtask") || health.message.contains("VOIDVIEW_MODELS_DIR") {
+        stat(label, "Model unavailable · see Diagnostics", Tone::Oxblood)
+    } else {
+        health_stat(label, health, now)
+    }
 }
 
 #[cfg(test)]
@@ -401,6 +415,30 @@ mod tests {
         assert_eq!(data.figures.row_data(0).unwrap().value, "NOT RUNNING");
         assert_eq!(data.rewards_action, RewardsAction::BrowseRelics);
 
+        context.models = ModelCheck::Unavailable("missing: cargo xtask fetch-models".into());
+        let missing = page_rewards(&slices, &context);
+        assert!(missing.note.contains("OCR models are unavailable"));
+        assert_eq!(missing.rewards_action, RewardsAction::OpenDiagnostics);
+        assert_eq!(missing.secondary_action, "Browse relics");
+        let details = missing.sections.row_data(0).unwrap();
+        assert_eq!(details.title, "Reader details");
+        assert!(details.rows.iter().all(|row| !row.value.contains("cargo")));
+        Arc::make_mut(&mut slices.health).capture =
+            runtime::BackendHealth::new(HealthState::Failed, "capture was denied");
+        context.models = ModelCheck::Ready;
+        let failed = page_rewards(&slices, &context);
+        assert!(failed.note.contains("Screen capture failed"));
+        assert_eq!(failed.rewards_action, RewardsAction::OpenDiagnostics);
+        assert!(
+            failed
+                .sections
+                .row_data(0)
+                .unwrap()
+                .rows
+                .iter()
+                .any(|row| row.value.contains("capture was denied"))
+        );
+        Arc::make_mut(&mut slices.health).capture = runtime::BackendHealth::default();
         Arc::make_mut(&mut slices.health).game_running = true;
         assert_eq!(
             page_rewards(&slices, &context).rewards_action,

@@ -132,7 +132,10 @@ export component RewardsPage inherits Rectangle {
                         if root.data.secondary-action != "": RewardButton {
                             text: root.data.secondary-action;
                             quiet: true;
-                            clicked => { root.open-settings(); }
+                            clicked => {
+                                if root.action == RewardsAction.open-diagnostics { root.open-relics(); }
+                                else { root.open-settings(); }
+                            }
                         }
                         if root.has-details: ReaderDisclosure {
                             open: root.details-open;

@@ -315,6 +315,50 @@ fn rewards_guides_each_access_state_and_keeps_live_reads_first() {
     tab_to_button(&shell, &browse, 1.6);
     let details = element(&shell, "Show reader details");
     assert_eq!(tab_to_button(&shell, &details, 1.6), 1);
+
+    // Missing models remain actionable before the game starts, with public browsing available.
+    ui.invoke_models_finished(false, "model missing: cargo xtask fetch-models".into());
+    until(&shell, "model guidance", || {
+        label(&shell, "Open Diagnostics").is_some()
+    });
+    for (width, height, scale) in [(1280.0, 800.0, 1.0), (900.0, 560.0, 1.6)] {
+        size(&shell, width, height, scale);
+        for name in ["Open Diagnostics", "Browse relics", "Show reader details"] {
+            let button = element(&shell, name);
+            let pos = button.absolute_position();
+            assert!(
+                pos.y >= 40.0 && pos.y + button.size().height < height,
+                "{name}"
+            );
+        }
+        element(&shell, "Show reader details").mock_single_click(PointerEventButton::Left);
+        element(&shell, "unavailable · see Diagnostics");
+        assert!(
+            label(
+                &shell,
+                "unavailable: model missing: cargo xtask fetch-models"
+            )
+            .is_none()
+        );
+        element(&shell, "Hide reader details").mock_single_click(PointerEventButton::Left);
+    }
+    let browse = element(&shell, "Browse relics");
+    tab_to_button(&shell, &browse, 1.6);
+    key(&shell, Key::Return);
+    until(&shell, "browse while models are missing", || {
+        ui.get_page() == Page::Relics.index() as i32
+    });
+    ui.set_page(Page::Rewards.index() as i32);
+    size(&shell, 900.0, 560.0, 1.6);
+    element(&shell, "Open Diagnostics").mock_single_click(PointerEventButton::Left);
+    until(&shell, "model diagnostics", || {
+        ui.get_page() == Page::Diagnostics.index() as i32
+    });
+    ui.set_page(Page::Rewards.index() as i32);
+    ui.invoke_models_finished(true, "".into());
+    until(&shell, "ready waiting state", || {
+        label(&shell, "Browse relics").is_some()
+    });
     assert!(sink.send(Observation::GameProcess { running: true }));
     until(&shell, "running", || shell.slices().health.game_running);
     assert_eq!(ui.get_game_label(), "Game running");
