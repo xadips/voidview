@@ -474,6 +474,7 @@ fn inventory_cards_fit_with_fixture_art() {
     }])));
     ui.set_page(0);
     ui.set_selling_catalogue_ready(true);
+    ui.set_selling_can_refresh_inventory(true);
     ui.set_market_linked(true);
     ui.set_market_presence_name("Offline".into());
     ui.set_selling_totals(
@@ -610,7 +611,13 @@ fn inventory_cards_fit_with_fixture_art() {
     let second = find("Inventory fixture: Ash Prime Systems").absolute_position();
     let third = find("Inventory fixture: Axi Relic").absolute_position();
     assert!(second.y < third.y);
-    for label in ["Owned count 5", "35 platinum per copy"] {
+    for label in [
+        "Owned count 5",
+        "35 platinum per copy",
+        "Refresh item list",
+        "Refresh inventory",
+        "4 variants · Est. Platinum 255p (8/18 priced) · Redeemable Ducats 590",
+    ] {
         let item = find(label);
         let pos = item.absolute_position();
         let size = item.size();
@@ -652,4 +659,30 @@ fn inventory_cards_fit_with_fixture_art() {
     resize(900, 560);
     save("inventory-filters-compact.png");
     ui.hide().unwrap();
+}
+
+#[test]
+fn missing_catalogue_does_not_report_zero_inventory_value() {
+    crate::test_support::set_headless_platform(false);
+    let ui = MainWindow::new().unwrap();
+    update_fixture(&ui, &SellingSlice::default());
+    assert_eq!(ui.get_selling_page_label(), "Inventory unavailable");
+    let mut slice = SellingSlice {
+        inventory_saved_at: Some(1),
+        listings: Listings::Unavailable,
+        ..SellingSlice::default()
+    };
+    update_fixture(&ui, &slice);
+    assert_eq!(
+        ui.get_selling_totals(),
+        "Totals unavailable · Refresh item list"
+    );
+    assert_eq!(ui.get_selling_page_label(), "Items unavailable");
+    slice.has_listings = true;
+    update_fixture(&ui, &slice);
+    assert_eq!(
+        ui.get_selling_totals(),
+        "0 variants · Est. Platinum 0p · Redeemable Ducats 0"
+    );
+    assert!(ui.get_selling_status().contains("Using previous data"));
 }

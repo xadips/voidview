@@ -125,6 +125,7 @@ pub(crate) fn update(
             || inputs.market.link != runtime::market::LinkState::Linked
             || inputs.market.fetched_at.is_none());
     let dump_date = inputs.slice.estimates.dump_date().map(str::to_owned);
+    let has_listings = inputs.slice.has_listings;
     let (entries, estimated, unknown_stock) = inventory::build(inputs, filters);
     let partial_stock = stock_evidence_missing || unknown_stock;
     let stock_unverified = partial_stock && entries.is_empty();
@@ -137,7 +138,10 @@ pub(crate) fn update(
         )
     };
     ui.set_selling_coverage(coverage.into());
-    ui.set_selling_totals(if stock_unverified {
+    let catalogue_missing = available && !has_listings && entries.is_empty();
+    ui.set_selling_totals(if catalogue_missing {
+        "Totals unavailable · Refresh item list".into()
+    } else if stock_unverified {
         "Stock totals unavailable".into()
     } else if !available {
         "Inventory count unavailable".into()
@@ -208,7 +212,11 @@ pub(crate) fn update(
     } else {
         ("item", "items")
     };
-    ui.set_selling_page_label(if stock_unverified {
+    ui.set_selling_page_label(if catalogue_missing {
+        "Items unavailable".into()
+    } else if !available {
+        "Inventory unavailable".into()
+    } else if stock_unverified {
         "Stock unverified".into()
     } else {
         crate::view::page_range(entries.len(), *page - 1, PAGE_SIZE, kind.0, kind.1).into()

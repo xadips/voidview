@@ -44,20 +44,20 @@ fn mode_review(selected: AccessMode, effective: AccessMode, configured: bool) ->
     if !configured || selected == effective {
         let allowed = policy.observations();
         return if allowed.is_empty() {
-            "Companion observes nothing in Warframe; saved data, prices and trading remain available.".into()
+            "Companion observes nothing in Warframe. Ownership, relic inventory and Riven holdings are hidden; prices and trading remain available.".into()
         } else {
             format!("{} allows: {}.", selected.as_str(), allowed.join(", "))
         };
     }
-    let upgrade = selected > effective;
+    if selected == AccessMode::Companion {
+        return "Hides live game data, overlays, ownership, relic inventory and Riven holdings. Prices and trading remain available.".into();
+    }
+    if selected == AccessMode::Overlay && effective == AccessMode::Full {
+        return "Switching to Overlay hides ownership, relic inventory and Riven holdings. Screen and log features remain available.".into();
+    }
     let changed = policy.changed_observations(current);
     format!(
-        "Proposed, not yet effective. {}: {}.",
-        if upgrade {
-            "New observation to grant"
-        } else {
-            "Observation to retire"
-        },
+        "Proposed, not yet effective. New observation to grant: {}.",
         changed.join(", ")
     )
 }

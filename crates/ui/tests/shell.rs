@@ -633,7 +633,7 @@ fn drive(
         );
     });
     fake.fail_saves(true);
-    on_ui(|shell| click_control(shell, "CONFIRM MODE"));
+    on_ui(|shell| click_control(shell, "Switch to Full"));
     until("failed upgrade", |shell| {
         shell.window().get_setup_result().contains("failed")
     });
@@ -642,10 +642,37 @@ fn drive(
     assert!(!runtime.snapshot().slices.setup.configured);
     fake.fail_saves(false);
     fake.set_memory_access(MemoryAccess::Denied { scope: Some(1) });
-    on_ui(|shell| click_control(shell, "CONFIRM MODE"));
+    on_ui(|shell| click_control(shell, "Switch to Full"));
     until("Full mode and memory guidance", |shell| {
         shell.window().get_setup_effective() == 2
             && row(&page(shell, Page::Setup), "FIX 1").is_some()
+    });
+    on_ui(|shell| {
+        let window = shell.window().window();
+        let previous = window.size();
+        window.set_size(slint::LogicalSize::new(900.0, 560.0));
+        window.take_snapshot().unwrap();
+        click_control(shell, "COMPANION");
+        window.take_snapshot().unwrap();
+        assert_eq!(shell.window().get_setup_effective(), 2);
+        assert_eq!(shell.window().get_setup_selected(), 0);
+        let confirm =
+            ElementHandle::find_by_accessible_label(shell.window(), "Switch to Companion")
+                .next()
+                .unwrap();
+        let position = confirm.absolute_position();
+        assert!(position.y >= 45.0 && position.y + confirm.size().height <= 520.0);
+        let review = ElementHandle::find_by_accessible_label(
+            shell.window(),
+            shell.window().get_setup_review().as_str(),
+        )
+        .next()
+        .unwrap();
+        let position = review.absolute_position();
+        assert!(position.y >= 45.0 && position.y + review.size().height <= 520.0);
+        assert!(review.size().height <= 40.0);
+        click_control(shell, "FULL");
+        window.set_size(previous);
     });
     fake.fail_saves(true);
     on_ui(|shell| shell.window().invoke_setup_riven_overlay_changed(false));
@@ -841,7 +868,7 @@ fn drive(
             shell
                 .window()
                 .get_setup_review()
-                .contains("Observation to retire")
+                .contains("hides ownership")
         );
     });
     fake.set_memory_access(MemoryAccess::Granted { scope: Some(1) });

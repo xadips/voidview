@@ -265,18 +265,23 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height); }
                 }
             }
-            Label {
-                text: root.review;
-                tint: Tokens.platinum-dim;
-                wrap: true;
-            }
             HorizontalLayout {
                 alignment: start;
+                spacing: Tokens.step;
                 SetupButton {
-                    text: root.busy ? "APPLYING…" : "CONFIRM MODE";
+                    horizontal-stretch: 0;
+                    text: root.busy ? "APPLYING…" : "Switch to " + ["Companion", "Overlay", "Full"][root.selected];
                     enabled: !root.busy && root.can-confirm;
                     clicked => { root.confirm(); }
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 90px); }
+                }
+                Label {
+                    text: root.review;
+                    tint: Tokens.platinum-dim;
+                    wrap: true;
+                    horizontal-stretch: 1;
+                    accessible-role: text;
+                    accessible-label: self.text;
                 }
             }
             if root.result-target == 1 && root.result != "": Label {

@@ -455,21 +455,22 @@ export component SellingPage inherits Rectangle {
     VerticalLayout {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         padding: Tokens.course; padding-top: Tokens.step; spacing: Tokens.tight;
+        Label { text: root.totals; wrap: true; accessible-role: text; accessible-label: self.text; }
         HorizontalLayout {
             spacing: Tokens.tight;
-            Label { text: root.totals; v-align: center; horizontal-stretch: 1; }
             SellingButton {
-                label: "Refresh item list";
+                label: "Refresh item list"; text: "Refresh item list";
                 hint: root.catalogue-ready ? "Public item data ready. Refresh the item list." : "Refresh item list";
                 icon: root.catalogue-ready ? "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 12 7 V 12 L 15 14" : "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
                 enabled: root.can-refresh-catalogue;
                 clicked => { root.refresh(); }
             }
             if root.can-refresh-inventory: SellingButton {
-                label: "Refresh inventory"; hint: "Refresh inventory";
+                label: "Refresh inventory"; text: "Refresh inventory"; hint: "Refresh inventory";
                 icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
                 clicked => { root.inventory(); }
             }
+            Rectangle { horizontal-stretch: 1; }
         }
         if root.status != "": Label { text: root.status; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: root.status; }
         HorizontalLayout {
