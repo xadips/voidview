@@ -316,6 +316,18 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             });
         }
     });
+    let weak = Rc::downgrade(state);
+    ui.on_collection_clear_filters(move || {
+        if let Some(state) = weak.upgrade() {
+            state.edit_collection_query(|q| {
+                q.category = None;
+                q.checklist_group = None;
+                q.ownership = Ownership::All;
+                q.mastery = MasteryFilter::All;
+                q.page = 1;
+            });
+        }
+    });
     wire_foundry_status(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_collection_ownership(move |index| {

@@ -101,6 +101,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     );
     ui.invoke_relic_browse_set_owned(1);
     ui.invoke_relic_set_view(1);
+    assert_eq!(ui.get_relic_owned(), 1);
     assert!(ui.get_relic_status().contains("Saved inventory · captured"));
     assert!(
         ui.get_relic_rows()
@@ -156,6 +157,7 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
     ui.invoke_relic_set_view(0);
     assert_eq!(ui.get_relic_browse_cards().row_count(), 2);
     assert_eq!(ui.get_relic_rows().row_count(), 2);
+    assert_eq!(ui.get_relic_owned(), 0);
     assert!(
         ui.get_relic_browse_cards()
             .iter()
@@ -181,6 +183,11 @@ fn saved_rivens_and_relics_are_visible_in_full_and_withdrawn_when_hidden() {
         ui.get_relic_browse_cards().row_data(0).unwrap().ownership,
         "Observed 3"
     );
+    ui.invoke_relic_set_view(1);
+    assert_eq!(ui.get_relic_owned(), 0);
+    assert_eq!(ui.get_relic_rows().row_count(), 2);
+    ui.invoke_relic_set_owned(1);
+    assert_eq!(ui.get_relic_rows().row_count(), 1);
     ui.hide().unwrap();
     runtime.shutdown();
 }

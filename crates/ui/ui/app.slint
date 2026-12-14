@@ -268,6 +268,7 @@ export component MainWindow inherits Window {
     in property <bool> collection-can-next;
     in property <bool> collection-refresh-enabled;
     callback collection-search(string);
+    callback collection-clear-filters();
     callback foundry-status-filter(int);
     callback collection-ownership(OwnershipFilter);
     callback collection-mastery-filter(MasterySelection);
@@ -913,6 +914,7 @@ export component MainWindow inherits Window {
                     can-previous: root.collection-can-previous;
                     can-next: root.collection-can-next;
                     search(value) => { root.collection-search(value); }
+                    clear-filters => { root.collection-clear-filters(); }
                     foundry-status-filter(index) => { root.foundry-status-filter(index); }
                     ownership(index) => { root.collection-ownership(index); }
                     mastery-filter(index) => { root.collection-mastery-filter(index); }
@@ -986,6 +988,7 @@ export component MainWindow inherits Window {
                     browse-catalogue-available: root.relic-browse-catalogue-available;
                     browse-catalogue-loading: root.relic-browse-catalogue-loading;
                     browse-ownership-available: root.relic-browse-ownership-available;
+                    full-access: root.setup-effective == 2;
                     browse-status: root.relic-browse-status; browse-page-label: root.relic-browse-page-label;
                     browse-scroll-revision: root.relic-browse-scroll-revision;
                     browse-search-text <=> root.relic-browse-search-text;
@@ -1007,7 +1010,7 @@ export component MainWindow inherits Window {
                     set-players(value) => { root.relic-set-players(value); }
                     set-sort(value) => { root.relic-set-sort(value); }
                     previous => { root.relic-previous(); } next => { root.relic-next(); }
-                    refresh-data => { root.relic-refresh-data(); } refresh-inventory => { root.relic-refresh-inventory(); }
+                    refresh-data => { root.relic-refresh-data(); } refresh-inventory => { if root.setup-effective == 2 { root.relic-refresh-inventory(); } else { root.open-destination("setup"); } }
                 }
                 Rectangle {
                     visible: root.page < root.pages.length && root.pages[root.page].route == "market";

@@ -198,6 +198,7 @@ component BrowseCard inherits Rectangle {
 
 export component RelicBrowser inherits Rectangle {
     in property <[RelicBrowseCard]> cards;
+    property <bool> show-empty-results: root.catalogue-available && root.cards.length == 0 && !root.search-pending;
     property <string> hover-detail;
     property <string> focus-detail;
     changed cards => { root.hover-detail = ""; root.focus-detail = ""; }
@@ -219,6 +220,7 @@ export component RelicBrowser inherits Rectangle {
     in property <bool> catalogue-available;
     in property <bool> catalogue-loading;
     in property <bool> ownership-available;
+    in property <bool> full-access;
     in property <string> page-label;
     in property <int> scroll-revision;
     in property <bool> can-previous;
@@ -263,7 +265,7 @@ export component RelicBrowser inherits Rectangle {
                 enabled: !root.catalogue-loading;
                 clicked => { root.refresh-data(); }
             }
-            if root.catalogue-available: Stamp { text: "Refresh inventory"; clicked => { root.refresh-inventory(); } }
+            if root.catalogue-available: Stamp { text: root.full-access ? "Refresh inventory" : "Open Settings"; clicked => { root.refresh-inventory(); } }
         }
         Label { text: root.search-pending ? "Searching…" : root.status; tint: Tokens.platinum-dim; wrap: true; accessible-role: text; accessible-label: self.text; }
         Label {
@@ -275,7 +277,15 @@ export component RelicBrowser inherits Rectangle {
             accessible-role: text;
             accessible-label: self.text;
         }
-        catalogue-scroll := KeyboardScroll {
+        if root.show-empty-results: VerticalLayout {
+            alignment: center; spacing: Tokens.tight; vertical-stretch: 1;
+            Label { text: root.owned == 1 ? "No owned relics match these choices." : "No relics match this search."; h-align: center; wrap: true; accessible-role: text; accessible-label: self.text; }
+            HorizontalLayout { alignment: center; spacing: Tokens.tight;
+                if root.owned == 1: Stamp { text: "SHOW ALL RELICS"; clicked => { root.set-owned(0); } }
+                if root.search-text != "": Stamp { text: "CLEAR SEARCH"; clicked => { root.search-text = ""; root.search-pending = false; root.search(""); } }
+            }
+        }
+        if !root.show-empty-results: catalogue-scroll := KeyboardScroll {
             label: "Relic catalogue";
             reset-revision: root.scroll-revision;
             VerticalLayout {

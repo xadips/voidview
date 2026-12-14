@@ -81,13 +81,19 @@ fn card(row: &relics::Row) -> RelicCard {
 
 pub(super) fn holdings(collection: &CollectionSlice) -> Option<&RelicHoldings> {
     collection
-        .saved_relic_holdings
+        .relic_holdings
         .as_ref()
-        .or(collection.relic_holdings.as_ref())
+        .or(collection.saved_relic_holdings.as_ref())
 }
 
-pub(super) fn ownership_status(collection: &CollectionSlice, now: u64) -> String {
-    if let Some(held) = &collection.saved_relic_holdings {
+pub(super) fn ownership_status(
+    collection: &CollectionSlice,
+    now: u64,
+    full_access: bool,
+) -> String {
+    if collection.relic_holdings.is_none()
+        && let Some(held) = &collection.saved_relic_holdings
+    {
         let age = collection
             .snapshot
             .as_ref()
@@ -109,7 +115,8 @@ pub(super) fn ownership_status(collection: &CollectionSlice, now: u64) -> String
         format!("Saved inventory · {age}{coverage}{refresh}")
     } else {
         match &collection.relic_holdings {
-            None => "Ownership unavailable · select Full access and refresh inventory".to_owned(),
+            None if full_access => "Ownership unavailable · refresh inventory".to_owned(),
+            None => "Ownership unavailable · select Full access in Settings".to_owned(),
             Some(held) if !held.absence_known => {
                 "Partial inventory · counts are lower bounds".to_owned()
             }
@@ -129,6 +136,7 @@ impl State {
 
     pub(super) fn refresh_relics(&self, ui: &MainWindow, slices: &Slices, now: u64) {
         let collection = &slices.collection;
+        ui.set_relic_browse_ownership_available(holdings(collection).is_some());
         let had_holdings = self
             .relic_had_holdings
             .replace(holdings(collection).is_some());
@@ -143,7 +151,8 @@ impl State {
         if ui.get_relic_view() != 1 && !withdrawing {
             return;
         }
-        let query = self.relic_query.borrow();
+        let mut query = self.relic_query.borrow().clone();
+        query.owned_only &= holdings(collection).is_some();
         let rows = collection
             .relic_catalog
             .as_ref()
@@ -171,7 +180,12 @@ impl State {
         } else {
             "Relic catalogue unavailable. Refresh data to load it".into()
         };
-        let ownership = ownership_status(collection, now).replace(
+        let ownership = ownership_status(
+            collection,
+            now,
+            slices.setup.mode == runtime::AccessMode::Full,
+        )
+        .replace(
             "partial inventory, counts are lower bounds",
             "partial, lower-bound counts",
         );
@@ -248,7 +262,9 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     });
     let weak = Rc::downgrade(state);
     ui.on_relic_set_owned(move |v| {
-        if let Some(s) = weak.upgrade() {
+        if let Some(s) = weak.upgrade()
+            && holdings(&s.slices.borrow().collection).is_some()
+        {
             s.edit_relics(|q| q.owned_only = v == 1);
         }
     });
@@ -352,12 +368,15 @@ mod tests {
         });
         assert!(std::ptr::eq(
             holdings(&collection).unwrap(),
-            collection.saved_relic_holdings.as_ref().unwrap(),
+            collection.relic_holdings.as_ref().unwrap(),
         ));
-        assert!(ownership_status(&collection, captured + 120).contains("captured 2m 00s ago"));
-        assert!(ownership_status(&collection, captured + 120).contains("lower bounds"));
+        collection.relic_holdings = None;
+        assert!(
+            ownership_status(&collection, captured + 120, true).contains("captured 2m 00s ago")
+        );
+        assert!(ownership_status(&collection, captured + 120, true).contains("lower bounds"));
         collection.inventory = RefreshState::Failed;
-        assert!(ownership_status(&collection, captured + 120).contains("refresh failed"));
+        assert!(ownership_status(&collection, captured + 120, true).contains("refresh failed"));
 
         let mut row = Row {
             name: "Lith A1".into(),
@@ -398,7 +417,7 @@ mod tests {
         assert!(display.status.contains("Owned unknown"));
         assert_eq!(display.intact_owned, "");
         assert!(!display.detail.contains("? owned"));
-        collection.saved_relic_holdings = None;
+        collection.relic_holdings = collection.saved_relic_holdings.take();
         assert!(std::ptr::eq(
             holdings(&collection).unwrap(),
             collection.relic_holdings.as_ref().unwrap(),

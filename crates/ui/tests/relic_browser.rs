@@ -264,6 +264,19 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
         ui.get_relic_browse_status()
             .contains("Ownership unavailable")
     );
+    ui.invoke_relic_browse_search("no matching relic".into());
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "No relics match this search.")
+            .next()
+            .is_some()
+    );
+    ElementHandle::find_by_accessible_label(ui, "CLEAR SEARCH")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    assert_eq!(ui.get_relic_browse_search_text(), "");
+    assert_eq!(ui.get_relic_browse_cards().row_count(), 24);
     ui.invoke_relic_browse_search("Common".into());
     assert_eq!(ui.get_relic_browse_cards().row_count(), 2);
     let odd_card = ui.get_relic_browse_cards().row_data(0).unwrap();
@@ -1006,8 +1019,8 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
         .unwrap()
         .invoke_accessible_default_action();
     assert_eq!(ui.get_relic_view(), 1);
-    assert_eq!(ui.get_relic_owned(), 1);
-    assert_filter_value(ui, "Relic ownership", "Owned only");
+    assert_eq!(ui.get_relic_owned(), 0);
+    assert_filter_value(ui, "Relic ownership", "All relics");
     ui.invoke_relic_set_owned(0);
     assert_filter_value(ui, "Relic ownership", "All relics");
     ui.invoke_relic_set_players(3);
@@ -1022,7 +1035,7 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
     assert_eq!(ui.get_relic_era(), 1);
     assert_filter_value(ui, "Relic ownership", "All relics");
     ui.invoke_relic_set_owned(1);
-    assert_filter_value(ui, "Relic ownership", "Owned only");
+    assert_filter_value(ui, "Relic ownership", "All relics");
     ui.invoke_relic_set_owned(0);
     assert_filter_value(ui, "Relic ownership", "All relics");
 

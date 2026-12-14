@@ -617,6 +617,30 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
             == Some(runtime::collection::ChecklistGroup::Archwing)
     });
     assert_eq!(ui.get_collection_cards().row_count(), 3);
+    ui.invoke_collection_search("no matching item".into());
+    until(&|| shell.slices().collection.query.search == "no matching item");
+    ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(ui, "No collection items match these choices.")
+            .next()
+            .is_some()
+    );
+    ElementHandle::find_by_accessible_label(ui, "CLEAR FILTERS")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    until(&|| shell.slices().collection.query.checklist_group.is_none());
+    assert_eq!(shell.slices().collection.query.search, "no matching item");
+    ElementHandle::find_by_accessible_label(ui, "CLEAR SEARCH")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    until(&|| shell.slices().collection.query.search.is_empty());
+    ui.invoke_collection_category(5);
+    until(&|| {
+        shell.slices().collection.query.checklist_group
+            == Some(runtime::collection::ChecklistGroup::Archwing)
+    });
     for name in ["Odonata", "Arbucep", "Agkuza"] {
         assert!(
             ui.get_collection_cards()

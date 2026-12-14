@@ -56,7 +56,6 @@ impl State {
                 .is_some_and(|catalog| catalog.has_relic_tables());
         ui.set_relic_browse_catalogue_available(catalogue_available);
         ui.set_relic_browse_catalogue_loading(collection.relic_freshness.refreshing);
-        ui.set_relic_browse_ownership_available(holdings.is_some());
         let owned_only = holdings.is_some_and(|held| {
             self.relic_browser_owned_choice.get().unwrap_or_else(|| {
                 held.absence_known || held.rows.iter().any(|row| row.quantity > 0)
@@ -125,7 +124,11 @@ impl State {
                 if rows.len() == 1 { "" } else { "s" }
             )
         };
-        let ownership = super::relics::ownership_status(collection, now);
+        let ownership = super::relics::ownership_status(
+            collection,
+            now,
+            slices.setup.mode == runtime::AccessMode::Full,
+        );
         let catalogue = source(&collection.relic_freshness, collection);
         ui.set_relic_browse_status(
             [matched.as_str(), catalogue, ownership.as_str()]

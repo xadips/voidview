@@ -36,6 +36,7 @@ export component RelicsPage inherits Rectangle {
     in property <bool> browse-catalogue-available;
     in property <bool> browse-catalogue-loading;
     in property <bool> browse-ownership-available;
+    in property <bool> full-access;
     in property <string> browse-page-label;
     in property <int> browse-scroll-revision;
     in-out property <string> browse-search-text;
@@ -109,6 +110,7 @@ export component RelicsPage inherits Rectangle {
             catalogue-available: root.browse-catalogue-available;
             catalogue-loading: root.browse-catalogue-loading;
             ownership-available: root.browse-ownership-available;
+            full-access: root.full-access;
             status: root.browse-status; page-label: root.browse-page-label;
             scroll-revision: root.browse-scroll-revision;
             search-text <=> root.browse-search-text;
@@ -133,10 +135,10 @@ export component RelicsPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.tight;
             ComboBox { model: ["All eras", "Lith", "Meso", "Neo", "Axi", "Requiem", "Vanguard"]; current-index: root.era; accessible-label: "Relic era"; selected(_) => { root.set-era(self.current-index); } }
-            ComboBox { model: ["All relics", "Owned only"]; current-index <=> root.owned; accessible-label: "Relic ownership"; selected(_) => { root.set-owned(self.current-index); } }
+            ComboBox { enabled: root.browse-ownership-available; model: ["All relics", "Owned only"]; current-index <=> root.owned; accessible-label: "Relic ownership"; selected(_) => { root.set-owned(self.current-index); } }
             ComboBox { model: ["All availability", "Unvaulted", "Vaulted"]; current-index: root.vault; accessible-label: "Relic availability"; selected(_) => { root.set-vault(self.current-index); } }
             Stamp { text: "REFRESH DATA"; clicked => { root.refresh-data(); } }
-            Stamp { text: "REFRESH INVENTORY"; clicked => { root.refresh-inventory(); } }
+            Stamp { text: root.full-access ? "REFRESH INVENTORY" : "OPEN SETTINGS"; clicked => { root.refresh-inventory(); } }
         }
         Label {
             text: "Each column: your refinement · Mean value of best squad drop (Solo: one drop) · Gain vs your Intact, same squad and currency" + (root.players > 0 ? " · Other players: same relic, Radiant" : "");

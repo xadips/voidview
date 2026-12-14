@@ -171,6 +171,8 @@ component CategorySilhouette inherits Rectangle {
 
 export component CollectionPage inherits Rectangle {
     in property <int> density-preference;
+    property <bool> filters-active: root.category-index != 0 || root.ownership-index != 0 || root.mastery-filter-index != 0;
+    property <bool> show-empty-results: root.cards.length == 0 && (root.search-text != "" || root.filters-active);
     property <length> collection-column-width: root.density-preference == 1 ? 200px : root.density-preference == 2 ? 170px : 180px;
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
     in property <[CollectionCard]> cards;
@@ -204,6 +206,7 @@ export component CollectionPage inherits Rectangle {
     callback open-progress();
     callback search(string);
     callback foundry-status-filter(int);
+    callback clear-filters();
     callback ownership(OwnershipFilter);
     callback mastery-filter(MasterySelection);
     callback category(int);
@@ -379,7 +382,15 @@ export component CollectionPage inherits Rectangle {
             open-tree(path) => { root.craft-open(path); }
             geometry(width, height, offset) => { root.craft-card-geometry(width, height, offset); }
         }
-        if !root.foundry: Rectangle {
+        if !root.foundry && root.show-empty-results: VerticalLayout {
+            alignment: center; spacing: Tokens.tight; vertical-stretch: 1;
+            Label { text: "No collection items match these choices."; h-align: center; wrap: true; accessible-role: text; accessible-label: self.text; }
+            HorizontalLayout { alignment: center; spacing: Tokens.tight;
+                if root.filters-active: Stamp { text: "CLEAR FILTERS"; clicked => { root.clear-filters(); } }
+                if root.search-text != "": Stamp { text: "CLEAR SEARCH"; clicked => { root.search-text = ""; root.search(""); } }
+            }
+        }
+        if !root.foundry && !root.show-empty-results: Rectangle {
             vertical-stretch: 1;
             min-height: 100px;
             accessible-role: list;

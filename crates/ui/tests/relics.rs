@@ -2,8 +2,11 @@
 use super::snapshot;
 use crate::harness;
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use runtime::Runtime;
 use runtime::fake::FakeBackend;
+use runtime::{
+    Runtime,
+    access::{AccessMode, PersistedSetup, Preferences},
+};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
 use std::sync::Arc;
@@ -38,6 +41,10 @@ fn filters_results_and_keyboard_controls_work_headlessly() {
     .unwrap();
     let fake = Arc::new(
         FakeBackend::new()
+            .with_setup(PersistedSetup {
+                mode: AccessMode::Full,
+                preferences: Preferences::default(),
+            })
             .with_cached_relic_catalog(index, 10)
             .with_cached_prices(prices),
     );
@@ -54,9 +61,7 @@ fn filters_results_and_keyboard_controls_work_headlessly() {
     ui.window().set_size(PhysicalSize::new(900, 560));
     ui.show().unwrap();
     ui.invoke_relic_set_view(1);
-    assert_eq!(ui.get_relic_owned(), 1);
-    assert_eq!(ui.get_relic_rows().row_count(), 0);
-    ui.invoke_relic_set_owned(0);
+    assert_eq!(ui.get_relic_owned(), 0);
     let started = Instant::now();
     while ui.get_relic_rows().row_count() != 2 {
         assert!(started.elapsed() < Duration::from_secs(30));
@@ -91,9 +96,10 @@ fn filters_results_and_keyboard_controls_work_headlessly() {
     assert_eq!(ui.get_relic_rows().row_count(), 0);
     ui.invoke_relic_set_vault(0);
     ui.invoke_relic_set_owned(1);
-    assert_eq!(ui.get_relic_rows().row_count(), 0);
+    assert_eq!(ui.get_relic_owned(), 0);
+    assert_eq!(ui.get_relic_rows().row_count(), 1);
     assert!(ui.get_relic_status().contains("Ownership unavailable"));
-    assert!(ui.get_relic_status().contains("Full access"));
+    assert!(ui.get_relic_status().contains("refresh inventory"));
     ui.invoke_relic_set_owned(0);
     for label in ["Previous Relic Planner page", "Next Relic Planner page"] {
         assert!(
