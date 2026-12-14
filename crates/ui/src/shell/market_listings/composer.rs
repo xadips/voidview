@@ -167,7 +167,11 @@ fn find_option(slices: &Slices, item_id: &str) -> Option<MarketItemOption> {
 
 /// The book identity an item, rank and subtype name: a ranked item always has a rank (the unranked
 /// stack is rank 0) and an item with subtypes always one of them.
-fn key_for(option: &MarketItemOption, rank: Option<u32>, subtype: Option<&str>) -> BookKey {
+pub(super) fn key_for(
+    option: &MarketItemOption,
+    rank: Option<u32>,
+    subtype: Option<&str>,
+) -> BookKey {
     BookKey {
         item_id: option.item_id.clone(),
         rank: option.max_rank.map(|max| rank.unwrap_or(0).min(max)),
@@ -569,6 +573,15 @@ impl State {
         }
         self.composer.borrow_mut().option = Some(option.clone());
         self.update_market_book_requests();
+        if ui.get_public_listings_statistics() {
+            self.runtime
+                .dispatch(runtime::selling::SellingIntent::SetHistory(
+                    self.public_listings
+                        .borrow()
+                        .as_ref()
+                        .map(|i| i.key.clone()),
+                ));
+        }
         self.refresh_public_listings(ui, &self.slices.borrow(), platform::unix_now().unwrap_or(0));
     }
 

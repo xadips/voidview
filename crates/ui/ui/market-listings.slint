@@ -1,3 +1,5 @@
+import { MarketStatistics } from "market-statistics.slint";
+import { HistoryPlotPoint } from "data.slint";
 import { PriceLine, PublicListingCard } from "data.slint";
 import { KeyboardScroll, Label, Rule, Stamp, VerticalScrollBar } from "components.slint";
 import { NavIcon } from "rail.slint";
@@ -92,6 +94,18 @@ component SuggestionList inherits Rectangle {
 
 export component MarketListingsPanel inherits Rectangle {
     in property <bool> open;
+    in-out property <bool> statistics;
+    in-out property <bool> daily;
+    in property <string> history-status;
+    in property <string> history-high;
+    in property <string> history-low;
+    in property <string> history-median-path;
+    in property <string> history-average-path;
+    in property <string> history-band-path;
+    in property <[HistoryPlotPoint]> history-points;
+    callback history-toggle(bool);
+    callback history-range();
+    callback history-refresh();
     in property <string> title;
     in property <string> variant;
     in property <string> status;
@@ -180,6 +194,7 @@ export component MarketListingsPanel inherits Rectangle {
     background: #000000a6;
     changed open => {
         if root.open {
+            root.statistics = false;
             root.buying = root.opening-buy;
             root.feedback = "";
             root.suggest-open = false;
@@ -222,10 +237,11 @@ export component MarketListingsPanel inherits Rectangle {
                 }
             }
             if event.text == Key.Escape {
+                if root.statistics { root.statistics = false; root.history-toggle(false); sell.focus-control(); return accept; }
                 if root.suggest-open { root.suggest-open = false; } else { root.close(); }
                 return accept;
             }
-            if event.text == Key.Backtab && want-sell.has-focus {
+            if !root.statistics && event.text == Key.Backtab && want-sell.has-focus {
                 back.focus-control();
                 return accept;
             }
@@ -251,6 +267,7 @@ export component MarketListingsPanel inherits Rectangle {
                 : min(440px, max(300px, self.height - 200px));
 
             composer-area := Rectangle {
+                visible: !root.statistics;
                 x: 0px;
                 y: 0px;
                 width: root.wide ? root.composer-width : panel.width;
@@ -582,6 +599,7 @@ export component MarketListingsPanel inherits Rectangle {
             }
 
             listings := VerticalLayout {
+                visible: !root.statistics;
                 x: root.wide ? root.composer-width : 0px;
                 y: root.wide ? 0px : panel.stacked-composer-height;
                 width: root.wide ? panel.width - root.composer-width : panel.width;
@@ -647,6 +665,10 @@ export component MarketListingsPanel inherits Rectangle {
                         accessible-checkable: true;
                         accessible-checked: root.buying;
                         clicked => { root.buying = true; }
+                    }
+                    Stamp {
+                        text: "Statistics"; accessible-role: tab; accessible-label: "Statistics";
+                        clicked => { root.statistics = true; root.history-toggle(true); statistics-view.focus-control(); }
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
@@ -803,8 +825,22 @@ export component MarketListingsPanel inherits Rectangle {
                 }
             }
 
+            statistics-view := MarketStatistics {
+                visible: root.statistics;
+                width: parent.width; height: parent.height;
+                title: root.title; status: root.history-status;
+                high-label: root.history-high; low-label: root.history-low;
+                median-path: root.history-median-path; average-path: root.history-average-path;
+                band-path: root.history-band-path; points: root.history-points;
+                daily <=> root.daily;
+                back => { root.statistics = false; root.history-toggle(false); sell.focus-control(); }
+                range-changed => { root.history-range(); }
+                retry => { root.history-refresh(); }
+            }
+
             // Tab past the last listing control wraps to the composer.
             FocusScope {
+                enabled: !root.statistics;
                 width: 0px; height: 0px;
                 focus-gained(_) => { if root.edit-order { edit-price.focus(); } else { want-sell.focus-control(); } }
             }

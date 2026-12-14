@@ -1,5 +1,8 @@
+mod browse;
 mod composer;
+mod history;
 
+pub(super) use browse::Browse;
 pub(super) use composer::Composer;
 
 use std::collections::HashSet;
@@ -25,7 +28,7 @@ pub(super) struct Inspection {
 impl State {
     fn open_public_listings(&self, ui: &MainWindow, inspection: Inspection) {
         Self::publish_inspection_header(ui, &inspection);
-        ui.set_public_listings_buy(inspection.buy);
+        ui.set_public_listings_buy(inspection.buy && !ui.get_market_show_buy());
         ui.set_public_listings_other_traders(inspection.own_order_ids.is_some());
         self.begin_composer(ui, &inspection);
         *self.public_listings.borrow_mut() = Some(inspection);
@@ -85,6 +88,7 @@ impl State {
 
     pub(super) fn close_public_listings(&self, ui: &MainWindow) {
         if self.public_listings.borrow_mut().take().is_some() {
+            self.runtime.dispatch(SellingIntent::SetHistory(None));
             ui.set_public_listings_open(false);
             self.update_market_book_requests();
         }
@@ -96,6 +100,8 @@ impl State {
         slices: &runtime::Slices,
         now: u64,
     ) {
+        self.refresh_buy_catalogue(ui, slices);
+        self.refresh_history_view(ui, slices);
         let inspection = self.public_listings.borrow();
         let Some(inspection) = inspection.as_ref() else {
             return;
@@ -266,6 +272,8 @@ fn listing_card(
 
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     composer::wire(ui, state);
+    history::wire(ui, state);
+    browse::wire(ui, state);
     wire_whisper(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_public_listings_inventory(move |id, buy| {

@@ -68,7 +68,7 @@ impl State {
             view.tick_warm();
         } else if ui.get_page() == Page::Market.index() as i32 && !ui.get_market_account_open() {
             let mut view = self.collection.borrow_mut();
-            more_artwork = if ui.get_market_show_orders() {
+            more_artwork = if ui.get_market_show_orders() || ui.get_market_show_buy() {
                 let pending = self.tick_market_order_art(ui, &mut view);
                 view.pause_warm();
                 pending

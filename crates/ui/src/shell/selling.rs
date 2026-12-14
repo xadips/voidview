@@ -119,7 +119,9 @@ impl InventoryState {
 
 impl State {
     fn inventory_active(ui: &MainWindow) -> bool {
-        ui.get_page() == Page::Market.index() as i32 && !ui.get_market_show_orders()
+        ui.get_page() == Page::Market.index() as i32
+            && !ui.get_market_show_orders()
+            && !ui.get_market_show_buy()
     }
 
     pub(super) fn reset_inventory_account(&self) {

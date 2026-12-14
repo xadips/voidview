@@ -1,3 +1,6 @@
+import { MarketBrowseItem } from "data.slint";
+import { HistoryPlotPoint } from "data.slint";
+import { MarketBuy } from "market-buy.slint";
 import { MarketListingsPanel } from "market-listings.slint";
 import { PublicListingCard, PriceLine } from "data.slint";
 export { PublicListingCard } from "data.slint";
@@ -50,7 +53,7 @@ component SectionTab inherits Rectangle {
     in property <bool> selected;
     in property <bool> arrow-navigation: false;
     callback clicked();
-    callback navigate();
+    callback navigate(int);
     public function focus-control() { focus.focus(); }
     height: 30px;
     min-width: label.preferred-width + 20px;
@@ -68,7 +71,7 @@ component SectionTab inherits Rectangle {
     focus := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Return || event.text == " " { root.clicked(); return accept; }
-            if root.arrow-navigation && (event.text == Key.LeftArrow || event.text == Key.RightArrow) { root.navigate(); return accept; }
+            if root.arrow-navigation && (event.text == Key.LeftArrow || event.text == Key.RightArrow) { root.navigate(event.text == Key.RightArrow ? 1 : -1); return accept; }
             return reject;
         }
         area := TouchArea { clicked => { focus.focus(); root.clicked(); } }
@@ -418,6 +421,18 @@ export component MainWindow inherits Window {
     callback selling-retry-sets();
 
     in property <bool> public-listings-open;
+    in-out property <bool> public-listings-statistics;
+    in-out property <bool> public-listings-daily;
+    in property <string> public-history-status;
+    in property <string> public-history-high;
+    in property <string> public-history-low;
+    in property <string> public-history-median-path;
+    in property <string> public-history-average-path;
+    in property <string> public-history-band-path;
+    in property <[HistoryPlotPoint]> public-history-points;
+    callback public-history-toggle(bool);
+    callback public-history-range();
+    callback public-history-refresh();
     in property <string> public-listings-title;
     in property <string> public-listings-variant;
     in property <string> public-listings-status;
@@ -462,10 +477,23 @@ export component MainWindow inherits Window {
     callback public-listings-close();
     callback public-listings-refresh();
 
+    in-out property <bool> market-show-buy;
+    in-out property <string> market-buy-query;
+    in property <[MarketBrowseItem]> market-buy-items;
+    in-out property <int> market-buy-page;
+    in property <bool> market-buy-can-previous;
+    in property <bool> market-buy-can-next;
+    in property <bool> market-buy-can-retry;
+    callback market-buy-retry();
+    callback market-buy-paginate(int);
+    in property <string> market-buy-status;
+    callback market-buy-search(string);
+    callback market-buy-open(int) -> string;
     in-out property <bool> market-show-orders;
     in-out property <bool> market-account-open;
     callback market-view-changed();
     changed market-show-orders => { root.market-view-changed(); }
+    changed market-show-buy => { root.market-view-changed(); }
     changed market-account-open => {
         root.market-view-changed();
         if !root.market-account-open {
@@ -837,13 +865,13 @@ export component MainWindow inherits Window {
                             text: "Timers"; description: "Timers overview"; arrow-navigation: true;
                             selected: !root.arbitrations-open;
                             clicked => { if root.arbitrations-open { root.arbitrations-back(); } }
-                            navigate => { if !root.arbitrations-open { root.page-action(root.page); } schedule-tab.focus-control(); }
+                            navigate(_) => { if !root.arbitrations-open { root.page-action(root.page); } schedule-tab.focus-control(); }
                         }
                         schedule-tab := SectionTab {
                             text: "Arbitrations"; description: "Arbitrations schedule"; arrow-navigation: true;
                             selected: root.arbitrations-open;
                             clicked => { if !root.arbitrations-open { root.page-action(root.page); } }
-                            navigate => { if root.arbitrations-open { root.arbitrations-back(); } timers-tab.focus-control(); }
+                            navigate(_) => { if root.arbitrations-open { root.arbitrations-back(); } timers-tab.focus-control(); }
                         }
                         Rectangle { horizontal-stretch: 1; }
                     }
@@ -1028,12 +1056,13 @@ export component MainWindow inherits Window {
                             spacing: Tokens.tight;
                             inventory-tab := SectionTab {
                                 text: "Inventory"; arrow-navigation: true; accessible-role: tab;
-                                selected: !root.market-show-orders;
+                                selected: !root.market-show-orders && !root.market-show-buy;
                                 clicked => {
                                     root.market-account-open = false;
                                     root.market-show-orders = false;
+                                    root.market-show-buy = false;
                                 }
-                                navigate => { orders-tab.focus-control(); orders-tab.clicked(); }
+                                navigate(direction) => { if direction > 0 { orders-tab.focus-control(); orders-tab.clicked(); } else { buy-tab.focus-control(); buy-tab.clicked(); } }
                             }
                             orders-tab := SectionTab {
                                 text: "My orders"; arrow-navigation: true; accessible-role: tab;
@@ -1041,8 +1070,20 @@ export component MainWindow inherits Window {
                                 clicked => {
                                     root.market-account-open = false;
                                     root.market-show-orders = true;
+                                    root.market-show-buy = false;
                                 }
-                                navigate => { inventory-tab.focus-control(); inventory-tab.clicked(); }
+                                navigate(direction) => { if direction > 0 { buy-tab.focus-control(); buy-tab.clicked(); } else { inventory-tab.focus-control(); inventory-tab.clicked(); } }
+                            }
+                            buy-tab := SectionTab {
+                                text: "Buy"; accessible-role: tab; arrow-navigation: true;
+                                selected: root.market-show-buy;
+                                clicked => {
+                                    root.market-account-open = false;
+                                    root.market-show-orders = false;
+                                    root.market-show-buy = true;
+                                    root.market-buy-search(root.market-buy-query);
+                                }
+                                navigate(direction) => { if direction > 0 { inventory-tab.focus-control(); inventory-tab.clicked(); } else { orders-tab.focus-control(); orders-tab.clicked(); } }
                             }
                             if root.market-linked: Rectangle {
                                 width: 9px; height: 20px; cross-axis-self-alignment: center;
@@ -1070,7 +1111,7 @@ export component MainWindow inherits Window {
                             SellingPage {
                                 listings-open: root.public-listings-open;
                                 listings(id, buy) => { root.public-listings-inventory(id, buy); }
-                                visible: !root.market-show-orders && !root.market-account-open;
+                                visible: !root.market-show-orders && !root.market-show-buy && !root.market-account-open;
                                 width: parent.width; height: parent.height;
 
                                 inventory-filters: root.selling-inventory-filters;
@@ -1081,7 +1122,7 @@ export component MainWindow inherits Window {
                                 stock-status: root.selling-stock-status;
                                 can-retry-orders: root.selling-can-retry-orders;
                                 retry-orders => { root.selling-retry-orders(); }
-                                view-orders => { root.market-show-orders = true; }
+                                view-orders => { root.market-show-buy = false; root.market-show-orders = true; }
                                 focused-card <=> root.selling-focused-card;
                                 focused-action <=> root.selling-focused-action;
                                 focus-card: root.selling-focus-card;
@@ -1116,6 +1157,17 @@ export component MainWindow inherits Window {
                                 previous => { root.selling-previous(); } next => { root.selling-next(); }
                                 refresh => { root.selling-refresh(); } inventory => { root.selling-inventory(); }
                                 retry-sets => { root.selling-retry-sets(); }
+                            }
+                            MarketBuy {
+                                visible: root.market-show-buy && !root.market-account-open;
+                                width: parent.width; height: parent.height;
+                                query <=> root.market-buy-query;
+                                items: root.market-buy-items; status: root.market-buy-status;
+                                can-previous: root.market-buy-can-previous; can-next: root.market-buy-can-next;
+                                can-retry: root.market-buy-can-retry; retry => { root.market-buy-retry(); }
+                                paginate(delta) => { root.market-buy-paginate(delta); }
+                                search(text) => { root.market-buy-search(text); }
+                                open-item(index) => { return root.market-buy-open(index); }
                             }
                             MarketPage {
                                 listings-open: root.public-listings-open;
@@ -1358,6 +1410,14 @@ export component MainWindow inherits Window {
     MarketListingsPanel {
         width: root.width; height: root.height;
         open: root.public-listings-open;
+        statistics <=> root.public-listings-statistics; daily <=> root.public-listings-daily;
+        history-status: root.public-history-status;
+        history-high: root.public-history-high; history-low: root.public-history-low;
+        history-median-path: root.public-history-median-path; history-average-path: root.public-history-average-path;
+        history-band-path: root.public-history-band-path; history-points: root.public-history-points;
+        history-toggle(show) => { root.public-history-toggle(show); }
+        history-range => { root.public-history-range(); }
+        history-refresh => { root.public-history-refresh(); }
         title: root.public-listings-title; variant: root.public-listings-variant;
         status: root.public-listings-status; age: root.public-listings-age;
         external-url: root.public-listings-url; other-traders: root.public-listings-other-traders;

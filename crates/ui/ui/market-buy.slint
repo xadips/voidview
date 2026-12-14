@@ -1,0 +1,74 @@
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { MarketBrowseItem } from "data.slint";
+import { Tokens } from "tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export component MarketBuy inherits Rectangle {
+    in-out property <string> query;
+    in property <[MarketBrowseItem]> items;
+    in property <string> status;
+    in property <bool> can-previous;
+    in property <bool> can-next;
+    in property <bool> can-retry;
+    callback retry();
+    callback search(string);
+    callback paginate(int);
+    callback open-item(int) -> string;
+    property <int> selected;
+    changed selected => {
+        let top = root.selected * 40px;
+        let bottom = top + 36px;
+        if top < -items-list.content-offset { items-list.content-offset = -top; }
+        else if bottom > -items-list.content-offset + items-list.viewport-height {
+            items-list.content-offset = -(bottom - items-list.viewport-height);
+        }
+    }
+    property <string> feedback;
+    function open(index: int) {
+        let url = root.open-item(index);
+        if url != "" { root.feedback = Platform.open-url(url) ? "" : "Could not open warframe.market."; }
+    }
+    FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-click: false; focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if search-field.has-focus && root.items.length > 0 {
+                if event.text == Key.DownArrow { root.selected = min(root.selected + 1, root.items.length - 1); return accept; }
+                if event.text == Key.UpArrow { root.selected = max(root.selected - 1, 0); return accept; }
+                if event.text == Key.Return { root.open(root.selected); return accept; }
+            }
+            return reject;
+        }
+        VerticalLayout {
+            padding: Tokens.step; spacing: Tokens.tight;
+            Label { text: "Browse market"; font-weight: 700; }
+            search-field := LineEdit {
+                text <=> root.query; placeholder-text: "Search items";
+                accessible-label: "Search market items";
+                edited(text) => { root.selected = 0; root.search(text); }
+            }
+            HorizontalLayout {
+                spacing: Tokens.tight;
+                Label { text: root.status; tint: Tokens.platinum-dim; horizontal-stretch: 1; v-align: center; }
+                if root.can-retry: Stamp { text: "Retry"; clicked => { root.retry(); } }
+                Stamp { text: "‹ Previous"; enabled: root.can-previous; clicked => { root.selected = 0; root.paginate(-1); } }
+                Stamp { text: "Next ›"; enabled: root.can-next; clicked => { root.selected = 0; root.paginate(1); } }
+            }
+            if root.feedback != "": Label { text: root.feedback; tint: Tokens.gold; }
+            items-list := KeyboardScroll {
+                label: "Market items";
+                VerticalLayout {
+                    spacing: 4px; padding-right: 12px;
+                    for item[index] in root.items: Rectangle {
+                        height: 36px; background: index == root.selected ? Tokens.rule-bright : Tokens.raised;
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 4px; spacing: Tokens.tight;
+                            Label { text: item.name; horizontal-stretch: 1; v-align: center; elide: true; }
+                            Stamp { text: item.external ? "Open market ↗" : "View listings"; accessible-label: (item.external ? "Open market for " : "View listings for ") + item.name; clicked => { root.open(index); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
