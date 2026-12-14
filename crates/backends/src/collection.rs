@@ -736,13 +736,16 @@ impl InventoryBackend for LiveInventory {
         }
         let data = self
             .store
-            .call(|store| store.load_collection_facts_with_extended())
+            .call(|store| store.load_collection_facts_with_extra())
             .map_err(store_call_error)?
             .map_err(|_| BackendError::Store("saved account evidence could not be read".into()))?;
-        Ok(data.and_then(|(audit_id, bytes, extended)| {
-            let facts = extended
+        Ok(data.and_then(|(audit_id, bytes, extended, extra)| {
+            let mut facts = extended
                 .and_then(|bytes| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))
                 .or_else(|| warframe_acquisition::MasteryFacts::decode_snapshot(&bytes))?;
+            if let Some(extra) = extra {
+                let _ = facts.apply_modular_equipment(&extra);
+            }
             Some((audit_id, facts))
         }))
     }
@@ -824,18 +827,21 @@ impl InventoryBackend for LiveInventory {
             .filter(|_| self.account_storage_is_private())
             .and_then(|facts| {
                 let base = facts.encode_legacy_snapshot()?;
-                let extended = facts.encode_snapshot().filter(|bytes| *bytes != base);
-                Some((base, extended))
+                let extra = facts.encode_modular_equipment();
+                let extended = facts
+                    .encode_snapshot()
+                    .filter(|bytes| *bytes != base || extra.is_some());
+                Some((base, extended, extra))
             });
         let account_saved = facts.is_some();
         self.store
             .call(move |store| {
-                store.replace_collection_with_extended_facts_ordered(
+                store.replace_collection_with_extra_facts_ordered(
                     &snapshot,
                     &meta,
-                    facts
-                        .as_ref()
-                        .map(|(base, extended)| (base.as_slice(), extended.as_deref())),
+                    facts.as_ref().map(|(base, extended, extra)| {
+                        (base.as_slice(), extended.as_deref(), extra.as_deref())
+                    }),
                     revision,
                 )
             })
@@ -1392,10 +1398,10 @@ mod tests {
         );
         let legacy = facts.encode_legacy_snapshot().unwrap();
         store
-            .replace_collection_with_extended_facts_ordered(
+            .replace_collection_with_extra_facts_ordered(
                 &runtime::collection::InventorySnapshot::coherent(vec![]).unwrap(),
                 &SnapshotMeta::fake("saved").unwrap(),
-                Some((&legacy, Some(b"invalid"))),
+                Some((&legacy, Some(b"invalid"), None)),
                 1,
             )
             .unwrap();

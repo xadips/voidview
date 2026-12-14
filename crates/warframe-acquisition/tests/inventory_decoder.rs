@@ -1279,7 +1279,11 @@ fn foundry_path_evidence_tracks_invalid_rows_and_legacy_snapshots() {
     assert_eq!(facts.foundry_count("MiscItems", BAD), Some((1, false)));
     assert_eq!(facts.foundry_count("MiscItems", ABSENT), Some((0, true)));
     let saved = facts.encode_snapshot().unwrap();
-    assert_eq!(MasteryFacts::decode_snapshot(&saved), Some(facts.clone()));
+    let mut restored = MasteryFacts::decode_snapshot(&saved).unwrap();
+    restored
+        .apply_modular_equipment(&facts.encode_modular_equipment().unwrap())
+        .unwrap();
+    assert_eq!(restored, facts);
     let mut legacy: serde_json::Value = serde_json::from_slice(&saved).unwrap();
     legacy.as_object_mut().unwrap().remove("foundry");
     let legacy = MasteryFacts::decode_snapshot(&serde_json::to_vec(&legacy).unwrap()).unwrap();
@@ -1478,8 +1482,17 @@ fn modular_companions_and_kdrives_keep_independent_assembled_evidence() {
         assert_eq!(facts.modular_equipment_count(path), Some((1, true)));
     }
     assert_eq!(facts.modular_equipment_count(OTHER), Some((0, true)));
-    let restored = MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+    let encoded = facts.encode_snapshot().unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+    assert!(value.get("modular_companion").is_none());
+    assert!(value.get("modular_kdrive").is_none());
+    let mut restored = MasteryFacts::decode_snapshot(&encoded).unwrap();
+    restored
+        .apply_modular_equipment(&facts.encode_modular_equipment().unwrap())
+        .unwrap();
     assert_eq!(restored.modular_equipment_count(HOUND), Some((1, true)));
+    assert_eq!(restored.modular_equipment_count(DECK), Some((1, true)));
+    assert!(restored.apply_modular_equipment(b"{bad").is_none());
     assert_eq!(restored.modular_equipment_count(DECK), Some((1, true)));
     let old = MasteryFacts::decode_snapshot(&facts.encode_legacy_snapshot().unwrap()).unwrap();
     assert_eq!(old.modular_equipment_count(MOA), None);
@@ -1492,11 +1505,13 @@ fn modular_companions_and_kdrives_keep_independent_assembled_evidence() {
     assert_eq!(facts.modular_equipment_count(MOA), Some((0, false)));
     assert_eq!(facts.modular_equipment_count(DECK), Some((0, true)));
     let mixed = serde_json::json!({"LastInventorySync":1,
-        "MoaPets":[{"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[HOUND]}],
+        "MoaPets":[{"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[MOA,HOUND]},
+          {"ItemType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetPowerSuit","ModularParts":[HOUND]}],
         "Hoverboards":[{"ItemType":"/Lotus/Types/Vehicles/Hoverboard/UnrecognizedSuit","ModularParts":[DECK]}], "MiscItems":[{"ItemType":OTHER}]});
     let (_, facts) = InventoryJsonDecoder::default()
         .decode_with_facts(&serde_json::to_vec(&mixed).unwrap())
         .unwrap();
     assert_eq!(facts.modular_equipment_count(HOUND), Some((0, false)));
+    assert_eq!(facts.modular_equipment_count(MOA), Some((0, false)));
     assert_eq!(facts.modular_equipment_count(DECK), Some((0, false)));
 }

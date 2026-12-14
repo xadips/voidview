@@ -201,10 +201,10 @@ fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
     let meta = SnapshotMeta::fake("same-second").unwrap();
     let rows = snapshot(vec![entry("lex", "Lex", Category::Weapon, 4, false)]);
     store
-        .replace_collection_with_extended_facts_ordered(
+        .replace_collection_with_extra_facts_ordered(
             &rows,
             &meta,
-            Some((b"legacy", Some(b"extended"))),
+            Some((b"legacy", Some(b"extended"), Some(b"extra"))),
             10,
         )
         .unwrap();
@@ -215,16 +215,20 @@ fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
         Some((id, b"extended".to_vec()))
     );
     store
-        .replace_collection_with_extended_facts_ordered(
+        .replace_collection_with_extra_facts_ordered(
             &rows,
             &meta,
-            Some((b"stale", Some(b"stale extension"))),
+            Some((b"stale", Some(b"stale extension"), None)),
             9,
         )
         .unwrap();
     assert_eq!(
         store.load_collection_extended_facts().unwrap(),
         Some((id, b"extended".to_vec()))
+    );
+    assert_eq!(
+        store.load_collection_facts_with_extra().unwrap().unwrap().3,
+        Some(b"extra".to_vec())
     );
     // Simulate the released app updating the old table and audit while leaving the new table.
     let mut old_client = rusqlite::Connection::open(&path).unwrap();
@@ -245,14 +249,30 @@ fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
     assert_ne!(old_id, id);
     assert_eq!(base, b"old app refresh");
     assert!(store.load_collection_extended_facts().unwrap().is_none());
+    assert!(
+        store
+            .load_collection_facts_with_extra()
+            .unwrap()
+            .unwrap()
+            .3
+            .is_none()
+    );
     store
-        .replace_collection_with_extended_facts_ordered(
+        .replace_collection_with_extra_facts_ordered(
             &rows,
             &meta,
-            Some((b"new legacy", Some(b"new extended"))),
+            Some((b"new legacy", Some(b"new extended"), None)),
             11,
         )
         .unwrap();
+    assert!(
+        store
+            .load_collection_facts_with_extra()
+            .unwrap()
+            .unwrap()
+            .3
+            .is_none()
+    );
     let (new_id, base) = store.load_collection_facts().unwrap().unwrap();
     assert_ne!(new_id, old_id);
     assert_eq!(base, b"new legacy");
@@ -261,10 +281,10 @@ fn extended_facts_follow_the_audit_across_rollback_and_stale_writes() {
         Some((new_id, b"new extended".to_vec()))
     );
     store
-        .replace_collection_with_extended_facts_ordered(
+        .replace_collection_with_extra_facts_ordered(
             &rows,
             &meta,
-            Some((b"legacy only", None)),
+            Some((b"legacy only", None, None)),
             12,
         )
         .unwrap();

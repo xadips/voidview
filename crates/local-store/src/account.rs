@@ -4,7 +4,9 @@ use warframe_domain::{Collection, InventorySnapshot};
 
 use super::{SnapshotMeta, SqliteStore, StoreError, encode_category};
 
-type SavedFacts = (i64, Vec<u8>, Option<Vec<u8>>);
+type SavedFacts = (i64, Vec<u8>, Option<Vec<u8>>, Option<Vec<u8>>);
+type SavedFactsInput<'a> = (&'a [u8], Option<&'a [u8]>, Option<&'a [u8]>);
+type FactsInput<'a> = (Option<&'a [u8]>, Option<&'a [u8]>, Option<&'a [u8]>);
 
 impl SqliteStore {
     /// Load the optional normalized Riven extension. Legacy stores have no extension table.
@@ -94,36 +96,37 @@ impl SqliteStore {
         self.replace_collection_ordered_with_hook(
             snapshot,
             meta,
-            facts,
-            None,
+            (facts, None, None),
             Some(revision),
             || Ok(()),
         )
     }
 
-    /// Save a rollback-compatible snapshot and extended evidence in the same transaction.
-    pub fn replace_collection_with_extended_facts_ordered(
+    /// Save a separate newer extension with the same audit identity.
+    pub fn replace_collection_with_extra_facts_ordered(
         &mut self,
         snapshot: &InventorySnapshot,
         meta: &SnapshotMeta,
-        facts: Option<(&[u8], Option<&[u8]>)>,
+        facts: Option<SavedFactsInput<'_>>,
         revision: u64,
     ) -> Result<(), StoreError> {
-        if facts.is_some_and(|(base, extended)| {
+        if facts.is_some_and(|(base, extended, extra)| {
             base.len() > 16 * 1024 * 1024
                 || extended.is_some_and(|body| body.len() > 16 * 1024 * 1024)
+                || extra.is_some_and(|body| body.len() > 16 * 1024 * 1024)
         }) {
             return Err(StoreError::Schema("account snapshot too large".into()));
         }
         let revision =
             i64::try_from(revision).map_err(|_| StoreError::IntegerOutOfRange(i64::MAX))?;
-        let (base, extended) =
-            facts.map_or((None, None), |(base, extended)| (Some(base), extended));
+        let (base, extended, extra) = facts
+            .map_or((None, None, None), |(base, extended, extra)| {
+                (Some(base), extended, extra)
+            });
         self.replace_collection_ordered_with_hook(
             snapshot,
             meta,
-            base,
-            extended,
+            (base, extended, extra),
             Some(revision),
             || Ok(()),
         )
@@ -165,17 +168,29 @@ impl SqliteStore {
         Ok(Some((row.get(0)?, row.get(1)?)))
     }
 
-    /// Read both evidence formats from one SQLite snapshot.
-    pub fn load_collection_facts_with_extended(&self) -> Result<Option<SavedFacts>, StoreError> {
+    /// Read all evidence from one SQLite snapshot, tolerating the old schema.
+    pub fn load_collection_facts_with_extra(&self) -> Result<Option<SavedFacts>, StoreError> {
         let transaction = self.connection.unchecked_transaction()?;
         let base = self.load_collection_facts()?;
         let extended = self.load_collection_extended_facts()?;
+        let has_extra: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('collection_facts_extended') WHERE name='extra')", [], |row| row.get(0))?;
+        let extra: Option<(i64, Vec<u8>)> = if has_extra {
+            transaction.query_row("SELECT audit_id, extra FROM collection_facts_extended WHERE id=1 AND extra IS NOT NULL AND length(extra)<=?1", [16_i64 * 1024 * 1024], |row| Ok((row.get(0)?, row.get(1)?))).optional()?
+        } else {
+            None
+        };
         transaction.commit()?;
-        Ok(base.map(|(audit_id, bytes)| {
-            let extended = extended
-                .filter(|(extended_audit, _)| *extended_audit == audit_id)
-                .map(|(_, bytes)| bytes);
-            (audit_id, bytes, extended)
+        Ok(base.map(|(id, body)| {
+            (
+                id,
+                body,
+                extended
+                    .filter(|(audit, _)| *audit == id)
+                    .map(|(_, body)| body),
+                extra
+                    .filter(|(audit, _)| *audit == id)
+                    .map(|(_, body)| body),
+            )
         }))
     }
 
@@ -201,15 +216,20 @@ impl SqliteStore {
     where
         F: FnOnce() -> Result<(), StoreError>,
     {
-        self.replace_collection_ordered_with_hook(snapshot, meta, facts, None, None, after_delete)
+        self.replace_collection_ordered_with_hook(
+            snapshot,
+            meta,
+            (facts, None, None),
+            None,
+            after_delete,
+        )
     }
 
     fn replace_collection_ordered_with_hook<F>(
         &mut self,
         snapshot: &InventorySnapshot,
         meta: &SnapshotMeta,
-        facts: Option<&[u8]>,
-        extended: Option<&[u8]>,
+        (facts, extended, extra): FactsInput<'_>,
         revision: Option<i64>,
         after_delete: F,
     ) -> Result<(), StoreError>
@@ -289,10 +309,12 @@ impl SqliteStore {
         }
         if let Some(body) = extended {
             transaction.execute_batch("CREATE TABLE IF NOT EXISTS collection_facts_extended (id INTEGER PRIMARY KEY CHECK (id=1), audit_id INTEGER NOT NULL, body BLOB NOT NULL, FOREIGN KEY(audit_id) REFERENCES snapshot_audit(id))")?;
-            transaction.execute(
-                "INSERT INTO collection_facts_extended (id,audit_id,body) VALUES (1,?1,?2)",
-                params![audit_id, body],
-            )?;
+            let has_extra: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('collection_facts_extended') WHERE name='extra')", [], |row| row.get(0))?;
+            if !has_extra {
+                transaction
+                    .execute_batch("ALTER TABLE collection_facts_extended ADD COLUMN extra BLOB")?;
+            }
+            transaction.execute("INSERT INTO collection_facts_extended (id,audit_id,body,extra) VALUES (1,?1,?2,?3)", params![audit_id, body, extra])?;
         }
         transaction.commit()?;
         Ok(())

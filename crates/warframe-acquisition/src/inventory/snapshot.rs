@@ -32,10 +32,6 @@ struct SnapshotRef<'a> {
     kitgun: Option<&'a FoundrySection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     amp: Option<&'a FoundrySection>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    modular_companion: Option<&'a FoundrySection>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    modular_kdrive: Option<&'a FoundrySection>,
 }
 
 #[derive(Deserialize)]
@@ -62,12 +58,23 @@ struct Snapshot {
     modular_kdrive: Option<FoundrySection>,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModularEquipment {
+    modular_companion: Option<FoundrySection>,
+    modular_kdrive: Option<FoundrySection>,
+}
+
 fn valid_paths<T>(values: &BTreeMap<String, T>) -> bool {
     values.len() <= MAX_ENTRIES_PER_MAP && values.keys().all(|key| validate_item_type(key))
 }
 
 fn valid_installed(values: &BTreeSet<String>) -> bool {
     values.len() <= MAX_ENTRIES_PER_MAP && values.iter().all(|path| validate_item_type(path))
+}
+
+fn valid_section(section: &FoundrySection) -> bool {
+    valid_paths(&section.counts) && valid_installed(&section.uncertain)
 }
 
 fn valid_rank_caps(caps: &BTreeMap<String, RankCap>) -> bool {
@@ -78,14 +85,6 @@ fn valid_rank_caps(caps: &BTreeMap<String, RankCap>) -> bool {
 }
 
 fn valid_foundry(evidence: &FoundryEvidence) -> bool {
-    let valid = |section: &FoundrySection| {
-        valid_paths(&section.counts)
-            && section.uncertain.len() <= MAX_ENTRIES_PER_MAP
-            && section
-                .uncertain
-                .iter()
-                .all(|path| validate_item_type(path))
-    };
     [
         &evidence.misc,
         &evidence.recipes,
@@ -98,7 +97,7 @@ fn valid_foundry(evidence: &FoundryEvidence) -> bool {
         &evidence.sentinel_weapons,
     ]
     .into_iter()
-    .all(valid)
+    .all(valid_section)
 }
 
 struct BoundedWriter(Vec<u8>);
@@ -132,16 +131,10 @@ impl MasteryFacts {
     pub fn encode_snapshot(&self) -> Option<Vec<u8>> {
         if !self.valid_base()
             || !valid_installed(&self.incarnon_installed)
-            || [
-                &self.zaw,
-                &self.kitgun,
-                &self.amp,
-                &self.modular_companion,
-                &self.modular_kdrive,
-            ]
-            .into_iter()
-            .flatten()
-            .any(|evidence| !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain))
+            || [&self.zaw, &self.kitgun, &self.amp]
+                .into_iter()
+                .flatten()
+                .any(|evidence| !valid_section(evidence))
         {
             return None;
         }
@@ -156,12 +149,49 @@ impl MasteryFacts {
             zaw: self.zaw.as_ref(),
             kitgun: self.kitgun.as_ref(),
             amp: self.amp.as_ref(),
-            modular_companion: self.modular_companion.as_ref(),
-            modular_kdrive: self.modular_kdrive.as_ref(),
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
         Some(writer.0)
+    }
+
+    /// Encode newer modular equipment separately from rollback-compatible snapshots.
+    pub fn encode_modular_equipment(&self) -> Option<Vec<u8>> {
+        if self.modular_companion.is_none() && self.modular_kdrive.is_none() {
+            return None;
+        }
+        let extra = ModularEquipment {
+            modular_companion: self.modular_companion.clone(),
+            modular_kdrive: self.modular_kdrive.clone(),
+        };
+        if [&extra.modular_companion, &extra.modular_kdrive]
+            .into_iter()
+            .flatten()
+            .any(|section| !valid_section(section))
+        {
+            return None;
+        }
+        let mut writer = BoundedWriter(Vec::new());
+        serde_json::to_writer(&mut writer, &extra).ok()?;
+        Some(writer.0)
+    }
+
+    /// Apply validated newer evidence, retaining existing facts if it is malformed.
+    pub fn apply_modular_equipment(&mut self, bytes: &[u8]) -> Option<()> {
+        if bytes.len() > MAX_SNAPSHOT_BYTES {
+            return None;
+        }
+        let extra: ModularEquipment = serde_json::from_slice(bytes).ok()?;
+        if [&extra.modular_companion, &extra.modular_kdrive]
+            .into_iter()
+            .flatten()
+            .any(|section| !valid_section(section))
+        {
+            return None;
+        }
+        self.modular_companion = extra.modular_companion;
+        self.modular_kdrive = extra.modular_kdrive;
+        Some(())
     }
 
     /// Encode the fields understood by the released version 0.2.5 snapshot reader.
@@ -180,8 +210,6 @@ impl MasteryFacts {
             zaw: None,
             kitgun: None,
             amp: None,
-            modular_companion: None,
-            modular_kdrive: None,
         };
         let mut writer = BoundedWriter(Vec::new());
         serde_json::to_writer(&mut writer, &snapshot).ok()?;
@@ -199,10 +227,7 @@ impl MasteryFacts {
             || !valid_rank_caps(&snapshot.rank_caps)
             || !valid_paths(&snapshot.pending)
             || !valid_installed(&snapshot.incarnon_installed)
-            || snapshot
-                .zaw
-                .as_ref()
-                .is_some_and(|zaw| !valid_paths(&zaw.counts) || !valid_installed(&zaw.uncertain))
+            || snapshot.zaw.as_ref().is_some_and(|zaw| !valid_section(zaw))
             || [
                 &snapshot.kitgun,
                 &snapshot.amp,
@@ -211,7 +236,7 @@ impl MasteryFacts {
             ]
             .into_iter()
             .flatten()
-            .any(|evidence| !valid_paths(&evidence.counts) || !valid_installed(&evidence.uncertain))
+            .any(|evidence| !valid_section(evidence))
             || snapshot
                 .foundry
                 .as_ref()
@@ -327,10 +352,12 @@ mod tests {
         assert_eq!(released.pending.get(RECIPE), Some(&1));
         assert_eq!(released.coverage, facts.coverage);
         assert_eq!(released.foundry.unwrap().long_guns.counts[WEAPON], 2);
-        assert_eq!(
-            MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()),
-            Some(facts)
-        );
+        let mut restored =
+            MasteryFacts::decode_snapshot(&facts.encode_snapshot().unwrap()).unwrap();
+        restored
+            .apply_modular_equipment(&facts.encode_modular_equipment().unwrap())
+            .unwrap();
+        assert_eq!(restored, facts);
     }
 
     #[test]
