@@ -1,6 +1,8 @@
 //! The Linux updater against a local HTTP feed, a throwaway signing key and the real
 //! `install-release.sh`. Nothing touches the network, the user's profile or a running app.
 
+use sha2::{Digest, Sha256};
+
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;

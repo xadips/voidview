@@ -4,7 +4,7 @@
 //! extracts it safely and runs that script.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,6 @@ use std::time::{Duration, SystemTime};
 use minisign_verify::PublicKey;
 use reqwest::Url;
 use semver::Version;
-use sha2::{Digest, Sha256};
 
 use super::channel::{Channel, UNMANAGED_NOTICE};
 use super::{CheckError, Checked, LINUX, UpdateResult, check_feeds, fail};
@@ -271,7 +270,14 @@ impl AvailableUpdate {
         install.verify()?;
         let staging = staging_dir(&install.prefix)?;
         let tarball = staging.path().join("release.tar.gz");
-        self.download(&tarball)?;
+        super::download::verified(&self.checked, || {
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&tarball)
+                .map_err(fail)
+        })?;
         let version = &self.checked.asset.version;
         let stem = format!("voidview-{version}-{}", LINUX.target);
         let root = archive::extract(&tarball, &staging.path().join("extracted"), &stem)?;
@@ -293,53 +299,6 @@ impl AvailableUpdate {
             tracing::warn!(%error, "could not remove update staging directory");
         }
         Ok(())
-    }
-
-    /// Streams the archive to `path`, refusing more or fewer bytes than the signed manifest
-    /// names and any digest other than the signed one.
-    fn download(&self, path: &Path) -> UpdateResult<()> {
-        let asset = &self.checked.asset;
-        let mut response = self
-            .checked
-            .client
-            .get(self.checked.archive_url()?)
-            .send()
-            .map_err(|error| fail(error.without_url()))?;
-        if !response.status().is_success() {
-            return Err(format!("update download returned {}", response.status()));
-        }
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(fail)?;
-        let mut hasher = Sha256::new();
-        let mut total = 0u64;
-        let mut buffer = vec![0; 64 * 1024];
-        loop {
-            let count = response
-                .read(&mut buffer)
-                .map_err(|_| "update download failed".to_owned())?;
-            if count == 0 {
-                break;
-            }
-            total += count as u64;
-            if total > asset.size {
-                return Err("update download exceeds the expected size".into());
-            }
-            hasher.update(&buffer[..count]);
-            file.write_all(&buffer[..count]).map_err(fail)?;
-        }
-        let digest: String = hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        if total != asset.size || !digest.eq_ignore_ascii_case(&asset.sha256) {
-            return Err("update download does not match the signed digest".into());
-        }
-        file.sync_all().map_err(fail)
     }
 }
 

@@ -11,8 +11,6 @@ use std::sync::{Arc, Mutex};
 
 #[path = "windows_bundle.rs"]
 mod bundle;
-#[path = "windows_http.rs"]
-mod http;
 use super::{CheckError, Checked, UpdateResult, WINDOWS, check_feed, fail, first_reachable};
 use bundle::verify_archive;
 
@@ -195,14 +193,14 @@ impl AvailableUpdate {
             .prefix(".voidview-download-")
             .tempdir_in(&install.state)
             .map_err(fail)?;
-        let mut archive = OpenOptions::new()
+        let archive = OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
             .share_mode(0)
             .open(downloads.path().join("release.zip"))
             .map_err(fail)?;
-        http::download(&self.checked, &mut archive)?;
+        let mut archive = super::download::verified(&self.checked, || Ok(archive))?;
         let root = self.checked.asset.filename.trim_end_matches(".zip");
         verify_archive(&mut archive, self.checked.asset.size, root)?;
         archive.seek(SeekFrom::Start(0)).map_err(fail)?;

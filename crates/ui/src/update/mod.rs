@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 #[cfg(target_os = "linux")]
 pub(crate) mod channel;
+mod download;
 pub(crate) mod feed;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;
