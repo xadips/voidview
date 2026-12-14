@@ -13,6 +13,8 @@ struct ReplayScope {
     mode: Mode,
     #[serde(default)]
     replay: Vec<String>,
+    #[serde(default)]
+    replay_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +53,8 @@ pub(super) fn filter(root: &Path, input: impl Read) -> Result<String, Box<dyn Er
     let config = fs::read_to_string(root.join(".config/nextest.toml"))?;
     let profiles: Profiles = toml::from_str(&config)?;
     let mut replay = Vec::new();
+    let mut overlay = false;
+    const OVERLAY: &str = "package(=backends) & test(/^overlay_host::riven_fixture::/)";
     for target in &scope.replay {
         match target.as_str() {
             "corpus-bench" => replay.push(format!(
@@ -59,7 +63,7 @@ pub(super) fn filter(root: &Path, input: impl Read) -> Result<String, Box<dyn Er
             )),
             "corpus-bench/full" => replay.push("package(=corpus-bench)".into()),
             "recognize" => replay.push("package(=recognize)".into()),
-            "backends/overlay_host_riven_fixture" => {}
+            "backends/overlay_host_riven_fixture" => overlay = true,
             _ => match target.strip_prefix("recognize/") {
                 Some(binary) if valid_binary(binary) => {
                     replay.push(format!("(package(=recognize) & binary(={binary}))"));
@@ -69,12 +73,16 @@ pub(super) fn filter(root: &Path, input: impl Read) -> Result<String, Box<dyn Er
             },
         }
     }
-    if replay.is_empty() {
-        return Ok(String::new());
+    if scope.replay_only && overlay && replay.is_empty() {
+        return Ok(OVERLAY.into());
     }
-    Ok(format!(
-        "(default() | ({})) & ({})",
-        replay.join(" | "),
-        profiles.filter("hosted-ocr")?
-    ))
+    let mut selected = format!("({})", profiles.filter("hosted")?);
+    if !replay.is_empty() {
+        selected = format!("{selected} | ({})", replay.join(" | "));
+    }
+    selected = format!("({selected}) & ({})", profiles.filter("hosted-ocr")?);
+    if overlay {
+        selected = format!("({selected}) | ({OVERLAY})");
+    }
+    Ok(selected)
 }

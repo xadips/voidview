@@ -106,10 +106,7 @@ jobs:
           filter=''
           if jq -e '.replay | length > 0' <<< "$scope" >/dev/null; then
             filter=$(cargo xtask replay-filter <<< "$scope")
-          fi
-          if jq -e '.replay | index("backends/overlay_host_riven_fixture") != null' <<< "$scope" >/dev/null; then
-            overlay='package(=backends) & test(/^overlay_host::riven_fixture::/)'
-            if [[ -n "$filter" ]]; then filter="($filter) | ($overlay)"; else filter="$overlay"; fi
+            test -n "$filter"
           fi
           # Nextest expressions can span multiple lines in .config/nextest.toml.
           printf 'replay_filter=%s\n' "$(jq -cn --arg filter "$filter" '$filter')" >> "$GITHUB_OUTPUT"
@@ -351,7 +348,9 @@ jobs:
             fi
             if [[ "$OCR_ONLY" == true ]]; then
               args+=(-E 'test(requires_models_) | package(=corpus-bench)')
-            else
+            elif jq -e .replay_only <<< "$TEST_SCOPE" >/dev/null; then
+              args+=(--lib)
+            elif [[ -z "$REPLAY_FILTER" ]]; then
               args+=(--no-tests=pass)
             fi
             mapfile -t packages < <(jq -r '.packages[]' <<< "$TEST_SCOPE")
@@ -366,11 +365,11 @@ jobs:
               cargo xtask fetch-models 2>&1 | tee target/test-output/verify-models.log
             fi
           fi
-          if [[ "$profile" == hosted-ocr && "$OCR_ONLY" != true ]]; then
+          if [[ -n "$REPLAY_FILTER" ]]; then
+            # The selector includes routine hosted coverage unless this is a standalone fixture.
+            args+=(--ignore-default-filter --no-tests=fail -E "$REPLAY_FILTER")
+          elif [[ "$profile" == hosted-ocr && "$OCR_ONLY" != true ]]; then
             args+=(--ignore-default-filter)
-            if jq -e .replay_only <<< "$TEST_SCOPE" >/dev/null; then
-              args+=(-E "$REPLAY_FILTER")
-            fi
           fi
           # A selected test that requests missing pins must fail, even on a model-free shard.
           export VOIDVIEW_REQUIRE_MODELS=1

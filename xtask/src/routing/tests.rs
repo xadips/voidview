@@ -668,13 +668,17 @@ fn hosted_replay_union_respects_profiles_and_validates_binaries() {
     let allowed = config["profile"]["hosted-ocr"]["default-filter"]
         .as_str()
         .unwrap();
+    let hosted = config["profile"]["hosted"]["default-filter"]
+        .as_str()
+        .unwrap();
     let filter = |replay_targets: &[&str]| {
         let input = json!({"mode": "packages", "replay": replay_targets}).to_string();
         replay::filter(root, input.as_bytes())
     };
 
     let expression = filter(&["corpus-bench", "recognize/riven_preview"]).unwrap();
-    assert!(expression.contains("default() |"));
+    assert!(!expression.contains("default()"));
+    assert!(expression.contains(hosted));
     assert!(expression.contains("package(=corpus-bench)"));
     assert!(expression.contains(routine));
     assert!(expression.contains("package(=recognize) & binary(=riven_preview)"));
@@ -682,10 +686,20 @@ fn hosted_replay_union_respects_profiles_and_validates_binaries() {
     let full = filter(&["corpus-bench/full"]).unwrap();
     assert!(full.contains("package(=corpus-bench)"));
     assert!(!full.contains(routine));
+    let overlay = "package(=backends) & test(/^overlay_host::riven_fixture::/)";
+    let overlay_only = json!({"mode": "packages", "replay_only": true, "replay": ["backends/overlay_host_riven_fixture"]}).to_string();
     assert_eq!(
-        filter(&["backends/overlay_host_riven_fixture"]).unwrap(),
-        ""
+        replay::filter(root, overlay_only.as_bytes()).unwrap(),
+        overlay
     );
+    let ordinary_and_overlay = filter(&["backends/overlay_host_riven_fixture"]).unwrap();
+    assert!(ordinary_and_overlay.contains(hosted));
+    assert!(ordinary_and_overlay.contains(allowed));
+    assert!(ordinary_and_overlay.ends_with(&format!("| ({overlay})")));
+    let mixed = filter(&["backends/overlay_host_riven_fixture", "recognize/cycle"]).unwrap();
+    assert!(mixed.contains("package(=recognize) & binary(=cycle)"));
+    assert!(mixed.ends_with(&format!("| ({overlay})")));
+    assert_eq!(filter(&[]).unwrap(), "");
     assert!(filter(&["recognize/x) | all()"]).is_err());
     assert_eq!(
         replay::filter(root, br#"{"mode":"full"}"#.as_slice()).unwrap(),
