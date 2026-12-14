@@ -21,6 +21,27 @@ use x11rb::{COPY_DEPTH_FROM_PARENT, CURRENT_TIME};
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 #[test]
+fn xvfb_display_reservations_skip_existing_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::create_dir(root.join(".X11-unix")).unwrap();
+    let first = 20_000 + std::process::id() % 40_000;
+    let second = 20_000 + (std::process::id() + 1) % 40_000;
+    std::os::unix::fs::symlink("missing", root.join(format!(".X11-unix/X{first}"))).unwrap();
+    std::fs::write(root.join(format!(".X{second}-lock")), "occupied").unwrap();
+    let (a, reservation_a) = support::reserve_display(root);
+    let (b, reservation_b) = support::reserve_display(root);
+    assert_ne!(u32::from(a), first);
+    assert_ne!(u32::from(a), second);
+    assert_ne!(a, b);
+    let reserved_a = root.join(format!("voidview-xvfb-{a}.reserve"));
+    let reserved_b = root.join(format!("voidview-xvfb-{b}.reserve"));
+    assert!(reserved_a.is_dir() && reserved_b.is_dir());
+    drop((reservation_a, reservation_b));
+    assert!(!reserved_a.exists() && !reserved_b.exists());
+}
+
+#[test]
 #[ignore = "requires Xvfb"]
 fn capture_wine_child_excludes_covering_windows_and_checks_identity_and_geometry() {
     if !support::run_as_warframe(
