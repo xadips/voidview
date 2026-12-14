@@ -201,28 +201,6 @@ export component SetupPage inherits Rectangle {
                 }
                 Rule { }
             }
-            Label { text: "VOIDVIEW"; font-weight: 700; tint: Tokens.platinum; }
-            Label {
-                text: "Read-only Warframe companion · GPL-3.0-only";
-                tint: Tokens.platinum-dim; wrap: true;
-                accessible-role: text; accessible-label: self.text;
-            }
-            HorizontalLayout {
-                alignment: start;
-                SetupButton {
-                    text: "Source on GitHub";
-                    description: "Open Voidview source on GitHub";
-                    clicked => { root.source-feedback = Platform.open-url("https://github.com/xadips/voidview") ? "" : "Could not open GitHub."; }
-                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
-                }
-            }
-            if root.source-feedback != "": Label { text: root.source-feedback; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text; }
-            Label {
-                text: "Voidview is an unofficial fan-made tool. It is not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market. Warframe and related names are trademarks of Digital Extremes Ltd.";
-                tint: Tokens.platinum-dim; wrap: true;
-                accessible-role: text; accessible-label: self.text;
-            }
-            Rule { }
             Label { text: "ACCESS MODE"; font-weight: 700; tint: Tokens.platinum; }
             Label {
                 text: root.configured ? "Effective mode: " + ["Companion", "Overlay", "Full"][root.effective] : "Choose what Voidview may observe. Companion is in effect until you confirm.";
@@ -486,6 +464,29 @@ export component SetupPage inherits Rectangle {
                     }
                     Rule { }
                 }
+            }
+
+            Rule { }
+            Label { text: "VOIDVIEW"; font-weight: 700; tint: Tokens.platinum; }
+            Label {
+                text: "Read-only Warframe companion · GPL-3.0-only";
+                tint: Tokens.platinum-dim; wrap: true;
+                accessible-role: text; accessible-label: self.text;
+            }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: "Source on GitHub";
+                    description: "Open Voidview source on GitHub";
+                    clicked => { root.source-feedback = Platform.open-url("https://github.com/xadips/voidview") ? "" : "Could not open GitHub."; }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height); }
+                }
+            }
+            if root.source-feedback != "": Label { text: root.source-feedback; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text; }
+            Label {
+                text: "Voidview is an unofficial fan-made tool. It is not affiliated with, endorsed by or sponsored by Digital Extremes or warframe.market. Warframe and related names are trademarks of Digital Extremes Ltd.";
+                tint: Tokens.platinum-dim; wrap: true;
+                accessible-role: text; accessible-label: self.text;
             }
 
         }

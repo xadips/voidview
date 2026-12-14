@@ -368,6 +368,18 @@ fn drive(
             "the preference changes rendered pixels"
         );
         click_entry(shell, Page::Setup.index());
+        for _ in 0..80 {
+            if ElementHandle::find_by_accessible_label(
+                shell.window(),
+                "Open Voidview source on GitHub",
+            )
+            .next()
+            .is_some()
+            {
+                break;
+            }
+            key(shell, Key::Tab);
+        }
         assert!(
             ElementHandle::find_by_accessible_label(
                 shell.window(),
@@ -651,7 +663,21 @@ fn drive(
         let window = shell.window().window();
         let previous = window.size();
         window.set_size(slint::LogicalSize::new(900.0, 560.0));
+        shell
+            .window()
+            .set_update_status("A new version is available.".into());
+        shell.window().set_update_action_label("View update".into());
         window.take_snapshot().unwrap();
+        for label in ["View update", "COMPANION", "OVERLAY", "FULL"] {
+            let control = ElementHandle::find_by_accessible_label(shell.window(), label)
+                .next()
+                .unwrap();
+            let position = control.absolute_position();
+            assert!(
+                position.y >= 45.0 && position.y + control.size().height <= 520.0,
+                "{label}"
+            );
+        }
         click_control(shell, "COMPANION");
         window.take_snapshot().unwrap();
         assert_eq!(shell.window().get_setup_effective(), 2);
@@ -672,6 +698,8 @@ fn drive(
         assert!(position.y >= 45.0 && position.y + review.size().height <= 520.0);
         assert!(review.size().height <= 40.0);
         click_control(shell, "FULL");
+        shell.window().set_update_status("".into());
+        shell.window().set_update_action_label("".into());
         window.set_size(previous);
     });
     fake.fail_saves(true);
