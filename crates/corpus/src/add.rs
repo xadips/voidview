@@ -779,10 +779,15 @@ mod tests {
             let root = tempfile::tempdir().unwrap();
             let data = root.path().join("data");
             std::fs::create_dir_all(&data).unwrap();
+            Self { root }
+        }
+
+        fn with_blank() -> Self {
+            let fixture = Self::new();
             let blank = Plan::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("plans/blank.json"))
                 .unwrap();
-            run(&blank, root.path(), &data).unwrap();
-            Self { root }
+            run(&blank, fixture.root.path(), &fixture.data()).unwrap();
+            fixture
         }
 
         fn data(&self) -> PathBuf {
@@ -878,7 +883,7 @@ mod tests {
 
     #[test]
     fn a_reward_frame_is_blanked_outside_its_title_bands_cut_and_rebuildable() {
-        let fixture = Fixture::new();
+        let fixture = Fixture::with_blank();
         let png = fixture.reward_capture("capture.png", [1920, 1080], 4);
         let request = reward_request(
             png,
@@ -1034,7 +1039,7 @@ mod tests {
 
     #[test]
     fn a_duplicate_id_is_refused_and_nothing_changes() {
-        let fixture = Fixture::new();
+        let fixture = Fixture::with_blank();
         let png = fixture.reward_capture("capture.png", [1920, 1080], 1);
         add(
             &reward_request(png.clone(), "dup", &["A Prime Barrel"]),
@@ -1053,7 +1058,7 @@ mod tests {
 
     #[test]
     fn a_dry_run_reports_and_writes_nothing() {
-        let fixture = Fixture::new();
+        let fixture = Fixture::with_blank();
         let png = fixture.reward_capture("capture.png", [1920, 1080], 3);
         let before = tree(fixture.root.path());
         let hidden_before = std::fs::read_dir(fixture.data()).unwrap().count();
@@ -1082,51 +1087,49 @@ mod tests {
     #[test]
     fn bad_labels_and_ids_are_refused_before_anything_is_written() {
         let fixture = Fixture::new();
-        let reward = fixture.reward_capture("capture.png", [1920, 1080], 4);
+        let reward = fixture.root.path().join("missing.png");
         let kiosk = fixture.kiosk_capture("kiosk.png");
         let before = tree(fixture.root.path());
         let options = fixture.options(false);
 
+        let invalid = |request: &Request, expected: &str| {
+            let error = add(request, &options).unwrap_err();
+            assert!(
+                matches!(&error, AddError::Invalid(message) if message.contains(expected)),
+                "{error}"
+            );
+        };
         let too_many = reward_request(reward.clone(), "x", &["A", "B", "C", "D", "E"]);
-        assert!(add(&too_many, &options).is_err());
+        invalid(&too_many, "reward screen");
         let none = reward_request(reward.clone(), "x", &[]);
-        assert!(add(&none, &options).is_err());
+        invalid(&none, "reward screen");
         let spaced = reward_request(reward.clone(), "x", &[" A Prime Barrel"]);
-        assert!(add(&spaced, &options).is_err());
+        invalid(&spaced, "spaces at its ends");
         for id in ["", "-x", "a/b", "a b", "..", &"x".repeat(MAX_ID_LEN + 1)] {
-            let request = reward_request(reward.clone(), id, &["A Prime Barrel"]);
-            let error = add(&request, &options).unwrap_err();
-            assert!(error.to_string().contains("frame id"), "{id:?}: {error}");
+            invalid(
+                &reward_request(reward.clone(), id, &["A Prime Barrel"]),
+                "frame id",
+            );
         }
         let mut theme = reward_request(reward.clone(), "x", &["A Prime Barrel"]);
         theme.theme = String::from("  ");
-        assert!(add(&theme, &options).is_err());
+        invalid(&theme, "theme is empty");
 
         let mut off_grid = kiosk_request(kiosk.clone(), "k");
         if let Labels::Kiosk { tiles, .. } = &mut off_grid.labels {
             tiles.push((6, 0, String::from("Cedo Prime Barrel")));
         }
-        assert!(
-            add(&off_grid, &options)
-                .unwrap_err()
-                .to_string()
-                .contains("outside")
-        );
+        invalid(&off_grid, "outside");
         let mut twice = kiosk_request(kiosk.clone(), "k");
         if let Labels::Kiosk { tiles, .. } = &mut twice.labels {
             tiles.push((0, 0, String::from("Cedo Prime Barrel")));
         }
-        assert!(
-            add(&twice, &options)
-                .unwrap_err()
-                .to_string()
-                .contains("twice")
-        );
+        invalid(&twice, "twice");
         let mut zero = kiosk_request(kiosk.clone(), "k");
         if let Labels::Kiosk { basket, .. } = &mut zero.labels {
             basket[0].1 = 0;
         }
-        assert!(add(&zero, &options).is_err());
+        invalid(&zero, "quantity 0");
         let mut below = kiosk_request(kiosk, "k");
         if let Labels::Kiosk { tiles, .. } = &mut below.labels {
             tiles.push((0, 3, String::from("Cedo Prime Barrel")));
@@ -1139,7 +1142,10 @@ mod tests {
             tree.insert(String::from("junk.png"), sha256_hex(b"not a png"));
             tree
         };
-        assert!(add(&reward_request(junk, "x", &["A Prime Barrel"]), &options).is_err());
+        assert!(matches!(
+            add(&reward_request(junk, "x", &["A Prime Barrel"]), &options),
+            Err(AddError::Pixels(_))
+        ));
 
         assert_eq!(tree(fixture.root.path()), before);
     }
