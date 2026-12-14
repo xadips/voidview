@@ -288,10 +288,16 @@ pub fn overall(setup: &SetupSlice, health: &HealthSlice) -> Overall {
         setup.mode.as_str().to_uppercase(),
         game_status(setup, health).label()
     );
-    let issue = culprit.map(|(label, row)| format!("{label}: {}", row.message));
-    if let Some(issue) = &issue {
-        detail.push_str(&format!(" · {issue}"));
+    if let Some((label, row)) = culprit {
+        detail.push_str(&format!(" · {label}: {}", row.message));
     }
+    let issue = [HealthState::Failed, HealthState::Degraded]
+        .into_iter()
+        .find_map(|state| {
+            rows.iter()
+                .find(|(_, label, row)| *label != "CATALOGUE" && row.state == state)
+        })
+        .map(|(_, label, row)| format!("{label}: {}", row.message));
     Overall {
         tone,
         name,

@@ -1,6 +1,6 @@
 use runtime::worldstate::data::Worldstate;
 
-use super::super::{SectionData, model, section};
+use super::super::{SectionData, Tone, model, section, stat};
 use crate::{FissureCard, InvasionCard};
 
 fn known(value: &str) -> &str {
@@ -11,7 +11,7 @@ fn known(value: &str) -> &str {
     }
 }
 
-pub(super) fn sections(state: &Worldstate, now: i64) -> [SectionData; 2] {
+pub(super) fn sections(state: &Worldstate, now: i64, unverified: bool) -> [SectionData; 2] {
     let mut normal = Vec::new();
     let mut steel = Vec::new();
     let mut storms = Vec::new();
@@ -61,7 +61,18 @@ pub(super) fn sections(state: &Worldstate, now: i64) -> [SectionData; 2] {
             normal.push(card);
         }
     }
-    let mut fissures = section("VOID FISSURES", vec![]);
+    let notice = || {
+        if unverified {
+            vec![stat(
+                "STATUS",
+                "Last known data · current activity unverified",
+                Tone::Gold,
+            )]
+        } else {
+            vec![]
+        }
+    };
+    let mut fissures = section("VOID FISSURES", notice());
     fissures.fissures_normal = model(normal);
     fissures.fissures_steel = model(steel);
     fissures.fissures_storm = model(storms);
@@ -109,7 +120,7 @@ pub(super) fn sections(state: &Worldstate, now: i64) -> [SectionData; 2] {
             }
         })
         .collect();
-    let mut invasion_section = section("INVASIONS", vec![]);
+    let mut invasion_section = section("INVASIONS", notice());
     invasion_section.invasions = model(invasions);
     [fissures, invasion_section]
 }

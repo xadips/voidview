@@ -76,7 +76,7 @@ fn sortie_rows(title: &str, sortie: &Sortie, now: i64, rows: &mut Vec<Stat>) {
     }
 }
 
-fn rotations(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
+fn rotations(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec<SectionData>) {
     let mut rows = Vec::new();
     if let Some(sortie) = &state.sortie {
         sortie_rows("SORTIE", sortie, now, &mut rows);
@@ -117,10 +117,10 @@ fn rotations(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
     }
     push_section(sections, "NIGHTWAVE", rows);
 
-    activities(state, now, sections);
+    activities(state, now, unverified, sections);
 }
 
-fn activities(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
+fn activities(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec<SectionData>) {
     let rows = state
         .daily_deals
         .iter()
@@ -157,7 +157,7 @@ fn activities(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
         .collect();
     push_section(sections, "ALERTS", rows);
 
-    sections.extend(activities::sections(state, now));
+    sections.extend(activities::sections(state, now, unverified));
 }
 
 fn reset(label: &str, remaining: i64) -> Stat {
@@ -215,6 +215,15 @@ fn current_arbitration(
     section("ARBITRATION", vec![current_row])
 }
 
+fn worldstate_stale(slice: &WorldstateSlice, now: i64) -> bool {
+    super::freshness::worldstate_stale(
+        slice
+            .fetched_at_ms
+            .and_then(|at| u64::try_from(at / 1_000).ok()),
+        u64::try_from(now / 1_000).unwrap_or(0),
+    )
+}
+
 fn worldstate_source(slice: &WorldstateSlice, now: i64) -> String {
     let state = slice.state.as_deref();
     let status = match (state, slice.status.last_error.as_deref()) {
@@ -222,15 +231,15 @@ fn worldstate_source(slice: &WorldstateSlice, now: i64) -> String {
         (None, None) => "unavailable or still loading",
         (Some(_), Some(_)) => "refresh failed; showing retained data",
         (Some(_), None) if !slice.status.refreshed => "cached",
+        (Some(_), None) if worldstate_stale(slice, now) => "stale; showing last-known data",
         (Some(_), None) => "live",
     };
     let fetch_age = match (state, slice.fetched_at_ms) {
         (Some(_), Some(at)) => Some(format!(
             "Fetched {} ago",
-            runtime::presentation::fetched_age(
-                now,
-                at,
-                runtime::presentation::CountdownStyle::Minutes
+            runtime::presentation::age(
+                u64::try_from(now.max(0) / 1_000).unwrap_or(0),
+                u64::try_from(at.max(0) / 1_000).unwrap_or(0),
             )
         )),
         (Some(_), None) => Some("Fetch time unavailable".into()),
@@ -305,7 +314,10 @@ pub(super) fn page_timers(
     }
     sections.push(section("RESETS", resets.into()));
     if let Some(state) = state {
-        rotations(state, now, &mut sections);
+        let unverified = slice.status.last_error.is_some()
+            || !slice.status.refreshed
+            || worldstate_stale(slice, now);
+        rotations(state, now, unverified, &mut sections);
         if let Some(circuit) = circuit::section(state, now, collection) {
             sections.push(circuit);
         }

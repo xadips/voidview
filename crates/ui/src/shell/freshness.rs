@@ -387,6 +387,7 @@ mod tests {
         let world = Arc::make_mut(&mut slices.worldstate);
         world.state = Some(Arc::new(Default::default()));
         world.status.last_success_ms = Some(i64::try_from(now * 1000).unwrap());
+        world.fetched_at_ms = world.status.last_success_ms;
         let public = model(&slices, now);
         assert_eq!(public.overall, "Public only");
         assert_eq!(public.rows[0].status, "Unavailable");

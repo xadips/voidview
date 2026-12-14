@@ -95,7 +95,7 @@ fn header_cycle_phases_and_current_arbitration_keep_evidence_distinct() {
     assert!(
         data.note.contains("api.warframe.com")
             && data.note.contains("cached")
-            && data.note.contains("Fetched 2m ago")
+            && data.note.contains("Fetched 2m 00s ago")
     );
     assert!(
         !data
@@ -188,7 +188,7 @@ fn fixture_shows_rotations_and_retained_failure() {
     for expected in [
         "retained data",
         "HTTP 503",
-        "Fetched 2m ago",
+        "Fetched 2m 00s ago",
         "Cetus: night",
         "SORTIE: Kela De Thaym",
         "BARO: Baro Ki'Teer",
@@ -1077,7 +1077,7 @@ fn next_change_uses_boundaries_ties_and_available_evidence() {
         cue.text,
         "Next: Lith fissure at Alpha (Earth) ends in 30s · +1 simultaneous"
     );
-    assert!(before.note.contains("retained data") && before.note.contains("Fetched 2m ago"));
+    assert!(before.note.contains("retained data") && before.note.contains("Fetched 2m 00s ago"));
     let mut replacement = slice.clone();
     Arc::make_mut(replacement.state.as_mut().unwrap()).fissures[0].mission_type = "Defense".into();
     let replacement = project(replacement, NOW).timer_next;

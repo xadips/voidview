@@ -341,3 +341,62 @@ fn tabs_and_cards_survive_publication_and_collapse() {
     ));
     ui.hide().unwrap();
 }
+
+#[test]
+fn activity_status_distinguishes_fresh_cached_stale_and_failed() {
+    for (refreshed, age, failed, unverified) in [
+        (true, 30_000, false, false),
+        (false, 30_000, false, true),
+        (true, 120_000, false, true),
+        (true, 30_000, true, true),
+    ] {
+        let mut slice = WorldstateSlice {
+            state: Some(Arc::new(Worldstate::default())),
+            fetched_at_ms: Some(NOW - age),
+            ..Default::default()
+        };
+        slice.status.refreshed = refreshed;
+        if failed {
+            slice.status.last_error = Some("offline".into());
+        }
+        let result = page(
+            Page::Timers,
+            &Slices {
+                worldstate: Arc::new(slice),
+                ..Default::default()
+            },
+            &ViewContext {
+                now: (NOW / 1000) as u64,
+                ..Default::default()
+            },
+        );
+        for title in ["VOID FISSURES", "INVASIONS"] {
+            let section = result.sections.iter().find(|s| s.title == title).unwrap();
+            assert_eq!(section.rows.row_count(), usize::from(unverified), "{title}");
+            if unverified {
+                assert!(
+                    section
+                        .rows
+                        .row_data(0)
+                        .unwrap()
+                        .value
+                        .contains("unverified")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn worldstate_fetch_age_uses_shared_hour_format() {
+    let result = project(
+        Worldstate::default(),
+        true,
+        NOW + 14 * 3_600_000 + 57 * 60_000,
+    );
+    assert!(
+        result.note.contains("Fetched 14h 59m ago"),
+        "{}",
+        result.note
+    );
+}

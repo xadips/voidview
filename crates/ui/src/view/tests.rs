@@ -129,6 +129,7 @@ fn overall_state_is_the_worst_backend_row() {
             .ends_with("CATALOGUE: Using cached WFCD catalog")
     );
 
+    assert!(degraded.issue.is_none());
     health.market = BackendHealth::new(HealthState::Failed, "unreachable");
     health.game_running = true;
     health.game_presence_observed = true;
@@ -136,6 +137,7 @@ fn overall_state_is_the_worst_backend_row() {
     setup.mode = runtime::access::AccessMode::Overlay;
     let failed = overall(&setup, &health);
     assert_eq!((failed.tone, failed.name), (Tone::Oxblood, "FAILED"));
+    assert_eq!(failed.issue.as_deref(), Some("MARKET: unreachable"));
     assert_eq!(
         failed.detail,
         "OVERLAY ACCESS · GAME RUNNING · MARKET: unreachable"

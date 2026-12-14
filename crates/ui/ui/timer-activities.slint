@@ -131,7 +131,8 @@ export component ActivitySection inherits Rectangle {
                     choose(index) => { root.fissure-tab = index; }
                 }
             }
-            if root.card-count == 0: Label { text: root.is-fissure ? "No active fissures in this group." : "No active invasions."; tint: Tokens.platinum-dim; wrap: true; }
+            if root.section.rows.length > 0 && root.card-count > 0: Label { text: root.section.rows[0].value; tint: Tokens.platinum-dim; wrap: true; }
+            if root.card-count == 0: Label { text: root.section.rows.length > 0 ? (root.is-fissure ? "Current fissures unavailable." : "Current invasions unavailable.") : root.is-fissure ? "No active fissures in this group." : "No active invasions."; tint: Tokens.platinum-dim; wrap: true; }
             if !root.wide: VerticalLayout {
                 spacing: 4px;
                 if root.is-fissure: VerticalLayout { spacing: 4px; for card[i] in root.fissures: VerticalLayout { if root.show-all || i < 4: FissureTile { card: card; reveal-serial: root.reveal-serial; reveal-row: root.reveal-row; row-index: i; reveal(y) => { root.reveal(y); } } } }

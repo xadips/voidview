@@ -99,8 +99,8 @@ fn diagnostics_fixture_at_both_sizes() {
             "dataset columns should have equal width"
         );
         for label in [
-            "ITEM CATALOGUE: Refresh failed · data unavailable",
-            "BULK PLATINUM: Refresh failed · retained data in use",
+            "ITEM CATALOGUE: Refresh failed · unavailable",
+            "BULK PLATINUM: Refresh failed · using retained data",
             "MARKET: FAILED: Connection refused",
             "DATABASE: DEGRADED: Read-only fallback",
         ] {
@@ -296,16 +296,16 @@ fn diagnostic_projection_preserves_retry_and_coverage_states() {
     };
     assert_eq!(
         find("ITEM CATALOGUE"),
-        "Refreshing · previous refresh failed · data unavailable"
+        "Refreshing · previous failure · unavailable"
     );
     assert_eq!(
         find("BULK PLATINUM"),
-        "Refreshing · previous refresh failed · retained data in use"
+        "Refreshing · previous failure · using retained data"
     );
-    assert_eq!(find("RIVEN EXPORT"), "Stale data · retained data in use");
+    assert_eq!(find("RIVEN EXPORT"), "Stale data · using retained data");
     assert_eq!(
         find("RIVEN SHEET"),
-        "Refresh failed · data unavailable: Sheet connection timed out"
+        "Refresh failed · unavailable: Sheet connection timed out"
     );
     let rows: Vec<_> = issues.rows.iter().collect();
     assert!(
@@ -413,11 +413,7 @@ fn matching_source_errors_are_grouped_but_unrelated_backend_errors_remain() {
         .filter(|row| row.label == "RIVEN EXPORT")
         .collect();
     assert_eq!(export.len(), 1);
-    assert!(
-        export[0]
-            .value
-            .contains("Refreshing · previous refresh failed")
-    );
+    assert!(export[0].value.contains("Refreshing · previous failure"));
     assert!(export[0].value.contains("export timed out"));
 
     // A price pass failure and a relic failure are distinct from a failed item/dump refresh.

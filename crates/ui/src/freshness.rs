@@ -92,6 +92,10 @@ fn stale(stamp: Option<u64>, max_age: u64, now: u64) -> bool {
     stamp.is_none_or(|stamp| now.saturating_sub(stamp) >= max_age)
 }
 
+pub(crate) fn worldstate_stale(stamp: Option<u64>, now: u64) -> bool {
+    stale(stamp, 120, now)
+}
+
 struct Dataset {
     name: &'static str,
     source: &'static str,
@@ -185,7 +189,7 @@ fn datasets(slices: &Slices, now: u64) -> [Dataset; 6] {
             name: "WORLDSTATE",
             source: "DE worldState.php",
             coverage_label: "payload time",
-            stale: stale(worldstate.success_unix, 120, now),
+            stale: worldstate_stale(seconds(world.fetched_at_ms), now),
             data: worldstate,
         },
     ]
@@ -210,10 +214,17 @@ pub(crate) fn header_datasets(slices: &Slices, now: u64) -> [HeaderDataset; 6] {
         coverage: match (dataset.name, dataset.data.coverage.as_deref()) {
             ("BULK PLATINUM", Some(date)) => format!("Prices cover {date}"),
             ("BULK PLATINUM", None) if dataset.data.available => "Price coverage unknown".into(),
-            ("RELICS", Some(date)) if dataset.coverage_label == "pinned snapshot" => {
+            ("ITEM CATALOGUE" | "RELICS", Some(date))
+                if dataset.coverage_label == "pinned snapshot" =>
+            {
                 format!("Snapshot {date}")
             }
-            ("RELICS", Some(date)) => format!("Source {date}"),
+            ("ITEM CATALOGUE" | "RELICS", Some(date))
+                if date.len() == 10 && date.as_bytes().get(4) == Some(&b'-') =>
+            {
+                format!("Source {date}")
+            }
+            ("ITEM CATALOGUE" | "RELICS", Some(_)) => String::new(),
             ("RELICS", None) if dataset.data.available => "Source coverage unknown".into(),
             ("RIVEN EXPORT", Some(_)) => {
                 let [upgrades, weapons] = slices.rivens.export.export_modified_unix;
@@ -244,9 +255,9 @@ pub(super) fn issues(slices: &Slices, now: u64) -> Vec<(HealthState, Stat)> {
                 (
                     HealthState::Degraded,
                     if data.available {
-                        "Refreshing · previous refresh failed · retained data in use"
+                        "Refreshing · previous failure · using retained data"
                     } else {
-                        "Refreshing · previous refresh failed · data unavailable"
+                        "Refreshing · previous failure · unavailable"
                     },
                     Tone::Gold,
                 )
@@ -256,16 +267,16 @@ pub(super) fn issues(slices: &Slices, now: u64) -> Vec<(HealthState, Stat)> {
                 (
                     HealthState::Failed,
                     if data.available {
-                        "Refresh failed · retained data in use"
+                        "Refresh failed · using retained data"
                     } else {
-                        "Refresh failed · data unavailable"
+                        "Refresh failed · unavailable"
                     },
                     Tone::Oxblood,
                 )
             } else if data.available && dataset.stale {
                 (
                     HealthState::Degraded,
-                    "Stale data · retained data in use",
+                    "Stale data · using retained data",
                     Tone::Gold,
                 )
             } else {
@@ -275,7 +286,15 @@ pub(super) fn issues(slices: &Slices, now: u64) -> Vec<(HealthState, Stat)> {
                 .failure_reason
                 .as_deref()
                 .filter(|_| data.failed)
-                .filter(|reason| !reason.is_empty());
+                .filter(|reason| !reason.is_empty())
+                .filter(|reason| {
+                    !matches!(
+                        *reason,
+                        "Catalogue refresh failed"
+                            | "Catalogue refresh failed; retaining cached data"
+                            | "Relic refresh failed; retaining cached data"
+                    )
+                });
             let value = match reason {
                 Some(reason) => format!("{status}: {reason}"),
                 None => status.to_owned(),
@@ -389,6 +408,52 @@ mod tests {
             Status::Stale
         );
         assert_eq!(rows(&slices, 101 + 24 * 3600)[1].1.status, "Stale cache");
+    }
+
+    #[test]
+    fn diagnostic_issues_do_not_repeat_generic_failure_reasons() {
+        let mut slices = Slices::default();
+        let data = &mut Arc::make_mut(&mut slices.collection).relic_freshness;
+        data.available = true;
+        data.failed = true;
+        data.failure_reason = Some("Relic refresh failed; retaining cached data".into());
+        let issue = issues(&slices, 0)
+            .into_iter()
+            .find(|(_, row)| row.label == "RELICS")
+            .unwrap()
+            .1;
+        assert_eq!(issue.value, "Refresh failed · using retained data");
+        Arc::make_mut(&mut slices.collection)
+            .relic_freshness
+            .failure_reason = Some("Connection refused".into());
+        let issue = issues(&slices, 0)
+            .into_iter()
+            .find(|(_, row)| row.label == "RELICS")
+            .unwrap()
+            .1;
+        assert!(issue.value.contains("Connection refused"));
+    }
+
+    #[test]
+    fn header_hides_revisions_but_diagnostics_keeps_them_and_dates() {
+        let mut slices = Slices::default();
+        let collection = Arc::make_mut(&mut slices.collection);
+        collection.catalog_freshness.coverage = Some("revision abc123".into());
+        collection.relic_freshness.coverage = Some("revision def456".into());
+        let header = header_datasets(&slices, 0);
+        assert!(header[0].coverage.is_empty());
+        assert!(header[1].coverage.is_empty());
+        let details = rows(&slices, 0);
+        assert!(details[0].1.coverage.contains("abc123"));
+        assert!(details[1].1.coverage.contains("def456"));
+        Arc::make_mut(&mut slices.collection)
+            .catalog_freshness
+            .coverage = Some("2026-12-14".into());
+        assert!(
+            header_datasets(&slices, 0)[0]
+                .coverage
+                .contains("2026-12-14")
+        );
     }
 
     #[test]
