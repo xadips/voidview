@@ -455,6 +455,11 @@ impl Core {
         }
     }
 
+    fn refresh_stale_items(&mut self) {
+        let mut ctx = ctx!(self);
+        collection::refresh_stale(&mut self.collection, &self.backends.inventory, &mut ctx);
+    }
+
     fn run(mut self, commands: &mpsc::Receiver<Command>, closed: &Mutex<Option<IntentError>>) {
         RUNTIME_THREAD.set(true);
         let startup = panic::catch_unwind(AssertUnwindSafe(|| {
@@ -493,14 +498,7 @@ impl Core {
         let mut next_item_check = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while !failure {
             if item_check_due(&mut next_item_check, std::time::Instant::now()) {
-                let result = panic::catch_unwind(AssertUnwindSafe(|| {
-                    let mut ctx = ctx!(self);
-                    collection::refresh_stale(
-                        &mut self.collection,
-                        &self.backends.inventory,
-                        &mut ctx,
-                    );
-                }));
+                let result = panic::catch_unwind(AssertUnwindSafe(|| self.refresh_stale_items()));
                 if result.is_err() {
                     failure = true;
                     break;
