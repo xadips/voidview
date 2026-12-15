@@ -626,9 +626,9 @@ fn maximum_rank(frame: &ImageView<'_>) -> Option<u8> {
     Some(8)
 }
 
-/// Check text rows independently of OCR's projection detector. The restricted purple colour and
-/// geometry describe the measured Full interface; an unknown colour or ambiguous row is not
-/// evidence of a complete shape. This is deliberately stricter than the comparison gate.
+/// Check text rows independently of OCR's projection detector. Purple and selected-card neutral
+/// ink and geometry describe the measured Full interface. An unknown colour or ambiguous row is
+/// not evidence of a complete shape. This is deliberately stricter than the comparison gate.
 pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usize) -> bool {
     let Some(scale) = rows::slot_scale(crop, slot) else {
         return false;

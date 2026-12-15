@@ -16,7 +16,7 @@ fn check_comparison(name: &str) {
     };
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    let (pixels, width, height) = ether_daggers_frame(name);
+    let (pixels, width, height) = cycle_frame(name);
     let frame = ImageView::new(
         width,
         height,
@@ -81,7 +81,7 @@ fn requires_models_non_comparison_cycle_stages_are_not_comparisons() {
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
     for name in ["mods", "before", "confirm"] {
-        let (pixels, width, height) = ether_daggers_frame(name);
+        let (pixels, width, height) = cycle_frame(name);
         let frame = ImageView::new(
             width,
             height,
@@ -128,7 +128,7 @@ fn requires_models_measured_cycle_screens_distinguish_a_selected_card_from_two_r
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/riven-cycle");
-    let (pixels, width, height) = ether_daggers_frame("after");
+    let (pixels, width, height) = cycle_frame("after");
     let frame = ImageView::new(
         width,
         height,
@@ -390,7 +390,7 @@ fn slot_rank_uses_only_the_center_card_pips() {
     }
 }
 
-fn ether_daggers_frame(name: &str) -> (Vec<u8>, u32, u32) {
+fn cycle_frame(name: &str) -> (Vec<u8>, u32, u32) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/riven-cycle");
     let data =
         corpus_test_data::decode_png(&std::fs::read(root.join(format!("{name}.png"))).unwrap())
@@ -402,7 +402,7 @@ fn read_model_screen(name: &str) -> Option<riven::Screen> {
     let model = common::model_dir(PPOCR_V6_TINY.dir_name)?;
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    let (pixels, width, height) = ether_daggers_frame(name);
+    let (pixels, width, height) = cycle_frame(name);
     let frame = ImageView::new(
         width,
         height,
@@ -492,7 +492,7 @@ fn check_deleted_lines(name: &str) {
     };
     let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
     let mut engine = chosen.factory.create().unwrap();
-    let (pixels, width, height) = ether_daggers_frame(name);
+    let (pixels, width, height) = cycle_frame(name);
     let frame = ImageView::new(
         width,
         height,
@@ -524,4 +524,42 @@ fn requires_models_deleted_line_in_selected_card_is_incomplete() {
 #[test]
 fn requires_models_deleted_line_in_comparison_card_is_incomplete() {
     check_deleted_lines("ether-daggers-exi-comparison");
+}
+
+#[test]
+fn requires_models_locked_row_is_read() {
+    let Some(model) = common::model_dir(PPOCR_V6_TINY.dir_name) else {
+        return;
+    };
+    let chosen = choice::reward(&choice::Locations::with_models(model.parent().unwrap())).unwrap();
+    let mut engine = chosen.factory.create().unwrap();
+    let (pixels, width, height) = cycle_frame("phenmor-locked");
+    let frame = ImageView::new(
+        width,
+        height,
+        width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    let observation = riven::observe_slot_unless(&mut *engine, frame, Interface::Full, 1, || false)
+        .unwrap()
+        .unwrap();
+    let text = observation.output.text();
+    for expected in ["Toxi-argitio", "x1.48", "+92.4%", "+97%", "Toxin", "-81.3%"] {
+        assert!(text.contains(expected), "{expected} missing from {text:?}");
+    }
+    assert!(observation.complete);
+    let crop = frame.crop(observation.region).unwrap();
+    let mut missing = observation.output.clone();
+    let index = missing
+        .lines
+        .iter()
+        .position(|line| line.words.iter().any(|word| word.text.contains("+97%")))
+        .unwrap();
+    missing.lines.remove(index);
+    assert!(
+        !riven::complete_card(&crop, &missing, 1),
+        "a missing locked row cannot be complete"
+    );
 }

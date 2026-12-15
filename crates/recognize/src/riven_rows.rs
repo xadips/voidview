@@ -91,14 +91,21 @@ fn thresholds(slot: usize) -> (u8, u8, u8) {
     }
 }
 
-/// The columns, inside `blank` pixels from each side, where the band holds restricted purple
+// Only the selected card has measured locked-trait ink. Side cards remain purple-only until
+// captures establish their locked-trait colors against their dimmed backgrounds.
+fn is_text_ink(slot: usize, r: u8, g: u8, b: u8) -> bool {
+    let (red, rg, bg) = thresholds(slot);
+    (r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg)
+        || (slot == 1 && r > 140 && r.abs_diff(g) < 20 && r.abs_diff(b) < 20)
+}
+
+/// The columns, inside `blank` pixels from each side, where the band holds measured text
 /// ink, as an inclusive-exclusive range.
 fn ink_extent(crop: &ImageView<'_>, slot: usize, band: RowBand, blank: u32) -> Option<(u32, u32)> {
     if crop.format() == crate::PixelFormat::Gray8 {
         return None;
     }
     let bpp = crop.format().bytes_per_pixel();
-    let (red, rg, bg) = thresholds(slot);
     let end = crop.width().checked_sub(blank)?;
     let mut first = None;
     let mut last = 0;
@@ -108,7 +115,7 @@ fn ink_extent(crop: &ImageView<'_>, slot: usize, band: RowBand, blank: u32) -> O
             .filter(|&y| {
                 let row = crop.row(y);
                 let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
-                r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg
+                is_text_ink(slot, r, g, b)
             })
             .take(2)
             .count();
@@ -120,7 +127,8 @@ fn ink_extent(crop: &ImageView<'_>, slot: usize, band: RowBand, blank: u32) -> O
     first.map(|first| (first, last))
 }
 
-/// Raw ink groups of the restricted purple card text between `start` and `stop`.
+/// Raw ink groups of the card text between `start` and `stop`. The selected card may also
+/// have a bright neutral locked trait; side cards retain their measured purple-only thresholds.
 pub(super) fn ink_groups(
     crop: &ImageView<'_>,
     slot: usize,
@@ -136,7 +144,6 @@ pub(super) fn ink_groups(
     if crop.width() <= inset.saturating_mul(2) {
         return None;
     }
-    let (red, rg, bg) = thresholds(slot);
     let minimum = (8.0 * scale).round().max(4.0) as usize;
     let mut ink = Vec::new();
     for y in start..stop {
@@ -145,7 +152,7 @@ pub(super) fn ink_groups(
             .filter(|x| {
                 let pos = *x as usize * bpp;
                 let (r, g, b) = (row[pos], row[pos + 1], row[pos + 2]);
-                r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg
+                is_text_ink(slot, r, g, b)
             })
             .count();
         ink.push(count >= minimum);
@@ -350,4 +357,32 @@ pub fn without_stray_glyphs(text: &str) -> String {
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_neutral_ink_is_used_for_bands_and_extents() {
+        let mut pixels = vec![0; 450 * 40 * 3];
+        for y in 10..20 {
+            for x in 180..200 {
+                let at = (y * 450 + x) * 3;
+                pixels[at..at + 3].copy_from_slice(&[180, 180, 180]);
+            }
+        }
+        let crop = ImageView::new(450, 40, 450 * 3, crate::PixelFormat::Rgb8, &pixels).unwrap();
+        let band = RowBand {
+            top: 10,
+            bottom: 20,
+        };
+        assert_eq!(ink_groups(&crop, 1, 0, 40, 1.0), Some(vec![(10, 20)]));
+        assert_eq!(ink_extent(&crop, 1, band, 15), Some((180, 200)));
+        assert_eq!(ink_groups(&crop, 0, 0, 40, 1.0), Some(vec![]));
+        assert_eq!(ink_extent(&crop, 0, band, 15), None);
+        assert!(is_text_ink(0, 100, 50, 100));
+        assert!(is_text_ink(1, 180, 100, 180));
+        assert!(!is_text_ink(1, 100, 100, 100));
+    }
 }
