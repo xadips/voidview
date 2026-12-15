@@ -81,6 +81,11 @@ jobs:
             $packages += @('--features', 'ui/live-checks')
           }
           cargo check --locked --all-targets @packages
+      - name: Verify local export paths and permissions
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'windows-privacy')
+        run: cargo test --locked --lib -p windows-privacy
       - name: Verify capture geometry and overlay placement
         if: >-
           env.WARM_CACHE_ONLY != 'true' &&
