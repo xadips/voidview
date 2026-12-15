@@ -266,6 +266,7 @@ pub(crate) fn on_event(
         }
         Event::SavedRivensWritten(success) => {
             if !success {
+                state.session_reader_fault = false;
                 ctx.update_health(|health| {
                     health.game_reader = BackendHealth::new(
                         HealthState::Degraded,
@@ -277,6 +278,7 @@ pub(crate) fn on_event(
         }
         Event::SavedInventoryWritten(success) => {
             if !success {
+                state.session_reader_fault = false;
                 ctx.update_health(|health| {
                     health.game_reader = BackendHealth::new(
                         HealthState::Degraded,
@@ -296,6 +298,7 @@ pub(crate) fn on_event(
             };
             state.publish(ctx);
             if current {
+                state.session_reader_fault = true;
                 ctx.update_health(|health| {
                     health.game_reader = BackendHealth::new(
                         HealthState::Failed,
@@ -408,7 +411,7 @@ fn on_inventory_refreshed(
         Err(error) => {
             // A failed read changes neither the rows nor the facts.
             state.inventory = RefreshState::Failed;
-            record_failure(&error, ctx);
+            record_failure(state, &error, ctx);
             Outcome::Failed(error.into())
         }
     };
@@ -519,6 +522,7 @@ pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: 
     {
         state.rivens = Some(Arc::new(rivens));
     }
+    state.session_reader_fault = !account_save_failed;
     let meta = state.snapshot.clone();
     let stages: Vec<AcquisitionStageHealth> = read.stages.into_iter().map(Into::into).collect();
     ctx.update_health(|health| {
@@ -578,13 +582,16 @@ fn catalog_health(
 }
 
 /// Stage health for a failed read. Nothing here touches the collection.
-fn record_failure(error: &BackendError, ctx: &mut Ctx<'_>) {
+fn record_failure(state: &mut CollectionState, error: &BackendError, ctx: &mut Ctx<'_>) {
     match error {
-        BackendError::Acquisition(report) => ctx.update_health(|health| {
-            health.acquisition_stages.clone_from(&report.stages);
-            health.game_reader = BackendHealth::new(report.state, report.message.clone())
-                .with_last_success(health.game_reader.last_success);
-        }),
+        BackendError::Acquisition(report) => {
+            state.session_reader_fault = true;
+            ctx.update_health(|health| {
+                health.acquisition_stages.clone_from(&report.stages);
+                health.game_reader = BackendHealth::new(report.state, report.message.clone())
+                    .with_last_success(health.game_reader.last_success);
+            });
+        }
         BackendError::Catalog(message) => {
             ctx.update_health(|health| {
                 health.catalog = BackendHealth::new(HealthState::Failed, message.to_string());

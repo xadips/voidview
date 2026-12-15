@@ -854,6 +854,74 @@ fn a_transient_game_discovery_stage_clears_once_the_process_reconnects() {
 }
 
 #[test]
+fn game_exit_and_replacement_clear_session_reader_failure() {
+    for observation in [
+        Observation::GameProcess { running: false },
+        Observation::GameReplaced,
+    ] {
+        let mut session = prior_session();
+        session.observe(Observation::GameProcess { running: true });
+        session.settle();
+        session.fake.fail_inventory(Some(
+            AcquisitionFailure::for_test(AcquisitionError::AuthorizationNotFound).into(),
+        ));
+        assert!(matches!(session.refresh(), Outcome::Failed(_)));
+        assert_eq!(
+            session.snapshot().slices.health.game_reader.state,
+            HealthState::Degraded
+        );
+
+        session.observe(observation);
+        session.settle();
+        let slices = session.snapshot().slices;
+        assert_eq!(slices.health.game_reader.state, HealthState::Idle);
+        assert!(slices.health.acquisition_stages.is_empty());
+        assert_eq!(ids(&slices.collection.rows), ["prior"]);
+    }
+}
+
+#[test]
+fn game_exit_preserves_a_persistent_inventory_save_failure() {
+    let mut session = prior_session();
+    session.observe(Observation::GameProcess { running: true });
+    session.settle();
+    let mut read = live_read("owned", None);
+    read.account_save_failed = true;
+    session.fake.set_game_read(read);
+    assert_eq!(session.refresh(), Outcome::Done);
+    let before = session.snapshot().slices.health.game_reader.clone();
+    assert_eq!(before.state, HealthState::Degraded);
+
+    session.observe(Observation::GameProcess { running: false });
+    session.settle();
+    assert_eq!(session.snapshot().slices.health.game_reader, before);
+}
+
+#[test]
+fn a_read_finishing_after_game_exit_cannot_restore_session_health() {
+    let mut session = prior_session();
+    session.observe(Observation::GameProcess { running: true });
+    session.settle();
+    session.fake.fail_inventory(Some(
+        AcquisitionFailure::for_test(AcquisitionError::AuthorizationNotFound).into(),
+    ));
+    session.fake.hold_inventory(true);
+    session.observe(Observation::InventorySynced);
+    wait_until("the read", || session.fake.inventory_running() == 1);
+    session.observe(Observation::GameProcess { running: false });
+    session.settle();
+    session.fake.hold_inventory(false);
+    wait_until("the stale read to finish", || {
+        session.fake.inventory_running() == 0
+    });
+    session.settle();
+    let slices = session.snapshot().slices;
+    assert_eq!(slices.health.game_reader.state, HealthState::Idle);
+    assert!(slices.health.acquisition_stages.is_empty());
+    assert_eq!(ids(&slices.collection.rows), ["prior"]);
+}
+
+#[test]
 fn a_logged_inventory_sync_reads_the_inventory_once_in_full_mode() {
     let mut session = prior_session();
     session.fake.set_game_read(live_read("synced", None));

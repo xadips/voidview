@@ -720,6 +720,14 @@ export component MainWindow inherits Window {
                             v-align: center;
                             accessible-role: text;
                             accessible-label: root.state-name + ", " + root.state-detail;
+                            Tooltip {
+                                Rectangle {
+                                    visible: root.state-name == "DEGRADED" || root.state-name == "FAILED";
+                                    width: 320px; height: state-reason.preferred-height + 16px;
+                                    background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control;
+                                    state-reason := Label { x: 8px; y: 8px; width: parent.width - 16px; text: root.state-detail + "\nOpen Diagnostics for details."; wrap: true; }
+                                }
+                            }
                         }
                     }
                     Label { text: root.access-label; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum; v-align: center; accessible-role: text; accessible-label: root.access-label; }

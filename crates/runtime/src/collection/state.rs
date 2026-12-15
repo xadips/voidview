@@ -1,10 +1,10 @@
 //! Collection state and cached derived views.
 use super::{
-    AccessPolicy, Arc, BackendError, CatalogIndex, CollectionQuery, CollectionRow, CollectionSlice,
-    CollectionTotals, Ctx, Holdings, InventoryBackend, InventoryRead, MasteryFacts, MasteryFilter,
-    MasteryInputs, OverlayData, Ownership, PAGE_SIZE, RefreshState, RelicRewardIndex,
-    RivenHoldings, SliceUpdate, SnapshotMeta, checklist, clamp_page, item_data, page_count,
-    pricing, query, rows,
+    AccessPolicy, Arc, BackendError, BackendHealth, CatalogIndex, CollectionQuery, CollectionRow,
+    CollectionSlice, CollectionTotals, Ctx, HealthState, Holdings, InventoryBackend, InventoryRead,
+    MasteryFacts, MasteryFilter, MasteryInputs, OverlayData, Ownership, PAGE_SIZE, RefreshState,
+    RelicRewardIndex, RivenHoldings, SliceUpdate, SnapshotMeta, checklist, clamp_page, item_data,
+    page_count, pricing, query, rows,
 };
 
 #[derive(Debug, Default)]
@@ -30,6 +30,8 @@ pub struct CollectionState {
     /// `None` until the core announces it at startup; read as the most restrictive.
     pub(super) policy: Option<AccessPolicy>,
     pub(super) inventory: RefreshState,
+    /// Whether the reader fault belongs to the current acquisition session.
+    pub(super) session_reader_fault: bool,
     pub(super) snapshot: Option<SnapshotMeta>,
     pub(super) snapshot_live: bool,
     pub(super) display_saved: bool,
@@ -285,6 +287,16 @@ impl CollectionState {
     }
 
     pub(crate) fn on_game_lost(&mut self, ctx: &mut Ctx<'_>) {
+        let session_fault = std::mem::take(&mut self.session_reader_fault);
+        ctx.update_health(|health| {
+            health.acquisition_stages.clear();
+            if health.game_reader.state == HealthState::Ready
+                || (session_fault && health.game_reader.state != HealthState::Off)
+            {
+                health.game_reader = BackendHealth::new(HealthState::Idle, "Waiting for Warframe")
+                    .with_last_success(health.game_reader.last_success);
+            }
+        });
         self.display_saved = true;
         self.publish(ctx);
     }
