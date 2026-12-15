@@ -118,9 +118,6 @@ pub(super) fn find_weapon<'a>(
 ) -> Option<(&'a riven::Weapon, RivenClass)> {
     let (path, weapon) = identified_weapon(data, text)?;
     let class = match weapon.category.as_str() {
-        "Melee" => RivenClass::Melee,
-        "Pistols" => RivenClass::Pistol,
-        "SpaceGuns" => RivenClass::Archgun,
         "LongGuns" => {
             use warframe_acquisition::PrimaryWeaponSubtype;
             let catalog = catalog?;
@@ -133,9 +130,18 @@ pub(super) fn find_weapon<'a>(
                 PrimaryWeaponSubtype::Shotgun => RivenClass::Shotgun,
             }
         }
-        _ => return None,
+        category => fixed_class(category)?,
     };
     Some((weapon, class))
+}
+
+fn fixed_class(category: &str) -> Option<RivenClass> {
+    Some(match category {
+        "Melee" => RivenClass::Melee,
+        "Pistols" => RivenClass::Pistol,
+        "SpaceGuns" => RivenClass::Archgun,
+        _ => return None,
+    })
 }
 
 pub(super) fn identified_weapon<'a>(
@@ -143,6 +149,42 @@ pub(super) fn identified_weapon<'a>(
     text: &str,
 ) -> Option<(&'a str, &'a riven::Weapon)> {
     identify_weapon_prefix(data, text).map(|(path, weapon, _)| (path, weapon))
+}
+
+// Duplicate export paths may denote the same printed weapon. Only collapse
+// them when all grading inputs and the class implied by the category agree.
+fn equivalent_exact<'a>(
+    mut candidates: impl Iterator<Item = (&'a String, &'a riven::Weapon)>,
+) -> Option<(&'a str, &'a riven::Weapon)> {
+    let (path, weapon) = candidates.next()?;
+    if path.to_ascii_lowercase().contains("modular") {
+        return None;
+    }
+    for (other_path, other) in candidates {
+        if other_path.to_ascii_lowercase().contains("modular")
+            || fixed_class(&weapon.category).is_none()
+            || !weapon.name.eq_ignore_ascii_case(&other.name)
+            || weapon.category != other.category
+            || !weapon
+                .attenuation
+                .is_some_and(|value| value.is_finite() && value > 0.0)
+            || weapon.attenuation != other.attenuation
+        {
+            return None;
+        }
+    }
+    Some((path, weapon))
+}
+
+pub(super) fn exact_named_weapon<'a>(
+    data: &'a RivenExport,
+    name: &str,
+) -> Option<(&'a str, &'a riven::Weapon)> {
+    equivalent_exact(
+        data.weapons
+            .iter()
+            .filter(|(_, weapon)| weapon.name.eq_ignore_ascii_case(name)),
+    )
 }
 
 /// Resolve only the weapon-name tokens, never the Riven affix or the stat rows.
@@ -171,11 +213,8 @@ pub(super) fn identify_weapon_prefix<'a>(
         .map(|(_, weapon)| weapon.name.len())
         .max();
     if let Some(longest) = longest {
-        let mut candidates = candidates.filter(|(_, weapon)| weapon.name.len() == longest);
-        let (path, weapon) = candidates.next()?;
-        if candidates.next().is_some() || path.to_ascii_lowercase().contains("modular") {
-            return None;
-        }
+        let (path, weapon) =
+            equivalent_exact(candidates.filter(|(_, weapon)| weapon.name.len() == longest))?;
         return Some((path, weapon, weapon.name.split_whitespace().count()));
     }
     let mut fuzzy = Vec::new();

@@ -584,11 +584,7 @@ pub(super) fn exact_side_weapon<'a>(
         return modular_component(data, side).map(|(_, weapon)| weapon);
     }
     let label = side.fits_in.as_ref()?;
-    let mut matches = data.weapons.iter().filter(|(path, weapon)| {
-        !path.to_ascii_lowercase().contains("modular") && weapon.name.eq_ignore_ascii_case(label)
-    });
-    let (_, weapon) = matches.next()?;
-    matches.next().is_none().then_some(weapon)
+    crate::riven_overlay::exact_named_weapon(data, label).map(|(_, weapon)| weapon)
 }
 
 pub(super) fn side_agrees(
