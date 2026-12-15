@@ -337,13 +337,10 @@ fn retry_uncertain_continuations(
             seen_stat = true;
             continue;
         }
-        if !seen_stat
-            || line.confidence >= 0.90
-            || !original.chars().next().is_some_and(char::is_alphabetic)
-        {
+        if !seen_stat || !original.chars().next().is_some_and(char::is_alphabetic) {
             continue;
         }
-        let Some(expected) = original.strip_suffix('1') else {
+        let Some(expected) = original.strip_suffix(['1', '2']) else {
             continue;
         };
         if expected
@@ -626,7 +623,7 @@ fn maximum_rank(frame: &ImageView<'_>) -> Option<u8> {
     Some(8)
 }
 
-/// Check text rows independently of OCR's projection detector. Purple and selected-card neutral
+/// Check text rows independently of OCR's projection detector. Purple and neutral locked-trait
 /// ink and geometry describe the measured Full interface. An unknown colour or ambiguous row is
 /// not evidence of a complete shape. This is deliberately stricter than the comparison gate.
 pub fn complete_card(crop: &ImageView<'_>, output: &crate::OcrOutput, slot: usize) -> bool {

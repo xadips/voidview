@@ -91,16 +91,14 @@ fn thresholds(slot: usize) -> (u8, u8, u8) {
     }
 }
 
-// Only the selected card has measured locked-trait ink. Side cards remain purple-only until
-// captures establish their locked-trait colors against their dimmed backgrounds.
-pub(super) fn neutral_ink(r: u8, g: u8, b: u8) -> bool {
-    r > 140 && r.abs_diff(g) < 20 && r.abs_diff(b) < 20
+// The dim side-card locked text is neutral gray against a substantially darker purple panel.
+pub(super) fn neutral_ink(slot: usize, r: u8, g: u8, b: u8) -> bool {
+    r > if slot == 1 { 140 } else { 75 } && r.abs_diff(g) < 20 && r.abs_diff(b) < 20
 }
 
 fn is_text_ink(slot: usize, r: u8, g: u8, b: u8) -> bool {
     let (red, rg, bg) = thresholds(slot);
-    (r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg)
-        || (slot == 1 && neutral_ink(r, g, b))
+    (r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg) || neutral_ink(slot, r, g, b)
 }
 
 /// The columns, inside `blank` pixels from each side, where the band holds measured text
@@ -131,8 +129,7 @@ fn ink_extent(crop: &ImageView<'_>, slot: usize, band: RowBand, blank: u32) -> O
     first.map(|first| (first, last))
 }
 
-/// Raw ink groups of the card text between `start` and `stop`. The selected card may also
-/// have a bright neutral locked trait; side cards retain their measured purple-only thresholds.
+/// Raw ink groups of the card text between `start` and `stop`. Both the selected and dim comparison cards may have neutral locked traits.
 pub(super) fn ink_groups(
     crop: &ImageView<'_>,
     slot: usize,
@@ -368,7 +365,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn selected_neutral_ink_is_used_for_bands_and_extents() {
+    fn neutral_ink_is_used_for_bands_and_extents() {
         let mut pixels = vec![0; 450 * 40 * 3];
         for y in 10..20 {
             for x in 180..200 {
@@ -383,8 +380,9 @@ mod tests {
         };
         assert_eq!(ink_groups(&crop, 1, 0, 40, 1.0), Some(vec![(10, 20)]));
         assert_eq!(ink_extent(&crop, 1, band, 15), Some((180, 200)));
-        assert_eq!(ink_groups(&crop, 0, 0, 40, 1.0), Some(vec![]));
-        assert_eq!(ink_extent(&crop, 0, band, 15), None);
+        assert_eq!(ink_groups(&crop, 0, 0, 40, 1.0), Some(vec![(10, 20)]));
+        assert_eq!(ink_extent(&crop, 0, band, 15), Some((180, 200)));
+        assert!(!neutral_ink(0, 20, 15, 32));
         assert!(is_text_ink(0, 100, 50, 100));
         assert!(is_text_ink(1, 180, 100, 180));
         assert!(!is_text_ink(1, 100, 100, 100));

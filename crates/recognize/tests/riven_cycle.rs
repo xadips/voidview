@@ -585,3 +585,57 @@ fn requires_models_two_locked_rows_are_read() {
         );
     }
 }
+
+#[test]
+fn requires_models_locked_comparison_reads_both_cards() {
+    let Some(screen) = read_model_screen("phenmor-locked-comparison") else {
+        return;
+    };
+    let riven::Screen::Comparison(pair) = screen else {
+        panic!("expected comparison")
+    };
+    assert!(pair.old_complete && pair.new_complete);
+    for text in [&pair.old, &pair.new] {
+        assert!(text.lines().any(|line| line == "+103.2% Viral"), "{text:?}");
+        assert!(
+            text.lines()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|lines| lines == ["-138.1% Critical", "Chance"]),
+            "{text:?}"
+        );
+    }
+    assert!(pair.old.contains("hexasco"));
+    assert!(pair.new.contains("carinok"));
+    for (text, rows) in [
+        (&pair.old, ["+103.5%", "+107.4%"]),
+        (&pair.new, ["+108.5%", "+2.8"]),
+    ] {
+        for row in rows {
+            assert!(text.contains(row), "{row}: {text:?}");
+        }
+    }
+}
+
+#[test]
+fn requires_models_multishot_locked_card() {
+    let Some(screen) = read_model_screen("phenmor-multishot-locked") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
+        panic!("expected current card")
+    };
+    assert!(card.complete);
+    assert!(
+        card.text
+            .lines()
+            .collect::<Vec<_>>()
+            .windows(2)
+            .any(|lines| lines == ["-138.1% Critical", "Chance"])
+    );
+    assert!(
+        card.text.lines().any(|line| line == "+109.1% Multishot"),
+        "{:?}",
+        card.text
+    );
+}

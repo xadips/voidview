@@ -110,14 +110,14 @@ pub(super) fn blanked_row(
     Some((data, row.width(), row.height(), row.format()))
 }
 
-// Find the measured neutral padlock before a signed value on the selected card. Its shackle,
+// Find the measured neutral padlock before a signed value on a cycle card. Its shackle,
 // solid body, and keyhole distinguish it from a leading digit; a clear gap separates the sign.
 fn neutral_lock(crop: &ImageView<'_>, line: &crate::OcrLine, slot: usize) -> Option<(u32, u32)> {
-    if slot != 1 || crop.format() == crate::PixelFormat::Gray8 {
+    if slot > 2 || crop.format() == crate::PixelFormat::Gray8 {
         return None;
     }
-    let scale = f64::from(crop.width()) / 450.0;
-    let inset = (50.0 * scale).round() as u32;
+    let scale = super::rows::slot_scale(crop, slot)? * if slot == 1 { 1.0 } else { 0.8 };
+    let inset = super::rows::inset(crop.width(), slot);
     let top = line.bbox.y.saturating_sub(1);
     let bottom = line
         .bbox
@@ -129,13 +129,14 @@ fn neutral_lock(crop: &ImageView<'_>, line: &crate::OcrLine, slot: usize) -> Opt
         let row = crop.row(y);
         let at = x as usize * bpp;
         let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
-        super::rows::neutral_ink(r, g, b)
+        super::rows::neutral_ink(slot, r, g, b)
     };
     let mut columns = inset..crop.width().saturating_sub(inset);
     let has_ink = |x: u32| (top..bottom).filter(|&y| ink(x, y)).take(2).count() >= 2;
     let left = columns.find(|&x| has_ink(x))?;
     let right = columns.find(|&x| !has_ink(x))?;
-    let next = columns.find(|&x| has_ink(x))?;
+    // A dim minus sign can be only one bright pixel tall.
+    let next = columns.find(|&x| (top..bottom).any(|y| ink(x, y)))?;
     let width = right - left;
     let gap = next - right;
     if !(12.0 * scale..=23.0 * scale).contains(&f64::from(width))
@@ -174,13 +175,14 @@ fn retry_neutral_lock(
     slot: usize,
 ) -> Result<(), OcrError> {
     let original = row_text(line);
-    let Some(prefix) = original.find(['+', '-']) else {
+    let Some((leading, _)) = original.split_once(['+', '-']) else {
         return Ok(());
     };
+    let prefix = leading.chars().filter(|c| !c.is_whitespace()).count();
     if !(1..=2).contains(&prefix)
-        || !original[..prefix]
+        || !leading
             .chars()
-            .all(|c| c.is_ascii_alphanumeric())
+            .all(|c| c.is_alphanumeric() || c.is_whitespace())
     {
         return Ok(());
     }
@@ -206,7 +208,7 @@ fn retry_neutral_lock(
     let bpp = row.format().bytes_per_pixel();
     for y in 0..row.height() {
         for pixel in row.row(y).chunks_exact(bpp) {
-            let ink = super::rows::neutral_ink(pixel[0], pixel[1], pixel[2]);
+            let ink = super::rows::neutral_ink(slot, pixel[0], pixel[1], pixel[2]);
             pixels.extend_from_slice(if ink { &[255, 255, 255] } else { &[0, 0, 0] });
         }
     }

@@ -350,6 +350,15 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
                 ("WeaponStunChanceMod".into(), percent(0.01)),
                 ("WeaponViralDamageMod".into(), percent(0.01)),
                 ("WeaponCritChanceMod".into(), percent(0.016666666)),
+                ("WeaponFreezeDamageMod".into(), percent(0.01)),
+                (
+                    "WeaponPunctureDepthMod".into(),
+                    riven::Base {
+                        value: 0.03,
+                        unit: riven::Unit::Flat,
+                        reverse: false,
+                    },
+                ),
             ]
             .into(),
         )]
@@ -360,7 +369,9 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
             "WeaponFireIterationsMod": {"prefix":"sati", "suffix":"can"},
             "WeaponElectricityDamageMod": {"prefix":"vexi", "suffix":"tio"},
             "WeaponFactionDamageGrineer": {"prefix":"argi", "suffix":"con"},
-            "WeaponToxinDamageMod": {"prefix":"toxi", "suffix":"tox"}
+            "WeaponToxinDamageMod": {"prefix":"toxi", "suffix":"tox"},
+            "WeaponFreezeDamageMod": {"prefix":"geli", "suffix":"do"},
+            "WeaponPunctureDepthMod": {"prefix":"lexi", "suffix":"nok"}
         }}))
         .unwrap(),
     };
@@ -397,7 +408,24 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
             "-138.1% Critical Chance",
         ],
     );
-    for (bytes, suffix, expected) in [first, second, first] {
+    let comparison = (
+        include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-locked-comparison.png")
+            .as_slice(),
+        "Sati-hexasco",
+        second.2,
+    );
+    let third = (
+        include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-multishot-locked.png")
+            .as_slice(),
+        "Sati-carido",
+        [
+            "+92.3% Cold",
+            "+103.2% Viral",
+            "+109.1% Multishot",
+            "-138.1% Critical Chance",
+        ],
+    );
+    for (bytes, suffix, expected) in [first, second, comparison, comparison, third, second, first] {
         let frame = corpus_test_data::decode_png(bytes).unwrap();
         let pixels = frame.rgba().unwrap();
         let image = ImageView::new(
@@ -434,5 +462,29 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
         );
         assert!(view.old.iter().all(|row| row.grade.is_some()), "{view:#?}");
         assert!(view.old_details.verdict.is_some(), "{view:#?}");
+        if bytes == comparison.0 {
+            assert!(!view.single);
+            assert!(view.new_complete, "{view:#?}");
+            assert_eq!(view.new_details.weapon.as_deref(), Some("Phenmor"));
+            assert_eq!(view.new_details.suffix.as_deref(), Some("Toxi-carinok"));
+            assert_eq!(view.new_details.rank, None);
+            assert_eq!(
+                view.new
+                    .iter()
+                    .map(|row| row.text.as_str())
+                    .collect::<Vec<_>>(),
+                [
+                    "+108.5% Toxin",
+                    "+103.2% Viral",
+                    "+2.8 Punch Through",
+                    "-138.1% Critical Chance"
+                ]
+            );
+            assert!(view.new.iter().all(|row| row.grade.is_some()), "{view:#?}");
+            assert!(view.new_details.verdict.is_some(), "{view:#?}");
+        } else {
+            assert!(view.single);
+            assert!(view.new.is_empty());
+        }
     }
 }
