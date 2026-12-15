@@ -40,18 +40,13 @@ export global DataModel {
 }
 component DataIcon inherits Rectangle {
     in property <string> title;
-    width: 20px; height: 20px; cross-axis-self-alignment: center;
-    if root.title == "Platinum" || root.title == "Ducats" || root.title == "Credits" || root.title == "Endo" || root.title == "Aya": Image {
-        width: 20px; height: 20px; image-fit: contain;
-        source: root.title == "Platinum" ? @image-url("../../overlay/assets/platinum.svg")
-            : root.title == "Ducats" ? @image-url("../../overlay/assets/ducats.svg")
-            : root.title == "Credits" ? @image-url("../assets/credits.png")
-            : root.title == "Endo" ? @image-url("../assets/endo.png")
-            : @image-url("../assets/aya.png");
-    }
-    if root.title == "Vitus Essence": Image {
-        width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/vitus-essence.png");
-    }
+    width: 20px; height: 20px;
+    if root.title == "Platinum": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../../overlay/assets/platinum.svg"); }
+    if root.title == "Ducats": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../../overlay/assets/ducats.svg"); }
+    if root.title == "Credits": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/credits.png"); }
+    if root.title == "Endo": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/endo.png"); }
+    if root.title == "Aya": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/aya.png"); }
+    if root.title == "Vitus Essence": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/vitus-essence.png"); }
     if root.title == "Relics opened" || root.title == "Daily trades": Path {
         width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20;
         commands: root.title == "Relics opened" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 5 5 L 15 15 M 15 5 L 5 15 M 2 10 L 18 10" : "M 3 6 L 17 6 L 14 3 M 17 6 L 14 9 M 17 14 L 3 14 L 6 11 M 3 14 L 6 17";
@@ -70,7 +65,7 @@ component Chart inherits Rectangle {
         padding: 10px; spacing: 5px;
         HorizontalLayout {
             spacing: 7px;
-            DataIcon { title: root.chart.title; }
+            DataIcon { title: root.chart.title; cross-axis-self-alignment: center; }
             Label { text: root.chart.title; font-weight: 700; horizontal-stretch: 1; v-align: center; }
             Stamp { min-width: 34px; preferred-width: 34px; horizontal-stretch: 0; text: root.expanded ? "−" : "+"; accessible-label: (root.expanded ? "Collapse " : "Expand ") + root.chart.title; clicked => { root.expanded = !root.expanded; } }
         }
@@ -215,13 +210,14 @@ export component DataPage inherits Rectangle {
                     Stamp { text: DataModel.change ? "Change" : "Balance"; clicked => { DataModel.change = !DataModel.change; DataModel.update(); } }
                 }
                 summary := VerticalLayout {
-                    property <int> columns: self.width >= 1260px ? 6 : 3;
+                    property <int> columns: root.width >= 1260px ? 6 : 3;
+                    min-width: 0px;
                     spacing: 4px;
                     for row in 6 / summary.columns: HorizontalLayout {
                         spacing: 8px;
                         for column in summary.columns: HorizontalLayout {
                             spacing: 7px; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
-                            DataIcon { title: DataModel.charts[row * summary.columns + column].title; }
+                            DataIcon { title: DataModel.charts[row * summary.columns + column].title; cross-axis-self-alignment: center; }
                             Label { text: DataModel.charts[row * summary.columns + column].title + "  " + DataModel.charts[row * summary.columns + column].value; tint: Tokens.platinum-dim; horizontal-stretch: 1; min-width: 0px; elide: true; v-align: center; accessible-role: text; accessible-label: self.text; }
                         }
                     }
