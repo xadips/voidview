@@ -285,13 +285,11 @@ impl State {
             if outcome.is_final() {
                 intents.remove(id);
             }
-            *self.last_intent.borrow_mut() = Some(format!("{label}: {text}"));
-            if label == "DATA TRADE"
-                && let Some(ui) = self.ui.upgrade()
-            {
-                ui.global::<crate::DataModel>()
-                    .set_feedback(format!("Trade: {text}").into());
+            if matches!(label, "DATA TRADE" | "DATA RECORD") {
+                data::record_outcome(self, label, outcome, &text);
+                continue;
             }
+            *self.last_intent.borrow_mut() = Some(format!("{label}: {text}"));
             if self.setup_pending.get() == Some(*id) {
                 *self.setup_result.borrow_mut() = if matches!(outcome, Outcome::Accepted) {
                     format!("{label}: in progress")
@@ -793,11 +791,6 @@ impl Shell {
                 if index != Page::Timers.index() as i32 {
                     ui.set_arbitrations_open(false);
                     state.arbitrations_timer.stop();
-                }
-                if index == Page::Data.index() as i32
-                    && state.slices.borrow().setup.mode == AccessMode::Full
-                {
-                    state.runtime.dispatch(runtime::data::DataIntent::Refresh);
                 }
                 if index == Page::Market.index() as i32 {
                     state.market_action(crate::MarketAction::RefreshStatus);

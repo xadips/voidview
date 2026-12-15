@@ -1,0 +1,137 @@
+use crate::DataAnalysisRow;
+use runtime::data::{DataSlice, TradeKind};
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+struct Totals {
+    income: u128,
+    expense: u128,
+    quantity: u64,
+    count: u64,
+}
+impl Totals {
+    fn add(&mut self, kind: TradeKind, platinum: u64, quantity: u32) {
+        match kind {
+            TradeKind::Sale => self.income += u128::from(platinum),
+            TradeKind::Purchase => self.expense += u128::from(platinum),
+            TradeKind::Exchange => {}
+        }
+        self.quantity += u64::from(quantity);
+        self.count += 1;
+    }
+    fn row(self, name: &str, count: bool) -> DataAnalysisRow {
+        DataAnalysisRow {
+            name: name.into(),
+            quantity: if count {
+                self.count.to_string()
+            } else {
+                self.quantity.to_string()
+            }
+            .into(),
+            income: format!("{}p", super::number(self.income as i128)).into(),
+            expense: format!("{}p", super::number(self.expense as i128)).into(),
+            net: format!("{:+}p", self.income as i128 - self.expense as i128).into(),
+        }
+    }
+}
+fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
+    let mut entries: Vec<_> = map.into_iter().collect();
+    entries.sort_by(|a, b| {
+        (b.1.income + b.1.expense)
+            .cmp(&(a.1.income + a.1.expense))
+            .then_with(|| a.0.cmp(b.0))
+    });
+    entries
+        .into_iter()
+        .map(|(name, total)| total.row(name, count))
+        .collect()
+}
+pub(super) struct Projection {
+    pub summary: String,
+    pub categories: Vec<DataAnalysisRow>,
+    pub sales: Vec<DataAnalysisRow>,
+    pub purchases: Vec<DataAnalysisRow>,
+    pub partners: Vec<DataAnalysisRow>,
+}
+pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
+    let mut total = Totals::default();
+    let mut categories = BTreeMap::<&str, Totals>::new();
+    let mut sales = BTreeMap::<&str, Totals>::new();
+    let mut purchases = BTreeMap::<&str, Totals>::new();
+    let mut people = BTreeMap::<&str, Totals>::new();
+    for t in &slice.trades {
+        total.add(t.kind, t.platinum, t.quantity);
+        categories
+            .entry(&t.category)
+            .or_default()
+            .add(t.kind, t.platinum, t.quantity);
+        match t.kind {
+            TradeKind::Sale => sales
+                .entry(&t.item)
+                .or_default()
+                .add(t.kind, t.platinum, t.quantity),
+            TradeKind::Purchase => purchases
+                .entry(&t.item)
+                .or_default()
+                .add(t.kind, t.platinum, t.quantity),
+            TradeKind::Exchange => {}
+        }
+        if partners && let Some(partner) = t.partner.as_deref() {
+            people
+                .entry(partner)
+                .or_default()
+                .add(t.kind, t.platinum, t.quantity);
+        }
+    }
+    let summary = format!(
+        "{} trades    ·    In {}p    ·    Out {}p    ·    Net {:+}p",
+        total.count,
+        super::number(total.income as i128),
+        super::number(total.expense as i128),
+        total.income as i128 - total.expense as i128
+    );
+    Projection {
+        summary,
+        categories: rows(categories, false).into_iter().take(50).collect(),
+        sales: rows(sales, false).into_iter().take(10).collect(),
+        purchases: rows(purchases, false).into_iter().take(10).collect(),
+        partners: rows(people, true).into_iter().take(20).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use runtime::data::Trade;
+
+    #[test]
+    fn categories_items_and_partners_sum_both_flows() {
+        let trade = |kind, platinum, quantity| Trade {
+            at: 1,
+            kind,
+            item: "Item".into(),
+            quantity,
+            platinum,
+            partner: Some("Private".into()),
+            source: "manual".into(),
+            category: "Mods".into(),
+        };
+        let slice = DataSlice {
+            trades: vec![
+                trade(TradeKind::Sale, 100, 2),
+                trade(TradeKind::Purchase, 30, 1),
+            ],
+            ..Default::default()
+        };
+        let result = project(&slice, false);
+        assert!(result.summary.contains("Net +70p"));
+        assert_eq!(result.categories[0].income, "100p");
+        assert_eq!(result.categories[0].expense, "30p");
+        assert_eq!(result.sales[0].quantity, "2");
+        assert_eq!(result.purchases[0].quantity, "1");
+        assert!(result.partners.is_empty());
+        let partners = project(&slice, true).partners;
+        assert_eq!(partners[0].quantity, "2");
+        assert_eq!(partners[0].net, "+70p");
+    }
+}

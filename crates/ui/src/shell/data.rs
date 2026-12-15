@@ -1,3 +1,4 @@
+mod analytics;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
@@ -27,6 +28,38 @@ fn date(day: u64) -> String {
                     d.year(),
                     u8::from(d.month()),
                     d.day()
+                )
+            },
+        )
+}
+fn number(value: i128) -> String {
+    let raw = value.unsigned_abs().to_string();
+    let mut result = String::new();
+    if value < 0 {
+        result.push('-');
+    }
+    for (i, ch) in raw.chars().enumerate() {
+        if i > 0 && (raw.len() - i).is_multiple_of(3) {
+            result.push(',');
+        }
+        result.push(ch);
+    }
+    result
+}
+fn timestamp(at: u64) -> String {
+    i64::try_from(at)
+        .ok()
+        .and_then(|seconds| time::OffsetDateTime::from_unix_timestamp(seconds).ok())
+        .map_or_else(
+            || "Unknown time".into(),
+            |d| {
+                format!(
+                    "{:04}-{:02}-{:02} {:02}:{:02} UTC",
+                    d.year(),
+                    u8::from(d.month()),
+                    d.day(),
+                    d.hour(),
+                    d.minute()
                 )
             },
         )
@@ -74,17 +107,27 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
         "Endo",
         "Ducats",
         "Aya",
-        "Vitus",
+        "Vitus Essence",
         "Relics opened",
         "Daily trades",
     ][index];
     let all = daily(slice, index);
     let current = if index < 6 {
         all.last_key_value()
-            .map(|(_, v)| v.to_string())
+            .map(|(_, v)| number(i128::from(*v)))
             .unwrap_or_else(|| "—".into())
     } else {
-        all.get(&today).copied().unwrap_or(0).to_string()
+        number(i128::from(all.get(&today).copied().unwrap_or(0)))
+    };
+    let today_delta = if index < 6 {
+        all.get(&today).and_then(|v| {
+            today
+                .checked_sub(1)
+                .and_then(|day| all.get(&day))
+                .map(|previous| i128::from(*v) - i128::from(*previous))
+        })
+    } else {
+        None
     };
     let change = if index < 6 {
         all.get(&today)
@@ -92,11 +135,18 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
                 today
                     .checked_sub(1)
                     .and_then(|day| all.get(&day))
-                    .map(|previous| format!("Today {:+}", i128::from(*v) - i128::from(*previous)))
+                    .map(|previous| {
+                        let difference = i128::from(*v) - i128::from(*previous);
+                        format!(
+                            "Today {}{}",
+                            if difference > 0 { "+" } else { "" },
+                            number(difference)
+                        )
+                    })
             })
             .unwrap_or_else(|| "Today: no comparison".into())
     } else {
-        format!("Recorded today: {}", all.get(&today).copied().unwrap_or(0))
+        "Recorded today".into()
     };
     let cutoff = if range <= 0 {
         0
@@ -122,6 +172,48 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
         }
     }
     let bars = changes || index >= 6;
+    let first = if range <= 0 {
+        values.first().map_or(today, |v| v.0)
+    } else {
+        cutoff
+    };
+    let last = today;
+    let plot = plot(values, bars, first, last);
+    DataChart {
+        title: title.into(),
+        value: current.into(),
+        change: change.into(),
+        points: model(plot.points),
+        path: plot.path.into(),
+        bars,
+        zero: plot.zero,
+        direction: today_delta.map_or(0, |delta| {
+            if delta > 0 {
+                1
+            } else if delta < 0 {
+                -1
+            } else {
+                0
+            }
+        }),
+        span: format!(
+            "{} – {} · Range {} to {}",
+            date(first).replace(" UTC", ""),
+            date(last).replace(" UTC", ""),
+            number(plot.low),
+            number(plot.high)
+        )
+        .into(),
+    }
+}
+struct Plot {
+    points: Vec<DataPoint>,
+    path: String,
+    zero: f32,
+    low: i128,
+    high: i128,
+}
+fn plot(values: Vec<(u64, i128)>, bars: bool, first: u64, last: u64) -> Plot {
     let low = values
         .iter()
         .map(|(_, v)| *v)
@@ -134,12 +226,6 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
         .max()
         .unwrap_or(0)
         .max(if bars { 0 } else { i128::MIN });
-    let first = if range <= 0 {
-        values.first().map_or(today, |v| v.0)
-    } else {
-        cutoff
-    };
-    let last = today;
     let days: Vec<_> = values.iter().map(|(day, _)| *day).collect();
     let points: Vec<_> = values
         .into_iter()
@@ -155,7 +241,7 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
                 0.9 - 0.8 * (value - low) as f32 / (high - low) as f32
             },
             positive: value >= 0,
-            detail: format!("{} · {}", date(day), value).into(),
+            detail: format!("{} · {}", date(day), number(value)).into(),
         })
         .collect();
     let path = points
@@ -180,15 +266,12 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
     } else {
         0.9 - 0.8 * (0 - low) as f32 / (high - low) as f32
     };
-    DataChart {
-        title: title.into(),
-        value: current.into(),
-        change: change.into(),
-        points: model(points),
-        path: path.into(),
-        bars,
+    Plot {
+        points,
+        path,
         zero,
-        span: format!("{} – {}", date(first), date(last)).into(),
+        low,
+        high,
     }
 }
 fn trade_rows(
@@ -229,15 +312,26 @@ fn trade_rows(
             key: serde_json::to_string(t).unwrap_or_default().into(),
             manual: t.source.eq_ignore_ascii_case("manual"),
             detail: format!(
-                "{} · {:?} · {} ×{} · {}p · {}",
-                date(t.at / 86400),
+                "{} · {:?} · {} ×{} · {} · {}",
+                timestamp(t.at),
                 t.kind,
                 t.item,
-                t.quantity,
-                t.platinum,
-                t.category
+                number(i128::from(t.quantity)),
+                t.category,
+                t.source
             )
             .into(),
+            amount: match t.kind {
+                TradeKind::Sale => format!("+{}p", number(i128::from(t.platinum))),
+                TradeKind::Purchase => format!("−{}p", number(i128::from(t.platinum))),
+                TradeKind::Exchange => "Exchange".into(),
+            }
+            .into(),
+            tone: match t.kind {
+                TradeKind::Sale => 1,
+                TradeKind::Purchase => -1,
+                TradeKind::Exchange => 0,
+            },
             partner: if partners {
                 t.partner.clone().unwrap_or_default().into()
             } else {
@@ -245,81 +339,6 @@ fn trade_rows(
             },
         })
         .collect()
-}
-fn analytics(slice: &DataSlice, partners: bool) -> String {
-    let mut incoming = 0_u128;
-    let mut outgoing = 0_u128;
-    let mut categories: BTreeMap<&str, i128> = BTreeMap::new();
-    let mut people: BTreeMap<&str, u64> = BTreeMap::new();
-    let mut sales: BTreeMap<&str, (u128, u64)> = BTreeMap::new();
-    let mut purchases: BTreeMap<&str, (u128, u64)> = BTreeMap::new();
-    for t in &slice.trades {
-        let delta = match t.kind {
-            TradeKind::Sale => {
-                incoming += u128::from(t.platinum);
-                let row = sales.entry(&t.item).or_default();
-                row.0 += u128::from(t.platinum);
-                row.1 += u64::from(t.quantity);
-                i128::from(t.platinum)
-            }
-            TradeKind::Purchase => {
-                outgoing += u128::from(t.platinum);
-                let row = purchases.entry(&t.item).or_default();
-                row.0 += u128::from(t.platinum);
-                row.1 += u64::from(t.quantity);
-                -i128::from(t.platinum)
-            }
-            TradeKind::Exchange => 0,
-        };
-        *categories.entry(&t.category).or_default() += delta;
-        if partners && let Some(partner) = t.partner.as_deref() {
-            *people.entry(partner).or_default() += 1;
-        }
-    }
-    let best = |items: BTreeMap<&str, (u128, u64)>| {
-        let mut rows: Vec<_> = items.into_iter().collect();
-        rows.sort_by_key(|(_, (value, _))| std::cmp::Reverse(*value));
-        rows.into_iter()
-            .take(3)
-            .map(|(name, (value, quantity))| format!("{name} ×{quantity} ({value}p)"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let mut categories: Vec<_> = categories.into_iter().collect();
-    categories.sort_by_key(|(_, value)| std::cmp::Reverse(value.unsigned_abs()));
-    let categories = categories
-        .into_iter()
-        .take(6)
-        .map(|(name, net)| format!("{name} {net:+}p"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut people: Vec<_> = people.into_iter().collect();
-    people.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-    let people = people
-        .into_iter()
-        .take(5)
-        .map(|(name, count)| format!("{name}: {count}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{} trades · In {}p · Out {}p · Net {:+}p\nCategory net: {}\nTop sales: {} · Top purchases: {}{}",
-        slice.trades.len(),
-        incoming,
-        outgoing,
-        incoming as i128 - outgoing as i128,
-        if categories.is_empty() {
-            "—"
-        } else {
-            &categories
-        },
-        best(sales),
-        best(purchases),
-        if people.is_empty() {
-            String::new()
-        } else {
-            format!("\nPartners: {people}")
-        }
-    )
 }
 pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     let m = ui.global::<DataModel>();
@@ -361,7 +380,12 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_page_label(format!("Page {} of {} · {} trades", page + 1, pages, rows.len()).into());
     m.set_can_next(page + 1 < pages);
     m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
-    m.set_analytics(analytics(slice, m.get_show_partners()).into());
+    let analytics = analytics::project(slice, m.get_show_partners());
+    m.set_analytics(analytics.summary.into());
+    m.set_categories(model(analytics.categories));
+    m.set_sales(model(analytics.sales));
+    m.set_purchases(model(analytics.purchases));
+    m.set_partners(model(analytics.partners));
     if !full {
         m.set_feedback("".into());
         m.set_query("".into());
@@ -393,6 +417,14 @@ fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(
     let mut file = options
         .open(path)
         .map_err(|e| format!("Could not create export: {e}"))?;
+    #[cfg(windows)]
+    if !platform::paths::account_database_is_private(std::path::Path::new(path)) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(
+            "The export folder is not private. Choose a private folder and try again.".into(),
+        );
+    }
     let mut slice = slice.clone();
     if !partners {
         for trade in &mut slice.trades {
@@ -440,14 +472,33 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         }
     });
     let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_record(move |kind, item, quantity, platinum, partner, category| { if let Some(state) = weak.upgrade() && let Some(ui) = state.ui.upgrade() && state.slices.borrow().setup.mode == AccessMode::Full {
-        let parsed = quantity.as_str().parse::<u32>().ok().filter(|v| *v > 0).zip(platinum.as_str().parse::<u64>().ok());
-        if item.trim().is_empty() || item.trim().len() > 256 || category.trim().len() > 80 || partner.trim().len() > 80 || [item.as_str(), category.as_str(), partner.as_str()].iter().any(|s| s.chars().any(char::is_control)) || parsed.is_none_or(|(q, p)| q > 1_000_000 || if kind == 2 { p != 0 } else { p == 0 || p > 1_000_000_000 }) { ui.global::<DataModel>().set_feedback("Enter a valid item, quantity (1–1,000,000) and platinum (sales/purchases: 1–1,000,000,000; exchanges: 0). Names must be short and contain no control characters.".into()); return; }
-        let (quantity, platinum) = parsed.unwrap();
-        let id = state.runtime.dispatch(DataIntent::Record(Trade { at: now(), kind: match kind { 1 => TradeKind::Purchase, 2 => TradeKind::Exchange, _ => TradeKind::Sale }, item: item.trim().into(), quantity, platinum, partner: (!partner.trim().is_empty()).then(|| partner.trim().into()), source: "Manual".into(), category: if category.trim().is_empty() { "Other".into() } else { category.trim().into() } }));
-        state.intents.borrow_mut().insert(id, "DATA TRADE");
+    ui.global::<DataModel>().on_record(move |kind, item, quantity, platinum, partner, category| {
+        let Some(state) = weak.upgrade() else { return };
+        let Some(ui) = state.ui.upgrade() else { return };
+        if state.slices.borrow().setup.mode != AccessMode::Full { return; }
+        let parsed = quantity.as_str().parse::<u32>().ok().filter(|v| *v > 0)
+            .zip(platinum.as_str().parse::<u64>().ok());
+        let invalid_names = item.trim().is_empty() || item.trim().len() > 256
+            || category.trim().len() > 80 || partner.trim().len() > 80
+            || [item.as_str(), category.as_str(), partner.as_str()].iter().any(|s| s.chars().any(char::is_control));
+        let invalid_amounts = parsed.is_none_or(|(q, p)| q > 1_000_000
+            || if kind == 2 { p != 0 } else { p == 0 || p > 1_000_000_000 });
+        if invalid_names || invalid_amounts {
+            ui.global::<DataModel>().set_feedback("Enter a valid item, quantity (1–1,000,000) and platinum (sales/purchases: 1–1,000,000,000; exchanges: 0). Names must be short and contain no control characters.".into());
+            return;
+        }
+        let Some((quantity, platinum)) = parsed else { return };
+        let trade = Trade {
+            at: now(), kind: match kind { 1 => TradeKind::Purchase, 2 => TradeKind::Exchange, _ => TradeKind::Sale },
+            item: item.trim().into(), quantity, platinum,
+            partner: (!partner.trim().is_empty()).then(|| partner.trim().into()),
+            source: "manual".into(),
+            category: if category.trim().is_empty() { "Other".into() } else { category.trim().into() },
+        };
+        let id = state.runtime.dispatch(DataIntent::Record(trade));
+        state.intents.borrow_mut().insert(id, "DATA RECORD");
         ui.global::<DataModel>().set_feedback("Trade submitted for recording.".into());
-    } });
+    });
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_remove(move |key| {
         if let Some(state) = weak.upgrade()
@@ -482,6 +533,18 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             ui.global::<DataModel>().set_feedback(message.into());
         }
     });
+}
+pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outcome, text: &str) {
+    if state.slices.borrow().setup.mode != AccessMode::Full {
+        return;
+    }
+    if let Some(ui) = state.ui.upgrade() {
+        let data = ui.global::<DataModel>();
+        data.set_feedback(format!("Trade: {text}").into());
+        if label == "DATA RECORD" && matches!(outcome, runtime::Outcome::Done) {
+            data.set_recorded(data.get_recorded().wrapping_add(1));
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
