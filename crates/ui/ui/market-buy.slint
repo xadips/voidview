@@ -7,6 +7,7 @@ export component MarketBuy inherits Rectangle {
     in-out property <string> query;
     in property <[MarketBrowseItem]> items;
     in property <string> status;
+    in property <string> estimate-date;
     in property <bool> can-previous;
     in property <bool> can-next;
     in property <bool> can-retry;
@@ -60,6 +61,7 @@ export component MarketBuy inherits Rectangle {
                 if root.can-previous || root.can-next: Stamp { text: "‹ Previous"; enabled: root.can-previous; clicked => { root.reset-selection(); root.paginate(-1); } }
                 if root.can-previous || root.can-next: Stamp { text: "Next ›"; enabled: root.can-next; clicked => { root.reset-selection(); root.paginate(1); } }
             }
+            Label { text: root.estimate-date; tint: Tokens.platinum-dim; elide: true; accessible-role: text; accessible-label: self.text; }
             if root.feedback != "": Label { text: root.feedback; tint: Tokens.gold; }
             items-list := KeyboardScroll {
                 label: "Market items";
@@ -71,7 +73,8 @@ export component MarketBuy inherits Rectangle {
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 4px; spacing: Tokens.tight;
                             Label { text: item.name; horizontal-stretch: 1; v-align: center; elide: true; }
-                            Stamp { text: item.external ? "Open market ↗" : "View listings"; accessible-label: (item.external ? "Open market for " : "View listings for ") + item.name; clicked => { root.open(index); } }
+                            Label { text: item.estimate; width: 168px; tint: Tokens.platinum; v-align: center; elide: true; accessible-role: text; accessible-label: self.text; }
+                            Stamp { width: 140px; text: item.external ? "Open market ↗" : "View listings"; accessible-label: (item.external ? "Open market for " : "View listings for ") + item.name; clicked => { root.open(index); } }
                         }
                     }
                 }

@@ -47,6 +47,12 @@ fn key_for(option: &MarketItemOption, rank: Option<u32>, subtype: Option<&str>) 
 
 impl State {
     fn open_public_listings(&self, ui: &MainWindow, inspection: Inspection) {
+        if inspection.buy && ui.get_market_show_buy() {
+            self.prepare_buy_art(ui, &inspection.key.item_id, &inspection.name);
+        } else {
+            self.clear_buy_art(ui);
+            ui.set_public_listings_estimate("".into());
+        }
         Self::publish_inspection_header(ui, &inspection);
         ui.set_public_listings_buy(inspection.buy && !ui.get_market_show_buy());
         ui.set_public_listings_other_traders(inspection.own_order_ids.is_some());
@@ -107,6 +113,8 @@ impl State {
     }
 
     pub(super) fn close_public_listings(&self, ui: &MainWindow) {
+        self.clear_buy_art(ui);
+        ui.set_public_listings_estimate("".into());
         if self.public_listings.borrow_mut().take().is_some() {
             self.runtime.dispatch(SellingIntent::SetHistory(None));
             ui.set_public_listings_open(false);
@@ -126,6 +134,12 @@ impl State {
         let Some(inspection) = inspection.as_ref() else {
             return;
         };
+        let estimate = if inspection.buy && ui.get_market_show_buy() {
+            self.buy.borrow().inspection_estimate(inspection)
+        } else {
+            String::new()
+        };
+        ui.set_public_listings_estimate(estimate.into());
         let row = slices
             .selling
             .public_books

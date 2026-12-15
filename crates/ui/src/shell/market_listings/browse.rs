@@ -2,6 +2,7 @@ use super::{Inspection, State, key_for};
 use crate::{MainWindow, MarketBrowseItem};
 use runtime::market::MarketItemOption;
 use slint::{Model, ModelRc, VecModel};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,6 +15,8 @@ pub(in crate::shell) struct Browse {
     items: Arc<[MarketItemOption]>,
     browse_only: Arc<[MarketItemOption]>,
     names: Vec<(String, usize)>,
+    identities: HashMap<String, Option<String>>,
+    estimates: runtime::selling::DailyEstimates,
     matches: Vec<usize>,
     query: String,
     page: i32,
@@ -28,6 +31,18 @@ impl Browse {
         if reload {
             self.items = market.item_options.clone();
             self.browse_only = market.browse_only.clone();
+            self.identities.clear();
+            for (item, supported) in self
+                .items
+                .iter()
+                .map(|item| (item, true))
+                .chain(self.browse_only.iter().map(|item| (item, false)))
+            {
+                self.identities
+                    .entry(item.name.clone())
+                    .and_modify(|id| *id = None)
+                    .or_insert_with(|| supported.then(|| item.item_id.clone()));
+            }
             self.names = self
                 .items
                 .iter()
@@ -53,12 +68,37 @@ impl Browse {
                 }
             }
             self.matches.extend(other);
-        } else if self.page == page && self.status == Some(slices.selling.listings) {
+        } else if self.page == page
+            && self.status == Some(slices.selling.listings)
+            && self.estimates == slices.selling.estimates
+        {
             return false;
         }
+        self.estimates = slices.selling.estimates.clone();
         self.status = Some(slices.selling.listings);
         self.page = page;
         true
+    }
+
+    fn unique_identity(&self, name: &str, id: &str) -> bool {
+        self.identities.get(name).and_then(Option::as_deref) == Some(id)
+    }
+
+    pub(super) fn inspection_estimate(&self, inspection: &Inspection) -> String {
+        let estimate = self
+            .unique_identity(&inspection.name, &inspection.key.item_id)
+            .then(|| {
+                self.estimates.price(
+                    &inspection.name,
+                    inspection.key.subtype.as_deref(),
+                    inspection.key.rank,
+                )
+            })
+            .flatten();
+        match (estimate, self.estimates.dump_date()) {
+            (Some(price), Some(date)) => format!("Est. {price}p · {date}"),
+            _ => "Est. —".to_owned(),
+        }
     }
 
     fn item(&self, index: usize) -> (&MarketItemOption, bool) {
@@ -67,6 +107,28 @@ impl Browse {
         } else {
             (&self.browse_only[index - self.items.len()], false)
         }
+    }
+}
+
+fn browse_estimate(
+    option: &MarketItemOption,
+    unique: bool,
+    estimates: &runtime::selling::DailyEstimates,
+) -> String {
+    let key = key_for(option, None, None);
+    let label = [key.rank.map(|rank| format!("R{rank}")), key.subtype.clone()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let price = unique
+        .then(|| estimates.price(&option.name, key.subtype.as_deref(), key.rank))
+        .flatten();
+    let value = price.map_or_else(|| "—".to_owned(), |price| format!("≈ {price}p"));
+    if label.is_empty() {
+        value
+    } else {
+        format!("{label} · {value}")
     }
 }
 
@@ -104,12 +166,28 @@ impl State {
             .map(|(item, supported)| MarketBrowseItem {
                 name: item.name.as_str().into(),
                 external: !supported,
+                estimate: browse_estimate(
+                    item,
+                    supported && browse.unique_identity(&item.name, &item.item_id),
+                    &browse.estimates,
+                )
+                .into(),
             })
             .collect::<Vec<_>>();
         let current = ui.get_market_buy_items();
         if current.row_count() != data.len() || current.iter().zip(&data).any(|(a, b)| a != *b) {
             ui.set_market_buy_items(ModelRc::new(VecModel::from(data)));
         }
+        ui.set_market_buy_estimate_date(
+            browse
+                .estimates
+                .dump_date()
+                .map_or_else(
+                    || "Daily estimates unavailable".to_owned(),
+                    |date| format!("Daily estimates · {date}"),
+                )
+                .into(),
+        );
         let text = if slices.market.item_options.is_empty() && slices.market.browse_only.is_empty()
         {
             match slices.selling.listings {
@@ -201,6 +279,52 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn option() -> MarketItemOption {
+        MarketItemOption {
+            item_id: "one".into(),
+            name: "Example".into(),
+            slug: None,
+            max_rank: Some(5),
+            subtypes: vec!["Intact".to_owned(), "Radiant".to_owned()].into(),
+            per_trade: None,
+            is_set: false,
+        }
+    }
+
+    #[test]
+    fn browse_labels_default_variant_even_when_price_is_missing() {
+        let estimates = runtime::selling::DailyEstimates::default();
+        assert_eq!(
+            browse_estimate(&option(), true, &estimates),
+            "R0 · Intact · —"
+        );
+        let mut plain = option();
+        plain.max_rank = None;
+        plain.subtypes = Arc::default();
+        assert_eq!(browse_estimate(&plain, true, &estimates), "—");
+    }
+
+    #[test]
+    fn catalogue_changes_rebuild_name_counts_and_matches() {
+        let mut slices = runtime::Slices::default();
+        Arc::make_mut(&mut slices.market).item_options = vec![option(), option()].into();
+        let mut browse = Browse::default();
+        assert!(browse.update(&slices, "example", 0));
+        assert!(!browse.unique_identity("Example", "one"));
+        assert_eq!(browse.matches.len(), 2);
+        assert!(!browse.update(&slices, "example", 0));
+        Arc::make_mut(&mut slices.market).item_options = vec![option()].into();
+        assert!(browse.update(&slices, "example", 0));
+        assert!(browse.unique_identity("Example", "one"));
+        assert!(!browse.unique_identity("Example", "other"));
+        Arc::make_mut(&mut slices.market).browse_only = vec![option()].into();
+        assert!(browse.update(&slices, "example", 0));
+        assert!(!browse.unique_identity("Example", "one"));
+        Arc::make_mut(&mut slices.market).item_options = Arc::default();
+        assert!(browse.update(&slices, "example", 0));
+        assert!(!browse.unique_identity("Example", "one"));
+    }
+
     #[test]
     fn urls_reject_injection() {
         assert!(safe_url(Some("ayatan_ana_sculpture")).is_some());

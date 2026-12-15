@@ -439,6 +439,10 @@ export component MainWindow inherits Window {
     callback public-history-range();
     callback public-history-refresh();
     in property <string> public-listings-title;
+    in property <string> public-listings-estimate;
+    in property <image> public-listings-image;
+    in property <bool> public-listings-has-image;
+    in property <string> public-listings-image-url;
     in property <string> public-listings-variant;
     in property <string> public-listings-status;
     in property <string> public-listings-age;
@@ -492,6 +496,7 @@ export component MainWindow inherits Window {
     callback market-buy-retry();
     callback market-buy-paginate(int);
     in property <string> market-buy-status;
+    in property <string> market-buy-estimate-date;
     callback market-buy-search(string);
     callback market-buy-open(int) -> string;
     in-out property <bool> market-show-orders;
@@ -1177,6 +1182,7 @@ export component MainWindow inherits Window {
                                 width: parent.width; height: parent.height;
                                 query <=> root.market-buy-query;
                                 items: root.market-buy-items; status: root.market-buy-status;
+                                estimate-date: root.market-buy-estimate-date;
                                 can-previous: root.market-buy-can-previous; can-next: root.market-buy-can-next;
                                 can-retry: root.market-buy-can-retry; retry => { root.market-buy-retry(); }
                                 paginate(delta) => { root.market-buy-paginate(delta); }
@@ -1433,6 +1439,8 @@ export component MainWindow inherits Window {
         history-range => { root.public-history-range(); }
         history-refresh => { root.public-history-refresh(); }
         title: root.public-listings-title; variant: root.public-listings-variant;
+        estimate: root.public-listings-estimate; item-image: root.public-listings-image;
+        has-item-image: root.public-listings-has-image;
         status: root.public-listings-status; age: root.public-listings-age;
         external-url: root.public-listings-url; other-traders: root.public-listings-other-traders;
         opening-buy: root.public-listings-buy;

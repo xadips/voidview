@@ -542,6 +542,9 @@ impl State {
             let Some(inspection) = inspection.as_mut() else {
                 return;
             };
+            if inspection.buy && ui.get_market_show_buy() && inspection.key.item_id != key.item_id {
+                self.prepare_buy_art(ui, &key.item_id, &option.name);
+            }
             inspection.key = key;
             inspection.name = option.name.clone();
             inspection.slug = option.slug.clone();

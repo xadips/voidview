@@ -107,6 +107,9 @@ export component MarketListingsPanel inherits Rectangle {
     callback history-range();
     callback history-refresh();
     in property <string> title;
+    in property <string> estimate;
+    in property <image> item-image;
+    in property <bool> has-item-image;
     in property <string> variant;
     in property <string> status;
     in property <string> age;
@@ -631,20 +634,35 @@ export component MarketListingsPanel inherits Rectangle {
                         }
                     }
                 }
-                Label {
-                    text: root.title;
-                    font-family: ReadingType.sans;
-                    font-weight: 700;
-                    font-size: ReadingType.body-size * 1.35;
-                    wrap: true;
-                    accessible-role: text;
-                    accessible-label: self.text;
-                }
-                if root.variant != "": Label {
-                    text: root.variant;
-                    tint: Tokens.platinum-dim;
-                    accessible-role: text;
-                    accessible-label: self.text;
+                HorizontalLayout {
+                    spacing: Tokens.tight;
+                    min-height: root.estimate != "" ? 64px : 0px;
+                    if root.has-item-image: Rectangle {
+                        width: 64px; height: 64px;
+                        background: Tokens.raised;
+                        Image { source: root.item-image; width: parent.width; height: parent.height; image-fit: contain; }
+                    }
+                    VerticalLayout {
+                        spacing: 2px; horizontal-stretch: 1;
+                        Label {
+                            text: root.title;
+                            font-family: ReadingType.sans;
+                            font-weight: 700;
+                            font-size: ReadingType.body-size * 1.35;
+                            wrap: root.estimate == "";
+                            elide: root.estimate != "";
+                            accessible-role: text;
+                            accessible-label: self.text;
+                        }
+                        if root.variant != "": Label {
+                            text: root.variant; tint: Tokens.platinum-dim; elide: true;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                        if root.estimate != "": Label {
+                            text: root.estimate; tint: Tokens.platinum-dim; elide: true;
+                            accessible-role: text; accessible-label: self.text;
+                        }
+                    }
                 }
                 HorizontalLayout {
                     spacing: Tokens.tight;
