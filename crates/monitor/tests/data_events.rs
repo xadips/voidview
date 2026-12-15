@@ -5,6 +5,10 @@ use runtime_api::Observation;
 
 const OFFER: &str = "100.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:\nInvented Part\nand will receive from Example the following:\nPLATINUM x 50\n, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)\n";
 const SUCCESS: &str = "101.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)\n";
+const TITLED_OFFER: &str = "100.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:\n\nPLATINUM x 100\n\n\n\nand will receive from Example the following:\n\nInvented Mod (Max Rank 10), title= leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)\n";
+const SELECT: &str = "100.500 Script [Info]: Dialog.lua: SendResult_MENU_SELECT()\n";
+const RESULT: &str = "100.600 Script [Info]: Dialog.lua: Dialog::SendResult(4)\n";
+const TITLED_SUCCESS: &str = "101.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, title= leftItem=/Menu/Confirm_Item_Ok)\n";
 
 fn setup(full: bool) -> (World, std::path::PathBuf) {
     let mut world = World::new();
@@ -44,6 +48,53 @@ fn split_offer_requires_full_and_real_success() {
                 .filter(|e| matches!(e, Observation::TradeCompleted(_)))
                 .count(),
             usize::from(enabled)
+        );
+    }
+}
+
+#[test]
+fn titled_dialog_records_selected_trade_and_preserves_items() {
+    let (mut world, path) = setup(true);
+    for line in [TITLED_OFFER, SELECT, RESULT, TITLED_SUCCESS] {
+        world.append(&path, line.as_bytes());
+        let events = world.after(1);
+        if line == TITLED_SUCCESS {
+            let trade = events
+                .iter()
+                .find_map(|e| match e {
+                    Observation::TradeCompleted(t) => Some(t),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(trade.at, common::NOW + 101);
+            assert_eq!(trade.offered, [("PLATINUM".into(), 100)]);
+            assert_eq!(trade.received, [("Invented Mod (Max Rank 10)".into(), 1)]);
+        } else {
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Observation::TradeCompleted(_)))
+            );
+        }
+    }
+}
+
+#[test]
+fn titled_dialog_rejects_cancel_and_unselected_result() {
+    for intermediate in [
+        "100.500 Script [Info]: Dialog.lua: SendResult_MENU_CANCEL()\n",
+        RESULT,
+        "100.500 Script [Info]: Dialog.lua: SendResult_MENU_SELECT()\n100.600 Script [Info]: Dialog.lua: Dialog::SendResult(5)\n",
+    ] {
+        let (mut world, path) = setup(true);
+        for line in [TITLED_OFFER, intermediate, TITLED_SUCCESS] {
+            world.append(&path, line.as_bytes());
+        }
+        assert!(
+            !world
+                .after(1)
+                .iter()
+                .any(|e| matches!(e, Observation::TradeCompleted(_)))
         );
     }
 }

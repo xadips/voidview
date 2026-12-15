@@ -3,7 +3,10 @@ use runtime_api::{CompletedTrade, Observation};
 
 const START: &str = "Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:";
 const END: &str = ", leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)";
+const END_TITLED: &str =
+    ", title= leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)";
 const SUCCESS: &str = "Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)";
+const SUCCESS_TITLED: &str = "Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, title= leftItem=/Menu/Confirm_Item_Ok)";
 const MAX_BYTES: usize = 8192;
 const MAX_AGE_MS: u64 = 120_000;
 
@@ -53,6 +56,7 @@ struct Pending {
     uptime: u64,
     text: String,
     parsed: Option<Offer>,
+    selected: bool,
 }
 impl TradeLog {
     pub(super) fn observe(
@@ -75,6 +79,7 @@ impl TradeLog {
                 uptime,
                 text: String::new(),
                 parsed: None,
+                selected: false,
             });
             let rest = timed?.strip_prefix(START)?;
             self.append(rest);
@@ -85,7 +90,7 @@ impl TradeLog {
             self.pending = None;
             return None;
         }
-        if timed.is_some_and(|line| line == SUCCESS) {
+        if timed.is_some_and(|line| line == SUCCESS || line == SUCCESS_TITLED) {
             let at_uptime = uptime?;
             let pending = self.pending.take()?;
             let Offer {
@@ -102,10 +107,17 @@ impl TradeLog {
             });
         }
         if pending.parsed.is_some()
-            && timed.is_some_and(|line| {
-                line.starts_with("Script [Info]: Dialog.lua: SendResult_MENU_SELECT")
-            })
+            && timed
+                .is_some_and(|line| line == "Script [Info]: Dialog.lua: SendResult_MENU_SELECT()")
         {
+            self.pending.as_mut()?.selected = true;
+            return None;
+        }
+        if pending.parsed.is_some()
+            && pending.selected
+            && timed.is_some_and(|line| line == "Script [Info]: Dialog.lua: Dialog::SendResult(4)")
+        {
+            self.pending.as_mut()?.selected = false;
             return None;
         }
         if line.contains("Dialog.lua:")
@@ -129,7 +141,11 @@ impl TradeLog {
         }
         p.text.push_str(line);
         p.text.push('\n');
-        if let Some((body, _)) = p.text.split_once(END) {
+        if let Some((body, _)) = p
+            .text
+            .split_once(END)
+            .or_else(|| p.text.split_once(END_TITLED))
+        {
             p.parsed = parse_offer(body);
             p.text.clear();
             if p.parsed.is_none() {
