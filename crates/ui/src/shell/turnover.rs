@@ -78,7 +78,12 @@ fn render(ui: &MainWindow, view: &View) {
                 name: name.into(),
                 volume: format!("{:.1}/day", r.volume as f64 / covered.max(1) as f64).into(),
                 price: format!("{:.1}", r.value / r.volume as f64).into(),
-                value: format!("{:.0} · {:.0}", r.value / covered.max(1) as f64, r.value).into(),
+                value: format!(
+                    "{} · {}",
+                    super::data::number((r.value / covered.max(1) as f64).round() as i128),
+                    super::data::number(r.value.round() as i128)
+                )
+                .into(),
                 days: format!("{}/{}", r.observed_days, covered).into(),
                 icon: category_icon(category(r)).into(),
                 image: Default::default(),
@@ -107,7 +112,7 @@ fn category(r: &warframe_acquisition::TurnoverRanking) -> usize {
         6
     }
 }
-fn category_icon(category: usize) -> &'static str {
+pub(super) fn category_icon(category: usize) -> &'static str {
     [
         "M 4 5 H 20 V 19 H 4 Z M 4 10 H 20 M 12 5 V 19",
         "M 12 2 L 19 6 L 21 12 L 18 19 L 12 22 L 6 19 L 3 12 L 5 6 Z M 12 4 L 9 12 L 12 20 L 15 12 Z",

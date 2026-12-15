@@ -33,7 +33,7 @@ fn date(day: u64) -> String {
             },
         )
 }
-fn number(value: i128) -> String {
+pub(super) fn number(value: i128) -> String {
     let raw = value.unsigned_abs().to_string();
     let mut result = String::new();
     if value < 0 {
@@ -366,7 +366,7 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     } else if let Some(error) = &slice.error {
         format!("Account history: {error}")
     } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
-        "No account history yet. Balances appear after an inventory read; trades can be added in Trade history.".into()
+        "Private account history · dates in UTC".into()
     } else {
         "Private account history · dates in UTC · missing observations are not filled in".into()
     };
@@ -390,7 +390,16 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     let pages = rows.len().div_ceil(25).max(1);
     let page = (m.get_page().max(0) as usize).min(pages - 1);
     m.set_page(page as i32);
-    m.set_page_label(format!("Page {} of {} · {} trades", page + 1, pages, rows.len()).into());
+    m.set_page_label(
+        format!(
+            "Page {} of {} · {} {}",
+            page + 1,
+            pages,
+            rows.len(),
+            if rows.len() == 1 { "trade" } else { "trades" }
+        )
+        .into(),
+    );
     m.set_can_next(page + 1 < pages);
     m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
     let analytics = analytics::project(slice, m.get_show_partners());

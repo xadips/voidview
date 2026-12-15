@@ -102,8 +102,8 @@ export component MarketTurnover inherits Rectangle {
                         }
                         item-name := Label { text: item.name; horizontal-stretch: 1; v-align: center; wrap: true; accessible-role: text; accessible-label: item.name; }
                         Label { text: item.volume; width: 100px + root.column-extra; v-align: center; }
-                        HorizontalLayout { width: 90px + root.column-extra; spacing: 3px; Label { text: item.price; v-align: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
-                        HorizontalLayout { width: 160px + 2 * root.column-extra; spacing: 3px; Label { text: item.value; v-align: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
+                        HorizontalLayout { width: 90px + root.column-extra; height: 32px; cross-axis-self-alignment: center; alignment: center; spacing: 3px; Label { text: item.price; v-align: center; cross-axis-self-alignment: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
+                        HorizontalLayout { width: 160px + 2 * root.column-extra; height: 32px; cross-axis-self-alignment: center; alignment: center; spacing: 3px; Label { text: item.value; v-align: center; cross-axis-self-alignment: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
                         Label { text: item.days; width: 54px; v-align: center; tint: Tokens.platinum-dim; }
                     }
                 }

@@ -9,6 +9,13 @@ struct Totals {
     quantity: u64,
     count: u64,
 }
+fn signed(value: i128) -> String {
+    format!(
+        "{}{}p",
+        if value >= 0 { "+" } else { "" },
+        super::number(value)
+    )
+}
 impl Totals {
     fn add(&mut self, kind: TradeKind, platinum: u64, quantity: u32) {
         match kind {
@@ -22,6 +29,7 @@ impl Totals {
     fn row(self, name: &str, count: bool, max_flow: u128) -> DataAnalysisRow {
         DataAnalysisRow {
             name: name.into(),
+            icon: Default::default(),
             image: Default::default(),
             has_image: false,
             share: if max_flow == 0 {
@@ -37,7 +45,7 @@ impl Totals {
             .into(),
             income: format!("{}p", super::number(self.income as i128)).into(),
             expense: format!("{}p", super::number(self.expense as i128)).into(),
-            net: format!("{:+}p", self.income as i128 - self.expense as i128).into(),
+            net: signed(self.income as i128 - self.expense as i128).into(),
         }
     }
 }
@@ -53,6 +61,17 @@ fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
         .into_iter()
         .map(|(name, total)| total.row(name, count, max_flow))
         .collect()
+}
+fn category_index(name: &str) -> usize {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "set" | "bundle" => 0,
+        "relic" | "relics" => 1,
+        "sculpture" | "sculptures" => 2,
+        "arcane" | "arcanes" => 3,
+        "prime" | "prime part" => 4,
+        "mod" | "mods" => 5,
+        _ => 6,
+    }
 }
 pub(super) struct Projection {
     pub count: i32,
@@ -94,12 +113,16 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
                 .add(t.kind, t.platinum, t.quantity);
         }
     }
+    let mut category_rows: Vec<_> = rows(categories, false).into_iter().take(50).collect();
+    for row in &mut category_rows {
+        row.icon = crate::shell::turnover::category_icon(category_index(row.name.as_str())).into();
+    }
     Projection {
         count: i32::try_from(total.count).unwrap_or(i32::MAX),
         income: format!("{}p", super::number(total.income as i128)),
         expense: format!("{}p", super::number(total.expense as i128)),
-        net: format!("{:+}p", total.income as i128 - total.expense as i128),
-        categories: rows(categories, false).into_iter().take(50).collect(),
+        net: signed(total.income as i128 - total.expense as i128),
+        categories: category_rows,
         sales: rows(sales, false).into_iter().take(10).collect(),
         purchases: rows(purchases, false).into_iter().take(10).collect(),
         partners: rows(people, true).into_iter().take(20).collect(),
@@ -132,6 +155,14 @@ mod tests {
         };
         let result = project(&slice, false);
         assert_eq!(result.net, "+70p");
+        assert_eq!(signed(2136), "+2,136p");
+        assert_eq!(signed(-2236), "-2,236p");
+        assert_eq!(signed(0), "+0p");
+        assert_eq!(category_index("Bundle"), 0);
+        assert_eq!(category_index("Prime"), 4);
+        assert_eq!(category_index("Prime part"), 4);
+        assert_eq!(category_index("Mods"), 5);
+        assert_eq!(category_index("other"), 6);
         assert_eq!(result.categories[0].income, "100p");
         assert_eq!(result.categories[0].expense, "30p");
         assert_eq!(result.sales[0].quantity, "2");

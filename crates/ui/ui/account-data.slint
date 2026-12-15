@@ -6,7 +6,7 @@ import { MarketTurnover, TurnoverModel } from "market-turnover.slint";
 export struct DataPoint { x: float, y: float, positive: bool, detail: string }
 export struct DataChart { title: string, value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, direction: int }
 export struct DataTrade { item: string, image: image, has-image: bool, detail: string, amount: string, tone: int, partner: string, key: string, manual: bool }
-export struct DataAnalysisRow { image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
+export struct DataAnalysisRow { icon: string, image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
 export global DataModel {
     in-out property <bool> full;
     in-out property <bool> has-history;
@@ -87,11 +87,13 @@ component Chart inherits Rectangle {
 component AnalysisSection inherits VerticalLayout {
     in property <string> title;
     in property <string> quantity-label: "Qty";
+    in property <int> icon-kind;
     in property <[DataAnalysisRow]> rows;
     vertical-stretch: 0; spacing: 4px;
     Label { text: root.title; font-weight: 700; }
     HorizontalLayout {
-        height: 22px; spacing: 5px;
+        height: 22px; spacing: 5px; padding-left: 8px; padding-right: 8px;
+        Rectangle { width: 28px; }
         Label { text: "Name"; tint: Tokens.platinum-dim; horizontal-stretch: 1; }
         Label { text: root.quantity-label; tint: Tokens.platinum-dim; width: 44px; h-align: right; }
         Label { text: "In"; tint: Tokens.platinum-dim; width: 68px; h-align: right; }
@@ -101,11 +103,18 @@ component AnalysisSection inherits VerticalLayout {
     if root.rows.length == 0: Label { text: "No recorded data"; tint: Tokens.platinum-dim; vertical-stretch: 0; }
     for row in root.rows: Rectangle {
         height: 36px; vertical-stretch: 0; background: Tokens.raised; border-radius: Tokens.corner-radius;
-        Rectangle { y: parent.height - 2px; width: parent.width * row.share; height: 2px; background: Tokens.gold; }
+        Rectangle { x: 0px; y: parent.height - 2px; width: parent.width * row.share; height: 2px; background: Tokens.gold; }
         HorizontalLayout {
             padding-left: 8px; padding-right: 8px; spacing: 5px;
             if row.has-image: Image { source: row.image; width: 28px; height: 28px; image-fit: contain; cross-axis-self-alignment: center; }
-            if !row.has-image: Label { text: "◇"; width: 28px; h-align: center; v-align: center; tint: Tokens.gold; }
+            if !row.has-image: Rectangle {
+                width: 28px; height: 28px; cross-axis-self-alignment: center;
+                Path {
+                    x: 2px; y: 2px; width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24;
+                    commands: root.icon-kind == 1 ? row.icon : root.icon-kind == 2 ? "M 12 3 C 9 3 8 6 8 9 C 8 12 10 14 12 14 C 14 14 16 12 16 9 C 16 6 15 3 12 3 Z M 4 21 C 4 17 7 15 12 15 C 17 15 20 17 20 21" : "M 5 7 L 12 3 L 19 7 L 19 18 L 12 22 L 5 18 Z M 5 7 L 12 11 L 19 7 M 12 11 L 12 22";
+                    stroke: root.icon-kind == 2 ? Tokens.platinum-dim : Tokens.gold; stroke-width: 1.4px;
+                }
+            }
             Label { text: row.name; horizontal-stretch: 1; min-width: 0px; elide: true; v-align: center; accessible-role: text; accessible-label: row.name; }
             Label { text: row.quantity; width: 44px; h-align: right; v-align: center; }
             Label { text: row.income; width: 68px; h-align: right; v-align: center; tint: #57ae89; }
@@ -217,7 +226,7 @@ export component DataPage inherits Rectangle {
             if root.tab == 2 && DataModel.full && DataModel.trade-count > 0: VerticalLayout {
                 spacing: 8px;
                 HorizontalLayout {
-                    Label { text: "All recorded history · " + DataModel.trade-count + " trades"; horizontal-stretch: 1; v-align: center; }
+                    Label { text: "All recorded history · " + DataModel.trade-count + (DataModel.trade-count == 1 ? " trade" : " trades"); horizontal-stretch: 1; v-align: center; }
                     Stamp { text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
                 }
                 HorizontalLayout {
@@ -230,7 +239,7 @@ export component DataPage inherits Rectangle {
                     label: "Trade analytics";
                     VerticalLayout {
                         spacing: 14px; padding-right: 10px;
-                        AnalysisSection { title: "Top categories"; rows: DataModel.categories; }
+                        AnalysisSection { title: "Top categories"; icon-kind: 1; rows: DataModel.categories; }
                         if root.width >= 1050px: HorizontalLayout {
                             spacing: 16px; vertical-stretch: 0;
                             AnalysisSection { title: "Top sales"; rows: DataModel.sales; }
@@ -238,7 +247,7 @@ export component DataPage inherits Rectangle {
                         }
                         if root.width < 1050px: AnalysisSection { title: "Top sales"; rows: DataModel.sales; }
                         if root.width < 1050px: AnalysisSection { title: "Top purchases"; rows: DataModel.purchases; }
-                        if DataModel.show-partners: AnalysisSection { title: "Top partners"; quantity-label: "Trades"; rows: DataModel.partners; }
+                        if DataModel.show-partners: AnalysisSection { title: "Top partners"; icon-kind: 2; quantity-label: "Trades"; rows: DataModel.partners; }
                         Rectangle { vertical-stretch: 1; }
                     }
                 }
@@ -258,7 +267,7 @@ export component DataPage inherits Rectangle {
                         spacing: 4px; padding-right: 10px;
                         if DataModel.trades.length == 0: Rectangle {
                             height: 76px; vertical-stretch: 0; background: Tokens.raised; border-radius: Tokens.corner-radius;
-                            Label { x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px; text: DataModel.trade-count == 0 ? "No trades recorded yet. Completed in-game trades appear here automatically in Full mode, or add one below." : "No matching trades. Try a different search or filter."; tint: Tokens.platinum-dim; wrap: true; v-align: center; }
+                            Label { x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px; text: DataModel.trade-count == 0 ? "No trades recorded yet." : "No matching trades. Try a different search or filter."; tint: Tokens.platinum-dim; wrap: true; v-align: center; }
                         }
                         for trade in DataModel.trades: trade-row := Rectangle {
                             property <bool> confirming;
