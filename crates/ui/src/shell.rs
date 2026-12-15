@@ -123,6 +123,7 @@ struct State {
     arbitrations: RefCell<arbitrations::ArbitrationView>,
     arbitrations_timer: slint::Timer,
     collection: RefCell<CollectionView>,
+    data_art: RefCell<data::art::Artwork>,
     crafting: RefCell<crafting::CraftView>,
     collection_geometry: Cell<(f32, f32, f32)>,
     artwork_timer: slint::Timer,
@@ -349,6 +350,10 @@ impl State {
         }
         if first || dirty.contains(&SliceId::Data) || dirty.contains(&SliceId::Setup) {
             data::refresh(ui, &slices, context.now);
+            if slices.setup.mode != AccessMode::Full {
+                self.data_art.borrow_mut().clear();
+            }
+            self.invalidate_artwork();
         }
         self.refresh_collection(ui, &slices, &context);
         self.refresh_mastery_helper_page(ui, &slices, context.now);
@@ -522,6 +527,10 @@ impl Shell {
             circuit_artwork: RefCell::default(),
             arbitrations: RefCell::new(arbitrations::ArbitrationView::default()),
             arbitrations_timer: slint::Timer::default(),
+            data_art: RefCell::new(data::art::Artwork::new(
+                artwork_directory.clone(),
+                artwork_wake.clone(),
+            )),
             collection: RefCell::new(CollectionView::with_artwork_wake(
                 artwork_directory,
                 artwork_wake,

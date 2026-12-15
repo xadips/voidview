@@ -33,6 +33,12 @@ const FETCH_BUDGET: Duration = Duration::from_secs(15);
 // Blocking reqwest applies this to each read; the monotonic budget below limits their sum.
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Read a previously cached thumbnail without contacting the network. Call off the UI thread.
+pub fn read_cached(directory: &Path, url: &str) -> Option<Thumbnail> {
+    validate_url(url).ok()?;
+    record::read_cache(&record::cache_path(directory, url))
+}
+
 /// A ready-to-display, unpremultiplied RGBA8 image, with tightly packed rows.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Thumbnail {

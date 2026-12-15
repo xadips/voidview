@@ -19,9 +19,16 @@ impl Totals {
         self.quantity += u64::from(quantity);
         self.count += 1;
     }
-    fn row(self, name: &str, count: bool) -> DataAnalysisRow {
+    fn row(self, name: &str, count: bool, max_flow: u128) -> DataAnalysisRow {
         DataAnalysisRow {
             name: name.into(),
+            image: Default::default(),
+            has_image: false,
+            share: if max_flow == 0 {
+                0.0
+            } else {
+                (self.income + self.expense) as f32 / max_flow as f32
+            },
             quantity: if count {
                 self.count.to_string()
             } else {
@@ -41,13 +48,18 @@ fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
             .cmp(&(a.1.income + a.1.expense))
             .then_with(|| a.0.cmp(b.0))
     });
+    let max_flow = entries.first().map_or(0, |(_, t)| t.income + t.expense);
     entries
         .into_iter()
-        .map(|(name, total)| total.row(name, count))
+        .map(|(name, total)| total.row(name, count, max_flow))
         .collect()
 }
 pub(super) struct Projection {
     pub summary: String,
+    pub count: i32,
+    pub income: String,
+    pub expense: String,
+    pub net: String,
     pub categories: Vec<DataAnalysisRow>,
     pub sales: Vec<DataAnalysisRow>,
     pub purchases: Vec<DataAnalysisRow>,
@@ -92,6 +104,10 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
     );
     Projection {
         summary,
+        count: i32::try_from(total.count).unwrap_or(i32::MAX),
+        income: format!("{}p", super::number(total.income as i128)),
+        expense: format!("{}p", super::number(total.expense as i128)),
+        net: format!("{:+}p", total.income as i128 - total.expense as i128),
         categories: rows(categories, false).into_iter().take(50).collect(),
         sales: rows(sales, false).into_iter().take(10).collect(),
         purchases: rows(purchases, false).into_iter().take(10).collect(),

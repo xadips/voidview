@@ -75,6 +75,8 @@ impl State {
             } else {
                 self.tick_inventory_art(ui, &mut view)
             };
+        } else if ui.get_page() == Page::Data.index() as i32 {
+            more_artwork = self.tick_data_art(ui);
         } else if relic_browse {
             let mut view = self.collection.borrow_mut();
             self.relic_browser.borrow_mut().tick(ui, &mut view, true);

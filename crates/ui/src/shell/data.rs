@@ -1,4 +1,5 @@
 mod analytics;
+pub(super) mod art;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
@@ -309,6 +310,9 @@ fn trade_rows(
     trades
         .into_iter()
         .map(|t| DataTrade {
+            item: t.item.clone().into(),
+            image: Default::default(),
+            has_image: false,
             key: serde_json::to_string(t).unwrap_or_default().into(),
             manual: t.source.eq_ignore_ascii_case("manual"),
             detail: format!(
@@ -352,6 +356,9 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_full(full);
     let empty = DataSlice::default();
     let slice = if full { &*slices.data } else { &empty };
+    m.set_has_history(
+        !slice.balances.is_empty() || !slice.trades.is_empty() || !slice.relics.is_empty(),
+    );
     let status = if !full {
         "Full access is required for private account history.".into()
     } else if slice.loading {
@@ -388,6 +395,10 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
     let analytics = analytics::project(slice, m.get_show_partners());
     m.set_analytics(analytics.summary.into());
+    m.set_trade_count(analytics.count);
+    m.set_income(analytics.income.into());
+    m.set_expense(analytics.expense.into());
+    m.set_net(analytics.net.into());
     m.set_categories(model(analytics.categories));
     m.set_sales(model(analytics.sales));
     m.set_purchases(model(analytics.purchases));
@@ -467,6 +478,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             && let Some(ui) = state.ui.upgrade()
         {
             refresh(&ui, &state.slices.borrow(), now());
+            state.invalidate_artwork();
         }
     });
     let weak = Rc::downgrade(state);
