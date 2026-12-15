@@ -130,6 +130,11 @@ pub(crate) fn refresh(
         Ok(()) => Outcome::Accepted,
         Err(error) => {
             state.slice.loading = false;
+            state.slice.error = Some(if state.history_write_failed {
+                HISTORY_WRITE_FAILED.into()
+            } else {
+                "Account history could not be loaded.".into()
+            });
             publish(state, ctx);
             Outcome::Failed(error)
         }

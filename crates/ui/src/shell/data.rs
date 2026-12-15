@@ -353,7 +353,7 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     } else if let Some(error) = &slice.error {
         format!("Account history: {error}")
     } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
-        "No account history yet. Balances appear after an inventory read; trades can be added below.".into()
+        "No account history yet. Balances appear after an inventory read; trades can be added in Trade history.".into()
     } else {
         "Private account history · dates in UTC · missing observations are not filled in".into()
     };
@@ -546,30 +546,53 @@ pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outc
         }
     }
 }
+
+impl State {
+    pub(super) fn context(&self) -> ViewContext {
+        ViewContext {
+            now: platform::unix_now().unwrap_or(0),
+            epochs: self.epochs.get(),
+            delivered: self.delivered.get(),
+            wakeups: self.wakeups.get(),
+            scale: self.scale.get(),
+            models: self.models.borrow().clone(),
+            report_busy: self.report_busy.get(),
+            report_result: self.report_result.borrow().clone(),
+            artwork_cache: self.artwork_cache_text(),
+            about: About {
+                renderer: self.renderer_text(),
+                ..self.about.clone()
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use slint::Model;
     #[test]
     fn sparse_daily_balances_and_changes() {
-        let mut s = DataSlice::default();
-        s.balances = vec![
-            BalanceSample {
-                at: 86400,
-                platinum: Some(5),
-                ..Default::default()
-            },
-            BalanceSample {
-                at: 86401,
-                platinum: Some(8),
-                ..Default::default()
-            },
-            BalanceSample {
-                at: 3 * 86400,
-                platinum: Some(3),
-                ..Default::default()
-            },
-        ];
+        let s = DataSlice {
+            balances: vec![
+                BalanceSample {
+                    at: 86400,
+                    platinum: Some(5),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 86401,
+                    platinum: Some(8),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 3 * 86400,
+                    platinum: Some(3),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
         assert_eq!(
             daily(&s, 0).values().copied().collect::<Vec<_>>(),
             vec![8, 3]
@@ -631,25 +654,5 @@ mod tests {
         assert!(trade_rows(&s, 0, "private", false, false).is_empty());
         assert_eq!(trade_rows(&s, 0, "private", false, true).len(), 1);
         assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
-    }
-}
-
-impl State {
-    pub(super) fn context(&self) -> ViewContext {
-        ViewContext {
-            now: platform::unix_now().unwrap_or(0),
-            epochs: self.epochs.get(),
-            delivered: self.delivered.get(),
-            wakeups: self.wakeups.get(),
-            scale: self.scale.get(),
-            models: self.models.borrow().clone(),
-            report_busy: self.report_busy.get(),
-            report_result: self.report_result.borrow().clone(),
-            artwork_cache: self.artwork_cache_text(),
-            about: About {
-                renderer: self.renderer_text(),
-                ..self.about.clone()
-            },
-        }
     }
 }

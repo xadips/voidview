@@ -1135,9 +1135,9 @@ fn private_data_is_withdrawn_on_downgrade_and_restored_on_promotion() {
     })
     .unwrap();
     let mut probe = Probe::new(&runtime);
-    let refresh = runtime.dispatch(runtime::data::DataIntent::Refresh);
-    assert_eq!(probe.finish(refresh), Outcome::Done);
-    assert_eq!(runtime.snapshot().slices.data.balances.len(), 1);
+    wait_until("private data loaded at startup", || {
+        runtime.snapshot().slices.data.balances.len() == 1
+    });
     let down = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
     assert_eq!(probe.finish(down), Outcome::Done);
     assert!(runtime.snapshot().slices.data.balances.is_empty());
@@ -1280,4 +1280,53 @@ fn superseded_history_refresh_is_cancelled_after_newer_results_publish() {
     assert_eq!(probe.finish(newer), Outcome::Done);
     release_tx.send(()).unwrap();
     assert_eq!(probe.finish(older), Outcome::Failed(IntentError::Cancelled));
+}
+
+#[test]
+fn saved_manual_trade_is_reloaded_after_done() {
+    struct History(Mutex<Vec<runtime::data::Trade>>);
+    impl InventoryBackend for History {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+            Ok(runtime::data::DataSlice {
+                trades: self.0.lock().unwrap().clone(),
+                ..Default::default()
+            })
+        }
+        fn record_data_trade(
+            &self,
+            _: String,
+            trade: runtime::data::Trade,
+        ) -> Result<bool, BackendError> {
+            self.0.lock().unwrap().push(trade);
+            Ok(true)
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let history = Arc::new(History(Mutex::new(Vec::new())));
+    let runtime = Runtime::start(Backends {
+        inventory: history,
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    let id = runtime.dispatch(runtime::data::DataIntent::Record(runtime::data::Trade {
+        at: 1_700_000_000,
+        kind: runtime::data::TradeKind::Sale,
+        item: "Example".into(),
+        quantity: 1,
+        platinum: 10,
+        partner: None,
+        source: String::new(),
+        category: "Item".into(),
+    }));
+    assert_eq!(probe.finish(id), Outcome::Done);
+    wait_until("saved trade reloaded", || {
+        runtime.snapshot().slices.data.trades.len() == 1
+    });
 }

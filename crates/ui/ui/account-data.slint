@@ -39,6 +39,7 @@ component Chart inherits Rectangle {
     in-out property <bool> expanded;
     property <int> selected: max(0, root.chart.points.length - 1);
     changed chart => { root.selected = max(0, root.chart.points.length - 1); }
+    min-width: 0px; preferred-width: 0px;
     min-height: root.expanded ? 230px : 155px;
     background: Tokens.raised; border-radius: Tokens.corner-radius;
     VerticalLayout {
@@ -73,7 +74,7 @@ component Chart inherits Rectangle {
                 TouchArea { changed has-hover => { if self.has-hover { root.selected = index; } } clicked => { root.selected = index; } }
             }
         }
-        if root.chart.points.length > 0: Label { text: root.chart.points[root.selected].detail + " · " + root.chart.span; tint: Tokens.platinum-dim; elide: true; accessible-role: text; accessible-label: self.text; }
+        if root.chart.points.length > 0: Label { text: root.chart.points[root.selected].detail + " · " + root.chart.span; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
     }
 }
 component AnalysisSection inherits VerticalLayout {

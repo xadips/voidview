@@ -469,6 +469,14 @@ impl Core {
                     &backends.access,
                     &mut ctx,
                 );
+                if ctx.policy().acquire_inventory {
+                    let _ = crate::data::refresh(
+                        &mut self.data,
+                        backends.inventory.clone(),
+                        None,
+                        &mut ctx,
+                    );
+                }
                 collection::on_start(&mut self.collection, &backends.inventory, &mut ctx);
                 rivens::on_start(&mut self.rivens, &backends.inventory, &mut ctx);
                 worldstate::on_start(&mut self.worldstate, &backends.worldstate, &mut ctx);
