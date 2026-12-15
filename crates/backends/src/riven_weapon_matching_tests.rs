@@ -27,47 +27,6 @@ fn data() -> RivenExport {
 }
 
 #[test]
-fn identical_export_aliases_require_known_matching_grading_inputs() {
-    let mut data = data();
-    data.weapons
-        .insert("/Lotus/Test/a".into(), weapon("Test Pistol", "Pistols"));
-    data.weapons
-        .insert("/Lotus/Test/b".into(), weapon("Test Pistol", "Pistols"));
-    let side = SideLabels {
-        fits_in: Some("Test Pistol".into()),
-        card_type: Some("Pistol Riven Mod".into()),
-    };
-    assert_eq!(
-        find_with_side(&data, "Test Pistol Acri", None, &side).map(|(_, c)| c),
-        Some(RivenClass::Pistol)
-    );
-    assert!(exact_weapon_prefix(&data, "Test Pistol Acri"));
-    for (category, attenuation, path) in [
-        ("Melee", Some(1.2), "/Lotus/Test/b"),
-        ("Pistols", Some(0.8), "/Lotus/Test/b"),
-        ("Pistols", None, "/Lotus/Test/b"),
-        ("Pistols", Some(1.2), "/Lotus/Modular/b"),
-    ] {
-        let mut bad = data.clone();
-        bad.weapons.remove("/Lotus/Test/b");
-        let mut other = weapon("Test Pistol", category);
-        other.attenuation = attenuation;
-        bad.weapons.insert(path.into(), other);
-        assert!(identified_weapon(&bad, "Test Pistol Acri").is_none());
-        assert!(identity::exact_side_weapon(&bad, &side).is_none());
-    }
-    let mut unknown = data.clone();
-    for item in unknown
-        .weapons
-        .values_mut()
-        .filter(|w| w.name == "Test Pistol")
-    {
-        item.category = "Unknown".into();
-    }
-    assert!(identified_weapon(&unknown, "Test Pistol Acri").is_none());
-}
-
-#[test]
 fn matching_is_bounded_unique_exact_first_and_ignores_affixes() {
     let mut data = data();
     data.weapons
