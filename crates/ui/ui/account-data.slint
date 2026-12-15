@@ -38,6 +38,26 @@ export global DataModel {
     callback record(int, string, string, string, string, string);
     callback export-file(string, bool);
 }
+component DataIcon inherits Rectangle {
+    in property <string> title;
+    width: 20px; height: 20px; cross-axis-self-alignment: center;
+    if root.title == "Platinum" || root.title == "Ducats" || root.title == "Credits" || root.title == "Endo" || root.title == "Aya": Image {
+        width: 20px; height: 20px; image-fit: contain;
+        source: root.title == "Platinum" ? @image-url("../../overlay/assets/platinum.svg")
+            : root.title == "Ducats" ? @image-url("../../overlay/assets/ducats.svg")
+            : root.title == "Credits" ? @image-url("../assets/credits.png")
+            : root.title == "Endo" ? @image-url("../assets/endo.png")
+            : @image-url("../assets/aya.png");
+    }
+    if root.title == "Vitus Essence": Image {
+        width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/vitus-essence.png");
+    }
+    if root.title == "Relics opened" || root.title == "Daily trades": Path {
+        width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20;
+        commands: root.title == "Relics opened" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 5 5 L 15 15 M 15 5 L 5 15 M 2 10 L 18 10" : "M 3 6 L 17 6 L 14 3 M 17 6 L 14 9 M 17 14 L 3 14 L 6 11 M 3 14 L 6 17";
+        stroke: Tokens.gold; stroke-width: 1.5px;
+    }
+}
 component Chart inherits Rectangle {
     in property <DataChart> chart;
     in-out property <bool> expanded;
@@ -49,10 +69,9 @@ component Chart inherits Rectangle {
     VerticalLayout {
         padding: 10px; spacing: 5px;
         HorizontalLayout {
-            if root.chart.title == "Platinum": Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 20px; height: 20px; }
-            if root.chart.title == "Ducats": Image { source: @image-url("../../overlay/assets/ducats.svg"); width: 20px; height: 20px; }
-            if root.chart.title != "Platinum" && root.chart.title != "Ducats": Path { width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20; commands: root.chart.title == "Credits" ? "M 3 6 L 10 3 L 17 6 L 10 9 Z M 3 6 L 3 10 L 10 13 L 17 10 L 17 6 M 3 10 L 3 14 L 10 17 L 17 14 L 17 10" : root.chart.title == "Endo" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 6 10 L 10 6 L 14 10 L 10 14 Z" : root.chart.title == "Aya" ? "M 10 2 C 8 6 4 9 4 13 C 4 16 7 18 10 18 C 13 18 16 16 16 13 C 16 9 12 6 10 2 Z M 7 13 C 7 15 8 16 10 16" : root.chart.title == "Vitus Essence" ? "M 10 2 L 16 7 L 14 16 L 10 19 L 6 16 L 4 7 Z M 4 7 L 10 10 L 16 7 M 10 2 L 10 10 L 10 19" : root.chart.title == "Relics opened" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 5 5 L 15 15 M 15 5 L 5 15 M 2 10 L 18 10" : "M 3 6 L 17 6 L 14 3 M 17 6 L 14 9 M 17 14 L 3 14 L 6 11 M 3 14 L 6 17"; stroke: Tokens.gold; stroke-width: 1.5px; }
-            Label { text: root.chart.title; font-weight: 700; horizontal-stretch: 1; }
+            spacing: 7px;
+            DataIcon { title: root.chart.title; }
+            Label { text: root.chart.title; font-weight: 700; horizontal-stretch: 1; v-align: center; }
             Stamp { min-width: 34px; preferred-width: 34px; horizontal-stretch: 0; text: root.expanded ? "−" : "+"; accessible-label: (root.expanded ? "Collapse " : "Expand ") + root.chart.title; clicked => { root.expanded = !root.expanded; } }
         }
         HorizontalLayout {
@@ -92,7 +111,7 @@ component AnalysisSection inherits VerticalLayout {
     vertical-stretch: 0; spacing: 4px;
     Label { text: root.title; font-weight: 700; }
     HorizontalLayout {
-        height: 22px; spacing: 5px; padding-left: 8px; padding-right: 8px;
+        height: 22px; spacing: 7px; padding-left: 8px; padding-right: 8px;
         Rectangle { width: 28px; }
         Label { text: "Name"; tint: Tokens.platinum-dim; horizontal-stretch: 1; }
         Label { text: root.quantity-label; tint: Tokens.platinum-dim; width: 44px; h-align: right; }
@@ -105,7 +124,7 @@ component AnalysisSection inherits VerticalLayout {
         height: 36px; vertical-stretch: 0; background: Tokens.raised; border-radius: Tokens.corner-radius;
         Rectangle { x: 0px; y: parent.height - 2px; width: parent.width * row.share; height: 2px; background: Tokens.gold; }
         HorizontalLayout {
-            padding-left: 8px; padding-right: 8px; spacing: 5px;
+            padding-left: 8px; padding-right: 8px; spacing: 7px;
             if row.has-image: Image { source: row.image; width: 28px; height: 28px; image-fit: contain; cross-axis-self-alignment: center; }
             if !row.has-image: Rectangle {
                 width: 28px; height: 28px; cross-axis-self-alignment: center;
@@ -195,9 +214,17 @@ export component DataPage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                     Stamp { text: DataModel.change ? "Change" : "Balance"; clicked => { DataModel.change = !DataModel.change; DataModel.update(); } }
                 }
-                HorizontalLayout {
-                    spacing: 5px;
-                    for i in 6: Label { text: DataModel.charts[i].title + "  " + DataModel.charts[i].value; tint: Tokens.platinum-dim; horizontal-stretch: 1; elide: true; }
+                summary := VerticalLayout {
+                    property <int> columns: self.width >= 1260px ? 6 : 3;
+                    spacing: 4px;
+                    for row in 6 / summary.columns: HorizontalLayout {
+                        spacing: 8px;
+                        for column in summary.columns: HorizontalLayout {
+                            spacing: 7px; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                            DataIcon { title: DataModel.charts[row * summary.columns + column].title; }
+                            Label { text: DataModel.charts[row * summary.columns + column].title + "  " + DataModel.charts[row * summary.columns + column].value; tint: Tokens.platinum-dim; horizontal-stretch: 1; min-width: 0px; elide: true; v-align: center; accessible-role: text; accessible-label: self.text; }
+                        }
+                    }
                 }
                 KeyboardScroll {
                     label: "Account charts";
@@ -276,7 +303,7 @@ export component DataPage inherits Rectangle {
                             changed current-key => { trade-row.confirming = false; }
                             min-height: 48px; vertical-stretch: 0; background: Tokens.raised;
                             HorizontalLayout {
-                                padding-left: 8px; padding-right: 8px; spacing: 4px;
+                                padding-left: 8px; padding-right: 8px; spacing: 7px;
                                 Path { width: 22px; height: 22px; cross-axis-self-alignment: center; viewbox-width: 22; viewbox-height: 22; commands: trade.tone > 0 ? "M 3 19 L 18 4 M 9 4 L 18 4 L 18 13" : trade.tone < 0 ? "M 19 3 L 4 18 M 4 9 L 4 18 L 13 18" : "M 3 7 L 19 7 L 15 3 M 19 15 L 3 15 L 7 19"; stroke: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.gold; stroke-width: 2px; }
                                 if trade.has-image: Image { source: trade.image; width: 36px; height: 36px; image-fit: contain; cross-axis-self-alignment: center; }
                                 Label { text: trade.detail + (trade.partner == "" ? "" : " · " + trade.partner); horizontal-stretch: 1; wrap: true; v-align: center; }

@@ -273,6 +273,19 @@ Digital Extremes Warframe Mastered icon (https://www.warframe.com/en/contentpoli
   Digital Extremes retains its rights to this noncommercial fan asset under its content policy.
   The desktop executable embeds this image.
 
+Digital Extremes Warframe currency artwork (https://www.warframe.com/en/contentpolicy)
+  The desktop executable embeds these images for offline use. Each is copied unmodified from
+  a 128-pixel Warframe Wiki thumbnail of the in-game artwork. Digital Extremes retains its
+  rights to these noncommercial fan assets under its content policy.
+  crates/ui/assets/credits.png: https://wiki.warframe.com/images/thumb/Credits.png/128px-Credits.png
+  SHA-256: 38238e36d6ef00b73e289acfdc955b76f37bd932ac7bd4a162b304dac985ed67
+  crates/ui/assets/endo.png: https://wiki.warframe.com/images/thumb/Endo.png/128px-Endo.png
+  SHA-256: f8d190fa86b133bebddd51fc6fb3fc142dde60801940fd748b79bc91526181c2
+  crates/ui/assets/aya.png: https://wiki.warframe.com/images/thumb/Aya.png/128px-Aya.png
+  SHA-256: 65368f2198449da520060af410cb1cf783f0982e13bbb5f76e3c259572eed3b9
+  crates/ui/assets/vitus-essence.png: https://wiki.warframe.com/images/thumb/VitusEssence.png/128px-VitusEssence.png
+  SHA-256: c69511d5c9917ef7b8bbd9a8b8f364ced946a5f511ca8d9e78e10c8e6f40f9c6
+
 browse.wf Arbitration schedule and tier data
 -------------------------------------------
 The public Arbitration schedule is published by browse.wf at https://browse.wf/arbys.txt
