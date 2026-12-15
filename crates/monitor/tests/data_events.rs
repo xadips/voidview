@@ -77,6 +77,43 @@ fn an_offer_seen_before_promotion_cannot_be_recorded() {
 }
 
 #[test]
+fn buffered_trades_before_activation_are_rejected() {
+    let (mut world, path) = setup(false);
+    world.after(105);
+    world.engine.set_private_history(true);
+    world.tick();
+
+    // Both lines arrived after activation, but their log timestamps precede it.
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    assert!(
+        !world
+            .tick()
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+
+    // A later confirmation cannot complete an offer from before activation either.
+    world.append(&path, OFFER.replace("100.000", "102.000").as_bytes());
+    world.append(&path, SUCCESS.replace("101.000", "106.000").as_bytes());
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+
+    world.append(&path, OFFER.replace("100.000", "107.000").as_bytes());
+    world.append(&path, SUCCESS.replace("101.000", "108.000").as_bytes());
+    assert!(
+        world
+            .after(2)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
 fn uninitialized_rewards_do_not_count() {
     let (mut world, path) = setup(true);
     world.append(
