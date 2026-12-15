@@ -1,5 +1,5 @@
 use super::State;
-use crate::{MainWindow, TurnoverModel, TurnoverRow};
+use crate::{MainWindow, TurnoverModel, TurnoverRow, TurnoverShare};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::{
     rc::Rc,
@@ -22,6 +22,7 @@ fn render(ui: &MainWindow, view: &View) {
         return;
     };
     let covered = 7 - snapshot.missing.len();
+    global.set_has_data(!snapshot.rankings.is_empty());
     global.set_status(format!("{} to {} UTC · {covered}/7 days available{} · items without a record on an available day have no reported trades", snapshot.dates[0], snapshot.dates[6], if snapshot.missing.is_empty() { String::new() } else { format!(" · missing: {}", snapshot.missing.join(", ")) }).into());
     let mut ranks: Vec<_> = snapshot
         .rankings
@@ -76,67 +77,81 @@ fn render(ui: &MainWindow, view: &View) {
                 rank: format!("{}", i + 1).into(),
                 name: name.into(),
                 volume: format!("{:.1}/day", r.volume as f64 / covered.max(1) as f64).into(),
-                price: format!("{:.1} p avg", r.value / r.volume as f64).into(),
-                value: format!(
-                    "{:.0}/day · {:.0} p",
-                    r.value / covered.max(1) as f64,
-                    r.value
-                )
-                .into(),
-                days: format!("{}/{} days", r.observed_days, covered).into(),
+                price: format!("{:.1}", r.value / r.volume as f64).into(),
+                value: format!("{:.0} · {:.0}", r.value / covered.max(1) as f64, r.value).into(),
+                days: format!("{}/{}", r.observed_days, covered).into(),
+                icon: category_icon(category(r)).into(),
+                image: Default::default(),
+                has_image: false,
             }
         })
         .collect::<Vec<_>>();
     global.set_rows(ModelRc::new(VecModel::from(rows)));
 }
+fn category(r: &warframe_acquisition::TurnoverRanking) -> usize {
+    let n = &r.name;
+    if n.ends_with(" Set") {
+        0
+    } else if n.ends_with(" Relic") {
+        1
+    } else if n.starts_with("Ayatan ") && n.ends_with(" Sculpture") {
+        2
+    } else if n.starts_with("Arcane ") {
+        3
+    } else if n.contains(" Prime ") {
+        4
+    } else if r.key.mod_rank.is_some() {
+        5
+    } else {
+        6
+    }
+}
+fn category_icon(category: usize) -> &'static str {
+    ["▦", "◇", "✧", "⬡", "◆", "▤", "◈"][category]
+}
 fn render_categories(ui: &MainWindow, snapshot: &TurnoverSnapshot) {
-    let global = ui.global::<TurnoverModel>();
     let total: f64 = snapshot.rankings.iter().map(|r| r.value).sum();
     let mut groups = [0.0; 7];
     for r in &snapshot.rankings {
-        let n = &r.name;
-        let category = if n.ends_with(" Set") {
-            0
-        } else if n.ends_with(" Relic") {
-            1
-        } else if n.starts_with("Ayatan ") && n.ends_with(" Sculpture") {
-            2
-        } else if n.starts_with("Arcane ") {
-            3
-        } else if n.contains(" Prime ") {
-            4
-        } else if r.key.mod_rank.is_some() {
-            5
-        } else {
-            6
-        };
-        groups[category] += r.value;
+        groups[category(r)] += r.value;
     }
     let labels = [
         "Sets",
         "Relics",
         "Sculptures",
         "Arcanes",
-        "Prime parts",
-        "Ranked items",
+        "Prime",
+        "Ranked",
         "Other",
     ];
-    global.set_categories(
-        if total > 0.0 {
-            format!(
-                "Estimated value shares: {}",
-                labels
-                    .iter()
-                    .zip(groups)
-                    .map(|(label, value)| format!("{label} {:.1}%", value / total * 100.0))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
+    let colors = [
+        0xd8b04a, 0x8ca6bb, 0x9d87c6, 0x69b5a7, 0xd38672, 0x7d99d2, 0x7f858e,
+    ];
+    let shares = labels
+        .iter()
+        .zip(groups)
+        .zip(colors)
+        .map(|((label, value), color)| TurnoverShare {
+            label: format!(
+                "{} {:.0}%",
+                label,
+                if total > 0.0 {
+                    value / total * 100.0
+                } else {
+                    0.0
+                }
             )
-        } else {
-            "No closed-order records available".into()
-        }
-        .into(),
-    );
+            .into(),
+            fraction: if total > 0.0 {
+                (value / total) as f32
+            } else {
+                0.0
+            },
+            color: slint::Color::from_rgb_u8((color >> 16) as u8, (color >> 8) as u8, color as u8),
+        })
+        .collect::<Vec<_>>();
+    ui.global::<TurnoverModel>()
+        .set_shares(ModelRc::new(VecModel::from(shares)));
 }
 
 fn start(ui: &MainWindow, state: &Rc<State>, view: Arc<Mutex<View>>, refresh: bool) {

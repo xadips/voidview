@@ -2,11 +2,13 @@ import { KeyboardScroll, Label, Stamp } from "components.slint";
 import { Tokens } from "tokens.slint";
 import { LineEdit } from "std-widgets.slint";
 
-export struct TurnoverRow { rank: string, name: string, volume: string, price: string, value: string, days: string }
+export struct TurnoverRow { rank: string, name: string, volume: string, price: string, value: string, days: string, icon: string, image: image, has-image: bool }
+export struct TurnoverShare { label: string, fraction: float, color: color }
 export global TurnoverModel {
     in-out property <[TurnoverRow]> rows;
+    in-out property <[TurnoverShare]> shares;
+    in-out property <bool> has-data;
     in-out property <string> status: "Loading cached market data…";
-    in-out property <string> categories;
     in-out property <string> query;
     in-out property <string> page-status;
     in-out property <bool> can-previous;
@@ -14,54 +16,81 @@ export global TurnoverModel {
     in-out property <int> sort-column: 3;
     in-out property <bool> sort-reversed;
     in-out property <bool> busy;
-    callback load();
-    callback refresh();
-    callback filter(string);
-    callback sort(int);
-    callback page(int);
+    callback load(); callback refresh(); callback filter(string); callback sort(int); callback page(int);
 }
 export component MarketTurnover inherits Rectangle {
     init => { TurnoverModel.load(); }
     VerticalLayout {
         padding: Tokens.step; spacing: Tokens.tight;
-        Label { text: "Top market items"; font-weight: 700; }
-        Label { text: "Public market-wide estimates from closed orders · last seven complete UTC days"; tint: Tokens.platinum-dim; }
         HorizontalLayout {
-            spacing: Tokens.tight;
-            LineEdit { text <=> TurnoverModel.query; placeholder-text: "Search items"; accessible-label: "Search market turnover"; edited(value) => { TurnoverModel.filter(value); } }
+            Label { text: "Top market items"; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; }
             Stamp { text: "Fetch missing public days"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
         }
-        Label { text: TurnoverModel.status; tint: Tokens.platinum-dim; wrap: true; }
-        Label { text: TurnoverModel.categories; tint: Tokens.platinum-dim; wrap: true; }
-        HorizontalLayout {
+        Label { text: "Public closed-order estimates · relics.run · last seven complete UTC days"; tint: Tokens.platinum-dim; }
+        Label { text: TurnoverModel.status; tint: Tokens.platinum-dim; font-size: Tokens.size-small; wrap: true; }
+        if TurnoverModel.has-data: Rectangle {
+            background: Tokens.raised; height: 74px;
+            VerticalLayout {
+                padding: 8px; spacing: 5px;
+                Label { text: "MARKET SHARE BY ESTIMATED VALUE"; font-size: Tokens.size-small; font-weight: 700; tint: Tokens.platinum-dim; }
+                HorizontalLayout {
+                    height: 8px; spacing: 0px;
+                    for share in TurnoverModel.shares: Rectangle { horizontal-stretch: share.fraction; background: share.color; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    for share in TurnoverModel.shares: HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle { width: 7px; height: 7px; background: share.color; cross-axis-self-alignment: center; }
+                        Label { text: share.label; font-size: Tokens.size-small; tint: Tokens.platinum-dim; }
+                    }
+                }
+            }
+        }
+        if !TurnoverModel.has-data && !TurnoverModel.busy: Rectangle {
+            background: Tokens.raised; vertical-stretch: 1;
+            VerticalLayout {
+                alignment: center; padding: Tokens.step; spacing: Tokens.tight;
+                Label { text: "No market records available"; font-size: Tokens.size-mark; font-weight: 700; h-align: center; }
+                Label { text: "Fetch missing public days to see closed-order rankings and market shares."; tint: Tokens.platinum-dim; h-align: center; wrap: true; }
+            }
+        }
+        if TurnoverModel.has-data: HorizontalLayout {
             spacing: Tokens.tight;
+            LineEdit { text <=> TurnoverModel.query; placeholder-text: "Search items"; accessible-label: "Search market turnover"; edited(value) => { TurnoverModel.filter(value); } }
             Stamp { text: "Previous"; enabled: TurnoverModel.can-previous; clicked => { TurnoverModel.page(-1); } }
-            Label { text: TurnoverModel.page-status; horizontal-stretch: 1; v-align: center; }
+            Label { text: TurnoverModel.page-status; v-align: center; }
             Stamp { text: "Next"; enabled: TurnoverModel.can-next; clicked => { TurnoverModel.page(1); } }
         }
-        HorizontalLayout {
+        if TurnoverModel.has-data: HorizontalLayout {
             padding-left: 8px; padding-right: 20px; spacing: Tokens.tight;
-            Label { text: "#"; width: 40px; }
+            Label { text: "#"; width: 28px; }
             Stamp { text: "Item" + (TurnoverModel.sort-column == 0 ? (TurnoverModel.sort-reversed ? " ↓" : " ↑") : " ↕"); horizontal-stretch: 1; clicked => { TurnoverModel.sort(0); } }
             Stamp { text: "Volume/day" + (TurnoverModel.sort-column == 1 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 100px; clicked => { TurnoverModel.sort(1); } }
-            Stamp { text: "Price" + (TurnoverModel.sort-column == 2 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 90px; clicked => { TurnoverModel.sort(2); } }
-            Stamp { text: "Value/day · week" + (TurnoverModel.sort-column == 3 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 180px; clicked => { TurnoverModel.sort(3); } }
-            Label { text: "Days"; width: 80px; }
+            Stamp { text: "Avg price" + (TurnoverModel.sort-column == 2 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 90px; clicked => { TurnoverModel.sort(2); } }
+            Stamp { text: "Value/day · period" + (TurnoverModel.sort-column == 3 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 160px; clicked => { TurnoverModel.sort(3); } }
+            Label { text: "Days"; width: 54px; }
         }
-        KeyboardScroll {
+        if TurnoverModel.has-data: KeyboardScroll {
             label: "Market turnover rankings";
             VerticalLayout {
                 spacing: 4px; padding-right: 12px;
+                if TurnoverModel.rows.length == 0: Label { text: "No items match your search."; tint: Tokens.platinum-dim; }
                 for item in TurnoverModel.rows: Rectangle {
-                    height: 56px; background: Tokens.raised;
+                    height: 48px; background: Tokens.raised;
                     HorizontalLayout {
                         padding-left: 8px; padding-right: 8px; spacing: Tokens.tight;
-                        Label { text: item.rank; width: 40px; v-align: center; }
+                        Label { text: item.rank; width: 28px; v-align: center; tint: Tokens.platinum-dim; }
+                        Rectangle {
+                            width: 36px; height: 36px; background: Tokens.well; cross-axis-self-alignment: center;
+                            if item.has-image: Image { source: item.image; width: 100%; height: 100%; image-fit: contain; }
+                            if !item.has-image: Label { text: item.icon; tint: Tokens.gold; font-size: 20px; h-align: center; v-align: center; }
+                        }
                         Label { text: item.name; horizontal-stretch: 1; v-align: center; wrap: true; }
                         Label { text: item.volume; width: 100px; v-align: center; }
-                        Label { text: item.price; width: 90px; v-align: center; }
-                        Label { text: item.value; width: 180px; v-align: center; }
-                        Label { text: item.days; width: 80px; v-align: center; }
+                        HorizontalLayout { width: 90px; spacing: 3px; Label { text: item.price; v-align: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
+                        HorizontalLayout { width: 160px; spacing: 3px; Label { text: item.value; v-align: center; } Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 13px; height: 13px; cross-axis-self-alignment: center; } }
+                        Label { text: item.days; width: 54px; v-align: center; tint: Tokens.platinum-dim; }
                     }
                 }
             }
