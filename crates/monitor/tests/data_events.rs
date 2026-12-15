@@ -129,6 +129,7 @@ fn buffered_relic_reward_before_activation_is_not_counted() {
     world.after(105);
     world.engine.set_private_history(true);
     world.tick();
+    world.after(1);
     world.append(&path, b"104.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n105.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
     assert!(
         !world
@@ -137,9 +138,27 @@ fn buffered_relic_reward_before_activation_is_not_counted() {
             .any(|e| matches!(e, Observation::RelicOpened { .. }))
     );
     world.append(&path, b"106.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n107.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    let events = world.after(1);
     assert!(
-        world
-            .after(2)
+        events
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { at, .. } if *at == common::NOW + 107))
+    );
+}
+
+#[test]
+fn relic_history_requires_a_validated_utc_anchor() {
+    let mut world = World::new();
+    world.engine.set_private_history(true);
+    let path = world.steam_log();
+    world.write(&path, b"0.001 Sys [Info]: boot\n");
+    world.start_game(7, 100);
+    world.tick();
+    world.after(100);
+    world.append(&path, b"100.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n101.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    assert!(
+        !world
+            .after(1)
             .iter()
             .any(|e| matches!(e, Observation::RelicOpened { .. }))
     );

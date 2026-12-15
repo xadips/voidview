@@ -1,11 +1,41 @@
 //! Bounded reconstruction of an explicitly completed EE.log trade.
-use runtime_api::CompletedTrade;
+use runtime_api::{CompletedTrade, Observation};
 
 const START: &str = "Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:";
 const END: &str = ", leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)";
 const SUCCESS: &str = "Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)";
 const MAX_BYTES: usize = 8192;
 const MAX_AGE_MS: u64 = 120_000;
+
+pub(super) fn filter_history(
+    events: &mut Vec<Observation>,
+    session_start: Option<u64>,
+    history_since: Option<u64>,
+    now: u64,
+) {
+    events.retain_mut(|event| validate_history_event(event, session_start, history_since, now));
+}
+
+/// Re-anchor relic history to the validated game clock, never a receipt-time estimate.
+fn validate_history_event(
+    event: &mut Observation,
+    session_start: Option<u64>,
+    history_since: Option<u64>,
+    now: u64,
+) -> bool {
+    let Observation::RelicOpened { at, uptime_ms } = event else {
+        return true;
+    };
+    let Some((start, since)) = session_start.zip(history_since) else {
+        return false;
+    };
+    let anchored = start.saturating_add(*uptime_ms / 1000);
+    if anchored < since || anchored.abs_diff(now) > 120 {
+        return false;
+    }
+    *at = anchored;
+    true
+}
 
 #[derive(Default)]
 pub(super) struct TradeLog {

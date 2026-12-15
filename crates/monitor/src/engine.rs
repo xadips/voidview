@@ -275,12 +275,12 @@ impl Engine {
         }
         if let Some(session) = &mut self.session {
             step_session(session, &self.config, &mut self.gate, now, &mut out);
-            out.retain(|event| match event {
-                Observation::RelicOpened { at, .. } => {
-                    session.history_since.is_some_and(|since| *at >= since)
-                }
-                _ => true,
-            });
+            crate::engine_trade::filter_history(
+                &mut out,
+                session.trade_session_start,
+                session.history_since,
+                now.unix_secs,
+            );
         }
         if self.gate.poll(now.mono_ms) {
             out.push(Observation::InventorySynced);
