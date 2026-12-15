@@ -103,6 +103,16 @@ fn buffered_trades_before_activation_are_rejected() {
             .any(|e| matches!(e, Observation::TradeCompleted(_)))
     );
 
+    // The activation second is ambiguous at log timestamp precision.
+    world.append(&path, OFFER.replace("100.000", "105.000").as_bytes());
+    world.append(&path, SUCCESS.replace("101.000", "106.000").as_bytes());
+    assert!(
+        !world
+            .tick()
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+
     world.append(&path, OFFER.replace("100.000", "107.000").as_bytes());
     world.append(&path, SUCCESS.replace("101.000", "108.000").as_bytes());
     assert!(
@@ -110,6 +120,28 @@ fn buffered_trades_before_activation_are_rejected() {
             .after(2)
             .iter()
             .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
+fn buffered_relic_reward_before_activation_is_not_counted() {
+    let (mut world, path) = setup(false);
+    world.after(105);
+    world.engine.set_private_history(true);
+    world.tick();
+    world.append(&path, b"104.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n105.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    assert!(
+        !world
+            .tick()
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { .. }))
+    );
+    world.append(&path, b"106.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n107.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    assert!(
+        world
+            .after(2)
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { .. }))
     );
 }
 

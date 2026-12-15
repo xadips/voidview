@@ -113,8 +113,7 @@ struct Session {
     proton_observed: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
-    private_history: bool,
-    trade_activation: Option<u64>,
+    history_since: Option<u64>,
     trade_session_start: Option<u64>,
     trade_waiting_header: bool,
     trade: crate::engine_trade::TradeLog,
@@ -149,8 +148,7 @@ impl Session {
             read_failed: false,
             proton_observed: false,
             kiosk_proton: false,
-            private_history: false,
-            trade_activation: None,
+            history_since: None,
             trade_session_start: None,
             trade_waiting_header: false,
             trade: crate::engine_trade::TradeLog::default(),
@@ -214,7 +212,7 @@ pub struct Engine {
     session: Option<Session>,
     reported: Option<(HealthState, String)>,
     private_history: bool,
-    trade_activation: Option<u64>,
+    history_since: Option<u64>,
 }
 
 impl Engine {
@@ -230,18 +228,17 @@ impl Engine {
             session: None,
             reported: None,
             private_history: false,
-            trade_activation: None,
+            history_since: None,
         }
     }
 
     pub fn set_private_history(&mut self, enabled: bool) {
         if self.private_history != enabled {
-            self.trade_activation = None;
+            self.history_since = None;
         }
         self.private_history = enabled;
         if let Some(session) = &mut self.session {
-            session.private_history = enabled;
-            session.trade_activation = self.trade_activation;
+            session.history_since = self.history_since;
             session.trade = crate::engine_trade::TradeLog::default();
             session.picker.clear_spend_history();
         }
@@ -250,10 +247,10 @@ impl Engine {
     /// Looks at the process and the log once, as of `now`.
     pub fn tick(&mut self, now: Time) -> Vec<Observation> {
         let mut out = Vec::new();
-        if self.private_history && self.trade_activation.is_none() {
-            self.trade_activation = Some(now.unix_secs);
+        if self.private_history && self.history_since.is_none() {
+            self.history_since = Some(now.unix_secs.saturating_add(1));
             if let Some(session) = &mut self.session {
-                session.trade_activation = self.trade_activation;
+                session.history_since = self.history_since;
             }
         }
         if due(
@@ -278,9 +275,12 @@ impl Engine {
         }
         if let Some(session) = &mut self.session {
             step_session(session, &self.config, &mut self.gate, now, &mut out);
-            if !session.private_history {
-                out.retain(|event| !matches!(event, Observation::RelicOpened { .. }));
-            }
+            out.retain(|event| match event {
+                Observation::RelicOpened { at, .. } => {
+                    session.history_since.is_some_and(|since| *at >= since)
+                }
+                _ => true,
+            });
         }
         if self.gate.poll(now.mono_ms) {
             out.push(Observation::InventorySynced);
@@ -326,8 +326,7 @@ impl Engine {
                     session.close_screens(out);
                 }
                 let mut session = Session::new(game, now, &self.config);
-                session.private_history = self.private_history;
-                session.trade_activation = self.trade_activation;
+                session.history_since = self.history_since;
                 self.session = Some(session);
                 // Attaching is itself a reason to read the inventory: the game may have synced
                 // long before anything was watching.
@@ -714,13 +713,12 @@ fn observe_trade(
         .is_some_and(|(start, up)| start.saturating_add(up / 1000).abs_diff(now.unix_secs) <= 120);
     let before_activation = uptime
         .zip(session.trade_session_start)
-        .zip(session.trade_activation)
+        .zip(session.history_since)
         .is_some_and(|((up, start), activation)| start.saturating_add(up / 1000) < activation);
     if !clock_fresh || before_activation {
         session.trade = crate::engine_trade::TradeLog::default();
     }
-    if session.private_history
-        && session.trade_activation.is_some()
+    if session.history_since.is_some()
         && clock_fresh
         && !before_activation
         && let Some(started) = session.trade_session_start
