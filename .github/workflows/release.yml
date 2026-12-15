@@ -26,6 +26,11 @@ permissions:
 jobs:
   preflight:
     runs-on: ubuntu-24.04
+    # Match the Ubuntu scope job on main, which seeds the xtask dependencies.
+    env: &xtask-env
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     outputs:
       version: ${{ steps.tag.outputs.version }}
       annotation: ${{ steps.tag.outputs.annotation }}
@@ -35,6 +40,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - &xtask-cache
+        name: Restore release check dependencies
+        if: github.event_name == 'push'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: scope
+          save-if: 'false'
       - name: Validate version tag
         id: tag
         if: github.event_name == 'push'
@@ -47,10 +59,12 @@ jobs:
   packaging-checks:
     if: github.event_name == 'push' || inputs.platform == 'both'
     runs-on: ubuntu-24.04
+    env: *xtask-env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *xtask-cache
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-about@0.9.3
@@ -86,6 +100,8 @@ jobs:
     with:
       release_version: ${{ needs.preflight.outputs.version }}
 
+  # Tags cannot read each other's Actions caches. For shipping builds keep
+  # the attested registry-only compiler cache below the 2 GiB archive limit.
   linux:
     needs: preflight
     if: github.event_name == 'push' || inputs.platform != 'windows'
@@ -113,7 +129,7 @@ jobs:
         id: compiler_cache
         if: github.event_name == 'push' && !github.event.repository.private
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 4
         env:
           GH_TOKEN: ${{ github.token }}
           CACHE_ABI: ${{ steps.image.outputs.abi }}
@@ -157,7 +173,7 @@ jobs:
           if [[ "$COMPILER_CACHE" == true ]]; then
             cache_args=(--env RUSTC_WRAPPER=/work/cache-tools/rustc-wrapper
               --env VOIDVIEW_SCCACHE=/work/cache-tools/sccache
-              --env SCCACHE_DIR=/work/compiler-cache --env SCCACHE_CACHE_SIZE=512M
+              --env SCCACHE_DIR=/work/compiler-cache --env SCCACHE_CACHE_SIZE=1536M
               --env SCCACHE_IGNORE_SERVER_IO_ERROR=1)
           fi
           docker run "${container_args[@]}" "${cache_args[@]}" voidview-release-linux .github/release-linux.sh build
@@ -173,7 +189,7 @@ jobs:
         id: cache_payload
         if: steps.compiler_cache.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         env:
           CACHE_ABI: ${{ steps.image.outputs.abi }}
         run: |
@@ -186,7 +202,7 @@ jobs:
         id: cache_archive
         if: steps.cache_payload.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           name: voidview-rust-cache-linux-v1
           overwrite: true
@@ -225,7 +241,7 @@ jobs:
         id: compiler_cache
         if: github.event_name == 'push' && !github.event.repository.private
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 4
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -273,7 +289,7 @@ jobs:
             $env:RUSTC_WRAPPER = Join-Path $work 'cache-tools/rustc-wrapper.exe'
             $env:VOIDVIEW_SCCACHE = Join-Path $work 'cache-tools/sccache.exe'
             $env:SCCACHE_DIR = Join-Path $work 'compiler-cache'
-            $env:SCCACHE_CACHE_SIZE = '512M'
+            $env:SCCACHE_CACHE_SIZE = '1024M'
             $env:SCCACHE_IGNORE_SERVER_IO_ERROR = '1'
             if (!$env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo' }
           }
@@ -291,7 +307,7 @@ jobs:
         id: cache_payload
         if: steps.compiler_cache.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         env:
           CACHE_ABI: ${{ steps.compiler_cache.outputs.abi }}
         run: |
@@ -306,7 +322,7 @@ jobs:
         id: cache_archive
         if: steps.cache_payload.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 1
+        timeout-minutes: 2
         with:
           name: voidview-rust-cache-windows-v1
           overwrite: true

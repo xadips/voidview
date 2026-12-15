@@ -435,7 +435,7 @@ jobs:
       # These Ubuntu jobs build the same xtask dependencies as the planner.
       - &xtask-cache
         name: Restore planning dependencies
-        if: ${{ inputs.base && !inputs.ocr_replay && !inputs.release_version }}
+        if: ${{ inputs.release_version || (inputs.base && !inputs.ocr_replay) }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: scope
