@@ -468,15 +468,7 @@ impl Shell {
 
         let pages = Rc::new(VecModel::<PageData>::default());
         ui.set_pages(ModelRc::from(Rc::clone(&pages)));
-        let (page, market_orders) = (options.page, options.market_orders);
-        #[cfg(feature = "live-checks")]
-        let (page, market_orders) = match options.live_check.as_ref().map(|live| live.kind) {
-            Some(crate::livecheck::CheckKind::Selling) => (Page::Market, false),
-            Some(crate::livecheck::CheckKind::Market) => (Page::Market, true),
-            _ => (page, market_orders),
-        };
-        ui.set_page(page.index() as i32);
-        ui.set_market_show_orders(market_orders);
+        Self::configure_initial_page(&ui, &options);
 
         #[cfg(feature = "live-checks")]
         let live = live::init(&ui, options.live_check.clone());
@@ -589,6 +581,18 @@ impl Shell {
             _ages: ages,
             _timer_overview: timer_overview,
         })
+    }
+
+    fn configure_initial_page(ui: &MainWindow, options: &ShellOptions) {
+        let (page, market_orders) = (options.page, options.market_orders);
+        #[cfg(feature = "live-checks")]
+        let (page, market_orders) = match options.live_check.as_ref().map(|live| live.kind) {
+            Some(crate::livecheck::CheckKind::Selling) => (Page::Market, false),
+            Some(crate::livecheck::CheckKind::Market) => (Page::Market, true),
+            _ => (page, market_orders),
+        };
+        ui.set_page(page.index() as i32);
+        ui.set_market_show_orders(market_orders);
     }
 
     fn initialize(ui: &MainWindow, state: &Rc<State>) {

@@ -24,6 +24,33 @@ fn insert(lookup: &mut Lookup, name: &str, image: &str) {
         *entry = None;
     }
 }
+fn build_lookup(catalog: &CatalogIndex) -> Lookup {
+    let mut lookup = BTreeMap::new();
+    for (_, item) in catalog.items() {
+        if let Some(image) = item.image_name() {
+            insert(&mut lookup, item.name(), image);
+        }
+    }
+    for recipe in catalog.recipes() {
+        for component in &recipe.components {
+            if let Some(image) = component
+                .image_name
+                .as_deref()
+                .or_else(|| catalog.artwork_name(&component.path))
+            {
+                insert(&mut lookup, &component.name, image);
+            }
+        }
+    }
+    for (_, tables) in catalog.relic_table_groups() {
+        for table in tables {
+            if let Some(image) = &table.image_name {
+                insert(&mut lookup, &table.name, image);
+            }
+        }
+    }
+    lookup
+}
 pub(crate) struct Artwork {
     directory: Option<PathBuf>,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -143,33 +170,7 @@ impl State {
             if std::thread::Builder::new()
                 .name("data-art-cache".into())
                 .spawn(move || {
-                    let lookup = lookup.unwrap_or_else(|| {
-                        let mut lookup = BTreeMap::new();
-                        for (_, item) in catalog.items() {
-                            if let Some(image) = item.image_name() {
-                                insert(&mut lookup, item.name(), image);
-                            }
-                        }
-                        for recipe in catalog.recipes() {
-                            for component in &recipe.components {
-                                if let Some(image) = component
-                                    .image_name
-                                    .as_deref()
-                                    .or_else(|| catalog.artwork_name(&component.path))
-                                {
-                                    insert(&mut lookup, &component.name, image);
-                                }
-                            }
-                        }
-                        for (_, tables) in catalog.relic_table_groups() {
-                            for table in tables {
-                                if let Some(image) = &table.image_name {
-                                    insert(&mut lookup, &table.name, image);
-                                }
-                            }
-                        }
-                        Arc::new(lookup)
-                    });
+                    let lookup = lookup.unwrap_or_else(|| Arc::new(build_lookup(&catalog)));
                     let results = missing
                         .into_iter()
                         .map(|name| {
