@@ -522,7 +522,7 @@ pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: 
     {
         state.rivens = Some(Arc::new(rivens));
     }
-    state.session_reader_fault = !account_save_failed;
+    state.session_reader_fault = false;
     let meta = state.snapshot.clone();
     let stages: Vec<AcquisitionStageHealth> = read.stages.into_iter().map(Into::into).collect();
     ctx.update_health(|health| {
