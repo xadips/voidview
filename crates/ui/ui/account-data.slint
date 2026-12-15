@@ -185,7 +185,7 @@ export component DataPage inherits Rectangle {
         if root.tab != 3: VerticalLayout {
             vertical-stretch: 1; spacing: 6px;
             HorizontalLayout {
-                Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nKeep Voidview open in Full mode. The English EE.log records completed sales, purchases and exchanges. Listings, including Sold, and whispers do not add trades." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
+                Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nFull mode records completed trades from the English EE.log while Voidview is open. Whispers and marking an order sold don’t count." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
                 Stamp { text: "Refresh"; enabled: DataModel.full; clicked => { DataModel.refresh(); } }
             }
             if !DataModel.full: Rectangle {

@@ -27,7 +27,7 @@ export component MarketTurnover inherits Rectangle {
         padding: Tokens.step; spacing: Tokens.tight;
         HorizontalLayout {
             Label { text: "Top market items"; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; }
-            if TurnoverModel.has-data: Stamp { text: "Fetch missing public days"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
+            if TurnoverModel.has-data: Stamp { text: TurnoverModel.busy ? "Refreshing…" : "Refresh rankings"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
         }
         Label { text: "Public closed-order estimates · relics.run · last seven complete UTC days"; tint: Tokens.platinum-dim; }
         Label { text: TurnoverModel.status; tint: Tokens.platinum-dim; font-size: Tokens.size-small; wrap: true; }
@@ -78,12 +78,12 @@ export component MarketTurnover inherits Rectangle {
         }
         if TurnoverModel.has-data: HorizontalLayout {
             padding-left: 8px; padding-right: 20px; spacing: Tokens.tight;
-            Label { text: "#"; width: 44px; }
+            Label { text: "#"; width: 44px; cross-axis-self-alignment: center; }
             Stamp { text: "Item" + (TurnoverModel.sort-column == 0 ? (TurnoverModel.sort-reversed ? " ↓" : " ↑") : " ↕"); horizontal-stretch: 1; clicked => { TurnoverModel.sort(0); } }
             Stamp { text: "Volume/day" + (TurnoverModel.sort-column == 1 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 100px + root.column-extra; clicked => { TurnoverModel.sort(1); } }
             Stamp { text: "Avg price" + (TurnoverModel.sort-column == 2 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 90px + root.column-extra; clicked => { TurnoverModel.sort(2); } }
             Stamp { text: "Value/day · period" + (TurnoverModel.sort-column == 3 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 160px + 2 * root.column-extra; clicked => { TurnoverModel.sort(3); } }
-            Label { text: "Days"; width: 54px; }
+            Label { text: "Days"; width: 54px; cross-axis-self-alignment: center; }
         }
         if TurnoverModel.has-data: KeyboardScroll {
             label: "Market turnover rankings";
