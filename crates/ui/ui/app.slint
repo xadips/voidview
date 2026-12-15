@@ -1,3 +1,6 @@
+import { DataPage } from "account-data.slint";
+export { DataModel, DataChart, DataPoint, DataTrade } from "account-data.slint";
+export { TurnoverModel, TurnoverRow } from "market-turnover.slint";
 import { MarketBrowseItem } from "data.slint";
 import { HistoryPlotPoint } from "data.slint";
 import { MarketBuy } from "market-buy.slint";
@@ -1004,6 +1007,7 @@ export component MainWindow inherits Window {
                     open-relics => { root.browse-all-relics(); }
                     scan => { root.overlay-scan(); }
                 }
+                if root.page < root.pages.length && root.pages[root.page].route == "data": DataPage { }
                 if root.page < root.pages.length && root.pages[root.page].route == "rivens": RivensPage {
                     density-preference: root.density-preference;
                     rows: root.riven-rows; status: root.riven-status; public-status: root.riven-public-status; public-detail: root.riven-public-detail; can-inventory: root.riven-can-inventory; public: root.riven-public; pending: root.riven-pending;

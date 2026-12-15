@@ -7,6 +7,7 @@ mod autocomplete;
 mod collection;
 pub(crate) mod column_preferences;
 mod crafting;
+mod data;
 mod diagnostics;
 mod freshness;
 #[cfg(feature = "live-checks")]
@@ -22,6 +23,7 @@ mod selling;
 mod setup;
 mod startup;
 mod timers;
+mod turnover;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 #[cfg(feature = "live-checks")]
@@ -225,24 +227,6 @@ fn subscribe(runtime: &Runtime, ui: &MainWindow) -> Subscription {
 }
 
 impl State {
-    fn context(&self) -> ViewContext {
-        ViewContext {
-            now: platform::unix_now().unwrap_or(0),
-            epochs: self.epochs.get(),
-            delivered: self.delivered.get(),
-            wakeups: self.wakeups.get(),
-            scale: self.scale.get(),
-            models: self.models.borrow().clone(),
-            report_busy: self.report_busy.get(),
-            report_result: self.report_result.borrow().clone(),
-            artwork_cache: self.artwork_cache_text(),
-            about: About {
-                renderer: self.renderer_text(),
-                ..self.about.clone()
-            },
-        }
-    }
-
     /// Applies changes published since the last read.
     fn pump(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
@@ -302,6 +286,12 @@ impl State {
                 intents.remove(id);
             }
             *self.last_intent.borrow_mut() = Some(format!("{label}: {text}"));
+            if label == "DATA TRADE"
+                && let Some(ui) = self.ui.upgrade()
+            {
+                ui.global::<crate::DataModel>()
+                    .set_feedback(format!("Trade: {text}").into());
+            }
             if self.setup_pending.get() == Some(*id) {
                 *self.setup_result.borrow_mut() = if matches!(outcome, Outcome::Accepted) {
                     format!("{label}: in progress")
@@ -358,6 +348,9 @@ impl State {
                 &slices.arbitrations,
                 i64::try_from(context.now).unwrap_or(0),
             );
+        }
+        if first || dirty.contains(&SliceId::Data) || dirty.contains(&SliceId::Setup) {
+            data::refresh(ui, &slices, context.now);
         }
         self.refresh_collection(ui, &slices, &context);
         self.refresh_mastery_helper_page(ui, &slices, context.now);
@@ -612,6 +605,8 @@ impl Shell {
         Self::wire_common(ui, state);
         arbitrations::wire(ui, state);
         diagnostics::wire(ui, state);
+        data::wire(ui, state);
+        turnover::wire(ui, state);
         Self::wire_dashboard(ui, state);
         selling::wire(ui, state);
         relics::wire(ui, state);
@@ -798,6 +793,11 @@ impl Shell {
                 if index != Page::Timers.index() as i32 {
                     ui.set_arbitrations_open(false);
                     state.arbitrations_timer.stop();
+                }
+                if index == Page::Data.index() as i32
+                    && state.slices.borrow().setup.mode == AccessMode::Full
+                {
+                    state.runtime.dispatch(runtime::data::DataIntent::Refresh);
                 }
                 if index == Page::Market.index() as i32 {
                     state.market_action(crate::MarketAction::RefreshStatus);

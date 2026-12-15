@@ -94,6 +94,7 @@ component NavEntry inherits Rectangle {
         : route == "foundry" ? "M 4 20 H 20 M 6 20 L 8 11 H 16 L 18 20 M 9 11 V 7 L 12 4 L 15 7 V 11 M 10 15 H 14"
         : route == "rewards" ? "M 12 3 L 14.6 9.2 L 21 9.8 L 16.2 14.1 L 17.6 20.5 L 12 17.2 L 6.4 20.5 L 7.8 14.1 L 3 9.8 L 9.4 9.2 Z"
         : route == "market" ? "M 5 8 H 19 L 18 20 H 6 Z M 9 8 V 6 A 3 3 0 0 1 15 6 V 8"
+        : route == "data" ? "M 4 20 V 13 H 8 V 20 M 10 20 V 8 H 14 V 20 M 16 20 V 4 H 20 V 20 M 3 20 H 21"
         : route == "rivens" ? "M 3 5 H 21 L 12 20 Z M 5.5 16 L 12 5 L 18.5 16 Z"
         : route == "relics" ? RelicGlyph.commands
         : route == "timers" ? "M 12 3 A 9 9 0 1 1 12 21 A 9 9 0 1 1 12 3 Z M 12 7 V 12 L 15.5 14"
@@ -185,6 +186,7 @@ export component NavRail inherits Rectangle {
         : title == "REWARDS" ? "Rewards"
         : title == "SELLING" ? "Selling"
         : title == "MARKET" ? "Market"
+        : title == "DATA" ? "Data"
         : title == "RIVENS" ? "Rivens"
         : title == "RELICS" ? "Relics"
         : title == "TIMERS" ? "Timers"

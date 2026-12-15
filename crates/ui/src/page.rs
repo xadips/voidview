@@ -9,6 +9,7 @@ pub enum Page {
     Foundry,
     Rewards,
     Market,
+    Data,
     Rivens,
     Relics,
     Timers,
@@ -17,12 +18,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Collection,
         Self::Foundry,
         Self::Relics,
         Self::Rewards,
         Self::Market,
+        Self::Data,
         Self::Rivens,
         Self::Timers,
         Self::Setup,
@@ -46,6 +48,7 @@ impl Page {
             Self::Foundry => ("FOUNDRY", "foundry"),
             Self::Rewards => ("REWARDS", "rewards"),
             Self::Market => ("MARKET", "market"),
+            Self::Data => ("DATA", "data"),
             Self::Rivens => ("RIVENS", "rivens"),
             Self::Relics => ("RELICS", "relics"),
             Self::Timers => ("TIMERS", "timers"),
@@ -90,6 +93,7 @@ impl Page {
                 SliceId::Collection,
                 SliceId::Mastery,
             ],
+            Self::Data => &[SliceId::Data, SliceId::Setup],
             Self::Rivens => &[SliceId::Rivens, SliceId::Setup],
             Self::Relics => &[SliceId::Collection, SliceId::Health],
             Self::Timers => &[

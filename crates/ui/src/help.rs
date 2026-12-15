@@ -13,7 +13,7 @@ OPTIONS
                       renderer when wgpu cannot start. An explicit choice is never replaced.
   --fake              Use the runtime's in-memory fake backends and fake session. Nothing is
                       read from disk, the network, the keyring or the game.
-  --page <name>       Open on a page: collection, foundry, rewards, market (selling alias), rivens, relics, timers,
+  --page <name>       Open on a page: collection, foundry, rewards, market (selling alias), data, rivens, relics, timers,
                       settings (setup remains accepted), diagnostics.
   --live-check <name> Add a LIVE CHECK page and write a result file when the window closes (no
                       personal data; notes are saved as typed except for dataset-freshness,

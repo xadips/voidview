@@ -52,6 +52,8 @@ In Full mode, use **Data freshness → Refresh inventory** to see your holdings.
 
 Open **Market → Buy** to search the public catalogue without signing in. Select an item to compare listings or open **Statistics** for prices and trade volume over 48 hours or 90 days. Copy a seller's whisper and paste it into Warframe chat to contact them. Link your account in **Market → My orders** to manage your own listings.
 
+Open **Data** in Full mode to see locally observed balance and relic history and record confirmed trades. Trade partners stay hidden until you choose to show them. Export trades as CSV or all history as JSON to a new local file; hidden partners are omitted. **Top market items** uses public closed-order data and only fetches updates when you request them. Gaps in account history reflect missing observations.
+
 On startup, Voidview checks Digital Extremes’ equipment and recipe data after six hours and relic data once it is more than 24 hours old. New Warframes, weapons and relics in supported categories can appear without an app update. To check after a game patch, use **Data freshness → Refresh item data**. The panel shows the source revision, and the last usable catalogue stays available offline. Relic chances and farming locations come from the [official drop tables](https://www.warframe.com/droptables).
 
 <details>

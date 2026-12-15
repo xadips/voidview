@@ -1,0 +1,182 @@
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { Tokens } from "tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+import { MarketTurnover, TurnoverModel } from "market-turnover.slint";
+
+export struct DataPoint { x: float, y: float, positive: bool, detail: string }
+export struct DataChart { title: string, value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string }
+export struct DataTrade { detail: string, partner: string, key: string, manual: bool }
+export global DataModel {
+    in-out property <bool> full;
+    in-out property <string> status;
+    in-out property <[DataChart]> charts;
+    in-out property <[DataTrade]> trades;
+    in-out property <string> analytics;
+    in-out property <int> range: 30;
+    in-out property <bool> change;
+    in-out property <int> filter;
+    in-out property <bool> oldest;
+    in-out property <int> page;
+    in-out property <string> page-label;
+    in-out property <bool> can-next;
+    in-out property <string> query;
+    in-out property <bool> show-partners;
+    in-out property <string> feedback;
+    callback update();
+    callback refresh();
+    callback remove(string);
+    callback record(int, string, string, string, string, string);
+    callback export-file(string, bool);
+}
+component Chart inherits Rectangle {
+    in property <DataChart> chart;
+    in-out property <bool> expanded;
+    property <int> selected: max(0, root.chart.points.length - 1);
+    changed chart => { root.selected = max(0, root.chart.points.length - 1); }
+    min-height: root.expanded ? 230px : 155px;
+    background: Tokens.raised; border-radius: Tokens.corner-radius;
+    VerticalLayout {
+        padding: 10px; spacing: 5px;
+        HorizontalLayout {
+            Label { text: root.chart.title; font-weight: 700; horizontal-stretch: 1; }
+            Stamp { text: root.expanded ? "−" : "+"; accessible-label: (root.expanded ? "Collapse " : "Expand ") + root.chart.title; clicked => { root.expanded = !root.expanded; } }
+        }
+        HorizontalLayout {
+            Label { text: root.chart.value; font-size: 19px; font-weight: 700; }
+            Label { text: root.chart.change; tint: Tokens.platinum-dim; horizontal-stretch: 1; v-align: center; }
+        }
+        if root.chart.points.length == 0: Label { text: "No observations in this range"; tint: Tokens.platinum-dim; vertical-stretch: 1; v-align: center; }
+        if root.chart.points.length > 0: plot := Rectangle {
+            min-height: 55px; vertical-stretch: 1; background: Tokens.well;
+            for i in 3: Rectangle { y: i * parent.height / 2; width: parent.width; height: 1px; background: Tokens.rule-control; }
+            if !root.chart.bars: Path { width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000; fit: fill; commands: root.chart.path; stroke: Tokens.gold; stroke-width: 2px; }
+            if root.chart.bars: Rectangle { y: root.chart.zero * parent.height; width: parent.width; height: 1px; background: Tokens.platinum-dim; }
+            for point[index] in root.chart.points: Rectangle {
+                x: point.x * parent.width - 3px;
+                y: min(point.y, root.chart.zero) * parent.height; width: 6px; height: max(2px, abs(point.y - root.chart.zero) * parent.height); background: point.positive ? #57ae89 : #cf716d; visible: root.chart.bars;
+            }
+            for point[index] in root.chart.points: Rectangle {
+                x: point.x * parent.width - 3px; y: point.y * parent.height - 3px;
+                width: 6px; height: 6px; border-radius: 3px; background: Tokens.gold; visible: !root.chart.bars;
+            }
+            for point[index] in root.chart.points: Rectangle {
+                property <float> start: index == 0 ? 0 : (root.chart.points[index - 1].x + point.x) / 2;
+                property <float> end: index + 1 == root.chart.points.length ? 1 : (root.chart.points[index + 1].x + point.x) / 2;
+                x: self.start * parent.width; width: (self.end - self.start) * parent.width; height: parent.height;
+                TouchArea { changed has-hover => { if self.has-hover { root.selected = index; } } clicked => { root.selected = index; } }
+            }
+        }
+        if root.chart.points.length > 0: Label { text: root.chart.span + " · " + root.chart.points[root.selected].detail; tint: Tokens.platinum-dim; elide: true; accessible-role: text; accessible-label: self.text; }
+    }
+}
+export component DataPage inherits Rectangle {
+    property <bool> full: DataModel.full;
+    changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.export-path = ""; root.confirm = false; } }
+    property <int> tab;
+    property <int> trade-kind;
+    property <bool> confirm;
+    property <string> item;
+    property <string> quantity: "1";
+    property <string> platinum: "0";
+    property <string> partner;
+    property <string> category;
+    property <string> export-path;
+    VerticalLayout {
+        padding: 8px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 5px;
+            for title[index] in ["Overview", "Trade history", "Top market items"]: Stamp { text: title; background: root.tab == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.tab = index; if index == 2 { TurnoverModel.load(); } } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.tab == 2: MarketTurnover { }
+        if root.tab != 2: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                Label { text: DataModel.status; tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
+                Stamp { text: "Refresh"; enabled: DataModel.full; clicked => { DataModel.refresh(); } }
+            }
+            if root.tab == 0 && DataModel.full: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    for days in [7, 30, 90, 365, 0]: Stamp { text: days == 0 ? "All" : days + "d"; background: DataModel.range == days ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.range = days; DataModel.update(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Stamp { text: DataModel.change ? "Change" : "Balance"; clicked => { DataModel.change = !DataModel.change; DataModel.update(); } }
+                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    for i in 6: Label { text: DataModel.charts[i].title + "  " + DataModel.charts[i].value; tint: Tokens.platinum-dim; horizontal-stretch: 1; elide: true; }
+                }
+                KeyboardScroll {
+                    label: "Account charts";
+                    VerticalLayout {
+                        spacing: 6px; padding-right: 10px;
+                        if root.width >= 1050px: VerticalLayout { spacing: 6px; for row in 4: HorizontalLayout {
+                            spacing: 6px;
+                            Chart { chart: DataModel.charts[row * 2]; horizontal-stretch: 1; }
+                            Chart { chart: DataModel.charts[row * 2 + 1]; horizontal-stretch: 1; }
+                        }
+                        }
+                        if root.width < 1050px: VerticalLayout { spacing: 6px; for row in 8: Chart { chart: DataModel.charts[row]; } }
+                    }
+                }
+            }
+            if root.tab == 1 && DataModel.full: VerticalLayout {
+                spacing: 6px;
+                Label { text: DataModel.analytics; wrap: true; tint: Tokens.platinum-dim; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for name[index] in ["All", "Sales", "Purchases", "Exchanges"]: Stamp { text: name; background: DataModel.filter == index ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.filter = index; DataModel.page = 0; DataModel.update(); } }
+                    Stamp { text: DataModel.oldest ? "Oldest first" : "Newest first"; clicked => { DataModel.oldest = !DataModel.oldest; DataModel.update(); } }
+                    Stamp { text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.update(); } }
+                }
+                LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; edited(value) => { DataModel.page = 0; DataModel.update(); } }
+                KeyboardScroll {
+                    label: "Trade history";
+                    VerticalLayout {
+                        spacing: 4px; padding-right: 10px;
+                        if DataModel.trades.length == 0: Label { text: "No matching trades recorded."; tint: Tokens.platinum-dim; }
+                        for trade in DataModel.trades: trade-row := Rectangle {
+                            property <bool> confirming;
+                            property <string> current-key: trade.key;
+                            changed current-key => { trade-row.confirming = false; }
+                            min-height: 38px; vertical-stretch: 0; background: Tokens.raised;
+                            HorizontalLayout {
+                                padding-left: 8px; padding-right: 8px; spacing: 4px;
+                                Label { text: trade.detail + (trade.partner == "" ? "" : " · " + trade.partner); horizontal-stretch: 1; elide: true; v-align: center; }
+                                if trade.manual: Stamp { text: trade-row.confirming ? "Confirm remove" : "Remove"; clicked => { if trade-row.confirming { DataModel.remove(trade.key); trade-row.confirming = false; } else { trade-row.confirming = true; } } }
+                                if trade.manual && trade-row.confirming: Stamp { text: "Cancel"; clicked => { trade-row.confirming = false; } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Label { text: DataModel.page-label; horizontal-stretch: 1; }
+                    Stamp { text: "‹ Previous"; enabled: DataModel.page > 0; clicked => { DataModel.page -= 1; DataModel.update(); } }
+                    Stamp { text: "Next ›"; enabled: DataModel.can-next; clicked => { DataModel.page += 1; DataModel.update(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for name[index] in ["Sale", "Purchase", "Exchange"]: Stamp { text: name; background: root.trade-kind == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.trade-kind = index; root.confirm = false; } }
+                    LineEdit { text <=> root.item; placeholder-text: "Item"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
+                    LineEdit { text <=> root.quantity; placeholder-text: "Qty"; width: 55px; edited(value) => { root.confirm = false; } }
+                    LineEdit { text <=> root.platinum; placeholder-text: "Plat"; width: 65px; edited(value) => { root.confirm = false; } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    LineEdit { text <=> root.category; placeholder-text: "Category"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
+                    LineEdit { text <=> root.partner; placeholder-text: "Partner (optional)"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
+                    Stamp { text: root.confirm ? "Confirm trade" : "Add trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
+                    if root.confirm: Stamp { text: "Cancel"; clicked => { root.confirm = false; } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    LineEdit { text <=> root.export-path; placeholder-text: "New local path (CSV: trades; JSON: all history)"; horizontal-stretch: 1; }
+                    Stamp { text: "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }
+                    Stamp { text: "Export JSON"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, true); } }
+                }
+                if DataModel.feedback != "": Label { text: DataModel.feedback; wrap: true; tint: Tokens.gold; }
+            }
+        }
+    }
+}

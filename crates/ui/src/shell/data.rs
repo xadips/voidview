@@ -1,0 +1,592 @@
+use super::{About, State, ViewContext};
+use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
+use runtime::Slices;
+use runtime::access::AccessMode;
+use runtime::data::{BalanceSample, DataIntent, DataSlice, Trade, TradeKind};
+use slint::{ComponentHandle, ModelRc, VecModel};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn date(day: u64) -> String {
+    i64::try_from(day.saturating_mul(86400))
+        .ok()
+        .and_then(|seconds| time::OffsetDateTime::from_unix_timestamp(seconds).ok())
+        .map_or_else(
+            || "Unknown date".into(),
+            |d| {
+                format!(
+                    "{:04}-{:02}-{:02} UTC",
+                    d.year(),
+                    u8::from(d.month()),
+                    d.day()
+                )
+            },
+        )
+}
+fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(rows))
+}
+fn field(sample: &BalanceSample, index: usize) -> Option<u64> {
+    match index {
+        0 => sample.platinum,
+        1 => sample.credits,
+        2 => sample.endo,
+        3 => sample.ducats,
+        4 => sample.aya,
+        5 => sample.vitus,
+        _ => None,
+    }
+}
+fn daily(slice: &DataSlice, index: usize) -> BTreeMap<u64, u64> {
+    let mut result = BTreeMap::new();
+    if index < 6 {
+        let mut samples: Vec<_> = slice.balances.iter().collect();
+        samples.sort_by_key(|s| s.at);
+        for sample in samples {
+            if let Some(value) = field(sample, index) {
+                result.insert(sample.at / 86400, value);
+            }
+        }
+    } else {
+        let times: Vec<_> = if index == 6 {
+            slice.relics.clone()
+        } else {
+            slice.trades.iter().map(|t| t.at).collect()
+        };
+        for at in times {
+            *result.entry(at / 86400).or_insert(0_u64) += 1;
+        }
+    }
+    result
+}
+fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64) -> DataChart {
+    let title = [
+        "Platinum",
+        "Credits",
+        "Endo",
+        "Ducats",
+        "Aya",
+        "Vitus",
+        "Relics opened",
+        "Daily trades",
+    ][index];
+    let all = daily(slice, index);
+    let current = if index < 6 {
+        all.last_key_value()
+            .map(|(_, v)| v.to_string())
+            .unwrap_or_else(|| "—".into())
+    } else {
+        all.get(&today).copied().unwrap_or(0).to_string()
+    };
+    let change = if index < 6 {
+        all.get(&today)
+            .and_then(|v| {
+                today
+                    .checked_sub(1)
+                    .and_then(|day| all.get(&day))
+                    .map(|previous| format!("Today {:+}", i128::from(*v) - i128::from(*previous)))
+            })
+            .unwrap_or_else(|| "Today: no comparison".into())
+    } else {
+        format!("Recorded today: {}", all.get(&today).copied().unwrap_or(0))
+    };
+    let cutoff = if range <= 0 {
+        0
+    } else {
+        today.saturating_sub(range as u64 - 1)
+    };
+    let mut previous: Option<(u64, u64)> = None;
+    let mut values = Vec::new();
+    for (&day, &value) in &all {
+        let display = if changes && index < 6 {
+            previous
+                .filter(|(prior, _)| prior.saturating_add(1) == day)
+                .map(|(_, p)| i128::from(value) - i128::from(p))
+        } else {
+            Some(i128::from(value))
+        };
+        previous = Some((day, value));
+        if day >= cutoff
+            && day <= today
+            && let Some(value) = display
+        {
+            values.push((day, value));
+        }
+    }
+    let bars = changes || index >= 6;
+    let low = values
+        .iter()
+        .map(|(_, v)| *v)
+        .min()
+        .unwrap_or(0)
+        .min(if bars { 0 } else { i128::MAX });
+    let high = values
+        .iter()
+        .map(|(_, v)| *v)
+        .max()
+        .unwrap_or(0)
+        .max(if bars { 0 } else { i128::MIN });
+    let first = if range <= 0 {
+        values.first().map_or(today, |v| v.0)
+    } else {
+        cutoff
+    };
+    let last = today;
+    let days: Vec<_> = values.iter().map(|(day, _)| *day).collect();
+    let points: Vec<_> = values
+        .into_iter()
+        .map(|(day, value)| DataPoint {
+            x: if first == last {
+                0.5
+            } else {
+                0.02 + 0.96 * (day - first) as f32 / (last - first) as f32
+            },
+            y: if low == high {
+                0.5
+            } else {
+                0.9 - 0.8 * (value - low) as f32 / (high - low) as f32
+            },
+            positive: value >= 0,
+            detail: format!("{} · {}", date(day), value).into(),
+        })
+        .collect();
+    let path = points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            format!(
+                "{} {} {}",
+                if i == 0 || days[i - 1].saturating_add(1) != days[i] {
+                    "M"
+                } else {
+                    "L"
+                },
+                p.x * 1000.0,
+                p.y * 1000.0
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let zero = if low == high {
+        0.5
+    } else {
+        0.9 - 0.8 * (0 - low) as f32 / (high - low) as f32
+    };
+    DataChart {
+        title: title.into(),
+        value: current.into(),
+        change: change.into(),
+        points: model(points),
+        path: path.into(),
+        bars,
+        zero,
+        span: format!("{} – {}", date(first), date(last)).into(),
+    }
+}
+fn trade_rows(
+    slice: &DataSlice,
+    filter: i32,
+    query: &str,
+    oldest: bool,
+    partners: bool,
+) -> Vec<DataTrade> {
+    let query = query.trim().to_lowercase();
+    let mut trades: Vec<_> = slice
+        .trades
+        .iter()
+        .filter(|t| {
+            (filter == 0
+                || filter
+                    == match t.kind {
+                        TradeKind::Sale => 1,
+                        TradeKind::Purchase => 2,
+                        TradeKind::Exchange => 3,
+                    })
+                && (query.is_empty()
+                    || t.item.to_lowercase().contains(&query)
+                    || t.category.to_lowercase().contains(&query)
+                    || (partners
+                        && t.partner
+                            .as_ref()
+                            .is_some_and(|p| p.to_lowercase().contains(&query))))
+        })
+        .collect();
+    trades.sort_by_key(|t| t.at);
+    if !oldest {
+        trades.reverse();
+    }
+    trades
+        .into_iter()
+        .map(|t| DataTrade {
+            key: serde_json::to_string(t).unwrap_or_default().into(),
+            manual: t.source.eq_ignore_ascii_case("manual"),
+            detail: format!(
+                "{} · {:?} · {} ×{} · {}p · {}",
+                date(t.at / 86400),
+                t.kind,
+                t.item,
+                t.quantity,
+                t.platinum,
+                t.category
+            )
+            .into(),
+            partner: if partners {
+                t.partner.clone().unwrap_or_default().into()
+            } else {
+                "".into()
+            },
+        })
+        .collect()
+}
+fn analytics(slice: &DataSlice, partners: bool) -> String {
+    let mut incoming = 0_u128;
+    let mut outgoing = 0_u128;
+    let mut categories: BTreeMap<&str, i128> = BTreeMap::new();
+    let mut people: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut sales: BTreeMap<&str, (u128, u64)> = BTreeMap::new();
+    let mut purchases: BTreeMap<&str, (u128, u64)> = BTreeMap::new();
+    for t in &slice.trades {
+        let delta = match t.kind {
+            TradeKind::Sale => {
+                incoming += u128::from(t.platinum);
+                let row = sales.entry(&t.item).or_default();
+                row.0 += u128::from(t.platinum);
+                row.1 += u64::from(t.quantity);
+                i128::from(t.platinum)
+            }
+            TradeKind::Purchase => {
+                outgoing += u128::from(t.platinum);
+                let row = purchases.entry(&t.item).or_default();
+                row.0 += u128::from(t.platinum);
+                row.1 += u64::from(t.quantity);
+                -i128::from(t.platinum)
+            }
+            TradeKind::Exchange => 0,
+        };
+        *categories.entry(&t.category).or_default() += delta;
+        if partners && let Some(partner) = t.partner.as_deref() {
+            *people.entry(partner).or_default() += 1;
+        }
+    }
+    let best = |items: BTreeMap<&str, (u128, u64)>| {
+        let mut rows: Vec<_> = items.into_iter().collect();
+        rows.sort_by_key(|(_, (value, _))| std::cmp::Reverse(*value));
+        rows.into_iter()
+            .take(3)
+            .map(|(name, (value, quantity))| format!("{name} ×{quantity} ({value}p)"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut categories: Vec<_> = categories.into_iter().collect();
+    categories.sort_by_key(|(_, value)| std::cmp::Reverse(value.unsigned_abs()));
+    let categories = categories
+        .into_iter()
+        .take(6)
+        .map(|(name, net)| format!("{name} {net:+}p"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut people: Vec<_> = people.into_iter().collect();
+    people.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let people = people
+        .into_iter()
+        .take(5)
+        .map(|(name, count)| format!("{name}: {count}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "{} trades · In {}p · Out {}p · Net {:+}p\nCategory net: {}\nTop sales: {} · Top purchases: {}{}",
+        slice.trades.len(),
+        incoming,
+        outgoing,
+        incoming as i128 - outgoing as i128,
+        if categories.is_empty() {
+            "—"
+        } else {
+            &categories
+        },
+        best(sales),
+        best(purchases),
+        if people.is_empty() {
+            String::new()
+        } else {
+            format!("\nPartners: {people}")
+        }
+    )
+}
+pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
+    let m = ui.global::<DataModel>();
+    let full = slices.setup.mode == AccessMode::Full;
+    m.set_full(full);
+    let empty = DataSlice::default();
+    let slice = if full { &*slices.data } else { &empty };
+    let status = if !full {
+        "Full access is required for private account history.".into()
+    } else if slice.loading {
+        "Loading account history…".into()
+    } else if let Some(error) = &slice.error {
+        format!("Account history: {error}")
+    } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
+        "No account history yet. Balances appear after an inventory read; trades can be added below.".into()
+    } else {
+        "Private account history · dates in UTC · missing observations are not filled in".into()
+    };
+    m.set_status(status.into());
+    m.set_charts(if full {
+        model(
+            (0..8)
+                .map(|i| chart(slice, i, m.get_range(), m.get_change(), now / 86400))
+                .collect(),
+        )
+    } else {
+        ModelRc::default()
+    });
+    let rows = trade_rows(
+        slice,
+        m.get_filter(),
+        m.get_query().as_str(),
+        m.get_oldest(),
+        m.get_show_partners(),
+    );
+    let pages = rows.len().div_ceil(25).max(1);
+    let page = (m.get_page().max(0) as usize).min(pages - 1);
+    m.set_page(page as i32);
+    m.set_page_label(format!("Page {} of {} · {} trades", page + 1, pages, rows.len()).into());
+    m.set_can_next(page + 1 < pages);
+    m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
+    m.set_analytics(analytics(slice, m.get_show_partners()).into());
+    if !full {
+        m.set_feedback("".into());
+        m.set_query("".into());
+        m.set_show_partners(false);
+    }
+}
+fn csv_cell(value: &str) -> String {
+    let value = if value
+        .trim_start_matches(' ')
+        .starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
+    {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(), String> {
+    if path.trim().is_empty() {
+        return Err("Enter a new export file path.".into());
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|e| format!("Could not create export: {e}"))?;
+    let mut slice = slice.clone();
+    if !partners {
+        for trade in &mut slice.trades {
+            trade.partner = None;
+        }
+    }
+    let contents = if json {
+        serde_json::to_string_pretty(&serde_json::json!({"balances": slice.balances, "relics": slice.relics, "trades": slice.trades})).map_err(|e| e.to_string())?
+    } else {
+        let mut csv =
+            String::from("timestamp_utc,kind,item,quantity,platinum,partner,source,category\n");
+        for t in &slice.trades {
+            csv.push_str(&format!(
+                "{},{:?},{},{},{},{},{},{}\n",
+                t.at,
+                t.kind,
+                csv_cell(&t.item),
+                t.quantity,
+                t.platinum,
+                csv_cell(t.partner.as_deref().unwrap_or("")),
+                csv_cell(&t.source),
+                csv_cell(&t.category)
+            ));
+        }
+        csv
+    };
+    file.write_all(contents.as_bytes())
+        .map_err(|e| format!("Could not write export: {e}"))
+}
+pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_update(move || {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            refresh(&ui, &state.slices.borrow(), now());
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_refresh(move || {
+        if let Some(state) = weak.upgrade()
+            && state.slices.borrow().setup.mode == AccessMode::Full
+        {
+            state.runtime.dispatch(DataIntent::Refresh);
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_record(move |kind, item, quantity, platinum, partner, category| { if let Some(state) = weak.upgrade() && let Some(ui) = state.ui.upgrade() && state.slices.borrow().setup.mode == AccessMode::Full {
+        let parsed = quantity.as_str().parse::<u32>().ok().filter(|v| *v > 0).zip(platinum.as_str().parse::<u64>().ok());
+        if item.trim().is_empty() || item.trim().len() > 256 || category.trim().len() > 80 || partner.trim().len() > 80 || [item.as_str(), category.as_str(), partner.as_str()].iter().any(|s| s.chars().any(char::is_control)) || parsed.is_none_or(|(q, p)| q > 1_000_000 || if kind == 2 { p != 0 } else { p == 0 || p > 1_000_000_000 }) { ui.global::<DataModel>().set_feedback("Enter a valid item, quantity (1–1,000,000) and platinum (sales/purchases: 1–1,000,000,000; exchanges: 0). Names must be short and contain no control characters.".into()); return; }
+        let (quantity, platinum) = parsed.unwrap();
+        let id = state.runtime.dispatch(DataIntent::Record(Trade { at: now(), kind: match kind { 1 => TradeKind::Purchase, 2 => TradeKind::Exchange, _ => TradeKind::Sale }, item: item.trim().into(), quantity, platinum, partner: (!partner.trim().is_empty()).then(|| partner.trim().into()), source: "Manual".into(), category: if category.trim().is_empty() { "Other".into() } else { category.trim().into() } }));
+        state.intents.borrow_mut().insert(id, "DATA TRADE");
+        ui.global::<DataModel>().set_feedback("Trade submitted for recording.".into());
+    } });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_remove(move |key| {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+            && state.slices.borrow().setup.mode == AccessMode::Full
+            && let Ok(trade) = serde_json::from_str::<Trade>(key.as_str())
+        {
+            let id = state.runtime.dispatch(DataIntent::RemoveManual(trade));
+            state.intents.borrow_mut().insert(id, "DATA TRADE");
+            ui.global::<DataModel>()
+                .set_feedback("Removal submitted.".into());
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_export_file(move |path, json| {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            let slices = state.slices.borrow();
+            if slices.setup.mode != AccessMode::Full {
+                return;
+            }
+            let message = match export(
+                &slices.data,
+                path.as_str(),
+                json,
+                ui.global::<DataModel>().get_show_partners(),
+            ) {
+                Ok(()) => "Export saved locally.".into(),
+                Err(e) => e,
+            };
+            ui.global::<DataModel>().set_feedback(message.into());
+        }
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+    #[test]
+    fn sparse_daily_balances_and_changes() {
+        let mut s = DataSlice::default();
+        s.balances = vec![
+            BalanceSample {
+                at: 86400,
+                platinum: Some(5),
+                ..Default::default()
+            },
+            BalanceSample {
+                at: 86401,
+                platinum: Some(8),
+                ..Default::default()
+            },
+            BalanceSample {
+                at: 3 * 86400,
+                platinum: Some(3),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            daily(&s, 0).values().copied().collect::<Vec<_>>(),
+            vec![8, 3]
+        );
+        let c = chart(&s, 0, 7, true, 3);
+        assert_eq!(c.points.row_count(), 0); // Missing day is not a daily change.
+    }
+    #[test]
+    fn export_omits_hidden_partners_and_wont_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        let slice = DataSlice {
+            trades: vec![Trade {
+                at: 1,
+                kind: TradeKind::Sale,
+                item: "Item".into(),
+                quantity: 1,
+                platinum: 10,
+                partner: Some("Private".into()),
+                source: "manual".into(),
+                category: "Other".into(),
+            }],
+            ..Default::default()
+        };
+        export(&slice, path.to_str().unwrap(), true, false).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("Private"));
+        assert!(export(&slice, path.to_str().unwrap(), true, true).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+    }
+    #[test]
+    fn csv_quotes_and_trade_privacy() {
+        assert_eq!(csv_cell("a,\"b"), "\"a,\"\"b\"");
+        assert_eq!(csv_cell(" =cmd"), "\"' =cmd\"");
+        let s = DataSlice {
+            trades: vec![Trade {
+                at: 0,
+                kind: TradeKind::Sale,
+                item: "Item".into(),
+                quantity: 1,
+                platinum: 10,
+                partner: Some("Private".into()),
+                source: "Manual".into(),
+                category: "Other".into(),
+            }],
+            ..Default::default()
+        };
+        assert!(
+            trade_rows(&s, 0, "item", false, false)[0]
+                .partner
+                .is_empty()
+        );
+        assert!(trade_rows(&s, 0, "private", false, false).is_empty());
+        assert_eq!(trade_rows(&s, 0, "private", false, true).len(), 1);
+        assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
+    }
+}
+
+impl State {
+    pub(super) fn context(&self) -> ViewContext {
+        ViewContext {
+            now: platform::unix_now().unwrap_or(0),
+            epochs: self.epochs.get(),
+            delivered: self.delivered.get(),
+            wakeups: self.wakeups.get(),
+            scale: self.scale.get(),
+            models: self.models.borrow().clone(),
+            report_busy: self.report_busy.get(),
+            report_result: self.report_result.borrow().clone(),
+            artwork_cache: self.artwork_cache_text(),
+            about: About {
+                renderer: self.renderer_text(),
+                ..self.about.clone()
+            },
+        }
+    }
+}
