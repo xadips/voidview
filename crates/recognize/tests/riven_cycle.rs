@@ -550,6 +550,10 @@ fn requires_models_locked_row_is_read() {
         assert!(text.contains(expected), "{expected} missing from {text:?}");
     }
     assert!(observation.complete);
+    assert!(
+        text.lines().any(|line| line == "+97% Toxin"),
+        "locked trait must have no padlock glyph: {text:?}"
+    );
     let crop = frame.crop(observation.region).unwrap();
     let mut missing = observation.output.clone();
     let index = missing
@@ -562,4 +566,22 @@ fn requires_models_locked_row_is_read() {
         !riven::complete_card(&crop, &missing, 1),
         "a missing locked row cannot be complete"
     );
+}
+
+#[test]
+fn requires_models_two_locked_rows_are_read() {
+    let Some(screen) = read_model_screen("phenmor-two-locked") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
+        panic!("expected current card")
+    };
+    assert!(card.complete);
+    let compact = card.text.replace(' ', "");
+    for row in ["+103.2%Viral", "-138.1%Critical"] {
+        assert!(
+            compact.lines().any(|line| line == row),
+            "{row}: {compact:?}"
+        );
+    }
 }

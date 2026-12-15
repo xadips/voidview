@@ -93,10 +93,14 @@ fn thresholds(slot: usize) -> (u8, u8, u8) {
 
 // Only the selected card has measured locked-trait ink. Side cards remain purple-only until
 // captures establish their locked-trait colors against their dimmed backgrounds.
+pub(super) fn neutral_ink(r: u8, g: u8, b: u8) -> bool {
+    r > 140 && r.abs_diff(g) < 20 && r.abs_diff(b) < 20
+}
+
 fn is_text_ink(slot: usize, r: u8, g: u8, b: u8) -> bool {
     let (red, rg, bg) = thresholds(slot);
     (r > red && r.saturating_sub(g) > rg && b.saturating_sub(g) > bg)
-        || (slot == 1 && r > 140 && r.abs_diff(g) < 20 && r.abs_diff(b) < 20)
+        || (slot == 1 && neutral_ink(r, g, b))
 }
 
 /// The columns, inside `blank` pixels from each side, where the band holds measured text

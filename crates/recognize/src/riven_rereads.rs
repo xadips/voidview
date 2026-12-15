@@ -110,6 +110,127 @@ pub(super) fn blanked_row(
     Some((data, row.width(), row.height(), row.format()))
 }
 
+// Find the measured neutral padlock before a signed value on the selected card. Its shackle,
+// solid body, and keyhole distinguish it from a leading digit; a clear gap separates the sign.
+fn neutral_lock(crop: &ImageView<'_>, line: &crate::OcrLine, slot: usize) -> Option<(u32, u32)> {
+    if slot != 1 || crop.format() == crate::PixelFormat::Gray8 {
+        return None;
+    }
+    let scale = f64::from(crop.width()) / 450.0;
+    let inset = (50.0 * scale).round() as u32;
+    let top = line.bbox.y.saturating_sub(1);
+    let bottom = line
+        .bbox
+        .y
+        .saturating_add(line.bbox.height)
+        .min(crop.height());
+    let bpp = crop.format().bytes_per_pixel();
+    let ink = |x: u32, y: u32| {
+        let row = crop.row(y);
+        let at = x as usize * bpp;
+        let (r, g, b) = (row[at], row[at + 1], row[at + 2]);
+        super::rows::neutral_ink(r, g, b)
+    };
+    let mut columns = inset..crop.width().saturating_sub(inset);
+    let has_ink = |x: u32| (top..bottom).filter(|&y| ink(x, y)).take(2).count() >= 2;
+    let left = columns.find(|&x| has_ink(x))?;
+    let right = columns.find(|&x| !has_ink(x))?;
+    let next = columns.find(|&x| has_ink(x))?;
+    let width = right - left;
+    let gap = next - right;
+    if !(12.0 * scale..=23.0 * scale).contains(&f64::from(width))
+        || !(4.0 * scale..=14.0 * scale).contains(&f64::from(gap))
+    {
+        return None;
+    }
+    let mut rows = (top..bottom).filter(|&y| (left..right).any(|x| ink(x, y)));
+    let first = rows.next()?;
+    let last = rows.next_back().unwrap_or(first);
+    let height = last - first + 1;
+    if !(18.0 * scale..=32.0 * scale).contains(&f64::from(height)) {
+        return None;
+    }
+    // The center column crosses the arch, the body above the keyhole, and the base.
+    let center = left + width / 2;
+    let mut runs = 0;
+    let mut on = false;
+    for y in first..=last {
+        let current = ink(center, y);
+        if current && !on {
+            runs += 1;
+        }
+        on = current;
+    }
+    if runs != 3 {
+        return None;
+    }
+    Some((left, right))
+}
+
+fn retry_neutral_lock(
+    engine: &mut dyn OcrEngine,
+    crop: &ImageView<'_>,
+    line: &mut crate::OcrLine,
+    slot: usize,
+) -> Result<(), OcrError> {
+    let original = row_text(line);
+    let Some(prefix) = original.find(['+', '-']) else {
+        return Ok(());
+    };
+    if !(1..=2).contains(&prefix)
+        || !original[..prefix]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric())
+    {
+        return Ok(());
+    }
+    let Some((_, right)) = neutral_lock(crop, line, slot) else {
+        return Ok(());
+    };
+    let y = line.bbox.y.saturating_sub(1);
+    let height = line
+        .bbox
+        .height
+        .saturating_add(2)
+        .min(crop.height().saturating_sub(y));
+    if height == 0 {
+        return Ok(());
+    }
+    let row = crop.crop(PixelRect {
+        x: right,
+        y,
+        width: crop.width() - right,
+        height,
+    })?;
+    let mut pixels = Vec::new();
+    let bpp = row.format().bytes_per_pixel();
+    for y in 0..row.height() {
+        for pixel in row.row(y).chunks_exact(bpp) {
+            let ink = super::rows::neutral_ink(pixel[0], pixel[1], pixel[2]);
+            pixels.extend_from_slice(if ink { &[255, 255, 255] } else { &[0, 0, 0] });
+        }
+    }
+    let prepared = ImageView::new(
+        row.width(),
+        row.height(),
+        row.width() as usize * 3,
+        crate::PixelFormat::Rgb8,
+        &pixels,
+    )?;
+    let retry = engine.recognize_text(&OcrRequest::text(prepared, Layout::SingleLine))?;
+    // A colored status icon or frame can also be misread as a non-ASCII trailing glyph.
+    // The replacement must preserve all remaining characters, including the signed number.
+    let suffix = usize::from(original.chars().last().is_some_and(|c| !c.is_ascii()));
+    if let [replacement] = retry.lines.as_slice()
+        && replacement.confidence >= 0.90
+        && safe_glyph_replacement(&original, &row_text(replacement), prefix, suffix)
+    {
+        line.words = replacement.words.clone();
+        line.confidence = replacement.confidence;
+    }
+    Ok(())
+}
+
 // Card-frame ornaments at the lower corners are read as glyphs beside short last lines, and a
 // stray glyph survives block OCR. Reread only the affected physical row with the side columns
 // blanked and accept a single high-confidence line that equals the original minus those glyphs.
@@ -143,9 +264,14 @@ pub(super) fn retry_ornaments_and_floor(
         if cancelled() {
             return Ok(());
         }
+        retry_neutral_lock(engine, crop, line, slot)?;
+        if cancelled() {
+            return Ok(());
+        }
         let Some((y, height)) = row_rect(line) else {
             continue;
         };
+        let original = row_text(line);
         let (prefix, suffix) = (stray_prefix(&original), stray_suffix(&original));
         if prefix + suffix > 0 {
             let full = crop.crop(PixelRect {
@@ -255,6 +381,43 @@ pub(super) fn merge_descender_slivers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neutral_blob_before_sign_is_not_a_padlock() {
+        let mut pixels = vec![0; 450 * 50 * 3];
+        for y in 10..34 {
+            for x in (100..117).chain(125..140) {
+                let at = (y * 450 + x) * 3;
+                pixels[at..at + 3].fill(180);
+            }
+        }
+        let crop = ImageView::new(450, 50, 450 * 3, crate::PixelFormat::Rgb8, &pixels).unwrap();
+        let bbox = PixelRect {
+            x: 0,
+            y: 8,
+            width: 450,
+            height: 30,
+        };
+        let line = crate::OcrLine {
+            words: vec![],
+            bbox,
+            confidence: 1.0,
+        };
+        assert_eq!(neutral_lock(&crop, &line, 1), None);
+        assert_eq!(neutral_lock(&crop, &line, 0), None);
+        assert!(!safe_glyph_replacement(
+            "16+103.2%Viral",
+            "+103.3%Viral",
+            2,
+            0
+        ));
+        assert!(!safe_glyph_replacement(
+            "16+103.2%Viral",
+            "+103.2%Heat",
+            2,
+            0
+        ));
+    }
 
     #[test]
     fn ornament_glyph_rereads_only_remove_the_detected_glyphs() {
