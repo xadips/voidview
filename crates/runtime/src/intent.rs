@@ -4,6 +4,7 @@ use thiserror::Error;
 
 use crate::access::AccessIntent;
 use crate::collection::CollectionIntent;
+use crate::data::DataIntent;
 use crate::market::MarketIntent;
 use crate::model::BackendError;
 use crate::rivens::RivensIntent;
@@ -29,6 +30,7 @@ pub enum Intent {
     Collection(CollectionIntent),
     Market(MarketIntent),
     Selling(SellingIntent),
+    Data(DataIntent),
     Worldstate(WorldstateIntent),
     Rivens(RivensIntent),
     Overlay(OverlayIntent),
@@ -51,6 +53,7 @@ intent_from! {
     AccessIntent => Access,
     CollectionIntent => Collection,
     SellingIntent => Selling,
+    DataIntent => Data,
     MarketIntent => Market,
     WorldstateIntent => Worldstate,
     RivensIntent => Rivens,

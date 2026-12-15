@@ -47,8 +47,8 @@ pub use collection_prices::{
 };
 pub use crafting::{CraftCatalog, CraftIngredient, CraftRecipe};
 pub use inventory::{
-    INVENTORY_ENDPOINT, InventoryJsonDecoder, MAX_INVENTORY_RESPONSE_BYTES, MasteryFacts,
-    RivenHoldings, RivenRow, mastery_rank,
+    INVENTORY_ENDPOINT, InventoryBalances, InventoryJsonDecoder, MAX_INVENTORY_RESPONSE_BYTES,
+    MasteryFacts, RivenHoldings, RivenRow, mastery_rank,
 };
 #[cfg(all(feature = "live", target_os = "linux"))]
 pub use linux_proc::LinuxProc;

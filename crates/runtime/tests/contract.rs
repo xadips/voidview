@@ -1106,3 +1106,49 @@ fn portal_generation_not_status_text_invalidates_scans_and_refreshes_when_idle()
     });
     runtime.shutdown();
 }
+
+#[test]
+fn private_data_is_withdrawn_on_downgrade_and_restored_on_promotion() {
+    struct History;
+    impl InventoryBackend for History {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+            Ok(runtime::data::DataSlice {
+                balances: vec![runtime::data::BalanceSample {
+                    at: 1_700_000_000,
+                    credits: Some(5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let runtime = Runtime::start(Backends {
+        inventory: Arc::new(History),
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    let refresh = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert_eq!(probe.finish(refresh), Outcome::Done);
+    assert_eq!(runtime.snapshot().slices.data.balances.len(), 1);
+    let down = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
+    assert_eq!(probe.finish(down), Outcome::Done);
+    assert!(runtime.snapshot().slices.data.balances.is_empty());
+    let denied = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert!(matches!(
+        probe.finish(denied),
+        Outcome::Failed(IntentError::Denied(_))
+    ));
+    let up = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Full));
+    assert_eq!(probe.finish(up), Outcome::Done);
+    wait_until("private data restored", || {
+        runtime.snapshot().slices.data.balances.len() == 1
+    });
+}

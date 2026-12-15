@@ -1,0 +1,339 @@
+//! Private account history exposed to the Data view.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default)]
+pub struct DataSlice {
+    pub balances: Vec<BalanceSample>,
+    pub relics: Vec<u64>,
+    pub trades: Vec<Trade>,
+    pub loading: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BalanceSample {
+    pub at: u64,
+    pub platinum: Option<u64>,
+    pub credits: Option<u64>,
+    pub endo: Option<u64>,
+    pub ducats: Option<u64>,
+    pub aya: Option<u64>,
+    pub vitus: Option<u64>,
+    pub trades_remaining: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum TradeKind {
+    Sale,
+    Purchase,
+    Exchange,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Trade {
+    pub at: u64,
+    pub kind: TradeKind,
+    pub item: String,
+    pub quantity: u32,
+    pub platinum: u64,
+    pub partner: Option<String>,
+    pub source: String,
+    pub category: String,
+}
+
+#[derive(Clone, Debug)]
+pub enum DataIntent {
+    Refresh,
+    Record(Trade),
+    RemoveManual(Trade),
+}
+
+impl std::fmt::Debug for Trade {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Trade(<redacted>)")
+    }
+}
+
+impl std::fmt::Debug for DataSlice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DataSlice")
+            .field("balances", &self.balances.len())
+            .field("relics", &self.relics.len())
+            .field("trades", &self.trades.len())
+            .field("loading", &self.loading)
+            .field("error", &self.error)
+            .finish()
+    }
+}
+
+use crate::collection::InventoryBackend;
+use crate::{BackendError, Capability, Ctx, IntentError, IntentId, Outcome, SliceUpdate};
+use std::sync::Arc;
+
+#[derive(Default)]
+pub(crate) struct DataState {
+    generation: u64,
+    slice: DataSlice,
+}
+
+#[derive(Debug)]
+pub enum Event {
+    Loaded(u64, Option<IntentId>, Result<DataSlice, BackendError>),
+    Written(Option<IntentId>, Result<bool, BackendError>),
+}
+
+fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
+    ctx.publish(SliceUpdate::Data(Arc::new(state.slice.clone())));
+}
+
+pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
+    state.generation = state.generation.wrapping_add(1);
+    state.slice = DataSlice::default();
+    publish(state, ctx);
+}
+
+pub(crate) fn refresh(
+    state: &mut DataState,
+    backend: Arc<dyn InventoryBackend>,
+    id: Option<IntentId>,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    state.slice.loading = true;
+    publish(state, ctx);
+    match ctx.spawn(
+        "data-load",
+        Capability::ProcessMemory,
+        id,
+        crate::Event::Data(Event::Loaded(
+            generation,
+            id,
+            Err(BackendError::Refused("history worker failed")),
+        )),
+        move |_| crate::Event::Data(Event::Loaded(generation, id, backend.load_data())),
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => {
+            state.slice.loading = false;
+            publish(state, ctx);
+            Outcome::Failed(error)
+        }
+    }
+}
+
+fn valid_trade(trade: &Trade) -> bool {
+    fn text(s: &str, max: usize) -> bool {
+        !s.trim().is_empty() && s.len() <= max && !s.chars().any(char::is_control)
+    }
+    (946_684_800..=20_000_000_000).contains(&trade.at)
+        && (1..=1_000_000).contains(&trade.quantity)
+        && trade.platinum <= 1_000_000_000
+        && match trade.kind {
+            TradeKind::Exchange => trade.platinum == 0,
+            TradeKind::Sale | TradeKind::Purchase => trade.platinum > 0,
+        }
+        && text(&trade.item, 256)
+        && text(&trade.category, 80)
+        && text(&trade.source, 80)
+        && trade.partner.as_ref().is_none_or(|s| text(s, 80))
+}
+
+pub(crate) fn handle(
+    state: &mut DataState,
+    backend: Arc<dyn InventoryBackend>,
+    id: IntentId,
+    intent: DataIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if !ctx.policy().acquire_inventory {
+        return Outcome::Failed(IntentError::Denied("account history requires Full access"));
+    }
+    match intent {
+        DataIntent::Refresh => refresh(state, backend, Some(id), ctx),
+        DataIntent::Record(mut trade) => {
+            trade.item = trade.item.trim().to_owned();
+            trade.category = trade.category.trim().to_owned();
+            trade.partner = trade
+                .partner
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            trade.source = "manual".into();
+            if !valid_trade(&trade) {
+                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                    "invalid trade details",
+                )));
+            }
+            let Ok(key) = serde_json::to_string(&trade).map(|s| format!("manual:{s}")) else {
+                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                    "invalid trade details",
+                )));
+            };
+            record_trade(backend, key, trade, Some(id), ctx)
+        }
+        DataIntent::RemoveManual(trade) => {
+            if trade.source != "manual" || !valid_trade(&trade) {
+                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                    "only manual trades can be removed",
+                )));
+            }
+            write(backend, Some(id), ctx, move |backend| {
+                backend.remove_manual_trade(trade)
+            })
+        }
+    }
+}
+
+fn write(
+    backend: Arc<dyn InventoryBackend>,
+    id: Option<IntentId>,
+    ctx: &mut Ctx<'_>,
+    job: impl FnOnce(&dyn InventoryBackend) -> Result<bool, BackendError> + Send + 'static,
+) -> Outcome {
+    match ctx.spawn(
+        "data-write",
+        Capability::ProcessMemory,
+        id,
+        crate::Event::Data(Event::Written(
+            id,
+            Err(BackendError::Refused("history worker failed")),
+        )),
+        move |_| crate::Event::Data(Event::Written(id, job(&*backend))),
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => Outcome::Failed(error),
+    }
+}
+
+/// Record a normalized trade once for a stable, private event key.
+pub(crate) fn record_trade(
+    backend: Arc<dyn InventoryBackend>,
+    key: String,
+    trade: Trade,
+    id: Option<IntentId>,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if !ctx.policy().acquire_inventory || !valid_trade(&trade) || key.is_empty() || key.len() > 4096
+    {
+        return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+            "invalid trade details",
+        )));
+    }
+    write(backend, id, ctx, move |backend| {
+        backend.record_data_trade(key, trade)
+    })
+}
+
+/// Record a locally confirmed relic opening once for a stable event key.
+pub(crate) fn record_relic(
+    backend: Arc<dyn InventoryBackend>,
+    key: String,
+    at: u64,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if !ctx.policy().acquire_inventory
+        || !(946_684_800..=20_000_000_000).contains(&at)
+        || key.is_empty()
+        || key.len() > 4096
+    {
+        return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+            "invalid opening",
+        )));
+    }
+    write(backend, None, ctx, move |backend| {
+        backend.record_data_relic(key, at)
+    })
+}
+
+pub(crate) fn on_event(
+    state: &mut DataState,
+    backend: Arc<dyn InventoryBackend>,
+    event: Event,
+    ctx: &mut Ctx<'_>,
+) {
+    match event {
+        Event::Loaded(generation, id, result) => {
+            if generation == state.generation && ctx.policy().acquire_inventory {
+                match &result {
+                    Ok(slice) => state.slice = slice.clone(),
+                    Err(error) => {
+                        state.slice.loading = false;
+                        state.slice.error = Some(error.to_string());
+                    }
+                }
+                publish(state, ctx);
+            }
+            if let Some(id) = id {
+                ctx.complete(
+                    id,
+                    result.map_or_else(|e| Outcome::Failed(e.into()), |_| Outcome::Done),
+                );
+            }
+        }
+        Event::Written(id, result) => match result {
+            Ok(true) if ctx.policy().acquire_inventory => {
+                let outcome = refresh(state, backend, id, ctx);
+                if let (Some(id), Outcome::Failed(error)) = (id, outcome) {
+                    ctx.complete(id, Outcome::Failed(error));
+                }
+            }
+            Ok(false) => {
+                if let Some(id) = id {
+                    ctx.complete(
+                        id,
+                        Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                            "duplicate or missing entry",
+                        ))),
+                    );
+                }
+            }
+            Err(error) => {
+                if let Some(id) = id {
+                    ctx.complete(id, Outcome::Failed(error.into()));
+                }
+            }
+            Ok(true) => {}
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_trade_validation_and_debug_are_private() {
+        let mut trade = Trade {
+            at: 1_700_000_000,
+            kind: TradeKind::Sale,
+            item: "Example".into(),
+            quantity: 1,
+            platinum: 10,
+            partner: Some("private-name".into()),
+            source: "manual".into(),
+            category: "Item".into(),
+        };
+        assert!(valid_trade(&trade));
+        assert!(!format!("{trade:?}").contains("private-name"));
+        assert!(
+            !format!(
+                "{:?}",
+                DataSlice {
+                    trades: vec![trade.clone()],
+                    ..Default::default()
+                }
+            )
+            .contains("private-name")
+        );
+        trade.platinum = 0;
+        assert!(!valid_trade(&trade));
+        trade.kind = TradeKind::Exchange;
+        assert!(valid_trade(&trade));
+        trade.platinum = 1;
+        assert!(!valid_trade(&trade));
+        trade.kind = TradeKind::Sale;
+        trade.quantity = 1_000_001;
+        assert!(!valid_trade(&trade));
+    }
+}

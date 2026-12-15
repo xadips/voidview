@@ -6,10 +6,23 @@ use warframe_domain::Category;
 
 use crate::{InventoryWeaponPartSection, InventoryWeaponSection};
 
+/// Nullable balances directly observed in an inventory response.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InventoryBalances {
+    pub platinum: Option<u64>,
+    pub credits: Option<u64>,
+    pub endo: Option<u64>,
+    pub ducats: Option<u64>,
+    pub aya: Option<u64>,
+    pub vitus: Option<u64>,
+    pub trades_remaining: Option<u64>,
+}
+
 /// What the inventory says that the snapshot does not keep: affinity, foundry builds, and
 /// installed Incarnon adapters. A normalized local snapshot preserves this evidence across runs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MasteryFacts {
+    pub(super) balances: InventoryBalances,
     pub(super) progress: Arc<MasteryProgress>,
     pub(super) pending: BTreeMap<String, u32>,
     pub(super) coverage: ChecklistCoverage,
@@ -71,6 +84,7 @@ pub(super) struct RankCap {
 impl MasteryFacts {
     pub fn from_parts(xp: BTreeMap<String, u64>, pending: BTreeMap<String, u32>) -> Self {
         Self {
+            balances: InventoryBalances::default(),
             progress: Arc::new(MasteryProgress {
                 xp,
                 rank_caps: BTreeMap::new(),
@@ -85,6 +99,10 @@ impl MasteryFacts {
             modular_companion: None,
             modular_kdrive: None,
         }
+    }
+
+    pub fn balances(&self) -> &InventoryBalances {
+        &self.balances
     }
 
     /// Whether an owned copy was observed with an Incarnon Genesis installed.
@@ -468,6 +486,14 @@ pub(super) struct RawXpEntry {
 #[serde(rename_all = "PascalCase")]
 pub(super) struct RawInventory {
     pub(super) last_inventory_sync: serde_json::Value,
+    #[serde(default)]
+    pub(super) premium_credits: serde_json::Value,
+    #[serde(default)]
+    pub(super) regular_credits: serde_json::Value,
+    #[serde(default)]
+    pub(super) fusion_points: serde_json::Value,
+    #[serde(default)]
+    pub(super) trades_remaining: serde_json::Value,
     #[serde(default, deserialize_with = "observed_rows")]
     pub(super) suits: ObservedRows,
     #[serde(default, deserialize_with = "observed_rows")]

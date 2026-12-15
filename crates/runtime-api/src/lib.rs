@@ -293,6 +293,22 @@ pub enum RelicPickerEvent {
     Closed,
 }
 
+/// A confirmed game trade. Debug output deliberately omits account and item data.
+#[derive(Clone, PartialEq)]
+pub struct CompletedTrade {
+    pub at: u64,
+    pub uptime_ms: u64,
+    pub partner: String,
+    pub offered: Vec<(String, u32)>,
+    pub received: Vec<(String, u32)>,
+}
+
+impl std::fmt::Debug for CompletedTrade {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CompletedTrade(<redacted>)")
+    }
+}
+
 /// What the monitor thread reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Observation {
@@ -303,6 +319,8 @@ pub enum Observation {
     GameReplaced,
     /// The game logged a complete inventory sync; in Full mode the inventory is read again.
     InventorySynced,
+    /// A trade confirmed by the game.
+    TradeCompleted(CompletedTrade),
     /// The log monitor's own state. The core writes `health.log_monitor` and nothing else, and a
     /// report without a `last_success` keeps the one already there.
     LogMonitor(BackendHealth),

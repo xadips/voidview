@@ -1,3 +1,4 @@
+mod balances;
 mod decode;
 mod gear_copy;
 mod model;
@@ -7,7 +8,7 @@ mod snapshot;
 mod transport;
 
 pub use decode::InventoryJsonDecoder;
-pub use model::{MasteryFacts, RivenHoldings, RivenRow, mastery_rank};
+pub use model::{InventoryBalances, MasteryFacts, RivenHoldings, RivenRow, mastery_rank};
 #[cfg(feature = "live")]
 pub use transport::InventoryHttpTransport;
 pub use transport::{INVENTORY_ENDPOINT, MAX_INVENTORY_RESPONSE_BYTES};

@@ -45,6 +45,9 @@ impl Core {
             }
             access::apply_policy_health(health, policy);
         });
+        if !policy.acquire_inventory {
+            crate::data::withdraw(&mut self.data, &mut ctx);
+        }
         collection::on_policy(&mut self.collection, &backend, policy, &mut ctx);
         reward_session::on_policy(&mut self.reward_session, policy, &mut ctx);
         if !policy.capture_screen {
@@ -66,6 +69,10 @@ impl Core {
         let policy = self.access.policy();
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
+        if policy.acquire_inventory {
+            let _ =
+                crate::data::refresh(&mut self.data, backends.inventory.clone(), None, &mut ctx);
+        }
         access::on_policy(
             &mut self.access,
             &backends.monitor,

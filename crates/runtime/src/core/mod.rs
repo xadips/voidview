@@ -61,6 +61,7 @@ pub struct Backends {
 pub enum Event {
     Access(access::Event),
     Collection(collection::Event),
+    Data(crate::data::Event),
     KioskPoller(kiosk_poller::Event),
     Market(market::Event),
     Overlay {
@@ -230,6 +231,7 @@ struct Core {
     portal_generation: Option<u64>,
     access: AccessState,
     collection: CollectionState,
+    data: crate::data::DataState,
     market: MarketState,
     worldstate: WorldstateState,
     rivens: RivensState,
@@ -316,6 +318,7 @@ impl Core {
             portal_generation: None,
             access,
             collection,
+            data: crate::data::DataState::default(),
             market: MarketState::default(),
             worldstate: WorldstateState::default(),
             rivens: RivensState::default(),
@@ -392,6 +395,7 @@ impl Core {
             SliceUpdate::Arbitrations(Arc::default()),
             SliceUpdate::Rivens(self.rivens.initial_slice()),
             SliceUpdate::Selling(self.selling.initial_slice()),
+            SliceUpdate::Data(Arc::default()),
             SliceUpdate::RelicPicker(Arc::default()),
         ]);
     }

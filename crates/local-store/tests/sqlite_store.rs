@@ -494,3 +494,45 @@ fn saved_rivens_are_atomic_ordered_and_keep_complete_over_partial() {
         Some(b"complete".as_slice())
     );
 }
+
+#[test]
+fn private_history_is_bounded_deduplicated_and_ordered_with_accepted_snapshots() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("history.sqlite3");
+    let inventory = snapshot(vec![entry("lex", "Lex", Category::Weapon, 4, false)]);
+    let meta = SnapshotMeta::fake("build").unwrap();
+    {
+        let mut store = SqliteStore::open(&path).unwrap();
+        assert!(store.load_balance_history().unwrap().is_empty());
+        store
+            .replace_collection_with_history_ordered(&inventory, &meta, None, 2, Some(b"new"))
+            .unwrap();
+        store
+            .replace_collection_with_history_ordered(&inventory, &meta, None, 1, Some(b"stale"))
+            .unwrap();
+        assert!(
+            store
+                .insert_data_event("trade", "manual:one", b"trade")
+                .unwrap()
+        );
+        assert!(
+            !store
+                .insert_data_event("trade", "manual:one", b"trade")
+                .unwrap()
+        );
+        assert!(
+            store
+                .insert_data_event("trade", "confirmed:one", b"confirmed")
+                .unwrap()
+        );
+        assert!(!store.remove_manual_trade(b"confirmed").unwrap());
+    }
+    let mut store = SqliteStore::open(&path).unwrap();
+    assert_eq!(store.load_balance_history().unwrap(), vec![b"new".to_vec()]);
+    assert_eq!(store.load_data_events("trade").unwrap().len(), 2);
+    assert!(store.remove_manual_trade(b"trade").unwrap());
+    assert_eq!(
+        store.load_data_events("trade").unwrap(),
+        vec![b"confirmed".to_vec()]
+    );
+}

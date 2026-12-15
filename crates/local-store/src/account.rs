@@ -98,6 +98,7 @@ impl SqliteStore {
             meta,
             (facts, None, None),
             Some(revision),
+            None,
             || Ok(()),
         )
     }
@@ -128,8 +129,119 @@ impl SqliteStore {
             meta,
             (base, extended, extra),
             Some(revision),
+            None,
             || Ok(()),
         )
+    }
+
+    /// Atomically record a bounded normalized balance sample only when this snapshot wins.
+    pub fn replace_collection_with_history_ordered(
+        &mut self,
+        snapshot: &InventorySnapshot,
+        meta: &SnapshotMeta,
+        facts: Option<SavedFactsInput<'_>>,
+        revision: u64,
+        sample: Option<&[u8]>,
+    ) -> Result<(), StoreError> {
+        if sample.is_some_and(|body| body.len() > 4096) {
+            return Err(StoreError::Schema("balance sample too large".into()));
+        }
+        if facts.is_some_and(|(base, extended, extra)| {
+            base.len() > 16 * 1024 * 1024
+                || extended.is_some_and(|v| v.len() > 16 * 1024 * 1024)
+                || extra.is_some_and(|v| v.len() > 16 * 1024 * 1024)
+        }) {
+            return Err(StoreError::Schema("account snapshot too large".into()));
+        }
+        let revision =
+            i64::try_from(revision).map_err(|_| StoreError::IntegerOutOfRange(i64::MAX))?;
+        let (base, extended, extra) = facts
+            .map_or((None, None, None), |(base, extended, extra)| {
+                (Some(base), extended, extra)
+            });
+        self.replace_collection_ordered_with_hook(
+            snapshot,
+            meta,
+            (base, extended, extra),
+            Some(revision),
+            sample,
+            || Ok(()),
+        )
+    }
+
+    /// Read bounded normalized samples; old databases need no migration.
+    pub fn load_balance_history(&self) -> Result<Vec<Vec<u8>>, StoreError> {
+        let exists: bool = self.connection.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='data_balances')", [], |row| row.get(0))?;
+        if !exists {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.connection.prepare("SELECT body FROM data_balances WHERE length(body)<=4096 ORDER BY revision DESC LIMIT 10000")?;
+        let mut rows = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<Vec<Vec<u8>>, _>>()?;
+        rows.reverse();
+        Ok(rows)
+    }
+
+    /// Read bounded private event bodies, ordered by insertion.
+    pub fn load_data_events(&self, kind: &str) -> Result<Vec<Vec<u8>>, StoreError> {
+        let exists: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='data_events')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.connection.prepare("SELECT body FROM data_events WHERE kind=?1 AND length(body)<=4096 ORDER BY id DESC LIMIT 10000")?;
+        let mut rows = stmt
+            .query_map([kind], |row| row.get(0))?
+            .collect::<Result<Vec<Vec<u8>>, _>>()?;
+        rows.reverse();
+        Ok(rows)
+    }
+
+    /// Add an event once per stable key, keeping storage bounded.
+    pub fn insert_data_event(
+        &mut self,
+        kind: &str,
+        key: &str,
+        body: &[u8],
+    ) -> Result<bool, StoreError> {
+        if !matches!(kind, "trade" | "relic")
+            || key.is_empty()
+            || key.len() > 4096
+            || body.len() > 4096
+        {
+            return Err(StoreError::Schema("invalid history event".into()));
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        transaction.execute_batch("CREATE TABLE IF NOT EXISTS data_events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, event_key TEXT NOT NULL, body BLOB NOT NULL, UNIQUE(kind,event_key))")?;
+        let inserted = transaction.execute(
+            "INSERT OR IGNORE INTO data_events(kind,event_key,body) VALUES (?1,?2,?3)",
+            params![kind, key, body],
+        )? != 0;
+        transaction.execute("DELETE FROM data_events WHERE kind=?1 AND id NOT IN (SELECT id FROM data_events WHERE kind=?1 ORDER BY id DESC LIMIT 10000)", [kind])?;
+        transaction.commit()?;
+        Ok(inserted)
+    }
+
+    /// Remove an exact manual entry; automatic evidence is not editable here.
+    pub fn remove_manual_trade(&mut self, body: &[u8]) -> Result<bool, StoreError> {
+        let exists: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='data_events')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(false);
+        }
+        Ok(self.connection.execute(
+            "DELETE FROM data_events WHERE kind='trade' AND event_key LIKE 'manual:%' AND body=?1",
+            [body],
+        )? != 0)
     }
 
     /// Load extended facts only when they belong to the latest collection audit.
@@ -219,6 +331,7 @@ impl SqliteStore {
             meta,
             (facts, None, None),
             None,
+            None,
             after_delete,
         )
     }
@@ -229,6 +342,7 @@ impl SqliteStore {
         meta: &SnapshotMeta,
         (facts, extended, extra): FactsInput<'_>,
         revision: Option<i64>,
+        sample: Option<&[u8]>,
         after_delete: F,
     ) -> Result<(), StoreError>
     where
@@ -251,6 +365,14 @@ impl SqliteStore {
                 return Ok(());
             }
             transaction.execute("INSERT INTO collection_order (id, revision) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision", [revision])?;
+        }
+        if let (Some(revision), Some(body)) = (revision, sample) {
+            transaction.execute_batch("CREATE TABLE IF NOT EXISTS data_balances (revision INTEGER PRIMARY KEY, body BLOB NOT NULL)")?;
+            transaction.execute(
+                "INSERT INTO data_balances (revision,body) VALUES (?1,?2)",
+                params![revision, body],
+            )?;
+            transaction.execute("DELETE FROM data_balances WHERE revision NOT IN (SELECT revision FROM data_balances ORDER BY revision DESC LIMIT 10000)", [])?;
         }
         transaction.execute("DELETE FROM inventory", [])?;
         after_delete()?;

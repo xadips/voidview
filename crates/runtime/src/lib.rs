@@ -10,6 +10,7 @@ pub mod arbitrations;
 pub mod collection;
 mod core;
 pub mod crafting;
+pub mod data;
 pub mod fake;
 mod hub;
 mod intent;

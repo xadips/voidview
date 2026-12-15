@@ -109,13 +109,13 @@ impl InventoryJsonDecoder<'_> {
         response: &[u8],
     ) -> Result<(InventorySnapshot, MasteryFacts, RivenHoldings), AcquisitionError> {
         let mut raw = parse_inventory(response)?;
+        let balances = super::balances::inventory_balances(&raw);
         let mut coverage = checklist_coverage(&raw);
         let foundry = foundry_evidence(&raw);
         let zaw = super::modular::zaw_evidence(&raw);
         let (kitgun, amp) = super::modular::evidence(&raw);
         let (modular_companion, modular_kdrive) = super::modular::equipment_evidence(&raw);
         let incarnon_installed = incarnon_installed(&raw);
-        // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = riven_holdings(&raw.upgrades, &raw.raw_upgrades);
         let rank_caps = super::rank_caps::rank_caps(&raw, self.catalog, &coverage);
@@ -204,9 +204,7 @@ impl InventoryJsonDecoder<'_> {
                 })
             })
             .collect::<Vec<_>>();
-        // Every section being optional is what lets a young account read at all, but it also means
-        // a response whose shape we stopped understanding would decode quietly to nothing. No
-        // logged-in account owns nothing, so an empty snapshot is a failed read, not a poor one.
+        // Optional sections can mask an incompatible response; reject an empty snapshot.
         if domain_entries.is_empty() {
             trace_decode(&format!("[decode] rejected empty: {}", report.summary()));
             return Err(AcquisitionError::SnapshotInvalid);
@@ -219,6 +217,7 @@ impl InventoryJsonDecoder<'_> {
         Ok((
             snapshot,
             MasteryFacts {
+                balances,
                 progress: MasteryProgress {
                     xp: affinity,
                     rank_caps,

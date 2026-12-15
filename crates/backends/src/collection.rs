@@ -30,6 +30,7 @@ use runtime::rivens::RivenData;
 use runtime::{BackendError, BackendIssue};
 use runtime::{StoreCallError, StoreThread};
 
+mod data;
 mod public_catalog_load;
 mod public_read;
 mod saved_facts;
@@ -778,6 +779,23 @@ impl InventoryBackend for LiveInventory {
             .map_err(store_call_error)?
             .map_err(|_| BackendError::Store("saved Rivens could not be written".into()))
     }
+    fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+        data::load_data(self)
+    }
+    fn record_data_trade(
+        &self,
+        key: String,
+        trade: runtime::data::Trade,
+    ) -> Result<bool, BackendError> {
+        data::record_data_trade(self, key, trade)
+    }
+    fn record_data_relic(&self, key: String, at: u64) -> Result<bool, BackendError> {
+        data::record_data_relic(self, key, at)
+    }
+    fn remove_manual_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
+        data::remove_manual_trade(self, trade)
+    }
+
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         let (collection, meta, saved_audit_id) = self
             .store
@@ -816,26 +834,7 @@ impl InventoryBackend for LiveInventory {
         facts: Option<warframe_acquisition::MasteryFacts>,
         revision: u64,
     ) -> Result<bool, BackendError> {
-        let facts = facts
-            .filter(|_| self.account_storage_is_private())
-            .and_then(saved_facts::encode);
-        let account_saved = facts.is_some();
-        self.store
-            .call(move |store| {
-                store.replace_collection_with_extra_facts_ordered(
-                    &snapshot,
-                    &meta,
-                    facts.as_ref().map(|(base, extended, extra)| {
-                        (base.as_slice(), extended.as_deref(), extra.as_deref())
-                    }),
-                    revision,
-                )
-            })
-            .map_err(store_call_error)?
-            .map_err(|error| {
-                BackendError::Store(BackendIssue::with_source(STORE_UNWRITABLE, error))
-            })?;
-        Ok(account_saved)
+        data::save_accepted_inventory(self, snapshot, meta, facts, revision)
     }
 
     fn acquire_inventory_tracked(
@@ -1371,7 +1370,13 @@ mod tests {
         assert_eq!(saved.meta.as_ref(), read.meta.as_ref());
         let (audit_id, saved_facts) = backend.load_saved_facts().unwrap().unwrap();
         assert_eq!(Some(audit_id), saved.saved_audit_id);
-        assert_eq!(Some(saved_facts), read.facts);
+        let observed = read.facts.as_ref().unwrap();
+        assert_eq!(saved_facts.encode_snapshot(), observed.encode_snapshot());
+        assert_eq!(
+            saved_facts.encode_modular_equipment(),
+            observed.encode_modular_equipment()
+        );
+        assert_eq!(backend.load_data().unwrap().balances.len(), 1);
     }
 
     #[test]
@@ -1394,6 +1399,34 @@ mod tests {
         let items = LiveItemData::offline(dir.path().join("catalog"), dir.path().join("prices"));
         let backend = LiveInventory::with_store(store, items).unwrap();
         assert_eq!(backend.load_saved_facts().unwrap().unwrap().1, facts);
+    }
+
+    #[test]
+    fn legacy_snapshot_seeds_only_observed_resource_balances() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqliteStore::in_memory().unwrap();
+        let (snapshot, _) = warframe_acquisition::InventoryJsonDecoder::default().decode_with_facts(br#"{"LastInventorySync":{},"MiscItems":[{"ItemType":"/Lotus/Types/Items/MiscItems/PrimeBucks","ItemCount":12}]}"#).unwrap();
+        let meta = SnapshotMeta::fake("build").unwrap();
+        store.replace_collection(&snapshot, &meta).unwrap();
+        let backend = LiveInventory::with_store(
+            store,
+            LiveItemData::offline(dir.path().join("c"), dir.path().join("p")),
+        )
+        .unwrap();
+        let data = backend.load_data().unwrap();
+        assert_eq!(data.balances.len(), 1);
+        assert_eq!(
+            data.balances[0].at,
+            meta.observed_at().unix_seconds() as u64
+        );
+        assert_eq!(
+            (
+                data.balances[0].ducats,
+                data.balances[0].aya,
+                data.balances[0].vitus
+            ),
+            (Some(12), None, None)
+        );
     }
 
     #[cfg(windows)]
@@ -1422,7 +1455,11 @@ mod tests {
         let (audit_id, saved_facts) = reopened.load_saved_facts().unwrap().unwrap();
         assert_eq!(saved.rows, read.rows);
         assert_eq!(saved.saved_audit_id, Some(audit_id));
-        assert_eq!(saved_facts, facts);
+        assert_eq!(saved_facts.encode_snapshot(), facts.encode_snapshot());
+        assert_eq!(
+            saved_facts.encode_modular_equipment(),
+            facts.encode_modular_equipment()
+        );
     }
 
     #[cfg(unix)]

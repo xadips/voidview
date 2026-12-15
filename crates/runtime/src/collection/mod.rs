@@ -503,6 +503,23 @@ pub trait InventoryBackend: Send + Sync {
     fn load_saved_facts(&self) -> Result<Option<(i64, MasteryFacts)>, BackendError> {
         Ok(None)
     }
+    /// Read private history, if the verified profile store is available.
+    fn load_data(&self) -> Result<crate::data::DataSlice, BackendError> {
+        Ok(crate::data::DataSlice::default())
+    }
+    fn record_data_trade(
+        &self,
+        _key: String,
+        _trade: crate::data::Trade,
+    ) -> Result<bool, BackendError> {
+        Ok(false)
+    }
+    fn record_data_relic(&self, _key: String, _at: u64) -> Result<bool, BackendError> {
+        Ok(false)
+    }
+    fn remove_manual_trade(&self, _trade: crate::data::Trade) -> Result<bool, BackendError> {
+        Ok(false)
+    }
     /// Read the normalized, last complete Riven observation.
     fn load_saved_rivens(&self) -> Result<Option<crate::rivens::SavedRivens>, BackendError> {
         Ok(None)

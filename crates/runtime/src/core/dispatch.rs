@@ -245,6 +245,9 @@ impl Core {
                 worldstate::handle(&mut self.worldstate, &backends.worldstate, id, i, &mut ctx)
             }
             Intent::Overlay(_) => unreachable!("handled above"),
+            Intent::Data(i) => {
+                crate::data::handle(&mut self.data, backends.inventory.clone(), id, i, &mut ctx)
+            }
             Intent::CollectReport => Outcome::Failed(IntentError::NotImplemented {}),
         };
         self.apply_policy_change(before);
@@ -311,6 +314,7 @@ impl Core {
                 self.collection.on_game_lost(&mut ctx);
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
+            Observation::TradeCompleted(_) => {}
             Observation::InventorySynced => {
                 if ctx.policy().acquire_inventory {
                     selling::on_game_lost(&mut self.selling);

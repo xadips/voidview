@@ -245,6 +245,7 @@ impl MasteryFacts {
             return None;
         }
         Some(Self {
+            balances: Default::default(),
             progress: Arc::new(MasteryProgress {
                 xp: snapshot.xp,
                 rank_caps: snapshot.rank_caps,
@@ -272,6 +273,7 @@ mod tests {
     #[test]
     fn snapshot_preserves_progress_pending_caps_and_partial_coverage() {
         let facts = MasteryFacts {
+            balances: Default::default(),
             progress: Arc::new(MasteryProgress {
                 xp: [(WEAPON.to_owned(), 100_000)].into(),
                 rank_caps: [(
@@ -327,6 +329,7 @@ mod tests {
             uncertain: BTreeSet::new(),
         };
         let facts = MasteryFacts {
+            balances: Default::default(),
             progress: Arc::new(MasteryProgress {
                 xp: [(WEAPON.to_owned(), 42)].into(),
                 rank_caps: BTreeMap::new(),

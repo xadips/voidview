@@ -147,7 +147,11 @@ impl Core {
                     self.whisper_enabled_since = enabled.then(std::time::Instant::now);
                 }
             }
+            Event::Data(e) => {
+                crate::data::on_event(&mut self.data, self.backends.inventory.clone(), e, &mut ctx)
+            }
             Event::Collection(e) => {
+                let data_changed = matches!(&e, collection::Event::SavedInventoryWritten(true));
                 if let collection::Event::InventoryRefreshed {
                     result, generation, ..
                 } = &e
@@ -161,6 +165,14 @@ impl Core {
                     selling::on_inventory_result(&mut self.selling, false);
                 }
                 collection::on_event(&mut self.collection, &self.backends.inventory, e, &mut ctx);
+                if data_changed && ctx.policy().acquire_inventory {
+                    let _ = crate::data::refresh(
+                        &mut self.data,
+                        self.backends.inventory.clone(),
+                        None,
+                        &mut ctx,
+                    );
+                }
                 kiosk_poller::on_catalogue(
                     &mut self.kiosk_poller,
                     &self.backends.kiosk_poller,

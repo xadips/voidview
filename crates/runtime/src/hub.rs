@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::access::SetupSlice;
 use crate::arbitrations::ArbitrationSlice;
 use crate::collection::CollectionSlice;
+use crate::data::DataSlice;
 use crate::intent::{IntentId, Outcome};
 use crate::kiosk_poller::KioskSlice;
 use crate::market::MarketSlice;
@@ -121,6 +122,7 @@ define_slices! {
     Arbitrations => arbitrations: ArbitrationSlice,
     Rivens => rivens: RivensSlice,
     Selling => selling: SellingSlice,
+    Data => data: DataSlice,
     RelicPicker => relic_picker: RelicPickerCue,
 }
 
