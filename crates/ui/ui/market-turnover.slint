@@ -1,0 +1,55 @@
+import { KeyboardScroll, Label, Stamp } from "components.slint";
+import { Tokens } from "tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct TurnoverRow { rank: string, name: string, volume: string, price: string, value: string, days: string }
+export global TurnoverModel {
+    in-out property <[TurnoverRow]> rows;
+    in-out property <string> status: "Loading cached market data…";
+    in-out property <string> categories;
+    in-out property <bool> busy;
+    callback load();
+    callback refresh();
+    callback filter(string);
+    callback sort(int);
+}
+export component MarketTurnover inherits Rectangle {
+    init => { TurnoverModel.load(); }
+    VerticalLayout {
+        padding: Tokens.step; spacing: Tokens.tight;
+        Label { text: "Top market items"; font-weight: 700; }
+        Label { text: "Estimated platinum from closed orders · seven complete UTC days"; tint: Tokens.platinum-dim; }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            LineEdit { placeholder-text: "Search items"; accessible-label: "Search market turnover"; edited(value) => { TurnoverModel.filter(value); } }
+            Stamp { text: "Refresh public data"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
+        }
+        Label { text: TurnoverModel.status; tint: Tokens.platinum-dim; wrap: true; }
+        Label { text: TurnoverModel.categories; tint: Tokens.platinum-dim; wrap: true; }
+        HorizontalLayout {
+            spacing: Tokens.tight;
+            Stamp { text: "Item ↕"; clicked => { TurnoverModel.sort(0); } }
+            Stamp { text: "Volume ↕"; clicked => { TurnoverModel.sort(1); } }
+            Stamp { text: "Price ↕"; clicked => { TurnoverModel.sort(2); } }
+            Stamp { text: "Value ↕"; clicked => { TurnoverModel.sort(3); } }
+        }
+        KeyboardScroll {
+            label: "Market turnover rankings";
+            VerticalLayout {
+                spacing: 4px; padding-right: 12px;
+                for item in TurnoverModel.rows: Rectangle {
+                    height: 38px; background: Tokens.raised;
+                    HorizontalLayout {
+                        padding-left: 8px; padding-right: 8px; spacing: Tokens.tight;
+                        Label { text: item.rank; width: 40px; v-align: center; }
+                        Label { text: item.name; horizontal-stretch: 1; v-align: center; elide: true; }
+                        Label { text: item.volume; width: 90px; v-align: center; }
+                        Label { text: item.price; width: 90px; v-align: center; }
+                        Label { text: item.value; width: 110px; v-align: center; }
+                        Label { text: item.days; width: 80px; v-align: center; }
+                    }
+                }
+            }
+        }
+    }
+}

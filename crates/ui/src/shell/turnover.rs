@@ -1,0 +1,199 @@
+use super::State;
+use crate::{MainWindow, TurnoverModel, TurnoverRow};
+use slint::{ComponentHandle, ModelRc, VecModel};
+use std::{
+    rc::Rc,
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use warframe_acquisition::{RelicsRunHttp, TurnoverCache, TurnoverSnapshot};
+
+#[derive(Default)]
+struct View {
+    snapshot: Option<TurnoverSnapshot>,
+    query: String,
+    sort: i32,
+}
+fn render(ui: &MainWindow, view: &View) {
+    let global = ui.global::<TurnoverModel>();
+    let Some(snapshot) = &view.snapshot else {
+        return;
+    };
+    let covered = 7 - snapshot.missing.len();
+    global.set_status(format!("{} to {} UTC · {covered}/7 days available{} · items without a record on an available day have no reported trades", snapshot.dates[0], snapshot.dates[6], if snapshot.missing.is_empty() { String::new() } else { format!(" · missing: {}", snapshot.missing.join(", ")) }).into());
+    let mut ranks: Vec<_> = snapshot
+        .rankings
+        .iter()
+        .filter(|r| r.name.to_lowercase().contains(&view.query.to_lowercase()))
+        .collect();
+    ranks.sort_by(|a, b| match view.sort {
+        0 => a.name.cmp(&b.name),
+        1 => b.volume.cmp(&a.volume),
+        2 => (b.value / b.volume as f64).total_cmp(&(a.value / a.volume as f64)),
+        _ => b.value.total_cmp(&a.value),
+    });
+    let total: f64 = snapshot.rankings.iter().map(|r| r.value).sum();
+    let mut groups = [0.0; 7];
+    for r in &snapshot.rankings {
+        let n = &r.name;
+        let category = if n.ends_with(" Set") {
+            0
+        } else if n.ends_with(" Relic") {
+            1
+        } else if n.starts_with("Ayatan ") && n.ends_with(" Sculpture") {
+            2
+        } else if n.starts_with("Arcane ") {
+            3
+        } else if n.contains(" Prime ") {
+            4
+        } else if r.key.mod_rank.is_some() {
+            5
+        } else {
+            6
+        };
+        groups[category] += r.value;
+    }
+    let labels = [
+        "Sets",
+        "Relics",
+        "Sculptures",
+        "Arcanes",
+        "Prime parts",
+        "Ranked items",
+        "Other",
+    ];
+    global.set_categories(
+        if total > 0.0 {
+            format!(
+                "Estimated value shares: {}",
+                labels
+                    .iter()
+                    .zip(groups)
+                    .map(|(label, value)| format!("{label} {:.1}%", value / total * 100.0))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            )
+        } else {
+            "No closed-order records available".into()
+        }
+        .into(),
+    );
+    let rows = ranks
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let mut name = r.name.clone();
+            if let Some(rank) = r.key.mod_rank {
+                name.push_str(&format!(" · rank {rank}"));
+            }
+            if let Some(subtype) = &r.key.subtype {
+                name.push_str(&format!(" · {subtype}"));
+            }
+            if r.key.amber_stars.is_some() || r.key.cyan_stars.is_some() {
+                name.push_str(&format!(
+                    " · {} amber / {} cyan",
+                    r.key.amber_stars.unwrap_or(0),
+                    r.key.cyan_stars.unwrap_or(0)
+                ));
+            }
+            TurnoverRow {
+                rank: format!("{}", i + 1).into(),
+                name: name.into(),
+                volume: format!("{:.1}/day", r.volume as f64 / covered.max(1) as f64).into(),
+                price: format!("{:.1} p avg", r.value / r.volume as f64).into(),
+                value: format!(
+                    "{:.0}/day · {:.0} p",
+                    r.value / covered.max(1) as f64,
+                    r.value
+                )
+                .into(),
+                days: format!("{}/{} days", r.observed_days, covered).into(),
+            }
+        })
+        .collect::<Vec<_>>();
+    global.set_rows(ModelRc::new(VecModel::from(rows)));
+}
+fn start(ui: &MainWindow, state: &Rc<State>, view: Arc<Mutex<View>>, refresh: bool) {
+    let global = ui.global::<TurnoverModel>();
+    if global.get_busy() {
+        return;
+    }
+    let Some(paths) = state.paths.clone() else {
+        global.set_status("Market cache unavailable".into());
+        return;
+    };
+    global.set_busy(true);
+    let weak = ui.as_weak();
+    let result = std::thread::Builder::new()
+        .name("market-turnover".into())
+        .spawn(move || {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let cache = TurnoverCache::new(paths.cache.join("prices").join("turnover"));
+            let snapshot = if refresh {
+                RelicsRunHttp::new()
+                    .map_or_else(|| cache.load(now), |source| cache.refresh(&source, now))
+            } else {
+                cache.load(now)
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<TurnoverModel>().set_busy(false);
+                    view.lock().unwrap().snapshot = Some(snapshot);
+                    render(&ui, &view.lock().unwrap());
+                }
+            });
+        });
+    if result.is_err() {
+        global.set_busy(false);
+        global.set_status("Could not start market data task".into());
+    }
+}
+pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
+    let view = Arc::new(Mutex::new(View {
+        sort: 3,
+        ..Default::default()
+    }));
+    let global = ui.global::<TurnoverModel>();
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let view = view.clone();
+        global.on_load(move || {
+            if let Some(ui) = weak.upgrade() {
+                start(&ui, &state, view.clone(), false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let view = view.clone();
+        global.on_refresh(move || {
+            if let Some(ui) = weak.upgrade() {
+                start(&ui, &state, view.clone(), true);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let view = view.clone();
+        global.on_filter(move |query| {
+            view.lock().unwrap().query = query.to_string();
+            if let Some(ui) = weak.upgrade() {
+                render(&ui, &view.lock().unwrap());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        global.on_sort(move |sort| {
+            view.lock().unwrap().sort = sort;
+            if let Some(ui) = weak.upgrade() {
+                render(&ui, &view.lock().unwrap());
+            }
+        });
+    }
+}
