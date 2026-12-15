@@ -311,3 +311,128 @@ fn requires_models_cinta_cycle_capture_reads_both_rolls() {
 
 #[path = "manual_overlay_cinta_stability_tests.rs"]
 mod cinta_stability;
+
+#[test]
+fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
+    let Some(mut engine) = cycle_engine() else {
+        return;
+    };
+    let path = "/Lotus/Weapons/Tenno/Zariman/LongGuns/SemiAutoRifle/ZarimanSemiAutoRifle";
+    let percent = |value| riven::Base {
+        value,
+        unit: riven::Unit::Percent,
+        reverse: false,
+    };
+    let export = RivenExport {
+        weapons: [(
+            path.into(),
+            riven::Weapon {
+                name: "Phenmor".into(),
+                category: "LongGuns".into(),
+                attenuation: Some(1.2),
+            },
+        )]
+        .into(),
+        classes: [(
+            riven::RivenClass::Rifle,
+            [
+                (
+                    "WeaponFactionDamageGrineer".into(),
+                    riven::Base {
+                        value: 0.005,
+                        unit: riven::Unit::Multiplier,
+                        reverse: false,
+                    },
+                ),
+                ("WeaponElectricityDamageMod".into(), percent(0.01)),
+                ("WeaponToxinDamageMod".into(), percent(0.01)),
+                ("WeaponFireIterationsMod".into(), percent(0.01)),
+                ("WeaponStunChanceMod".into(), percent(0.01)),
+                ("WeaponViralDamageMod".into(), percent(0.01)),
+                ("WeaponCritChanceMod".into(), percent(0.016666666)),
+            ]
+            .into(),
+        )]
+        .into(),
+        affixes: serde_json::from_value(serde_json::json!({"Rifle": {
+            "WeaponStunChanceMod": {"prefix":"hexa", "suffix":"dex"},
+            "WeaponViralDamageMod": {"prefix":"cari", "suffix":"sco"},
+            "WeaponFireIterationsMod": {"prefix":"sati", "suffix":"can"},
+            "WeaponElectricityDamageMod": {"prefix":"vexi", "suffix":"tio"},
+            "WeaponFactionDamageGrineer": {"prefix":"argi", "suffix":"con"},
+            "WeaponToxinDamageMod": {"prefix":"toxi", "suffix":"tox"}
+        }}))
+        .unwrap(),
+    };
+    let catalog_json = serde_json::json!([{ "uniqueName": path, "name": "Phenmor", "type": "Rifle", "category": "Primary" }]);
+    let catalog = Arc::new(
+        warframe_acquisition::CatalogIndex::from_wfcd_json(catalog_json.to_string().as_bytes())
+            .unwrap(),
+    );
+    let sheet = riven::Sheet::parse([(
+        riven::SheetTab::Primary,
+        "WEAPON,POSITIVE STATS:,,,,NEGATIVE STATS:,,,Notes:\nphenmor,TOX/ELEC/GRIN,,,,MS,,,\n",
+    )])
+    .unwrap();
+    let mut cache = RivenCache::default();
+    cache.set_sheet(Some(Arc::new(sheet)));
+    let first = (
+        include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-locked.png").as_slice(),
+        "Toxi-argitio",
+        [
+            "x1.48 Damage to Grineer",
+            "+92.4% Electricity",
+            "+97% Toxin",
+            "-81.3% Multishot",
+        ],
+    );
+    let second = (
+        include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-two-locked.png")
+            .as_slice(),
+        "Sati-hexasco",
+        [
+            "+103.5% Status Chance",
+            "+103.2% Viral",
+            "+107.4% Multishot",
+            "-138.1% Critical Chance",
+        ],
+    );
+    for (bytes, suffix, expected) in [first, second, first] {
+        let frame = corpus_test_data::decode_png(bytes).unwrap();
+        let pixels = frame.rgba().unwrap();
+        let image = ImageView::new(
+            frame.width,
+            frame.height,
+            frame.width as usize * 4,
+            PixelFormat::Rgba8,
+            &pixels,
+        )
+        .unwrap();
+        if let Some(current) = &mut cache.current {
+            current.next_attempt = Instant::now();
+        }
+        let view = cache
+            .read(
+                &image,
+                engine.as_mut(),
+                Some(&export),
+                Some(&catalog),
+                || false,
+            )
+            .unwrap()
+            .expect("selected card");
+        assert_eq!(view.old_details.weapon.as_deref(), Some("Phenmor"));
+        assert_eq!(view.old_details.suffix.as_deref(), Some(suffix));
+        assert_eq!(view.old_details.rank, Some(8));
+        assert!(view.old_complete, "{view:#?}");
+        assert_eq!(
+            view.old
+                .iter()
+                .map(|row| row.text.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(view.old.iter().all(|row| row.grade.is_some()), "{view:#?}");
+        assert!(view.old_details.verdict.is_some(), "{view:#?}");
+    }
+}
