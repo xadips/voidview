@@ -7,11 +7,18 @@ export global TurnoverModel {
     in-out property <[TurnoverRow]> rows;
     in-out property <string> status: "Loading cached market data…";
     in-out property <string> categories;
+    in-out property <string> query;
+    in-out property <string> page-status;
+    in-out property <bool> can-previous;
+    in-out property <bool> can-next;
+    in-out property <int> sort-column: 3;
+    in-out property <bool> sort-reversed;
     in-out property <bool> busy;
     callback load();
     callback refresh();
     callback filter(string);
     callback sort(int);
+    callback page(int);
 }
 export component MarketTurnover inherits Rectangle {
     init => { TurnoverModel.load(); }
@@ -21,31 +28,39 @@ export component MarketTurnover inherits Rectangle {
         Label { text: "Estimated platinum from closed orders · seven complete UTC days"; tint: Tokens.platinum-dim; }
         HorizontalLayout {
             spacing: Tokens.tight;
-            LineEdit { placeholder-text: "Search items"; accessible-label: "Search market turnover"; edited(value) => { TurnoverModel.filter(value); } }
-            Stamp { text: "Refresh public data"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
+            LineEdit { text <=> TurnoverModel.query; placeholder-text: "Search items"; accessible-label: "Search market turnover"; edited(value) => { TurnoverModel.filter(value); } }
+            Stamp { text: "Fetch missing public days"; enabled: !TurnoverModel.busy; clicked => { TurnoverModel.refresh(); } }
         }
         Label { text: TurnoverModel.status; tint: Tokens.platinum-dim; wrap: true; }
         Label { text: TurnoverModel.categories; tint: Tokens.platinum-dim; wrap: true; }
         HorizontalLayout {
             spacing: Tokens.tight;
-            Stamp { text: "Item ↕"; clicked => { TurnoverModel.sort(0); } }
-            Stamp { text: "Volume ↕"; clicked => { TurnoverModel.sort(1); } }
-            Stamp { text: "Price ↕"; clicked => { TurnoverModel.sort(2); } }
-            Stamp { text: "Value ↕"; clicked => { TurnoverModel.sort(3); } }
+            Stamp { text: "Previous"; enabled: TurnoverModel.can-previous; clicked => { TurnoverModel.page(-1); } }
+            Label { text: TurnoverModel.page-status; horizontal-stretch: 1; v-align: center; }
+            Stamp { text: "Next"; enabled: TurnoverModel.can-next; clicked => { TurnoverModel.page(1); } }
+        }
+        HorizontalLayout {
+            padding-left: 8px; padding-right: 20px; spacing: Tokens.tight;
+            Label { text: "#"; width: 40px; }
+            Stamp { text: "Item" + (TurnoverModel.sort-column == 0 ? (TurnoverModel.sort-reversed ? " ↓" : " ↑") : " ↕"); horizontal-stretch: 1; clicked => { TurnoverModel.sort(0); } }
+            Stamp { text: "Volume/day" + (TurnoverModel.sort-column == 1 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 100px; clicked => { TurnoverModel.sort(1); } }
+            Stamp { text: "Price" + (TurnoverModel.sort-column == 2 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 90px; clicked => { TurnoverModel.sort(2); } }
+            Stamp { text: "Value/day · week" + (TurnoverModel.sort-column == 3 ? (TurnoverModel.sort-reversed ? " ↑" : " ↓") : " ↕"); width: 180px; clicked => { TurnoverModel.sort(3); } }
+            Label { text: "Days"; width: 80px; }
         }
         KeyboardScroll {
             label: "Market turnover rankings";
             VerticalLayout {
                 spacing: 4px; padding-right: 12px;
                 for item in TurnoverModel.rows: Rectangle {
-                    height: 38px; background: Tokens.raised;
+                    height: 56px; background: Tokens.raised;
                     HorizontalLayout {
                         padding-left: 8px; padding-right: 8px; spacing: Tokens.tight;
                         Label { text: item.rank; width: 40px; v-align: center; }
-                        Label { text: item.name; horizontal-stretch: 1; v-align: center; elide: true; }
-                        Label { text: item.volume; width: 90px; v-align: center; }
+                        Label { text: item.name; horizontal-stretch: 1; v-align: center; wrap: true; }
+                        Label { text: item.volume; width: 100px; v-align: center; }
                         Label { text: item.price; width: 90px; v-align: center; }
-                        Label { text: item.value; width: 110px; v-align: center; }
+                        Label { text: item.value; width: 180px; v-align: center; }
                         Label { text: item.days; width: 80px; v-align: center; }
                     }
                 }

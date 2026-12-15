@@ -29,6 +29,18 @@ pub struct TurnoverDay {
     pub date: String,
     pub entries: Vec<TurnoverEntry>,
 }
+const MAX_ENTRIES: usize = 25_000;
+const MAX_NAME: usize = 256;
+const MAX_IDENTITY: usize = 128;
+
+fn valid_identity(name: &str, key: &TurnoverKey) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_NAME
+        && !key.item_id.is_empty()
+        && key.item_id.len() <= MAX_IDENTITY
+        && key.subtype.as_ref().is_none_or(|s| s.len() <= MAX_IDENTITY)
+}
+
 #[derive(Deserialize)]
 struct Record {
     order_type: String,
@@ -75,6 +87,12 @@ impl TurnoverDay {
                     amber_stars: r.amber_stars,
                     cyan_stars: r.cyan_stars,
                 };
+                if !valid_identity(&name, &key) {
+                    continue;
+                }
+                if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
+                    return Err(PriceDumpError::Malformed);
+                }
                 entries.entry(key.clone()).or_insert_with(|| TurnoverEntry {
                     key,
                     name: name.clone(),
@@ -176,8 +194,9 @@ impl TurnoverCache {
         let mut keys = std::collections::HashSet::new();
         (day.date == date
             && !day.entries.is_empty()
+            && day.entries.len() <= MAX_ENTRIES
             && day.entries.iter().all(|e| {
-                !e.key.item_id.is_empty()
+                valid_identity(&e.name, &e.key)
                     && e.volume > 0
                     && e.value.is_finite()
                     && e.value >= 0.0
@@ -196,7 +215,10 @@ impl TurnoverCache {
         let mut days = Vec::new();
         for d in 1..=7 {
             let date = civil_date(now.saturating_sub(d * 86_400));
-            let cached = self.read_day(&date);
+            if let Some(day) = self.read_day(&date) {
+                days.push(day);
+                continue;
+            }
             if let Ok(bytes) = source.fetch(&date)
                 && let Ok(day) = TurnoverDay::parse(&bytes, &date)
             {
@@ -207,8 +229,6 @@ impl TurnoverCache {
                     )
                     .write(|f| f.write_all(&bytes));
                 }
-                days.push(day);
-            } else if let Some(day) = cached {
                 days.push(day);
             }
         }
@@ -274,6 +294,74 @@ mod tests {
                 .rankings
                 .len(),
             1
+        );
+    }
+    #[test]
+    fn refresh_fetches_only_missing_or_corrupt_days_and_weights_prices() {
+        struct Source(std::cell::RefCell<Vec<String>>);
+        impl CollectionPriceSource for Source {
+            fn fetch(&self, date: &str) -> Result<Vec<u8>, super::super::PriceFetch> {
+                self.0.borrow_mut().push(date.to_owned());
+                let (volume, price) = match date {
+                    "2026-12-14" => (2, 3),
+                    "2026-12-13" => (6, 5),
+                    _ => return Err(super::super::PriceFetch::Missing),
+                };
+                Ok(format!(r#"{{"Item":[{{"datetime":"{date}T00:00:00.000+00:00","order_type":"closed","item_id":"a","volume":{volume},"wa_price":{price}}}]}}"#).into_bytes())
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let cache = TurnoverCache::new(temp.path());
+        let source = Source(Default::default());
+        let first = cache.refresh(&source, 1797292800);
+        assert_eq!(first.rankings[0].volume, 8);
+        assert_eq!(first.rankings[0].value, 36.0);
+        assert_eq!(
+            first.rankings[0].value / first.rankings[0].volume as f64,
+            4.5
+        );
+        assert_eq!(first.rankings[0].observed_days, 2);
+        source.0.borrow_mut().clear();
+        fs::write(temp.path().join("2026-12-13.json"), b"corrupt").unwrap();
+        let next = cache.refresh(&source, 1797292800);
+        assert_eq!(next.rankings[0].value, 36.0);
+        assert!(!source.0.borrow().iter().any(|d| d == "2026-12-14"));
+        assert!(source.0.borrow().iter().any(|d| d == "2026-12-13"));
+    }
+    #[test]
+    fn rejects_oversized_identities_in_dump_and_cache() {
+        let huge = "x".repeat(MAX_NAME + 1);
+        let json = format!(
+            r#"{{"{huge}":[{{"datetime":"2026-12-14T00:00:00.000+00:00","order_type":"closed","item_id":"a","volume":1,"wa_price":1}}]}}"#
+        );
+        assert!(TurnoverDay::parse(json.as_bytes(), "2026-12-14").is_err());
+        let temp = tempfile::tempdir().unwrap();
+        let day = TurnoverDay {
+            date: "2026-12-14".into(),
+            entries: vec![TurnoverEntry {
+                name: huge,
+                key: TurnoverKey {
+                    item_id: "a".into(),
+                    mod_rank: None,
+                    subtype: None,
+                    amber_stars: None,
+                    cyan_stars: None,
+                },
+                volume: 1,
+                value: 1.0,
+            }],
+        };
+        fs::write(
+            temp.path().join("2026-12-14.json"),
+            serde_json::to_vec(&day).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            TurnoverCache::new(temp.path())
+                .load(1797292800)
+                .missing
+                .len(),
+            7
         );
     }
 }
