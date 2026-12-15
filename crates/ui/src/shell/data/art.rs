@@ -13,8 +13,13 @@ type Lookup = BTreeMap<String, Option<String>>;
 type Results = (Arc<Lookup>, Vec<(String, Option<thumbnails::Thumbnail>)>);
 
 fn name_key(name: &str) -> String {
-    let name = name.split(" · ").next().unwrap_or(name).trim();
-    name.strip_suffix(" Set").unwrap_or(name).to_lowercase()
+    let name = name
+        .split(" · ")
+        .next()
+        .unwrap_or(name)
+        .trim()
+        .to_lowercase();
+    name.strip_suffix(" set").unwrap_or(&name).to_owned()
 }
 fn insert(lookup: &mut Lookup, name: &str, image: &str) {
     let entry = lookup
@@ -204,6 +209,7 @@ mod tests {
     #[test]
     fn matching_drops_variants_and_rejects_ambiguous_art() {
         assert_eq!(name_key("Wisp Prime Set · rank 0"), "wisp prime");
+        assert_eq!(name_key("wisp prime set"), "wisp prime");
         let mut map = Lookup::new();
         insert(&mut map, "Example", "one.png");
         insert(&mut map, "Example", "two.png");
