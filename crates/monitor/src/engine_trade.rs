@@ -11,10 +11,18 @@ const MAX_AGE_MS: u64 = 120_000;
 pub(super) struct TradeLog {
     pending: Option<Pending>,
 }
+type TradeItems = Vec<(String, u32)>;
+
+struct Offer {
+    partner: String,
+    offered: TradeItems,
+    received: TradeItems,
+}
+
 struct Pending {
     uptime: u64,
     text: String,
-    parsed: Option<(String, Vec<(String, u32)>, Vec<(String, u32)>)>,
+    parsed: Option<Offer>,
 }
 impl TradeLog {
     pub(super) fn observe(
@@ -50,7 +58,11 @@ impl TradeLog {
         if timed.is_some_and(|line| line == SUCCESS) {
             let at_uptime = uptime?;
             let pending = self.pending.take()?;
-            let (partner, offered, received) = pending.parsed?;
+            let Offer {
+                partner,
+                offered,
+                received,
+            } = pending.parsed?;
             return Some(CompletedTrade {
                 at: unix.saturating_sub(stale_ms / 1000),
                 uptime_ms: at_uptime,
@@ -58,6 +70,13 @@ impl TradeLog {
                 offered,
                 received,
             });
+        }
+        if pending.parsed.is_some()
+            && timed.is_some_and(|line| {
+                line.starts_with("Script [Info]: Dialog.lua: SendResult_MENU_SELECT")
+            })
+        {
+            return None;
         }
         if line.contains("Dialog.lua:")
             || (uptime.is_some() && self.pending.as_ref()?.parsed.is_none())
@@ -89,16 +108,20 @@ impl TradeLog {
         }
     }
 }
-fn parse_offer(body: &str) -> Option<(String, Vec<(String, u32)>, Vec<(String, u32)>)> {
+fn parse_offer(body: &str) -> Option<Offer> {
     let (offered, rest) = body.split_once("and will receive from ")?;
     let (partner, received) = rest.split_once(" the following:")?;
     let partner = partner.trim();
     if partner.is_empty() || partner.len() > 128 || partner.contains('\n') {
         return None;
     }
-    Some((partner.to_owned(), items(offered)?, items(received)?))
+    Some(Offer {
+        partner: partner.to_owned(),
+        offered: items(offered)?,
+        received: items(received)?,
+    })
 }
-fn items(text: &str) -> Option<Vec<(String, u32)>> {
+fn items(text: &str) -> Option<TradeItems> {
     let mut result = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         if result.len() >= 16 || line.len() > 256 {
@@ -114,6 +137,25 @@ fn items(text: &str) -> Option<Vec<(String, u32)>> {
         result.push((name.to_owned(), quantity));
     }
     (!result.is_empty()).then_some(result)
+}
+
+/// Only the game's early, timed clock diagnostic can anchor private history.
+pub(super) fn session_header(bytes: &[u8]) -> Option<u64> {
+    crate::lines::complete_lines(bytes)
+        .into_iter()
+        .find_map(|line| {
+            let uptime = crate::lines::leading_uptime_ms(line)?;
+            if uptime > 10_000 {
+                return None;
+            }
+            let line = std::str::from_utf8(line).ok()?;
+            let (_, message) = line.split_once(char::is_whitespace)?;
+            let message = message.trim();
+            if !message.starts_with("Sys [Diag]: Current time: ") || !message.ends_with(']') {
+                return None;
+            }
+            crate::lines::session_start_utc(message.as_bytes())
+        })
 }
 
 #[cfg(test)]
@@ -195,9 +237,8 @@ mod tests {
     }
     #[test]
     fn preserves_repeated_items_and_rejects_bad_quantities() {
-        let (_, offered, _) =
-            parse_offer("A\nA\nand will receive from Example the following:\nB").unwrap();
-        assert_eq!(offered.len(), 2);
+        let offer = parse_offer("A\nA\nand will receive from Example the following:\nB").unwrap();
+        assert_eq!(offer.offered.len(), 2);
         assert!(parse_offer("A x 0\nand will receive from Example the following:\nB").is_none());
     }
 }

@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::picker_spend::{SpendLog, SpendMarker};
+use crate::picker_spend::{SpendLog, SpendMarker, is_reward_init};
 
 use runtime_api::{FissureEra, LogSource, LogStamp, Observation, RelicPickerEvent};
 
@@ -70,7 +70,7 @@ impl PickerMarker {
             && line_lower.contains("mapreduxinputfilter")
         {
             Marker::Map
-        } else if line_lower.contains("projectionrewardchoice.lua: relic rewards initialized") {
+        } else if is_reward_init(line) {
             Marker::RewardInit
         } else if line_lower
             .contains("themedprojectionmanager.lua: we got all the votes so we can close now!")

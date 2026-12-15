@@ -12,7 +12,11 @@ fn setup(full: bool) -> (World, std::path::PathBuf) {
     let path = world.steam_log();
     world.write(
         &path,
-        format!("{}\n0.001 Sys [Info]: boot\n", common::NOW_HEADER).as_bytes(),
+        format!(
+            "0.001 Sys [Diag]: Current time: x {}\n0.002 Sys [Info]: boot\n",
+            common::NOW_HEADER
+        )
+        .as_bytes(),
     );
     world.start_game(7, 100);
     world.tick();
@@ -85,4 +89,95 @@ fn uninitialized_rewards_do_not_count() {
             .iter()
             .any(|e| matches!(e, Observation::RelicOpened { .. }))
     );
+}
+
+#[test]
+fn injected_dates_cannot_change_trade_clock_and_select_keeps_offer() {
+    let (mut world, path) = setup(true);
+    world.append(
+        &path,
+        format!("99.000 Net [Info]: diagnostic {}\n", common::STALE_HEADER).as_bytes(),
+    );
+    world.append(&path, OFFER.as_bytes());
+    world.after(1);
+    world.append(
+        &path,
+        b"100.500 Script [Info]: Dialog.lua: SendResult_MENU_SELECT()\n",
+    );
+    world.append(&path, SUCCESS.as_bytes());
+    let events = world.after(1);
+    let trade = events
+        .iter()
+        .find_map(|e| match e {
+            Observation::TradeCompleted(t) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(trade.at, common::NOW + 101);
+}
+
+#[test]
+fn unrelated_channels_cannot_forge_relic_events() {
+    let (mut world, path) = setup(true);
+    world.append(&path, b"99.000 Net [Info]: Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n100.000 Net [Info]: Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { .. }))
+    );
+    world.append(&path, b"101.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n102.000 Net [Info]: Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { .. }))
+    );
+}
+
+#[test]
+fn old_valid_clock_cannot_record_a_trade() {
+    let mut world = World::new();
+    world.engine.set_private_history(true);
+    let path = world.steam_log();
+    world.write(
+        &path,
+        format!(
+            "0.001 Sys [Diag]: Current time: x {}\n",
+            common::STALE_HEADER
+        )
+        .as_bytes(),
+    );
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
+fn uptime_restart_accepts_only_the_new_session_header() {
+    let (mut world, path) = setup(true);
+    world.append(&path, b"500.000 Sys [Info]: previous session\n");
+    world.after(1);
+    world.append(
+        &path,
+        format!("0.001 Sys [Diag]: Current time: x {}\n", common::NOW_HEADER).as_bytes(),
+    );
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    let events = world.after(1);
+    let trade = events
+        .iter()
+        .find_map(|e| match e {
+            Observation::TradeCompleted(t) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(trade.at, common::NOW + 101);
 }

@@ -115,6 +115,7 @@ struct Session {
     kiosk_proton: bool,
     private_history: bool,
     trade_session_start: Option<u64>,
+    trade_waiting_header: bool,
     trade: crate::engine_trade::TradeLog,
     picker: PickerLog,
     reward: RewardLogMachine,
@@ -149,6 +150,7 @@ impl Session {
             kiosk_proton: false,
             private_history: false,
             trade_session_start: None,
+            trade_waiting_header: false,
             trade: crate::engine_trade::TradeLog::default(),
             picker: PickerLog::default(),
             reward: RewardLogMachine::default(),
@@ -183,6 +185,7 @@ impl Session {
         }
         self.trade = crate::engine_trade::TradeLog::default();
         self.trade_session_start = None;
+        self.trade_waiting_header = false;
         self.picker.reset(stamp, out);
         withdraw_chat(self, out);
         self.reward = RewardLogMachine::default();
@@ -378,6 +381,7 @@ fn step_session(
                 }
                 if replaced {
                     session.close_screens(out);
+                    session.trade_session_start = trade_head_session_start(session);
                 }
                 ee_bytes = bytes;
             }
@@ -513,7 +517,7 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
         adopt_open_kiosk(session, &candidate, out);
         adopt_current_mission(session, &candidate);
     }
-    session.trade_session_start = read_head_session_start(&candidate.path);
+    session.trade_session_start = read_trade_head(&candidate.path);
     session.read_failed = false;
     session.tailer = Some(Tailer::new(
         candidate.path,
@@ -597,6 +601,17 @@ fn kiosk_tail_keep_from(path: &Path, tail: &[u8], attached_unix: u64) -> Option<
     rotation_keep_from(tail, created, Some(attached_unix))
 }
 
+fn read_trade_head(path: &Path) -> Option<u64> {
+    let file = fs::File::open(path).ok()?;
+    let mut head = Vec::new();
+    file.take(4096).read_to_end(&mut head).ok()?;
+    crate::engine_trade::session_header(&head)
+}
+
+fn trade_head_session_start(session: &Session) -> Option<u64> {
+    read_trade_head(session.tailer.as_ref()?.path())
+}
+
 fn read_head_session_start(path: &Path) -> Option<u64> {
     let file = fs::File::open(path).ok()?;
     let mut head = Vec::new();
@@ -621,6 +636,7 @@ fn reset_for_uptime_restart(
     session.reward = RewardLogMachine::default();
     session.trade = crate::engine_trade::TradeLog::default();
     session.trade_session_start = None;
+    session.trade_waiting_header = true;
     session.echoes.clear();
     session.riven_echoes.clear();
     session.wine_wide.clear();
@@ -690,11 +706,16 @@ fn read_lines(
         if uptime.is_some() {
             session.last_uptime_ms = uptime;
         }
+        if session.trade_waiting_header {
+            if let Some(started) = crate::engine_trade::session_header(line) {
+                session.trade_session_start = Some(started);
+                session.trade_waiting_header = false;
+            } else if uptime.is_some_and(|up| up > 10_000) {
+                session.trade_waiting_header = false;
+            }
+        }
         if is_inventory_sync_line(line) {
             gate.request();
-        }
-        if let Some(started) = session_start_utc(line) {
-            session.trade_session_start = Some(started);
         }
         let text = String::from_utf8_lossy(line);
         // Align the two streams on common records, retaining EE-only precursors in order.
@@ -756,7 +777,17 @@ fn read_lines(
             out,
         );
         if !pre_restart {
+            let clock_fresh = session
+                .trade_session_start
+                .zip(session.last_uptime_ms)
+                .is_some_and(|(start, up)| {
+                    start.saturating_add(up / 1000).abs_diff(now.unix_secs) <= 120
+                });
+            if !clock_fresh {
+                session.trade = crate::engine_trade::TradeLog::default();
+            }
             if session.private_history
+                && clock_fresh
                 && let Some(started) = session.trade_session_start
                 && let Some(trade) = session.trade.observe(
                     &text,

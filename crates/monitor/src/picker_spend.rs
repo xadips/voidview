@@ -13,6 +13,20 @@ pub(crate) enum SpendMarker {
     Reset,
 }
 
+fn channel(line: &str) -> &str {
+    if crate::lines::leading_uptime_ms(line.as_bytes()).is_some() {
+        line.split_once(char::is_whitespace)
+            .map_or(line, |(_, rest)| rest.trim_start())
+    } else {
+        line
+    }
+}
+
+pub(crate) fn is_reward_init(line: &str) -> bool {
+    channel(line)
+        .starts_with("Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized")
+}
+
 impl SpendMarker {
     pub(crate) fn parse(line: &str) -> Option<Self> {
         if line.contains("ProceduralLevel.lua: Got Mission:")
@@ -21,11 +35,11 @@ impl SpendMarker {
         {
             return Some(Self::Reset);
         }
-        if line.contains("ProjectionRewardChoice.lua: Relic rewards initialized") {
+        if is_reward_init(line) {
             return Some(Self::RewardInit);
         }
-        if let Some((_, path)) =
-            line.split_once("Sys [Info]: VoidProjections: local player gets reward ")
+        if let Some(path) =
+            channel(line).strip_prefix("Sys [Info]: VoidProjections: local player gets reward ")
             && path.starts_with("/Lotus/")
         {
             return Some(Self::LocalReward);
