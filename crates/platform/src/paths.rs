@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 #[path = "paths/privacy.rs"]
 mod privacy;
 pub use privacy::account_database_is_private;
+#[cfg(windows)]
+pub use privacy::create_private_export;
 
 pub const APP_ID: &str = "io.github.xadips.voidview";
 pub const APP_DIR: &str = "voidview";

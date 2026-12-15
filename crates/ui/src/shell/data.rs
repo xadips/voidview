@@ -366,9 +366,9 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     } else if let Some(error) = &slice.error {
         format!("Account history: {error}")
     } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
-        "Private account history · dates in UTC".into()
+        "All game accounts in this Voidview profile · UTC".into()
     } else {
-        "Private account history · dates in UTC · missing observations are not filled in".into()
+        "All game accounts in this Voidview profile · UTC · gaps mean no data".into()
     };
     m.set_status(status.into());
     m.set_charts(if full {
@@ -432,24 +432,22 @@ fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(
     if path.trim().is_empty() {
         return Err("Enter a new export file path.".into());
     }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(path)
-        .map_err(|e| format!("Could not create export: {e}"))?;
     #[cfg(windows)]
-    if !platform::paths::account_database_is_private(std::path::Path::new(path)) {
-        drop(file);
-        let _ = std::fs::remove_file(path);
-        return Err(
-            "The export folder is not private. Choose a private folder and try again.".into(),
-        );
-    }
+    let mut file = platform::paths::create_private_export(std::path::Path::new(path))
+        .map_err(|e| format!("Could not create private local export: {e}"))?;
+    #[cfg(not(windows))]
+    let mut file = {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        options
+            .open(path)
+            .map_err(|e| format!("Could not create export: {e}"))?
+    };
     let mut slice = slice.clone();
     if !partners {
         for trade in &mut slice.trades {
@@ -543,17 +541,24 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
         {
-            let slices = state.slices.borrow();
-            if slices.setup.mode != AccessMode::Full {
+            // Mode changes are serialized on this UI thread and mark setup pending.
+            // Recheck the live snapshot so a stale UI cache cannot authorize an export.
+            if state.slices.borrow().setup.mode != AccessMode::Full
+                || state.setup_pending.get().is_some()
+            {
+                return;
+            }
+            let current = state.runtime.snapshot();
+            if current.slices.setup.mode != AccessMode::Full {
                 return;
             }
             let message = match export(
-                &slices.data,
+                &current.slices.data,
                 path.as_str(),
                 json,
                 ui.global::<DataModel>().get_show_partners(),
             ) {
-                Ok(()) => "Export saved locally.".into(),
+                Ok(()) => "Export saved.".into(),
                 Err(e) => e,
             };
             ui.global::<DataModel>().set_feedback(message.into());

@@ -1,7 +1,7 @@
 use std::{
     ffi::{OsString, c_void},
     mem::{size_of, zeroed},
-    os::windows::ffi::OsStrExt,
+    os::windows::{ffi::OsStrExt, io::AsRawHandle},
     path::{Component, Path},
     ptr::{null, null_mut},
 };
@@ -188,8 +188,7 @@ unsafe fn check(
     trusted: &Trusted,
     missing_ok: bool,
 ) -> bool {
-    // SAFETY: handle and descriptor lifetimes enclose all pointer use; SID lengths are
-    // checked against the ACE before passing them to the Windows SID functions.
+    // SAFETY: the path buffer is NUL-terminated and the opened handle stays live for inspection.
     unsafe {
         let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
         if wide.contains(&0) {
@@ -209,11 +208,31 @@ unsafe fn check(
             return missing_ok && GetLastError() == ERROR_FILE_NOT_FOUND;
         }
         let handle = Handle(raw);
-        if !is_local_volume(handle.0, path.parent().is_none()) {
+        check_handle(
+            handle.0,
+            directory,
+            ancestor,
+            trusted,
+            path.parent().is_none(),
+        )
+    }
+}
+
+unsafe fn check_handle(
+    handle: HANDLE,
+    directory: bool,
+    ancestor: bool,
+    trusted: &Trusted,
+    root: bool,
+) -> bool {
+    // SAFETY: callers keep the handle and trusted SIDs live; the descriptor owns its ACL and
+    // owner pointers, and ACE SID lengths are checked before calling Windows SID functions.
+    unsafe {
+        if !is_local_volume(handle, root) {
             return false;
         }
         let mut info: BY_HANDLE_FILE_INFORMATION = zeroed();
-        if GetFileInformationByHandle(handle.0, &mut info) == 0
+        if GetFileInformationByHandle(handle, &mut info) == 0
             || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
             || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) != directory
             || (!directory && info.nNumberOfLinks != 1)
@@ -224,7 +243,7 @@ unsafe fn check(
         let mut acl: *mut ACL = null_mut();
         let mut sd = null_mut();
         let error = GetSecurityInfo(
-            handle.0,
+            handle,
             SE_FILE_OBJECT,
             OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
             &mut owner,
@@ -309,4 +328,118 @@ pub fn account_database_is_private(path: &Path) -> bool {
         }
     }
     true
+}
+
+/// Create a new export only after its local path and every parent have been checked.
+pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::{io, path::Prefix};
+    let denied = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "export path is not private and local",
+        )
+    };
+    // Reject traversal, alternate streams, and namespace paths before resolving anything.
+    if path.components().any(|c| matches!(c, Component::ParentDir))
+        || path.as_os_str().encode_wide().any(|c| c == 0)
+    {
+        return Err(denied());
+    }
+    let path = std::path::absolute(path)?;
+    let mut components = path.components();
+    let Some(Component::Prefix(prefix)) = components.next() else {
+        return Err(denied());
+    };
+    if !matches!(prefix.kind(), Prefix::Disk(_))
+        || !matches!(components.next(), Some(Component::RootDir))
+    {
+        return Err(denied());
+    }
+    if components.any(|c| match c {
+        Component::Normal(name) => name.encode_wide().any(|ch| ch == u16::from(b':')),
+        _ => true,
+    }) {
+        return Err(denied());
+    }
+    let parent = path.parent().ok_or_else(denied)?;
+    if path.file_name().is_none() {
+        return Err(denied());
+    }
+    let root = parent.ancestors().last().ok_or_else(denied)?;
+    let mut wide: Vec<u16> = root.as_os_str().encode_wide().collect();
+    wide.push(0);
+    // Drive type must be checked before opening even the root of a mapped drive.
+    // SAFETY: wide is a live NUL-terminated root path.
+    if !matches!(
+        unsafe { GetDriveTypeW(wide.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err(denied());
+    }
+    // SAFETY: trusted SIDs and each opened handle remain live throughout their checks.
+    unsafe {
+        let trusted = Trusted::new().ok_or_else(denied)?;
+        let mut ancestors: Vec<_> = parent.ancestors().collect();
+        ancestors.reverse();
+        for dir in ancestors {
+            if !check(dir, true, dir != parent, &trusted, false) {
+                return Err(denied());
+            }
+        }
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        if !check_handle(
+            file.as_raw_handle() as HANDLE,
+            false,
+            false,
+            &trusted,
+            false,
+        ) {
+            return Err(denied());
+        }
+        Ok(file)
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_unsafe_path_spellings_before_access() {
+        for path in [
+            r"\\nonexistent.invalid\share\export.json",
+            r"\\?\C:\export.json",
+            r"\\.\C:\export.json",
+            r"C:\private\..\export.json",
+            r"C:\private\export.json:stream",
+        ] {
+            assert_eq!(
+                create_private_export(Path::new(path)).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn creates_private_local_file_without_overwriting() {
+        let base = std::env::var_os("LOCALAPPDATA").unwrap();
+        let dir = Path::new(&base).join(format!("voidview-export-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("export.json");
+        let mut file = create_private_export(&path).unwrap();
+        use std::io::Write;
+        file.write_all(b"original").unwrap();
+        drop(file);
+        assert_eq!(
+            create_private_export(&path).unwrap_err().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 }
