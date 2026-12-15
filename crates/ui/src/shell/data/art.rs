@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 
-use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer};
 use warframe_acquisition::CatalogIndex;
 
 use super::super::State;
-use crate::{DataModel, MainWindow, TurnoverModel};
+use crate::{DataModel, DataTrade, MainWindow, TurnoverModel};
 
 type Lookup = BTreeMap<String, Option<String>>;
 type Results = (Arc<Lookup>, Vec<(String, Option<thumbnails::Thumbnail>)>);
@@ -24,10 +24,10 @@ pub(super) fn clean_name(name: &str) -> String {
                 if let Some((_, rank)) = suffix
                     .strip_suffix(')')
                     .and_then(|s| s.rsplit_once(" RANK "))
+                    && !rank.is_empty()
+                    && rank.chars().all(|c| c.is_ascii_digit())
                 {
-                    if rank.chars().all(|c| c.is_ascii_digit()) {
-                        return format!("{base} · Rank {rank}");
-                    }
+                    return format!("{base} · Rank {rank}");
                 }
                 part.to_owned()
             } else {
@@ -117,6 +117,26 @@ impl Artwork {
         }
     }
 }
+fn load_trade_images(trades: &ModelRc<DataTrade>, images: &HashMap<String, Option<Image>>) {
+    for (i, mut row) in trades.iter().enumerate() {
+        if !row.has_image
+            && let Some(Some(image)) =
+                images.get(row.item.split(", ").next().unwrap_or(row.item.as_str()))
+        {
+            row.image = image.clone();
+            row.has_image = true;
+            trades.set_row_data(i, row.clone());
+        }
+        if !row.has_image2
+            && let Some(name) = row.item.split(", ").nth(1)
+            && let Some(Some(image)) = images.get(name)
+        {
+            row.image2 = image.clone();
+            row.has_image2 = true;
+            trades.set_row_data(i, row);
+        }
+    }
+}
 impl State {
     pub(crate) fn tick_data_art(&self, ui: &MainWindow) -> bool {
         let mut art = self.data_art.borrow_mut();
@@ -171,25 +191,7 @@ impl State {
             .chain(purchases.iter().map(|r| r.name.to_string()))
             .chain(market.iter().map(|r| r.name.to_string()))
             .collect();
-        for (i, mut row) in trades.iter().enumerate() {
-            if !row.has_image
-                && let Some(Some(image)) = art
-                    .images
-                    .get(row.item.split(", ").next().unwrap_or(row.item.as_str()))
-            {
-                row.image = image.clone();
-                row.has_image = true;
-                trades.set_row_data(i, row.clone());
-            }
-            if !row.has_image2
-                && let Some(name) = row.item.split(", ").nth(1)
-                && let Some(Some(image)) = art.images.get(name)
-            {
-                row.image2 = image.clone();
-                row.has_image2 = true;
-                trades.set_row_data(i, row);
-            }
-        }
+        load_trade_images(&trades, &art.images);
         for model in [sales, purchases] {
             for (i, mut row) in model.iter().enumerate() {
                 if !row.has_image
@@ -263,6 +265,10 @@ mod tests {
         assert_eq!(name_key("Wisp Prime Set · rank 0"), "wisp prime");
         assert_eq!(name_key("wisp prime set"), "wisp prime");
         assert_eq!(name_key("Focus Fire (RARE RANK 0)"), "focus fire");
+        assert_eq!(
+            clean_name("Focus Fire (RARE RANK )"),
+            "Focus Fire (RARE RANK )"
+        );
         assert_eq!(
             name_key("Arcane Universal Fallout \u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}"),
             "arcane universal fallout"
