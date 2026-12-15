@@ -56,6 +56,69 @@ fn relic_picker_cue(
     }))
 }
 
+fn record_observed_trade(
+    state: &mut crate::data::DataState,
+    backend: &Arc<dyn crate::collection::InventoryBackend>,
+    event: runtime_api::CompletedTrade,
+    ctx: &mut Ctx<'_>,
+) {
+    if ctx.policy().acquire_inventory {
+        let outcome = super::trade_history::normalize(event).map(|(key, trade)| {
+            crate::data::record_trade(Arc::clone(backend), key, trade, None, ctx)
+        });
+        if !matches!(outcome, Some(Outcome::Accepted)) {
+            crate::data::report_write_failure(state, ctx);
+        }
+    }
+}
+
+fn record_observed_relic(
+    state: &mut crate::data::DataState,
+    backend: &Arc<dyn crate::collection::InventoryBackend>,
+    at: u64,
+    uptime_ms: u64,
+    ctx: &mut Ctx<'_>,
+) {
+    if ctx.policy().acquire_inventory {
+        let key = format!(
+            "relic:{}:{}",
+            at.saturating_sub(uptime_ms / 1000),
+            uptime_ms
+        );
+        if !matches!(
+            crate::data::record_relic(Arc::clone(backend), key, at, ctx),
+            Outcome::Accepted
+        ) {
+            crate::data::report_write_failure(state, ctx);
+        }
+    }
+}
+
+fn observe_relic_picker(
+    sequence: &mut u64,
+    event: runtime_api::RelicPickerEvent,
+    at: runtime_api::LogStamp,
+    ctx: &mut Ctx<'_>,
+) {
+    let (open, mission_era, spends) = match event {
+        runtime_api::RelicPickerEvent::Opened => (true, None, Arc::default()),
+        runtime_api::RelicPickerEvent::RoundOpened(era) => (true, Some(era), Arc::default()),
+        runtime_api::RelicPickerEvent::RoundOpenedWithSpends { era, spends } => {
+            (true, Some(era), spends)
+        }
+        runtime_api::RelicPickerEvent::Closed => (false, None, Arc::default()),
+    };
+    // Buffered EE.log can arrive seconds late. The screen still has to verify it.
+    if ctx.policy().acquire_inventory && (!open || at.stale_ms <= 10_000) {
+        ctx.publish(relic_picker_cue(
+            sequence,
+            open.then_some(at),
+            mission_era,
+            spends,
+        ));
+    }
+}
+
 impl Core {
     pub(super) fn invalidate_overlay_scans(&mut self) {
         self.invalidate_riven_scans();
@@ -315,23 +378,10 @@ impl Core {
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
             Observation::TradeCompleted(event) => {
-                if let Some((key, trade)) = super::trade_history::normalize(event) {
-                    crate::data::record_trade(
-                        Arc::clone(&backends.inventory),
-                        key,
-                        trade,
-                        None,
-                        &mut ctx,
-                    );
-                }
+                record_observed_trade(&mut self.data, &backends.inventory, event, &mut ctx);
             }
             Observation::RelicOpened { at, uptime_ms } => {
-                let key = format!(
-                    "relic:{}:{}",
-                    at.saturating_sub(uptime_ms / 1000),
-                    uptime_ms
-                );
-                crate::data::record_relic(Arc::clone(&backends.inventory), key, at, &mut ctx);
+                record_observed_relic(&mut self.data, &backends.inventory, at, uptime_ms, &mut ctx);
             }
             Observation::InventorySynced => {
                 if ctx.policy().acquire_inventory {
@@ -357,25 +407,7 @@ impl Core {
                 );
             }
             Observation::RelicPicker { event, at } => {
-                let (open, mission_era, spends) = match event {
-                    runtime_api::RelicPickerEvent::Opened => (true, None, Arc::default()),
-                    runtime_api::RelicPickerEvent::RoundOpened(era) => {
-                        (true, Some(era), Arc::default())
-                    }
-                    runtime_api::RelicPickerEvent::RoundOpenedWithSpends { era, spends } => {
-                        (true, Some(era), spends)
-                    }
-                    runtime_api::RelicPickerEvent::Closed => (false, None, Arc::default()),
-                };
-                // Buffered EE.log can arrive seconds late. The screen still has to verify it.
-                if ctx.policy().acquire_inventory && (!open || at.stale_ms <= 10_000) {
-                    ctx.publish(relic_picker_cue(
-                        &mut self.relic_picker_sequence,
-                        open.then_some(at),
-                        mission_era,
-                        spends,
-                    ));
-                }
+                observe_relic_picker(&mut self.relic_picker_sequence, event, at, &mut ctx);
             }
             Observation::RivenCycle { at } => {
                 if ctx.policy().allows(Capability::Capture) && at.stale_ms <= 5_000 {

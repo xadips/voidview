@@ -1152,3 +1152,132 @@ fn private_data_is_withdrawn_on_downgrade_and_restored_on_promotion() {
         runtime.snapshot().slices.data.balances.len() == 1
     });
 }
+
+#[test]
+fn automatic_history_failures_are_visible_until_refresh_and_duplicates_are_silent() {
+    struct History(AtomicUsize);
+    impl InventoryBackend for History {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn record_data_relic(&self, _: String, _: u64) -> Result<bool, BackendError> {
+            match self.0.load(Ordering::SeqCst) {
+                0 => Err(BackendError::Refused("private fixture detail")),
+                1 => Ok(false),
+                _ => Ok(true),
+            }
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let history = Arc::new(History(AtomicUsize::new(0)));
+    let runtime = Runtime::start(Backends {
+        inventory: history.clone(),
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    let initial = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert_eq!(probe.finish(initial), Outcome::Done);
+    assert!(sink.send(Observation::RelicOpened {
+        at: 1_700_000_000,
+        uptime_ms: 100
+    }));
+    wait_until("history failure", || {
+        runtime.snapshot().slices.data.error.is_some()
+    });
+    let error = runtime.snapshot().slices.data.error.clone().unwrap();
+    assert_eq!(error, "Some account history could not be saved.");
+    history.0.store(2, Ordering::SeqCst);
+    let before = runtime.snapshot().epoch(SliceId::Data).get();
+    assert!(sink.send(Observation::RelicOpened {
+        at: 1_700_000_001,
+        uptime_ms: 200
+    }));
+    wait_until("successful background reload", || {
+        runtime.snapshot().epoch(SliceId::Data).get() >= before + 2
+    });
+    runtime.flush().unwrap();
+    assert_eq!(
+        runtime.snapshot().slices.data.error.as_deref(),
+        Some(error.as_str())
+    );
+    let refresh = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert_eq!(probe.finish(refresh), Outcome::Done);
+    assert!(runtime.snapshot().slices.data.error.is_none());
+    history.0.store(1, Ordering::SeqCst);
+    assert!(sink.send(Observation::RelicOpened {
+        at: 1_700_000_002,
+        uptime_ms: 300
+    }));
+    runtime.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(runtime.snapshot().slices.data.error.is_none());
+    assert!(
+        sink.send(Observation::TradeCompleted(runtime_api::CompletedTrade {
+            at: 1_700_000_003,
+            uptime_ms: 400,
+            partner: "private fixture".into(),
+            offered: vec![("x".repeat(257), 1)],
+            received: vec![("PLATINUM".into(), 1)],
+        }))
+    );
+    wait_until("oversized history warning", || {
+        runtime.snapshot().slices.data.error.is_some()
+    });
+    assert_eq!(
+        runtime.snapshot().slices.data.error.as_deref(),
+        Some(error.as_str())
+    );
+}
+
+#[test]
+fn superseded_history_refresh_is_cancelled_after_newer_results_publish() {
+    struct History {
+        block: AtomicUsize,
+        started: mpsc::Sender<()>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+    impl InventoryBackend for History {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+            if self.block.swap(0, Ordering::SeqCst) != 0 {
+                self.started.send(()).unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+            }
+            Ok(runtime::data::DataSlice::default())
+        }
+    }
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let history = Arc::new(History {
+        block: AtomicUsize::new(0),
+        started: started_tx,
+        release: Mutex::new(release_rx),
+    });
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let runtime = Runtime::start(Backends {
+        inventory: history.clone(),
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    let first = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert_eq!(probe.finish(first), Outcome::Done);
+    history.block.store(1, Ordering::SeqCst);
+    let older = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    started_rx.recv_timeout(WAIT).unwrap();
+    let newer = runtime.dispatch(runtime::data::DataIntent::Refresh);
+    assert_eq!(probe.finish(newer), Outcome::Done);
+    release_tx.send(()).unwrap();
+    assert_eq!(probe.finish(older), Outcome::Failed(IntentError::Cancelled));
+}

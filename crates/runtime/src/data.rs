@@ -74,6 +74,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct DataState {
     generation: u64,
+    history_write_failed: bool,
     slice: DataSlice,
 }
 
@@ -89,8 +90,20 @@ fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
 
 pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
     state.generation = state.generation.wrapping_add(1);
+    state.history_write_failed = false;
     state.slice = DataSlice::default();
     publish(state, ctx);
+}
+
+const HISTORY_WRITE_FAILED: &str = "Some account history could not be saved.";
+
+/// Record a lost automatic observation without exposing its contents.
+pub(crate) fn report_write_failure(state: &mut DataState, ctx: &mut Ctx<'_>) {
+    if ctx.policy().acquire_inventory {
+        state.history_write_failed = true;
+        state.slice.error = Some(HISTORY_WRITE_FAILED.into());
+        publish(state, ctx);
+    }
 }
 
 pub(crate) fn refresh(
@@ -151,7 +164,11 @@ pub(crate) fn handle(
         return Outcome::Failed(IntentError::Denied("account history requires Full access"));
     }
     match intent {
-        DataIntent::Refresh => refresh(state, backend, Some(id), ctx),
+        DataIntent::Refresh => {
+            state.history_write_failed = false;
+            state.slice.error = None;
+            refresh(state, backend, Some(id), ctx)
+        }
         DataIntent::Record(mut trade) => {
             trade.item = trade.item.trim().to_owned();
             trade.category = trade.category.trim().to_owned();
@@ -256,27 +273,38 @@ pub(crate) fn on_event(
         Event::Loaded(generation, id, result) => {
             if generation == state.generation && ctx.policy().acquire_inventory {
                 match &result {
-                    Ok(slice) => state.slice = slice.clone(),
+                    Ok(slice) => {
+                        state.slice = slice.clone();
+                        if state.history_write_failed {
+                            state.slice.error = Some(HISTORY_WRITE_FAILED.into());
+                        }
+                    }
                     Err(error) => {
                         state.slice.loading = false;
-                        state.slice.error = Some(error.to_string());
+                        state.slice.error = Some(if state.history_write_failed {
+                            HISTORY_WRITE_FAILED.into()
+                        } else {
+                            error.to_string()
+                        });
                     }
                 }
                 publish(state, ctx);
             }
             if let Some(id) = id {
-                ctx.complete(
-                    id,
-                    result.map_or_else(|e| Outcome::Failed(e.into()), |_| Outcome::Done),
-                );
+                let outcome = if generation != state.generation {
+                    Outcome::Failed(IntentError::Cancelled)
+                } else {
+                    result.map_or_else(|e| Outcome::Failed(e.into()), |_| Outcome::Done)
+                };
+                ctx.complete(id, outcome);
             }
         }
         Event::Written(id, result) => match result {
             Ok(true) if ctx.policy().acquire_inventory => {
-                let outcome = refresh(state, backend, id, ctx);
-                if let (Some(id), Outcome::Failed(error)) = (id, outcome) {
-                    ctx.complete(id, Outcome::Failed(error));
+                if let Some(id) = id {
+                    ctx.complete(id, Outcome::Done);
                 }
+                let _ = refresh(state, backend, None, ctx);
             }
             Ok(false) => {
                 if let Some(id) = id {
@@ -291,6 +319,8 @@ pub(crate) fn on_event(
             Err(error) => {
                 if let Some(id) = id {
                     ctx.complete(id, Outcome::Failed(error.into()));
+                } else {
+                    report_write_failure(state, ctx);
                 }
             }
             Ok(true) => {}

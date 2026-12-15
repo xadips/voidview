@@ -17,6 +17,41 @@ use crate::worldstate;
 
 use super::{Command, Core, Ctx, Event, inventory_lost};
 
+fn on_collection_event(
+    collection_state: &mut collection::CollectionState,
+    selling_state: &mut selling::SellingState,
+    kiosk_state: &mut kiosk_poller::KioskPollerState,
+    data_state: &mut crate::data::DataState,
+    backends: &super::Backends,
+    e: collection::Event,
+    ctx: &mut Ctx<'_>,
+) {
+    let data_changed = matches!(&e, collection::Event::SavedInventoryWritten(true));
+    if let collection::Event::InventoryRefreshed {
+        result, generation, ..
+    } = &e
+        && collection_state.inventory_generation_is_current(*generation)
+    {
+        selling::on_inventory_result(selling_state, result.is_ok());
+    }
+    if let collection::Event::InventoryPanicked { generation, .. } = &e
+        && collection_state.inventory_generation_is_current(*generation)
+    {
+        selling::on_inventory_result(selling_state, false);
+    }
+    collection::on_event(collection_state, &backends.inventory, e, ctx);
+    if data_changed && ctx.policy().acquire_inventory {
+        let _ = crate::data::refresh(data_state, backends.inventory.clone(), None, ctx);
+    }
+    kiosk_poller::on_catalogue(
+        kiosk_state,
+        &backends.kiosk_poller,
+        collection_state.relic_index(),
+        collection_state.relic_index_failed(),
+        ctx,
+    );
+}
+
 impl Core {
     pub(super) fn start_overlay(&mut self, intent: Option<IntentId>, preview: bool) -> Outcome {
         if !self.access.policy().allows(Capability::Overlay) {
@@ -150,37 +185,15 @@ impl Core {
             Event::Data(e) => {
                 crate::data::on_event(&mut self.data, self.backends.inventory.clone(), e, &mut ctx)
             }
-            Event::Collection(e) => {
-                let data_changed = matches!(&e, collection::Event::SavedInventoryWritten(true));
-                if let collection::Event::InventoryRefreshed {
-                    result, generation, ..
-                } = &e
-                    && self.collection.inventory_generation_is_current(*generation)
-                {
-                    selling::on_inventory_result(&mut self.selling, result.is_ok());
-                }
-                if let collection::Event::InventoryPanicked { generation, .. } = &e
-                    && self.collection.inventory_generation_is_current(*generation)
-                {
-                    selling::on_inventory_result(&mut self.selling, false);
-                }
-                collection::on_event(&mut self.collection, &self.backends.inventory, e, &mut ctx);
-                if data_changed && ctx.policy().acquire_inventory {
-                    let _ = crate::data::refresh(
-                        &mut self.data,
-                        self.backends.inventory.clone(),
-                        None,
-                        &mut ctx,
-                    );
-                }
-                kiosk_poller::on_catalogue(
-                    &mut self.kiosk_poller,
-                    &self.backends.kiosk_poller,
-                    self.collection.relic_index(),
-                    self.collection.relic_index_failed(),
-                    &mut ctx,
-                );
-            }
+            Event::Collection(e) => on_collection_event(
+                &mut self.collection,
+                &mut self.selling,
+                &mut self.kiosk_poller,
+                &mut self.data,
+                &self.backends,
+                e,
+                &mut ctx,
+            ),
             Event::KioskPoller(e) => kiosk_poller::on_event(
                 &mut self.kiosk_poller,
                 &self.backends.kiosk_poller,

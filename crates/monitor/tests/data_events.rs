@@ -181,3 +181,53 @@ fn uptime_restart_accepts_only_the_new_session_header() {
         .unwrap();
     assert_eq!(trade.at, common::NOW + 101);
 }
+
+#[test]
+fn header_arriving_just_after_attach_anchors_trade() {
+    let mut world = World::new();
+    world.engine.set_private_history(true);
+    let path = world.steam_log();
+    world.write(&path, b"0.001 Sys [Info]: boot\n");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(
+        &path,
+        format!("0.002 Sys [Diag]: Current time: x {}\n", common::NOW_HEADER).as_bytes(),
+    );
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    assert!(
+        world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
+fn header_arriving_after_early_uptime_is_ignored() {
+    let mut world = World::new();
+    world.engine.set_private_history(true);
+    let path = world.steam_log();
+    world.write(&path, b"0.001 Sys [Info]: boot\n");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&path, b"20.000 Sys [Info]: boot completed\n");
+    world.after(1);
+    world.append(
+        &path,
+        format!(
+            "20.001 Sys [Diag]: Current time: x {}\n",
+            common::NOW_HEADER
+        )
+        .as_bytes(),
+    );
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}

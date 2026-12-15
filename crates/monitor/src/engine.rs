@@ -370,30 +370,7 @@ fn step_session(
         session.resolve_soon = false;
         follow(session, discovery::resolve(&config.home, &config.env), out);
     }
-    let polled = session.tailer.as_mut().map(Tailer::poll);
-    let mut ee_bytes = Vec::new();
-    if let Some(polled) = polled {
-        match polled {
-            Ok(Chunk { bytes, replaced }) => {
-                if session.read_failed {
-                    tracing::info!("EE.log is readable again");
-                    session.read_failed = false;
-                }
-                if replaced {
-                    session.close_screens(out);
-                    session.trade_session_start = trade_head_session_start(session);
-                }
-                ee_bytes = bytes;
-            }
-            Err(error) => {
-                if !session.read_failed {
-                    tracing::warn!(error = %error.0, "EE.log could not be read");
-                    session.resolve_soon = true;
-                }
-                session.read_failed = true;
-            }
-        }
-    }
+    let ee_bytes = poll_ee(session, out);
     let mut proton_lines = VecDeque::new();
     let mut kiosk_lines = Vec::new();
     let mut picker_lines = Vec::new();
@@ -487,6 +464,35 @@ fn step_session(
     }
 }
 
+fn poll_ee(session: &mut Session, out: &mut Vec<Observation>) -> Vec<u8> {
+    let polled = session.tailer.as_mut().map(Tailer::poll);
+    let mut ee_bytes = Vec::new();
+    if let Some(polled) = polled {
+        match polled {
+            Ok(Chunk { bytes, replaced }) => {
+                if session.read_failed {
+                    tracing::info!("EE.log is readable again");
+                    session.read_failed = false;
+                }
+                if replaced {
+                    session.close_screens(out);
+                    session.trade_session_start = trade_head_session_start(session);
+                    session.trade_waiting_header = session.trade_session_start.is_none();
+                }
+                ee_bytes = bytes;
+            }
+            Err(error) => {
+                if !session.read_failed {
+                    tracing::warn!(error = %error.0, "EE.log could not be read");
+                    session.resolve_soon = true;
+                }
+                session.read_failed = true;
+            }
+        }
+    }
+    ee_bytes
+}
+
 /// Points the session at `candidate`: the first log found beside a game that is already writing
 /// it is followed from its end; any later one is new, and is read from its beginning.
 fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Observation>) {
@@ -518,6 +524,7 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
         adopt_current_mission(session, &candidate);
     }
     session.trade_session_start = read_trade_head(&candidate.path);
+    session.trade_waiting_header = session.trade_session_start.is_none();
     session.read_failed = false;
     session.tailer = Some(Tailer::new(
         candidate.path,
@@ -667,6 +674,48 @@ fn discard_old_proton(session: &mut Session, pending: &mut PendingProton) {
     session.proton.discard_pending();
 }
 
+fn observe_trade_header(session: &mut Session, line: &[u8], uptime: Option<u64>) {
+    if session.trade_waiting_header {
+        if let Some(started) = crate::engine_trade::session_header(line) {
+            session.trade_session_start = Some(started);
+            session.trade_waiting_header = false;
+        } else if uptime.is_some_and(|up| up > 10_000) {
+            session.trade_waiting_header = false;
+        }
+    }
+}
+
+fn observe_trade(
+    session: &mut Session,
+    text: &str,
+    uptime: Option<u64>,
+    stale_ms: u64,
+    now: Time,
+    out: &mut Vec<Observation>,
+) {
+    let clock_fresh = session
+        .trade_session_start
+        .zip(session.last_uptime_ms)
+        .is_some_and(|(start, up)| start.saturating_add(up / 1000).abs_diff(now.unix_secs) <= 120);
+    if !clock_fresh {
+        session.trade = crate::engine_trade::TradeLog::default();
+    }
+    if session.private_history
+        && clock_fresh
+        && let Some(started) = session.trade_session_start
+        && let Some(trade) = session.trade.observe(
+            text,
+            uptime,
+            stale_ms,
+            started
+                .saturating_add(uptime.unwrap_or(0) / 1000)
+                .saturating_add(stale_ms / 1000),
+        )
+    {
+        out.push(Observation::TradeCompleted(trade));
+    }
+}
+
 fn read_lines(
     session: &mut Session,
     gate: &mut RefreshGate,
@@ -706,14 +755,7 @@ fn read_lines(
         if uptime.is_some() {
             session.last_uptime_ms = uptime;
         }
-        if session.trade_waiting_header {
-            if let Some(started) = crate::engine_trade::session_header(line) {
-                session.trade_session_start = Some(started);
-                session.trade_waiting_header = false;
-            } else if uptime.is_some_and(|up| up > 10_000) {
-                session.trade_waiting_header = false;
-            }
-        }
+        observe_trade_header(session, line, uptime);
         if is_inventory_sync_line(line) {
             gate.request();
         }
@@ -777,29 +819,7 @@ fn read_lines(
             out,
         );
         if !pre_restart {
-            let clock_fresh = session
-                .trade_session_start
-                .zip(session.last_uptime_ms)
-                .is_some_and(|(start, up)| {
-                    start.saturating_add(up / 1000).abs_diff(now.unix_secs) <= 120
-                });
-            if !clock_fresh {
-                session.trade = crate::engine_trade::TradeLog::default();
-            }
-            if session.private_history
-                && clock_fresh
-                && let Some(started) = session.trade_session_start
-                && let Some(trade) = session.trade.observe(
-                    &text,
-                    uptime,
-                    stale_ms,
-                    started
-                        .saturating_add(uptime.unwrap_or(0) / 1000)
-                        .saturating_add(stale_ms / 1000),
-                )
-            {
-                out.push(Observation::TradeCompleted(trade));
-            }
+            observe_trade(session, &text, uptime, stale_ms, now, out);
             let mut riven_at = at;
             riven_at.uptime_ms = uptime;
             observe_ee_riven(
