@@ -27,6 +27,20 @@ fn has_ring(ui: &ui::MainWindow, region: &ElementHandle) -> bool {
     let i = (y * image.width() as usize + x) * 4;
     image.as_bytes()[i..i + 3] == [216, 176, 74]
 }
+fn has_gold_thumb(ui: &ui::MainWindow, region: &ElementHandle) -> bool {
+    let image = ui.window().take_snapshot().unwrap();
+    let p = region.absolute_position();
+    let s = region.size();
+    let right = (p.x + s.width).round() as usize;
+    let top = p.y.round() as usize;
+    let bottom = (p.y + s.height).round() as usize;
+    (top..bottom).any(|y| {
+        (right - 10..right - 2).any(|x| {
+            let pixel = image.as_slice()[y * image.width() as usize + x];
+            [pixel.r, pixel.g, pixel.b] == [216, 176, 74]
+        })
+    })
+}
 fn save(ui: &ui::MainWindow, name: &str) {
     let Some(dir) = std::env::var_os("VOIDVIEW_POINTER_FOCUS_LOG") else {
         return;
@@ -178,32 +192,32 @@ fn blank_clicks_do_not_highlight_scroll_regions() {
                 );
             }
         }
-        // Rivens and Selling use the same KeyboardScroll as Relics, while Timers uses the
-        // same page scroller as Diagnostics. Their blank clicks are checked above.
-        if ["rivens", "selling", "timers"].contains(&name) {
-            continue;
-        }
-        // A genuine keyboard focus must still expose its ring, then pointer input dismiss it.
-        let mut got_ring = false;
-        for _ in 0..40 {
+        // Fitting lists need no tab stop. Rewards has an overflowing fixture and must
+        // expose a gold thumb when its scroll region receives keyboard focus.
+        let mut got_thumb = false;
+        for _ in 0..if name == "rewards" { 40 } else { 12 } {
             tab(&ui);
-            if has_ring(&ui, &region) {
-                got_ring = true;
+            assert!(
+                !has_ring(&ui, &region),
+                "{name} keyboard focus outlines the pane"
+            );
+            if name == "rewards" && has_gold_thumb(&ui, &region) {
+                got_thumb = true;
                 break;
             }
         }
-        eprintln!("{name} keyboard ring={got_ring}");
-        if !got_ring {
-            failures.push("keyboard");
-            continue;
-        }
-        save(&ui, &format!("{name}-keyboard"));
-        click(&ui, blank);
-        let after_keyboard = has_ring(&ui, &region);
-        eprintln!("{name} blank after keyboard ring={after_keyboard}");
-        save(&ui, &format!("{name}-after-keyboard"));
-        if after_keyboard {
-            failures.push("after keyboard");
+        if name == "rewards" {
+            assert!(
+                got_thumb,
+                "keyboard focus highlights the Rewards scroll thumb"
+            );
+            save(&ui, &format!("{name}-keyboard"));
+            click(&ui, blank);
+            assert!(!has_ring(&ui, &region), "pointer input outlines the pane");
+            assert!(
+                !has_gold_thumb(&ui, &region),
+                "pointer input dismisses the thumb cue"
+            );
         }
         if name == "market" {
             let email = ElementHandle::find_by_accessible_label(&ui, "Account email")

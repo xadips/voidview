@@ -389,10 +389,19 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     let x = (grid.absolute_position().x + grid.size().width / 2.0).round() as usize;
     let y = grid.absolute_position().y.round() as usize;
     let pixel = image.as_slice()[y * image.width() as usize + x];
-    assert_eq!(
+    assert_ne!(
         [pixel.r, pixel.g, pixel.b],
         [0xd8, 0xb0, 0x4a],
-        "visible focus ring"
+        "keyboard focus must not outline the grid"
+    );
+    let right = (grid.absolute_position().x + grid.size().width).round() as usize;
+    let bottom = (grid.absolute_position().y + grid.size().height).round() as usize;
+    assert!(
+        (y..bottom).any(|row| (right - 10..right - 2).any(|col| {
+            let pixel = image.as_slice()[row * image.width() as usize + col];
+            [pixel.r, pixel.g, pixel.b] == [0xd8, 0xb0, 0x4a]
+        })),
+        "keyboard focus highlights the scroll thumb"
     );
     work.busy.set(true);
     key(Key::PageDown);
