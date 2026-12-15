@@ -1,4 +1,7 @@
 //! Convert process and EE.log updates into runtime observations, one tick at a time.
+#[path = "engine_reward.rs"]
+mod engine_reward;
+use engine_reward::{canonical, observe_reward, relevant_reward};
 #[path = "engine_riven.rs"]
 mod riven;
 #[path = "engine_wine.rs"]
@@ -110,6 +113,9 @@ struct Session {
     proton_observed: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
+    private_history: bool,
+    trade_session_start: Option<u64>,
+    trade: crate::engine_trade::TradeLog,
     picker: PickerLog,
     reward: RewardLogMachine,
     kiosk: KioskLogMachine,
@@ -141,6 +147,9 @@ impl Session {
             read_failed: false,
             proton_observed: false,
             kiosk_proton: false,
+            private_history: false,
+            trade_session_start: None,
+            trade: crate::engine_trade::TradeLog::default(),
             picker: PickerLog::default(),
             reward: RewardLogMachine::default(),
             kiosk: KioskLogMachine::default(),
@@ -172,6 +181,8 @@ impl Session {
                 at: stamp,
             });
         }
+        self.trade = crate::engine_trade::TradeLog::default();
+        self.trade_session_start = None;
         self.picker.reset(stamp, out);
         withdraw_chat(self, out);
         self.reward = RewardLogMachine::default();
@@ -197,6 +208,7 @@ pub struct Engine {
     launcher: bool,
     session: Option<Session>,
     reported: Option<(HealthState, String)>,
+    private_history: bool,
 }
 
 impl Engine {
@@ -211,6 +223,16 @@ impl Engine {
             launcher: false,
             session: None,
             reported: None,
+            private_history: false,
+        }
+    }
+
+    pub fn set_private_history(&mut self, enabled: bool) {
+        self.private_history = enabled;
+        if let Some(session) = &mut self.session {
+            session.private_history = enabled;
+            session.trade = crate::engine_trade::TradeLog::default();
+            session.picker.clear_spend_history();
         }
     }
 
@@ -239,6 +261,9 @@ impl Engine {
         }
         if let Some(session) = &mut self.session {
             step_session(session, &self.config, &mut self.gate, now, &mut out);
+            if !session.private_history {
+                out.retain(|event| !matches!(event, Observation::RelicOpened { .. }));
+            }
         }
         if self.gate.poll(now.mono_ms) {
             out.push(Observation::InventorySynced);
@@ -283,7 +308,9 @@ impl Engine {
                 if let Some(mut session) = self.session.take() {
                     session.close_screens(out);
                 }
-                self.session = Some(Session::new(game, now, &self.config));
+                let mut session = Session::new(game, now, &self.config);
+                session.private_history = self.private_history;
+                self.session = Some(session);
                 // Attaching is itself a reason to read the inventory: the game may have synced
                 // long before anything was watching.
                 self.gate.cancel();
@@ -486,6 +513,7 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
         adopt_open_kiosk(session, &candidate, out);
         adopt_current_mission(session, &candidate);
     }
+    session.trade_session_start = read_head_session_start(&candidate.path);
     session.read_failed = false;
     session.tailer = Some(Tailer::new(
         candidate.path,
@@ -591,6 +619,8 @@ fn reset_for_uptime_restart(
     }
     withdraw_chat(session, out);
     session.reward = RewardLogMachine::default();
+    session.trade = crate::engine_trade::TradeLog::default();
+    session.trade_session_start = None;
     session.echoes.clear();
     session.riven_echoes.clear();
     session.wine_wide.clear();
@@ -663,6 +693,9 @@ fn read_lines(
         if is_inventory_sync_line(line) {
             gate.request();
         }
+        if let Some(started) = session_start_utc(line) {
+            session.trade_session_start = Some(started);
+        }
         let text = String::from_utf8_lossy(line);
         // Align the two streams on common records, retaining EE-only precursors in order.
         let pre_restart = restart_at.is_some_and(|restart| index < restart);
@@ -723,6 +756,19 @@ fn read_lines(
             out,
         );
         if !pre_restart {
+            if session.private_history
+                && let Some(started) = session.trade_session_start
+                && let Some(trade) = session.trade.observe(
+                    &text,
+                    uptime,
+                    stale_ms,
+                    started
+                        .saturating_add(uptime.unwrap_or(0) / 1000)
+                        .saturating_add(stale_ms / 1000),
+                )
+            {
+                out.push(Observation::TradeCompleted(trade));
+            }
             let mut riven_at = at;
             riven_at.uptime_ms = uptime;
             observe_ee_riven(
@@ -771,111 +817,6 @@ fn observe_proton_kiosk(session: &mut Session, line: &str, out: &mut Vec<Observa
     }
     if let Some(event) = session.kiosk.observe_line(line) {
         out.push(Observation::Kiosk { event, at });
-    }
-}
-
-fn canonical(line: &str) -> &str {
-    let line = line.trim();
-    if leading_uptime_ms(line.as_bytes()).is_some() {
-        line.split_once(char::is_whitespace)
-            .map_or(line, |(_, rest)| rest.trim())
-    } else {
-        line
-    }
-}
-
-fn relevant_reward(content: &str) -> bool {
-    [
-        "/Lotus/Types/Game/Projections/",
-        "OpenVoidProjectionRewardScreen",
-        "got reward info from ",
-        "Still waiting on response from ",
-        "has reward info for all players now",
-        "ProjectionRewardChoice.lua:",
-        "ProjectionsCountdown.lua: Initialize timer",
-        " gets reward ",
-    ]
-    .iter()
-    .any(|marker| content.contains(marker))
-}
-
-// Keep only fixed-size hashes of relevant lines, pairing one occurrence with one echo. A same
-// source repeat is always delivered, including the identical rendered-card markers.
-fn observe_reward(
-    session: &mut Session,
-    line: &str,
-    source: LogSource,
-    stale_ms: u64,
-    pre_restart: bool,
-    now: Time,
-    out: &mut Vec<Observation>,
-) {
-    let content = canonical(line);
-    if !relevant_reward(content) {
-        return;
-    }
-    if source == LogSource::ProtonDebugStr && !session.proton_observed {
-        session.proton_observed = true;
-        tracing::info!("Proton reward debug strings observed this session");
-    }
-    session
-        .echoes
-        .retain(|(time, _, _)| now.mono_ms.saturating_sub(*time) <= 30_000);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    content.hash(&mut hasher);
-    let hash = hasher.finish();
-    if let Some(index) = session
-        .echoes
-        .iter()
-        .position(|(_, other, key)| *other != source && *key == hash)
-    {
-        session.echoes.remove(index);
-        return;
-    }
-    // Card/roster lines have no effect until the parser has an open screen. Do not
-    // claim their later EE counterparts: those may follow an EE-only opener.
-    if !session.reward.reward_window_open()
-        && !content.contains("OpenVoidProjectionRewardScreen")
-        && !content.contains("/Lotus/Types/Game/Projections/")
-    {
-        return;
-    }
-    // Completion and timer lines may need to be folded again after EE supplies roster or
-    // card evidence that was absent from the realtime stream.
-    let repeatable = content.contains("has reward info for all players now")
-        || content.contains("ProjectionRewardChoice.lua: Got rewards")
-        || content.contains("ProjectionsCountdown.lua: Initialize timer");
-    if !repeatable {
-        if session.echoes.len() >= 2048 {
-            session.echoes.pop_front();
-        }
-        session.echoes.push_back((now.mono_ms, source, hash));
-    }
-    let mut at = session.stamp(stale_ms);
-    at.source = source;
-    if source == LogSource::ProtonDebugStr {
-        at.uptime_ms = leading_uptime_ms(line.as_bytes());
-    }
-    for event in session.reward.observe_line(line) {
-        if let Some(event) = reward_event(event, stale_ms, pre_restart) {
-            out.push(Observation::RewardScreen { event, at });
-        }
-    }
-}
-
-/// The reward events that mean "the screen is up right now" are dropped when the line is too old
-/// for that to be true: the flush lag put it past the vote window. Relic loads arm minutes ahead
-/// and a close is a close whenever it arrives, except a relic load from before an in-batch
-/// restart cannot arm a poller for the new process.
-fn reward_event(event: RewardLogEvent, stale_ms: u64, pre_restart: bool) -> Option<RewardEvent> {
-    match event {
-        RewardEvent::RelicsLoaded { .. } if pre_restart => None,
-        RewardEvent::RelicsLoaded { .. } | RewardEvent::Closed => Some(event),
-        _ if stale_ms > REWARD_STALE_LIMIT_MS => {
-            tracing::debug!(stale_ms, "reward trigger dropped: its screen is gone");
-            None
-        }
-        _ => Some(event),
     }
 }
 

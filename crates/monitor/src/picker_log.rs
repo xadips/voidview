@@ -89,6 +89,10 @@ impl PickerMarker {
 }
 
 impl PickerLog {
+    pub(crate) fn clear_spend_history(&mut self) {
+        self.spend.reset();
+    }
+
     pub(crate) fn reset(&mut self, at: LogStamp, out: &mut Vec<Observation>) {
         if self.opened_at.take().is_some() {
             out.push(Observation::RelicPicker {
@@ -144,7 +148,14 @@ impl PickerLog {
         };
         self.spend.anchor_live(marker.uptime_ms, unix, at.stale_ms);
         if let Marker::Spend(spend) = marker.event {
-            self.spend.observe(spend, marker.uptime_ms);
+            if let Some((at_unix, uptime_ms)) = self.spend.observe(spend, marker.uptime_ms)
+                && at.stale_ms <= 10_000
+            {
+                out.push(Observation::RelicOpened {
+                    at: at_unix,
+                    uptime_ms,
+                });
+            }
             return;
         }
         if marker.event == Marker::RewardInit {
@@ -177,7 +188,9 @@ impl PickerLog {
         for marker in std::mem::take(pending) {
             self.spend.anchor_live(marker.uptime_ms, unix, 0);
             if let Marker::Spend(spend) = marker.event {
-                self.spend.observe(spend, marker.uptime_ms);
+                if let Some((at, uptime_ms)) = self.spend.observe(spend, marker.uptime_ms) {
+                    out.push(Observation::RelicOpened { at, uptime_ms });
+                }
                 continue;
             }
             if marker.event == Marker::RewardInit {

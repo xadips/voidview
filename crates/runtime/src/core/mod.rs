@@ -1,5 +1,6 @@
 //! The core thread, the [`Runtime`] handle and the [`Ctx`] module handlers work through.
 
+mod trade_history;
 use std::cell::Cell;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, mpsc};

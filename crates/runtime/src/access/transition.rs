@@ -329,8 +329,14 @@ pub(crate) fn on_policy(
             panicked: true,
         }),
         move |cancel| {
-            let panicked =
-                panic::catch_unwind(AssertUnwindSafe(|| monitor.run(sink, cancel))).is_err();
+            let panicked = panic::catch_unwind(AssertUnwindSafe(|| {
+                monitor.run_with_private_history(
+                    sink,
+                    cancel,
+                    policy.allows(Capability::ProcessMemory),
+                )
+            }))
+            .is_err();
             core::Event::Access(Event::MonitorExited {
                 generation: id,
                 panicked,

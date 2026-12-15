@@ -321,6 +321,11 @@ pub enum Observation {
     InventorySynced,
     /// A trade confirmed by the game.
     TradeCompleted(CompletedTrade),
+    /// A locally selected relic reward, with no item or account data.
+    RelicOpened {
+        at: u64,
+        uptime_ms: u64,
+    },
     /// The log monitor's own state. The core writes `health.log_monitor` and nothing else, and a
     /// report without a `last_success` keeps the one already there.
     LogMonitor(BackendHealth),
@@ -389,6 +394,14 @@ impl fmt::Debug for ObservationSink {
 
 pub trait MonitorBackend: Send + Sync {
     fn run(&self, sink: ObservationSink, cancel: &CancelToken);
+    fn run_with_private_history(
+        &self,
+        sink: ObservationSink,
+        cancel: &CancelToken,
+        _enabled: bool,
+    ) {
+        self.run(sink, cancel);
+    }
 }
 
 #[cfg(test)]

@@ -314,7 +314,25 @@ impl Core {
                 self.collection.on_game_lost(&mut ctx);
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
-            Observation::TradeCompleted(_) => {}
+            Observation::TradeCompleted(event) => {
+                if let Some((key, trade)) = super::trade_history::normalize(event) {
+                    crate::data::record_trade(
+                        Arc::clone(&backends.inventory),
+                        key,
+                        trade,
+                        None,
+                        &mut ctx,
+                    );
+                }
+            }
+            Observation::RelicOpened { at, uptime_ms } => {
+                let key = format!(
+                    "relic:{}:{}",
+                    at.saturating_sub(uptime_ms / 1000),
+                    uptime_ms
+                );
+                crate::data::record_relic(Arc::clone(&backends.inventory), key, at, &mut ctx);
+            }
             Observation::InventorySynced => {
                 if ctx.policy().acquire_inventory {
                     selling::on_game_lost(&mut self.selling);

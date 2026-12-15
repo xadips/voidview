@@ -1,0 +1,88 @@
+//! Synthetic log events: no live desktop or game is used.
+mod common;
+use common::World;
+use runtime_api::Observation;
+
+const OFFER: &str = "100.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:\nInvented Part\nand will receive from Example the following:\nPLATINUM x 50\n, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)\n";
+const SUCCESS: &str = "101.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)\n";
+
+fn setup(full: bool) -> (World, std::path::PathBuf) {
+    let mut world = World::new();
+    world.engine.set_private_history(full);
+    let path = world.steam_log();
+    world.write(
+        &path,
+        format!("{}\n0.001 Sys [Info]: boot\n", common::NOW_HEADER).as_bytes(),
+    );
+    world.start_game(7, 100);
+    world.tick();
+    (world, path)
+}
+#[test]
+fn split_offer_requires_full_and_real_success() {
+    for enabled in [false, true] {
+        let (mut world, path) = setup(enabled);
+        let split = OFFER.len() / 2;
+        world.append(&path, &OFFER.as_bytes()[..split]);
+        assert!(
+            !world
+                .after(1)
+                .iter()
+                .any(|e| matches!(e, Observation::TradeCompleted(_)))
+        );
+        world.append(&path, &OFFER.as_bytes()[split..]);
+        world.after(1);
+        world.append(&path, SUCCESS.as_bytes());
+        let events = world.after(1);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Observation::TradeCompleted(_)))
+                .count(),
+            usize::from(enabled)
+        );
+    }
+}
+#[test]
+fn local_reward_counts_once_and_excludes_squad() {
+    let (mut world, path) = setup(true);
+    world.append(&path, b"99.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized\n100.000 Sys [Info]: VoidProjections: another player gets reward /Lotus/Invented\n101.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n101.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n");
+    let events = world.after(1);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, Observation::RelicOpened { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_offer_seen_before_promotion_cannot_be_recorded() {
+    let (mut world, path) = setup(false);
+    world.append(&path, OFFER.as_bytes());
+    world.after(1);
+    world.engine.set_private_history(true);
+    world.append(&path, SUCCESS.as_bytes());
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
+fn uninitialized_rewards_do_not_count() {
+    let (mut world, path) = setup(true);
+    world.append(
+        &path,
+        b"100.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/Invented\n",
+    );
+    assert!(
+        !world
+            .after(1)
+            .iter()
+            .any(|e| matches!(e, Observation::RelicOpened { .. }))
+    );
+}

@@ -106,21 +106,23 @@ impl SpendLog {
             );
         }
     }
-    pub(crate) fn observe(&mut self, marker: SpendMarker, uptime: Option<u64>) {
-        let Some(uptime) = uptime else {
-            return;
-        };
+    pub(crate) fn observe(
+        &mut self,
+        marker: SpendMarker,
+        uptime: Option<u64>,
+    ) -> Option<(u64, u64)> {
+        let uptime = uptime?;
         if self
             .seen
             .iter()
             .any(|entry| entry == &(uptime, marker.clone()))
         {
-            return;
+            return None;
         }
         if !matches!(marker, SpendMarker::Reset)
             && self.last_uptime.is_some_and(|last| uptime < last)
         {
-            return;
+            return None;
         }
         self.last_uptime = Some(uptime);
         if self.seen.len() == 128 {
@@ -143,10 +145,17 @@ impl SpendLog {
             }
             SpendMarker::RewardInit => self.reward_init = Some(uptime),
             SpendMarker::LocalReward => {
-                if self
+                let valid = self
                     .reward_init
                     .take()
-                    .is_some_and(|start| uptime >= start && uptime - start <= 5_000)
+                    .is_some_and(|start| uptime >= start && uptime - start <= 5_000);
+                let opened = valid
+                    .then(|| {
+                        self.session_start
+                            .map(|start| (start.saturating_add(uptime / 1000), uptime))
+                    })
+                    .flatten();
+                if valid
                     && let Some((name, refinement)) = self.selected.take()
                     && let Some(start) = self.session_start
                 {
@@ -159,8 +168,10 @@ impl SpendLog {
                         consumed_unix: start.saturating_add(uptime / 1000),
                     });
                 }
+                return opened;
             }
         }
+        None
     }
     pub(crate) fn spends(&self) -> std::sync::Arc<[RelicPickerSpend]> {
         self.spends.iter().cloned().collect()

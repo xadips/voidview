@@ -9,6 +9,7 @@ pub mod discovery;
 pub mod engine;
 #[cfg(not(feature = "test-support"))]
 mod engine;
+mod engine_trade;
 #[cfg(feature = "test-support")]
 pub mod kiosk_log;
 #[cfg(not(feature = "test-support"))]
@@ -88,7 +89,12 @@ impl LogMonitor {
 
 impl MonitorBackend for LogMonitor {
     fn run(&self, sink: ObservationSink, cancel: &CancelToken) {
+        self.run_with_private_history(sink, cancel, false);
+    }
+
+    fn run_with_private_history(&self, sink: ObservationSink, cancel: &CancelToken, enabled: bool) {
         let mut engine = Engine::new(self.config.clone(), Arc::clone(&self.probe));
+        engine.set_private_history(enabled);
         while !cancel.is_cancelled() {
             for mut observation in engine.tick(self.clock.now()) {
                 match &mut observation {

@@ -1,0 +1,203 @@
+//! Bounded reconstruction of an explicitly completed EE.log trade.
+use runtime_api::CompletedTrade;
+
+const START: &str = "Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:";
+const END: &str = ", leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)";
+const SUCCESS: &str = "Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)";
+const MAX_BYTES: usize = 8192;
+const MAX_AGE_MS: u64 = 120_000;
+
+#[derive(Default)]
+pub(super) struct TradeLog {
+    pending: Option<Pending>,
+}
+struct Pending {
+    uptime: u64,
+    text: String,
+    parsed: Option<(String, Vec<(String, u32)>, Vec<(String, u32)>)>,
+}
+impl TradeLog {
+    pub(super) fn observe(
+        &mut self,
+        line: &str,
+        uptime: Option<u64>,
+        stale_ms: u64,
+        unix: u64,
+    ) -> Option<CompletedTrade> {
+        if stale_ms > 10_000 {
+            self.pending = None;
+            return None;
+        }
+        let timed = uptime.and_then(|_| {
+            line.split_once(char::is_whitespace)
+                .map(|(_, rest)| rest.trim_start())
+        });
+        if timed.is_some_and(|line| line.starts_with(START)) {
+            self.pending = uptime.map(|uptime| Pending {
+                uptime,
+                text: String::new(),
+                parsed: None,
+            });
+            let rest = timed?.strip_prefix(START)?;
+            self.append(rest);
+            return None;
+        }
+        let pending = self.pending.as_ref()?;
+        if uptime.is_some_and(|at| at < pending.uptime || at - pending.uptime > MAX_AGE_MS) {
+            self.pending = None;
+            return None;
+        }
+        if timed.is_some_and(|line| line == SUCCESS) {
+            let at_uptime = uptime?;
+            let pending = self.pending.take()?;
+            let (partner, offered, received) = pending.parsed?;
+            return Some(CompletedTrade {
+                at: unix.saturating_sub(stale_ms / 1000),
+                uptime_ms: at_uptime,
+                partner,
+                offered,
+                received,
+            });
+        }
+        if line.contains("Dialog.lua:")
+            || (uptime.is_some() && self.pending.as_ref()?.parsed.is_none())
+        {
+            self.pending = None;
+            return None;
+        }
+        if self.pending.as_ref()?.parsed.is_none() {
+            self.append(line);
+        }
+        None
+    }
+    fn append(&mut self, line: &str) {
+        let Some(p) = self.pending.as_mut() else {
+            return;
+        };
+        if p.text.len() + line.len() + 1 > MAX_BYTES {
+            self.pending = None;
+            return;
+        }
+        p.text.push_str(line);
+        p.text.push('\n');
+        if let Some((body, _)) = p.text.split_once(END) {
+            p.parsed = parse_offer(body);
+            p.text.clear();
+            if p.parsed.is_none() {
+                self.pending = None;
+            }
+        }
+    }
+}
+fn parse_offer(body: &str) -> Option<(String, Vec<(String, u32)>, Vec<(String, u32)>)> {
+    let (offered, rest) = body.split_once("and will receive from ")?;
+    let (partner, received) = rest.split_once(" the following:")?;
+    let partner = partner.trim();
+    if partner.is_empty() || partner.len() > 128 || partner.contains('\n') {
+        return None;
+    }
+    Some((partner.to_owned(), items(offered)?, items(received)?))
+}
+fn items(text: &str) -> Option<Vec<(String, u32)>> {
+    let mut result = Vec::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if result.len() >= 16 || line.len() > 256 {
+            return None;
+        }
+        let (name, quantity) = match line.rsplit_once(" x ") {
+            Some((name, quantity)) => (name.trim(), quantity.trim().parse::<u32>().ok()?),
+            None => (line, 1),
+        };
+        if name.is_empty() || quantity == 0 {
+            return None;
+        }
+        result.push((name.to_owned(), quantity));
+    }
+    (!result.is_empty()).then_some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn trade(offered: &str, received: &str) -> CompletedTrade {
+        let mut log = TradeLog::default();
+        log.observe(&format!("1.000 {START}"), Some(1000), 0, 100);
+        for line in [
+            offered,
+            "and will receive from Example the following:",
+            received,
+            END,
+        ] {
+            log.observe(line, None, 0, 100);
+        }
+        log.observe(&format!("2.000 {SUCCESS}"), Some(2000), 0, 101)
+            .unwrap()
+    }
+    #[test]
+    fn parses_buy_sale_and_exchange() {
+        for (a, b) in [
+            ("PLATINUM x 100", "Invented Part"),
+            ("Invented Part", "PLATINUM x 100"),
+            ("Invented A", "Invented B"),
+        ] {
+            let result = trade(a, b);
+            assert_eq!(result.partner, "Example");
+            assert_eq!(result.offered.len(), 1);
+            assert_eq!(result.received.len(), 1);
+        }
+    }
+    #[test]
+    fn requires_valid_recent_offer_and_explicit_success() {
+        let mut log = TradeLog::default();
+        log.observe(&format!("1.000 {START}"), Some(1000), 0, 100);
+        log.observe("Part", None, 0, 100);
+        assert!(
+            log.observe(&format!("2.000 {SUCCESS}"), Some(2000), 0, 101)
+                .is_none()
+        );
+        log.observe(&format!("1.000 {START}"), Some(3000), 0, 100);
+        log.observe(
+            "Dialog.lua: The trade was cancelled by Example",
+            Some(4000),
+            0,
+            100,
+        );
+        assert!(
+            log.observe(&format!("2.000 {SUCCESS}"), Some(5000), 0, 100)
+                .is_none()
+        );
+        log.observe(&format!("1.000 {START}"), Some(6000), 0, 100);
+        assert!(
+            log.observe(&format!("2.000 {SUCCESS}"), Some(127_000), 0, 100)
+                .is_none()
+        );
+        assert!(
+            log.observe(&format!("2.000 {SUCCESS}"), Some(128_000), 20_000, 100)
+                .is_none()
+        );
+    }
+    #[test]
+    fn rejects_chat_or_untimed_dialog_lookalikes() {
+        let mut log = TradeLog::default();
+        let fake = format!("1.000 Net [Info]: chat {START}");
+        log.observe(&fake, Some(1000), 0, 100);
+        log.observe(
+            "A\nand will receive from Example the following:\nB",
+            None,
+            0,
+            100,
+        );
+        log.observe(END, None, 0, 100);
+        assert!(
+            log.observe(&format!("2.000 {SUCCESS}"), Some(2000), 0, 101)
+                .is_none()
+        );
+    }
+    #[test]
+    fn preserves_repeated_items_and_rejects_bad_quantities() {
+        let (_, offered, _) =
+            parse_offer("A\nA\nand will receive from Example the following:\nB").unwrap();
+        assert_eq!(offered.len(), 2);
+        assert!(parse_offer("A x 0\nand will receive from Example the following:\nB").is_none());
+    }
+}
