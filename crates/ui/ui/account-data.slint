@@ -343,9 +343,9 @@ export component DataPage inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    LineEdit { text <=> root.export-path; placeholder-text: "New path · all accounts (CSV trades, JSON full history)"; horizontal-stretch: 1; }
-                    Stamp { text: DataModel.show-partners ? "Export CSV · includes partners" : "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }
-                    Stamp { text: DataModel.show-partners ? "Export JSON · includes partners" : "Export JSON"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, true); } }
+                    LineEdit { text <=> root.export-path; placeholder-text: "New file path · CSV trades or full JSON"; horizontal-stretch: 1; }
+                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }
+                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, true); } }
                 }
                 if DataModel.feedback != "": Label { text: DataModel.feedback; wrap: true; tint: Tokens.gold; }
             }
