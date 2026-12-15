@@ -30,8 +30,37 @@ pub struct TurnoverDay {
     pub entries: Vec<TurnoverEntry>,
 }
 const MAX_ENTRIES: usize = 25_000;
+// Bound the number of containers, fields and elements allocated by serde_json,
+// including rows that will later be discarded. Leave room for full-size dumps
+// with many fields per entry; punctuation inside strings does not count.
+const MAX_JSON_TOKENS: usize = 1_000_000;
 const MAX_NAME: usize = 256;
 const MAX_IDENTITY: usize = 128;
+
+fn within_json_budget(bytes: &[u8]) -> bool {
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut tokens = 0;
+    for &byte in bytes {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+        } else if byte == b'"' {
+            in_string = true;
+        } else if matches!(byte, b'{' | b'}' | b'[' | b']' | b':' | b',') {
+            tokens += 1;
+            if tokens > MAX_JSON_TOKENS {
+                return false;
+            }
+        }
+    }
+    true
+}
 
 fn valid_identity(name: &str, key: &TurnoverKey) -> bool {
     !name.is_empty()
@@ -55,7 +84,7 @@ struct Record {
 }
 impl TurnoverDay {
     pub fn parse(bytes: &[u8], date: &str) -> Result<Self, PriceDumpError> {
-        if bytes.len() > MAX_DUMP_BYTES {
+        if bytes.len() > MAX_DUMP_BYTES || !within_json_budget(bytes) {
             return Err(PriceDumpError::Malformed);
         }
         let raw: HashMap<String, Vec<serde_json::Value>> =
@@ -258,6 +287,33 @@ impl TurnoverCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bounds_dense_invalid_rows_and_empty_groups_before_parsing() {
+        let rows = format!("{{\"Item\":[{}null]}}", "null,".repeat(MAX_JSON_TOKENS));
+        assert!(rows.len() < MAX_DUMP_BYTES);
+        assert!(!within_json_budget(rows.as_bytes()));
+        assert!(TurnoverDay::parse(rows.as_bytes(), "2026-12-14").is_err());
+
+        let groups = format!(
+            "{{{}\"last\":[]}}",
+            "\"empty\":[],".repeat(MAX_JSON_TOKENS / 4)
+        );
+        assert!(!within_json_budget(groups.as_bytes()));
+        assert!(TurnoverDay::parse(groups.as_bytes(), "2026-12-14").is_err());
+    }
+
+    #[test]
+    fn ignores_punctuation_in_strings_and_skips_invalid_rows() {
+        let json = br#"{"Item":[null,{"datetime":"2026-12-14T00:00:00.000+00:00","order_type":"closed","item_id":"a","volume":1,"wa_price":1,"extra":"\\\"{}[]:,"}]}"#;
+        assert!(within_json_budget(json));
+        assert_eq!(
+            TurnoverDay::parse(json, "2026-12-14")
+                .unwrap()
+                .entries
+                .len(),
+            1
+        );
+    }
     #[test]
     fn closed_exact_variants_and_missing_days() {
         let json=br#"{"Mod":[{"datetime":"2026-12-14T00:00:00.000+00:00","order_type":"closed","item_id":"a","mod_rank":0,"volume":2,"wa_price":3.0},{"datetime":"2026-12-14T00:00:00.000+00:00","order_type":"closed","item_id":"a","mod_rank":1,"volume":3,"wa_price":4.0},{"datetime":"2026-12-14T00:00:00.000+00:00","order_type":"sell","item_id":"a","volume":99,"wa_price":99.0}]}"#;
