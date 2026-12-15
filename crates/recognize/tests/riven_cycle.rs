@@ -639,3 +639,24 @@ fn requires_models_multishot_locked_card() {
         card.text
     );
 }
+
+#[test]
+fn requires_models_one_lock_preserves_percent_unit() {
+    let Some(screen) = read_model_screen("phenmor-one-lock-unit") else {
+        return;
+    };
+    let riven::Screen::Current(card) = screen else {
+        panic!("expected current card")
+    };
+    assert!(card.complete);
+    assert!(
+        card.text.lines().any(|line| line == "+103.2% Viral"),
+        "{:?}",
+        card.text
+    );
+    assert!(
+        card.text.lines().any(|line| line == "+109.1% Multishot"),
+        "{:?}",
+        card.text
+    );
+}

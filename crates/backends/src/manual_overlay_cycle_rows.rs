@@ -84,8 +84,22 @@ pub(super) fn read_repaired_slot(
     };
     if let Some(ink) = CardInk::measure(image, slot)
         && let Ok(crop) = image.crop(region)
-        && let Some(session) = RowSession::from_read(ink, slot, &crop, &output, card.complete, ctx)
+        && let Some(mut session) =
+            RowSession::from_read(ink, slot, &crop, &output, card.complete, ctx)
     {
+        let repaired = match session.repair_malformed_rows(engine, &crop, ctx, cancelled) {
+            Ok(repaired) => repaired,
+            Err(_) => {
+                session.strict = false;
+                false
+            }
+        };
+        if cancelled() {
+            return None;
+        }
+        if repaired {
+            card.text = session.text();
+        }
         card.complete = session.complete(ctx);
         sessions.put(session);
     }

@@ -84,6 +84,28 @@ fn safe_glyph_replacement(original: &str, candidate: &str, prefix: usize, suffix
         && signed_number(&original) == signed_number(&candidate)
 }
 
+// A colored icon between a percentage and its label can become one extra capital in block OCR.
+// A neutral-only reread may remove that one glyph only if every other character agrees.
+fn safe_lock_replacement(original: &str, candidate: &str, prefix: usize, suffix: usize) -> bool {
+    if safe_glyph_replacement(original, candidate, prefix, suffix) {
+        return true;
+    }
+    let mut compact = without_space(original);
+    let Some(percent) = compact.find('%') else {
+        return false;
+    };
+    let after = &compact[percent + 1..];
+    let mut chars = after.chars();
+    if !chars.next().is_some_and(char::is_uppercase)
+        || !chars.next().is_some_and(char::is_uppercase)
+        || !chars.next().is_some_and(char::is_lowercase)
+    {
+        return false;
+    }
+    compact.remove(percent + 1);
+    safe_glyph_replacement(&compact, candidate, prefix, suffix)
+}
+
 /// A copy of `row` whose outermost `blank` columns on both sides are black.
 pub(super) fn blanked_row(
     row: &ImageView<'_>,
@@ -225,7 +247,7 @@ fn retry_neutral_lock(
     let suffix = usize::from(original.chars().last().is_some_and(|c| !c.is_ascii()));
     if let [replacement] = retry.lines.as_slice()
         && replacement.confidence >= 0.90
-        && safe_glyph_replacement(&original, &row_text(replacement), prefix, suffix)
+        && safe_lock_replacement(&original, &row_text(replacement), prefix, suffix)
     {
         line.words = replacement.words.clone();
         line.confidence = replacement.confidence;
@@ -417,6 +439,40 @@ mod tests {
             "16+103.2%Viral",
             "+103.2%Heat",
             2,
+            0
+        ));
+    }
+
+    #[test]
+    fn locked_icon_reread_preserves_value_unit_and_label() {
+        assert!(safe_lock_replacement(
+            "6+103.2%LViral",
+            "+103.2% Viral",
+            1,
+            0
+        ));
+        assert!(!safe_lock_replacement(
+            "6+103.2%LViral",
+            "+103.3% Viral",
+            1,
+            0
+        ));
+        assert!(!safe_lock_replacement(
+            "6+103.2%LViral",
+            "+103.2% Heat",
+            1,
+            0
+        ));
+        assert!(!safe_lock_replacement(
+            "6+103.2 Viral",
+            "+103.2% Viral",
+            1,
+            0
+        ));
+        assert!(!safe_lock_replacement(
+            "6+103.2LViral",
+            "+103.2 Viral",
+            1,
             0
         ));
     }

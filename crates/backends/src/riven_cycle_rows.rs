@@ -378,6 +378,114 @@ impl RowSession {
         }
     }
 
+    /// Recheck a visibly complete row when its unit or near label conflicts with an exported stat.
+    /// A near label is used only to select a reread, never to supply the replacement text.
+    pub(super) fn repair_malformed_rows(
+        &mut self,
+        engine: &mut dyn recognize::OcrEngine,
+        crop: &ImageView<'_>,
+        ctx: Ctx<'_>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, recognize::OcrError> {
+        if !self.strict {
+            return Ok(false);
+        }
+        let Some(export) = ctx.export else {
+            return Ok(false);
+        };
+        let Some((_, class)) = self.weapon(ctx) else {
+            return Ok(false);
+        };
+        let mut changed = false;
+        for (head, end) in self.units() {
+            if end != head + 1 {
+                continue;
+            }
+            let text = &self.rows[head].text;
+            let parsed = riven::cycle::parse_stats(text);
+            let [old] = parsed.as_slice() else { continue };
+            let exact = stat_base(export, class, &old.name);
+            if exact.is_some_and(|(_, base)| old.unit == base.unit) {
+                continue;
+            }
+            let first = old
+                .name
+                .chars()
+                .next()
+                .filter(char::is_ascii_alphabetic)
+                .and_then(|_| old.name.char_indices().nth(1))
+                .map(|(i, _)| old.name[i..].trim());
+            let last = old
+                .name
+                .char_indices()
+                .last()
+                .filter(|(_, c)| c.is_ascii_alphabetic())
+                .map(|(i, _)| old.name[..i].trim());
+            let near = [first, last]
+                .into_iter()
+                .flatten()
+                .filter_map(|name| stat_base(export, class, name))
+                .collect::<Vec<_>>();
+            let candidate = match exact {
+                Some((tag, base)) if old.unit != base.unit => Some(tag),
+                None if !near.is_empty() && near.iter().all(|(tag, _)| *tag == near[0].0) => {
+                    Some(near[0].0)
+                }
+                _ => None,
+            };
+            let Some(candidate) = candidate else { continue };
+            if old.text.matches('%').count() > 1 {
+                continue;
+            }
+            let number = |s: &str| {
+                s.trim_start()
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'x' | 'X'))
+                    .collect::<String>()
+            };
+            let old = old.clone();
+            let Some(line) = recognize::riven::read_band(
+                engine,
+                crop,
+                self.slot,
+                self.rows[head].band,
+                cancelled,
+            )?
+            else {
+                self.strict = false;
+                continue;
+            };
+            let text = line_text(&line);
+            let stats = riven::cycle::parse_stats(&text);
+            let verified = if let [new] = stats.as_slice() {
+                line.confidence >= 0.90
+                    && line.words.iter().all(|word| word.confidence >= 0.90)
+                    && !riven::cycle::has_unread_stat(&text)
+                    && number(&new.text) == number(&old.text)
+                    && new.value == old.value
+                    && new.half_step == old.half_step
+                    && new.text.matches('%').count() <= 1
+                    && stat_base(export, class, &new.name).is_some_and(|(tag, base)| {
+                        tag == candidate && new.unit == base.unit && plausible(new, tag, base)
+                    })
+            } else {
+                false
+            };
+            if verified {
+                self.rows[head].text = text;
+                self.rows[head].confidence = line.confidence;
+                changed = true;
+            } else {
+                self.strict = false;
+            }
+        }
+        if changed || !self.strict {
+            self.classify();
+            let _ = self.lock(ctx);
+        }
+        Ok(changed)
+    }
+
     /// Rows that still need a reread; nothing when the first read was already complete.
     pub(super) fn pending(&self) -> Vec<usize> {
         if self.strict {

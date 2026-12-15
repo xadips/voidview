@@ -312,6 +312,41 @@ fn requires_models_cinta_cycle_capture_reads_both_rolls() {
 #[path = "manual_overlay_cinta_stability_tests.rs"]
 mod cinta_stability;
 
+struct InjectUnitError {
+    inner: Box<dyn recognize::OcrEngine>,
+    replacement: &'static str,
+    injected: bool,
+}
+impl recognize::OcrEngine for InjectUnitError {
+    fn info(&self) -> &recognize::EngineInfo {
+        self.inner.info()
+    }
+    fn recognize(
+        &mut self,
+        request: &recognize::OcrRequest<'_>,
+    ) -> Result<recognize::OcrOutput, recognize::OcrError> {
+        self.inner.recognize(request)
+    }
+    fn recognize_text(
+        &mut self,
+        request: &recognize::OcrRequest<'_>,
+    ) -> Result<recognize::OcrOutput, recognize::OcrError> {
+        let mut output = self.inner.recognize_text(request)?;
+        if !self.injected {
+            for line in &mut output.lines {
+                let text = crate::ocr_text::line_text(line);
+                if text.contains("+109.1%") && text.contains("Multishot") {
+                    line.words[0].text = self.replacement.into();
+                    line.words.truncate(1);
+                    self.injected = true;
+                    break;
+                }
+            }
+        }
+        Ok(output)
+    }
+}
+
 #[test]
 fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
     let Some(mut engine) = cycle_engine() else {
@@ -386,7 +421,7 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
     )])
     .unwrap();
     let mut cache = RivenCache::default();
-    cache.set_sheet(Some(Arc::new(sheet)));
+    cache.set_sheet(Some(Arc::new(sheet.clone())));
     let first = (
         include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-locked.png").as_slice(),
         "Toxi-argitio",
@@ -425,7 +460,15 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
             "-138.1% Critical Chance",
         ],
     );
-    for (bytes, suffix, expected) in [first, second, comparison, comparison, third, second, first] {
+    let one_lock = (
+        include_bytes!("../../recognize/tests/fixtures/riven-cycle/phenmor-one-lock-unit.png")
+            .as_slice(),
+        third.1,
+        third.2,
+    );
+    for (bytes, suffix, expected) in [
+        first, second, comparison, comparison, third, one_lock, third, second, first,
+    ] {
         let frame = corpus_test_data::decode_png(bytes).unwrap();
         let pixels = frame.rgba().unwrap();
         let image = ImageView::new(
@@ -486,5 +529,51 @@ fn requires_models_locked_phenmor_reaches_complete_graded_overlay() {
             assert!(view.single);
             assert!(view.new.is_empty());
         }
+    }
+
+    let frame = corpus_test_data::decode_png(one_lock.0).unwrap();
+    let pixels = frame.rgba().unwrap();
+    let image = ImageView::new(
+        frame.width,
+        frame.height,
+        frame.width as usize * 4,
+        PixelFormat::Rgba8,
+        &pixels,
+    )
+    .unwrap();
+    let mut engine = InjectUnitError {
+        inner: engine,
+        replacement: "",
+        injected: false,
+    };
+    for replacement in [
+        "+109.1 KMultishot",
+        "+109.1% MultishotL",
+        "+109.1% Multishot L",
+        "+109.2 KMultishot",
+    ] {
+        engine.replacement = replacement;
+        engine.injected = false;
+        let mut cache = RivenCache::default();
+        cache.set_sheet(Some(Arc::new(sheet.clone())));
+        let view = cache
+            .read(&image, &mut engine, Some(&export), Some(&catalog), || false)
+            .unwrap()
+            .unwrap();
+        assert!(engine.injected, "block mutation did not run");
+        if replacement.contains("109.2") {
+            assert!(!view.old_complete, "{view:#?}");
+            assert!(view.old.iter().all(|row| row.grade.is_none()), "{view:#?}");
+            continue;
+        }
+        assert!(view.old_complete, "{replacement}: {view:#?}");
+        assert_eq!(
+            view.old
+                .iter()
+                .map(|row| row.text.as_str())
+                .collect::<Vec<_>>(),
+            one_lock.2
+        );
+        assert!(view.old.iter().all(|row| row.grade.is_some()), "{view:#?}");
     }
 }
