@@ -272,7 +272,7 @@ component OrderActions inherits HorizontalLayout {
         focused(y, height) => { root.focused(y, height); }
     }
     if !root.order.buy && !root.editing: OrderIconButton {
-        description: (root.order.lot == 1 && root.order.quantity > 1 ? "Record one unit sold of " : "Record one lot sold of ") + root.order.name;
+        description: (root.order.lot == 1 && root.order.quantity > 1 ? "Mark one unit sold on listing: " : "Mark one lot sold on listing: ") + root.order.name;
         enabled: root.order.can-sold; icon: "M 4 12 L 9 17 L 21 5"; icon-color: #84c59c;
         clicked => { root.action(MarketRowAction.sold); }
         focused(y, height) => { root.focused(y, height); }

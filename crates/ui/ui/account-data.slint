@@ -130,7 +130,7 @@ export component DataPage inherits Rectangle {
         if root.tab != 3: VerticalLayout {
             vertical-stretch: 1; spacing: 6px;
             HorizontalLayout {
-                Label { text: DataModel.status; tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
+                Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nKeep Voidview open in Full mode. The English EE.log records completed sales, purchases and exchanges. Listings, including Sold, and whispers do not add trades." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
                 Stamp { text: "Refresh"; enabled: DataModel.full; clicked => { DataModel.refresh(); } }
             }
             if !DataModel.full: Rectangle {
@@ -193,7 +193,7 @@ export component DataPage inherits Rectangle {
                     label: "Trade history";
                     VerticalLayout {
                         spacing: 4px; padding-right: 10px;
-                        if DataModel.trades.length == 0: Label { text: "No matching trades recorded."; tint: Tokens.platinum-dim; }
+                        if DataModel.trades.length == 0: Label { text: "No matching trades. Clear filters or add a missing trade manually."; tint: Tokens.platinum-dim; }
                         for trade in DataModel.trades: trade-row := Rectangle {
                             property <bool> confirming;
                             property <string> current-key: trade.key;
@@ -220,14 +220,14 @@ export component DataPage inherits Rectangle {
                     LineEdit { text <=> root.item; placeholder-text: "Item"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     Label { text: "Qty"; v-align: center; }
                     LineEdit { text <=> root.quantity; accessible-label: "Quantity"; placeholder-text: "Qty"; width: 55px; edited(value) => { root.confirm = false; } }
-                    Label { text: "Plat"; v-align: center; }
-                    LineEdit { text <=> root.platinum; accessible-label: "Platinum"; placeholder-text: "Plat"; width: 65px; edited(value) => { root.confirm = false; } }
+                    Label { text: "Total plat"; v-align: center; }
+                    LineEdit { text <=> root.platinum; accessible-label: "Total platinum"; placeholder-text: "Plat"; width: 65px; edited(value) => { root.confirm = false; } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
                     LineEdit { text <=> root.category; placeholder-text: "Category"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     LineEdit { text <=> root.partner; placeholder-text: "Partner (optional)"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
-                    Stamp { text: root.confirm ? "Confirm trade" : "Add trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
+                    Stamp { text: root.confirm ? "Confirm manual trade" : "Add manual trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
                     if root.confirm: Stamp { text: "Cancel"; clicked => { root.confirm = false; } }
                 }
                 HorizontalLayout {

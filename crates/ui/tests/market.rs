@@ -1206,7 +1206,11 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         state.fail_next_close = true;
         state.hold_next_close = Some((entered_tx, release_rx));
     }
-    type_into(ui, "Record one unit sold of Braton Prime Blueprint", "");
+    type_into(
+        ui,
+        "Mark one unit sold on listing: Braton Prime Blueprint",
+        "",
+    );
     assert_eq!(sell().quantity, 2);
     assert_eq!(ui.get_market_order_sell_value(), "18p");
     assert_eq!(ui.get_market_order_mode(), 0);

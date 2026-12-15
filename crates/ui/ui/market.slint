@@ -454,8 +454,8 @@ export component MarketPage inherits Rectangle {
                             accessible-role: text; accessible-label: self.text;
                         }
                         if root.order-mode == 3: Label {
-                            text: row.quantity == row.lot ? "Record the final lot sold and close this order?"
-                                : "Record " + row.lot + " sold? " + (row.quantity - row.lot) + " units will remain.";
+                            text: row.quantity == row.lot ? "Mark the final lot sold and close this listing? This does not add a trade to history."
+                                : "Mark " + row.lot + " sold? " + (row.quantity - row.lot) + " units will remain listed. This does not add a trade to history.";
                             tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text;
                         }
                         HorizontalLayout {

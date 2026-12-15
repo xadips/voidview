@@ -84,7 +84,7 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
         }
     }
     let summary = format!(
-        "{} trades    ·    In {}p    ·    Out {}p    ·    Net {:+}p",
+        "All recorded history: {} trades    ·    In {}p    ·    Out {}p    ·    Net {:+}p",
         total.count,
         super::number(total.income as i128),
         super::number(total.expense as i128),

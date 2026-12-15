@@ -318,7 +318,13 @@ fn trade_rows(
                 t.item,
                 number(i128::from(t.quantity)),
                 t.category,
-                t.source
+                if t.source.eq_ignore_ascii_case("EE.log") {
+                    "In-game trade"
+                } else if t.source.eq_ignore_ascii_case("manual") {
+                    "Manual entry"
+                } else {
+                    &t.source
+                }
             )
             .into(),
             amount: match t.kind {
