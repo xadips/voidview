@@ -453,6 +453,16 @@ fn unique_confusable_affix(
     category: &str,
     class: Option<riven::RivenClass>,
 ) -> bool {
+    confusable_affix(data, observed, category, class)
+        .is_some_and(|value| value.eq_ignore_ascii_case(candidate))
+}
+
+pub(super) fn confusable_affix(
+    data: &RivenExport,
+    observed: &str,
+    category: &str,
+    class: Option<riven::RivenClass>,
+) -> Option<String> {
     let mut variants = vec![String::new()];
     for c in observed.chars() {
         let choices: &[char] = match c {
@@ -461,7 +471,7 @@ fn unique_confusable_affix(
             _ => std::slice::from_ref(&c),
         };
         if variants.len() * choices.len() > 256 {
-            return false;
+            return None;
         }
         variants = variants
             .into_iter()
@@ -478,10 +488,8 @@ fn unique_confusable_affix(
         value.get_mut(..1)?.make_ascii_uppercase();
         identity::known_affix_with_class(data, &value, category, class).then_some(value)
     });
-    matched
-        .next()
-        .is_some_and(|value| value.eq_ignore_ascii_case(candidate))
-        && matched.next().is_none()
+    let value = matched.next()?;
+    matched.next().is_none().then_some(value)
 }
 
 pub(super) fn improved_weapon_observation(

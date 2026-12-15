@@ -893,3 +893,6 @@ mod title_retry_tests;
 
 #[path = "riven_preview_tight_title_tests.rs"]
 mod tight_title_tests;
+
+#[path = "riven_preview_affix_tests.rs"]
+mod affix_tests;

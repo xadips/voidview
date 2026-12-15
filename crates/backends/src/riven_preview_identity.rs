@@ -259,12 +259,36 @@ pub(super) fn recover_separate_affix(
         let Some(next) = output.lines.get(index + 1) else {
             continue;
         };
-        let suffix = next.words.joined_text();
-        if !known_affix_with_class(data, &suffix, &weapon.category, Some(class))
-            || !riven_preview::corroborated_title_covers_body(image, located, output, index, 2)
-        {
+        let observed = next.words.joined_text();
+        let exact = known_affix_with_class(data, &observed, &weapon.category, Some(class));
+        let strict =
+            riven_preview::corroborated_title_covers_body(image, located, output, index, 2);
+        let covered = !strict
+            && index == 0
+            && riven_preview::complete_card(image, located, output)
+            && output.lines[..2].iter().all(|line| {
+                !line.words.is_empty()
+                    && line
+                        .words
+                        .iter()
+                        .all(|word| (0.90..=1.0).contains(&word.confidence))
+            });
+        let suffix = if strict && exact {
+            observed
+        } else if strict || covered {
+            let Some(corroborated) = affix_from_body(
+                data,
+                class,
+                &weapon.category,
+                &observed,
+                &output.lines[index + 2..],
+            ) else {
+                continue;
+            };
+            corroborated
+        } else {
             continue;
-        }
+        };
         let mut result = format!("{} {}", weapon.name, suffix);
         for body in &output.lines[index + 2..] {
             result.push('\n');
@@ -273,6 +297,60 @@ pub(super) fn recover_separate_affix(
         return Some(result);
     }
     None
+}
+
+// Only correct one OCR edit when every printed row identifies an unambiguous exported
+// stat, and those positive stats produce exactly one matching affix in any order.
+pub(super) fn affix_from_body(
+    data: &RivenExport,
+    class: riven::RivenClass,
+    category: &str,
+    observed: &str,
+    lines: &[recognize::OcrLine],
+) -> Option<String> {
+    if !valid_affix_text(observed) {
+        return None;
+    }
+    let rows: Vec<_> = lines.iter().map(|line| line.words.joined_text()).collect();
+    let refs: Vec<_> = rows.iter().map(String::as_str).collect();
+    let (body, verified) = super::normalize_body(&refs, Some(data));
+    let stats = riven::cycle::parse_stats(&body);
+    if !verified || riven::cycle::has_unread_stat(&body) || !(2..=4).contains(&stats.len()) {
+        return None;
+    }
+    let entries = data.affixes.get(&class)?;
+    let mut positives = std::collections::BTreeSet::new();
+    let mut negatives = 0;
+    let mut seen = std::collections::BTreeSet::new();
+    for stat in stats {
+        let (tag, base) = crate::riven_overlay::stat_base(data, class, &stat.name)?;
+        if stat.unit != base.unit || !seen.insert(tag) {
+            return None;
+        }
+        if riven::cycle::is_curse(&stat, tag, base)? {
+            negatives += 1;
+        } else {
+            entries.get(tag)?;
+            positives.insert(tag);
+        }
+    }
+    if !(2..=3).contains(&positives.len()) || negatives > 1 {
+        return None;
+    }
+    let candidate = if known_affix_with_class(data, observed, category, Some(class)) {
+        observed.to_owned()
+    } else {
+        super::tight_title::confusable_affix(data, observed, category, Some(class))?
+    };
+    if !candidate.eq_ignore_ascii_case(observed)
+        && recognize::matching::edit_distance(
+            &candidate.to_ascii_lowercase(),
+            &observed.to_ascii_lowercase(),
+        ) != 1
+    {
+        return None;
+    }
+    affix_matches(entries, &candidate.to_ascii_lowercase(), Some(&positives)).then_some(candidate)
 }
 
 /// Split the OCR word in place so its original confidence and bounds still
@@ -464,35 +542,51 @@ pub(super) fn known_affix_with_class(
         };
         applies
             && expected_class.is_none_or(|expected| expected == *class)
-            && entries.iter().any(|(first_tag, first)| {
-                if first.prefix.is_empty() || first.suffix.is_empty() {
-                    return false;
-                }
-                let Some(remainder) = suffix.strip_prefix(&first.prefix) else {
-                    return false;
-                };
-                if let Some(remainder) = remainder.strip_prefix('-') {
-                    entries.iter().any(|(middle_tag, middle)| {
-                        middle_tag != first_tag
-                            && !middle.prefix.is_empty()
-                            && remainder
-                                .strip_prefix(&middle.prefix)
-                                .is_some_and(|ending| {
-                                    !ending.is_empty()
-                                        && entries.iter().any(|(last_tag, last)| {
-                                            last_tag != first_tag
-                                                && last_tag != middle_tag
-                                                && ending == last.suffix
-                                        })
+            && affix_matches(entries, &suffix, None)
+    })
+}
+
+// With an allowed set, every fragment must come from the observed positive stats.
+fn affix_matches(
+    entries: &std::collections::BTreeMap<String, riven::export::Affixes>,
+    suffix: &str,
+    allowed: Option<&std::collections::BTreeSet<&str>>,
+) -> bool {
+    let accepts = |tag: &str| allowed.is_none_or(|tags| tags.contains(tag));
+    entries.iter().any(|(first_tag, first)| {
+        if !accepts(first_tag) || first.prefix.is_empty() || first.suffix.is_empty() {
+            return false;
+        }
+        let Some(remainder) = suffix.strip_prefix(&first.prefix) else {
+            return false;
+        };
+        if let Some(remainder) = remainder.strip_prefix('-') {
+            if allowed.is_some_and(|tags| tags.len() != 3) {
+                return false;
+            }
+            entries.iter().any(|(middle_tag, middle)| {
+                accepts(middle_tag)
+                    && middle_tag != first_tag
+                    && !middle.prefix.is_empty()
+                    && remainder
+                        .strip_prefix(&middle.prefix)
+                        .is_some_and(|ending| {
+                            !ending.is_empty()
+                                && entries.iter().any(|(last_tag, last)| {
+                                    accepts(last_tag)
+                                        && last_tag != first_tag
+                                        && last_tag != middle_tag
+                                        && ending == last.suffix
                                 })
-                    })
-                } else {
-                    !remainder.is_empty()
-                        && entries.iter().any(|(last_tag, last)| {
-                            last_tag != first_tag && remainder == last.suffix
                         })
-                }
             })
+        } else {
+            allowed.is_none_or(|tags| tags.len() == 2)
+                && !remainder.is_empty()
+                && entries.iter().any(|(last_tag, last)| {
+                    accepts(last_tag) && last_tag != first_tag && remainder == last.suffix
+                })
+        }
     })
 }
 
