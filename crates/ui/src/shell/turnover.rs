@@ -87,6 +87,7 @@ fn render(ui: &MainWindow, view: &View) {
         })
         .collect::<Vec<_>>();
     global.set_rows(ModelRc::new(VecModel::from(rows)));
+    ui.invoke_artwork_view_changed();
 }
 fn category(r: &warframe_acquisition::TurnoverRanking) -> usize {
     let n = &r.name;
@@ -107,7 +108,15 @@ fn category(r: &warframe_acquisition::TurnoverRanking) -> usize {
     }
 }
 fn category_icon(category: usize) -> &'static str {
-    ["▦", "◇", "✧", "⬡", "◆", "▤", "◈"][category]
+    [
+        "M 4 5 H 20 V 19 H 4 Z M 4 10 H 20 M 12 5 V 19",
+        "M 12 2 L 19 6 L 21 12 L 18 19 L 12 22 L 6 19 L 3 12 L 5 6 Z M 12 4 L 9 12 L 12 20 L 15 12 Z",
+        "M 12 2 L 15 8 L 21 12 L 15 16 L 12 22 L 9 16 L 3 12 L 9 8 Z M 12 8 L 16 12 L 12 16 L 8 12 Z",
+        "M 7 3 H 17 L 21 12 L 17 21 H 7 L 3 12 Z M 8 12 L 12 7 L 16 12 L 12 17 Z",
+        "M 12 2 L 21 12 L 12 22 L 3 12 Z M 12 5 V 19 M 5 12 H 19",
+        "M 5 3 H 19 V 21 H 5 Z M 8 7 H 16 M 8 11 H 16 M 8 15 H 13",
+        "M 12 3 L 20 8 V 16 L 12 21 L 4 16 V 8 Z M 4 8 L 12 13 L 20 8 M 12 13 V 21",
+    ][category]
 }
 fn render_categories(ui: &MainWindow, snapshot: &TurnoverSnapshot) {
     let total: f64 = snapshot.rankings.iter().map(|r| r.value).sum();
