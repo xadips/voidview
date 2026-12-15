@@ -431,3 +431,73 @@ fn cancel_during_public_export_finishes_the_catalog_observation() {
     assert!(matches!(events[0], CatalogObservation::Started { .. }));
     assert!(matches!(events[1], CatalogObservation::Cancelled { .. }));
 }
+
+#[test]
+fn failed_attempt_reuses_persisted_cache_until_scheduler_refreshes() {
+    use runtime::collection::{DatasetAttempt, ItemKind};
+
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::default();
+    let data = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 100);
+    let cancel = CancelToken::new();
+    drop(data.fetch_catalog(100, &cancel).unwrap());
+    let attempt = DatasetAttempt {
+        at_unix: 200,
+        failed: true,
+    };
+    data.save_attempt(ItemKind::Catalog, attempt);
+    drop(data);
+
+    let restarted = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 100);
+    let events = Mutex::new(Vec::new());
+    for now in [100, 200 + 24 * 3600] {
+        let (read, reused) = restarted
+            .fetch_catalog_inner(
+                now,
+                &cancel,
+                Some(&|event| events.lock().unwrap().push(event)),
+                true,
+            )
+            .unwrap();
+        assert!(reused);
+        assert_eq!(read.source, CatalogLoadSource::StaleCache);
+        assert!(read.index.is_some());
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(restarted.cached_attempt(ItemKind::Catalog), Some(attempt));
+    assert!(events.lock().unwrap().is_empty());
+    restarted.fetch_catalog(300, &cancel).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn failed_attempt_without_cache_waits_for_explicit_refresh_even_with_clock_skew() {
+    use runtime::collection::{DatasetAttempt, ItemKind};
+
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::default();
+    let data = live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 100);
+    let attempt = DatasetAttempt {
+        at_unix: 200,
+        failed: true,
+    };
+    data.save_attempt(ItemKind::Catalog, attempt);
+    let cancel = CancelToken::new();
+    let events = Mutex::new(Vec::new());
+    for now in [100, 200 + 24 * 3600] {
+        assert!(matches!(
+            data.fetch_catalog_inner(
+                now,
+                &cancel,
+                Some(&|event| events.lock().unwrap().push(event)),
+                true
+            ),
+            Err(BackendError::Catalog(_))
+        ));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(data.cached_attempt(ItemKind::Catalog), Some(attempt));
+    assert!(events.lock().unwrap().is_empty());
+    data.fetch_catalog(200 + 24 * 3600, &cancel).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}

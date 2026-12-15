@@ -2179,6 +2179,40 @@ fn a_failed_refresh_without_a_catalogue_is_a_failed_catalog() {
 }
 
 #[test]
+fn missing_catalogue_retries_after_failed_startup() {
+    let fake = all_item_data_fake()
+        .with_cached_relic_catalog(relic_index(), NOW - HOUR)
+        .with_cached_prices(current_table(DUMP));
+    fake.set_game_read(saved(vec![row(BRATON, "Braton", Category::Weapon, 1)]));
+    fake.script_catalog(Err(BackendError::Catalog("offline".into())));
+    let mut session = Session::start(fake.with_item_data());
+    wait_until("startup failure", || {
+        session.collection().catalog_freshness.failed
+    });
+    session.fake.set_clock(NOW + HOUR - 1);
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    session.quiesce();
+    assert_eq!(session.fake.fetch_count(ItemKind::Catalog), 1);
+    session.fake.set_clock(NOW + HOUR);
+    session.fake.script_catalog(Ok(catalog_read(
+        DUCAT_CATALOG,
+        NOW + HOUR,
+        CatalogLoadSource::Network,
+    )));
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    wait_until("catalogue retry", || {
+        session.fake.fetch_count(ItemKind::Catalog) == 2
+            && session.collection().item_catalog_available
+    });
+}
+
+#[test]
 fn a_catalogue_that_fell_back_to_the_stale_cache_reads_degraded() {
     let fake = all_item_data_fake().with_cached_catalog(catalog(DUCAT_CATALOG), NOW - 8 * DAY);
     fake.script_catalog(Ok(catalog_read(

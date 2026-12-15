@@ -243,6 +243,16 @@ impl LiveItemData {
             }
         };
         LiveInventory::check(cancel)?;
+        let previous = self.cached_attempt(ItemKind::Catalog);
+        if reuse && previous.is_some_and(|attempt| attempt.failed) {
+            // Inventory must not bypass the runtime scheduler's longer backoff.
+            if let Some(read) = self.cached_catalog_locked(&mut guard) {
+                return Ok((read, true));
+            }
+            return Err(BackendError::Catalog(
+                "no item catalogue is available; retry is pending".into(),
+            ));
+        }
         if reuse
             && let Some(read) = guard.as_ref().and_then(HeldCatalog::upgrade)
             && read.source == CatalogLoadSource::Network
@@ -258,9 +268,7 @@ impl LiveItemData {
         } else {
             now_unix
         };
-        let now_unix = self
-            .cached_attempt(ItemKind::Catalog)
-            .map_or(now_unix, |previous| now_unix.max(previous.at_unix));
+        let now_unix = previous.map_or(now_unix, |previous| now_unix.max(previous.at_unix));
         let sequence = report
             .filter(|_| self.network_available())
             .map(|_| runtime::collection::next_catalog_attempt());
@@ -309,6 +317,42 @@ impl LiveItemData {
             }
         }
         result.map(|read| (read, false))
+    }
+    fn cached_catalog_locked(&self, guard: &mut Option<HeldCatalog>) -> Option<CatalogRead> {
+        if let Some(mut read) = guard.as_ref().and_then(HeldCatalog::upgrade) {
+            read.source = CatalogLoadSource::StaleCache;
+            return Some(read);
+        }
+        let cached = self.catalog.load_cached().ok();
+        let mut fetched_unix = cached.as_ref().map_or(0, |load| load.fetched_unix());
+        let has_catalog = cached.is_some();
+        let mut index = cached.map_or_else(warframe_acquisition::CatalogIndex::default, |load| {
+            load.into_index()
+        });
+        let public_fetched = self
+            .recipes_enabled
+            .then(|| self.public_catalog.apply_cached(&mut index))
+            .flatten();
+        if !has_catalog && public_fetched.is_none() {
+            return None;
+        }
+        if self.recipes_enabled && (!self.offline || public_fetched.is_some()) {
+            fetched_unix = public_fetched
+                .as_ref()
+                .filter(|read| self.offline || read.artwork_checked)
+                .filter(|_| {
+                    !has_catalog || self.now_unix().saturating_sub(fetched_unix) < 7 * 24 * 3600
+                })
+                .map_or(0, |read| read.fetched_unix);
+        }
+        let read = CatalogRead {
+            index: Some(Arc::new(index)),
+            source: CatalogLoadSource::StaleCache,
+            fetched_unix,
+            coverage: public_fetched.map(|read| read.coverage),
+        };
+        *guard = HeldCatalog::from_read(&read);
+        Some(read)
     }
 }
 
@@ -373,40 +417,7 @@ impl ItemData for LiveItemData {
             .catalog_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        if let Some(mut read) = guard.as_ref().and_then(HeldCatalog::upgrade) {
-            read.source = CatalogLoadSource::StaleCache;
-            return Some(read);
-        }
-        let cached = self.catalog.load_cached().ok();
-        let mut fetched_unix = cached.as_ref().map_or(0, |load| load.fetched_unix());
-        let has_catalog = cached.is_some();
-        let mut index = cached.map_or_else(warframe_acquisition::CatalogIndex::default, |load| {
-            load.into_index()
-        });
-        let public_fetched = self
-            .recipes_enabled
-            .then(|| self.public_catalog.apply_cached(&mut index))
-            .flatten();
-        if !has_catalog && public_fetched.is_none() {
-            return None;
-        }
-        if self.recipes_enabled && (!self.offline || public_fetched.is_some()) {
-            fetched_unix = public_fetched
-                .as_ref()
-                .filter(|read| self.offline || read.artwork_checked)
-                .filter(|_| {
-                    !has_catalog || self.now_unix().saturating_sub(fetched_unix) < 7 * 24 * 3600
-                })
-                .map_or(0, |read| read.fetched_unix);
-        }
-        let read = CatalogRead {
-            index: Some(Arc::new(index)),
-            source: CatalogLoadSource::StaleCache,
-            fetched_unix,
-            coverage: public_fetched.map(|read| read.coverage),
-        };
-        *guard = HeldCatalog::from_read(&read);
-        Some(read)
+        self.cached_catalog_locked(&mut guard)
     }
 
     fn cached_relic_catalog(&self) -> Option<RelicCatalogRead> {

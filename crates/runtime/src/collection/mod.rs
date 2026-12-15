@@ -576,7 +576,7 @@ pub trait InventoryBackend: Send + Sync {
 
 pub use state::CollectionState;
 
-pub(crate) use item_data::on_catalog_observation;
+pub(crate) use item_data::{on_catalog_observation, refresh_stale};
 use reads::apply_read;
 pub(crate) use reads::{
     handle, on_event, on_game_process, on_inventory_synced, on_policy, on_start,

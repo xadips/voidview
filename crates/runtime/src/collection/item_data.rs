@@ -21,8 +21,8 @@ mod status;
 pub(crate) use observation::on_catalog_observation;
 pub use status::{DatasetAttempt, DatasetFreshness, PERSISTED_FAILURE};
 
-/// Check for new public equipment and recipe manifests every six hours.
-pub const CATALOG_MAX_AGE: u64 = 6 * 3600;
+/// Check for new public equipment and recipe manifests every twelve hours.
+pub const CATALOG_MAX_AGE: u64 = 12 * 3600;
 
 /// Check for updated public relic data after 24 hours.
 pub const RELIC_CATALOG_MAX_AGE: u64 = 24 * 3600;
@@ -264,6 +264,7 @@ pub(super) struct ItemDataState {
     running: BTreeSet<ItemKind>,
     fetching: BTreeSet<ItemKind>,
     attempts: BTreeMap<ItemKind, u64>,
+    failures: BTreeMap<ItemKind, u8>,
     refreshed: BTreeSet<ItemKind>,
     requests: Vec<Request>,
     catalog_stamp: Option<u64>,
@@ -341,6 +342,34 @@ fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
     }
 }
 
+// Minimum delay before automatically retrying a failed public dataset.
+const ITEM_DATA_RETRY_SECS: u64 = 3600;
+
+impl ItemDataState {
+    fn record_result(&mut self, kind: ItemKind, failed: bool) {
+        if failed {
+            let count = self.failures.entry(kind).or_default();
+            *count = count.saturating_add(1);
+        } else {
+            self.failures.remove(&kind);
+        }
+    }
+
+    fn retry_due(&self, kind: ItemKind, now: u64) -> bool {
+        let count = self.failures.get(&kind).copied().unwrap_or(0);
+        count == 0
+            || older(
+                self.attempts.get(&kind).copied(),
+                now,
+                if count >= 3 {
+                    CATALOG_MAX_AGE
+                } else {
+                    ITEM_DATA_RETRY_SECS
+                },
+            )
+    }
+}
+
 fn supported_kinds(backend: &Arc<dyn InventoryBackend>) -> impl Iterator<Item = ItemKind> {
     let recipes = backend.item_data().is_some_and(ItemData::supports_recipes);
     ItemKind::ALL
@@ -405,6 +434,7 @@ pub(super) fn on_cached(
             .is_none_or(|latest| attempt.at_unix > *latest)
     {
         state.items.attempts.insert(kind, attempt.at_unix);
+        state.items.record_result(kind, attempt.failed);
         let error = attempt.failed.then(|| PERSISTED_FAILURE.to_owned());
         *state.items.error_mut(kind) = error;
     }
@@ -459,9 +489,14 @@ pub(super) fn on_cached(
         .iter()
         .any(|request| request.pending.contains(&kind));
     if backend.item_data().is_some_and(ItemData::network_available)
-        && (requested || is_stale(state, kind, now))
+        && (requested
+            || (!(kind == ItemKind::Catalog && state.items.inventory_catalog_refreshing)
+                && is_stale(state, kind, now)
+                && state.items.retry_due(kind, now)))
         && start_fetch(state, backend, kind, now, ctx).is_err()
     {
+        state.items.attempts.insert(kind, now);
+        state.items.record_result(kind, true);
         finish_kind(
             state,
             kind,
@@ -590,7 +625,7 @@ fn fetch(
 }
 
 /// Refreshes whatever is stale and not already running.
-pub(super) fn refresh_stale(
+pub(crate) fn refresh_stale(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
     ctx: &mut Ctx<'_>,
@@ -599,11 +634,24 @@ pub(super) fn refresh_stale(
         return;
     }
     let now = now(backend);
+    let mut started = false;
     for kind in supported_kinds(backend) {
-        if !state.items.running.contains(&kind) && is_stale(state, kind, now) {
-            // A worker that cannot start leaves the kind stale; the next read tries again.
-            let _ = start_fetch(state, backend, kind, now, ctx);
+        if !state.items.running.contains(&kind)
+            && !(kind == ItemKind::Catalog && state.items.inventory_catalog_refreshing)
+            && is_stale(state, kind, now)
+            && state.items.retry_due(kind, now)
+        {
+            match start_fetch(state, backend, kind, now, ctx) {
+                Ok(()) => started = true,
+                Err(_) => {
+                    state.items.attempts.insert(kind, now);
+                    state.items.record_result(kind, true);
+                }
+            }
         }
+    }
+    if started {
+        state.publish(ctx);
     }
 }
 
@@ -712,6 +760,7 @@ pub(super) fn on_fetched(
             Some(error)
         }
     };
+    state.items.record_result(kind, failure.is_some());
     if failure.is_none() {
         state.items.refreshed.insert(kind);
     } else {
@@ -734,6 +783,8 @@ pub(super) fn on_panicked(
     if kind == ItemKind::Catalog
         && (sequence == 0 || sequence != state.items.catalog_attempt_sequence)
     {
+        state.items.attempts.insert(kind, now(backend));
+        state.items.record_result(kind, true);
         finish_kind(
             state,
             kind,
@@ -745,6 +796,12 @@ pub(super) fn on_panicked(
     if kind == ItemKind::Catalog {
         state.items.inventory_catalog_refreshing = false;
     }
+    state.items.record_result(kind, true);
+    state
+        .items
+        .attempts
+        .entry(kind)
+        .or_insert_with(|| now(backend));
     state.items.refreshed.remove(&kind);
     *state.items.error_mut(kind) = Some(message.clone());
     update_health(state, now(backend), ctx);
@@ -880,4 +937,33 @@ pub(super) fn prices_health(state: &CollectionState) -> Option<BackendHealth> {
         ),
     };
     Some(BackendHealth::new(health_state, message).with_last_success(items.prices_ok))
+}
+
+#[cfg(test)]
+mod refresh_policy_tests {
+    use super::*;
+
+    #[test]
+    fn catalog_and_recipes_age_at_twelve_hours() {
+        assert!(!catalog_is_stale(Some(100), 100 + 12 * 3600 - 1));
+        assert!(catalog_is_stale(Some(100), 100 + 12 * 3600));
+        assert!(catalog_is_stale(None, 100));
+    }
+
+    #[test]
+    fn failures_are_throttled_per_kind_then_back_off_and_success_resets() {
+        let mut state = ItemDataState::default();
+        let kind = ItemKind::Catalog;
+        state.attempts.insert(kind, 100);
+        state.record_result(kind, true);
+        assert!(!state.retry_due(kind, 100 + ITEM_DATA_RETRY_SECS - 1));
+        assert!(state.retry_due(kind, 100 + ITEM_DATA_RETRY_SECS));
+        assert!(state.retry_due(ItemKind::Recipes, 100));
+        state.record_result(kind, true);
+        state.record_result(kind, true);
+        assert!(!state.retry_due(kind, 100 + CATALOG_MAX_AGE - 1));
+        assert!(state.retry_due(kind, 100 + CATALOG_MAX_AGE));
+        state.record_result(kind, false);
+        assert!(state.retry_due(kind, 100));
+    }
 }

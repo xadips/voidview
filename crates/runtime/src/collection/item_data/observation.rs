@@ -93,6 +93,7 @@ pub(crate) fn on_catalog_observation(
                     .items
                     .attempts
                     .insert(ItemKind::Catalog, attempt.at_unix);
+                state.items.record_result(ItemKind::Catalog, attempt.failed);
                 state.items.catalog_error = attempt
                     .failed
                     .then(|| error.unwrap_or_else(|| "Catalogue refresh failed".to_owned()));

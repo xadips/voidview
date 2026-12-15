@@ -490,7 +490,22 @@ impl Core {
         }));
         let mut failure = startup.is_err();
         let mut current = None;
+        let mut next_item_check = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while !failure {
+            if item_check_due(&mut next_item_check, std::time::Instant::now()) {
+                let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                    let mut ctx = ctx!(self);
+                    collection::refresh_stale(
+                        &mut self.collection,
+                        &self.backends.inventory,
+                        &mut ctx,
+                    );
+                }));
+                if result.is_err() {
+                    failure = true;
+                    break;
+                }
+            }
             let command = match commands.recv_timeout(std::time::Duration::from_secs(1)) {
                 Ok(command) => command,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -562,5 +577,33 @@ impl Core {
             }
         }
         self.finish_shutdown(failure, current, commands, closed);
+    }
+}
+
+// Advance from the current time, so resuming from sleep never catches up missed checks.
+fn item_check_due(deadline: &mut std::time::Instant, now: std::time::Instant) -> bool {
+    if now < *deadline {
+        return false;
+    }
+    *deadline = now + std::time::Duration::from_secs(60);
+    true
+}
+
+#[cfg(test)]
+mod item_check_tests {
+    use super::*;
+
+    #[test]
+    fn periodic_check_runs_after_idle_or_busy_time_without_catch_up() {
+        let start = std::time::Instant::now();
+        let mut deadline = start + std::time::Duration::from_secs(60);
+        assert!(!item_check_due(&mut deadline, start));
+        let late = start + std::time::Duration::from_secs(3600);
+        assert!(item_check_due(&mut deadline, late));
+        assert!(!item_check_due(&mut deadline, late));
+        assert!(item_check_due(
+            &mut deadline,
+            late + std::time::Duration::from_secs(60)
+        ));
     }
 }
