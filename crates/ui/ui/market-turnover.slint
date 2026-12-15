@@ -23,6 +23,7 @@ export component MarketTurnover inherits Rectangle {
     property <length> column-extra: max(0px, (root.width - 900px) / 12);
     init => { TurnoverModel.load(); }
     VerticalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
         padding: Tokens.step; spacing: Tokens.tight;
         HorizontalLayout {
             Label { text: "Top market items"; font-size: Tokens.size-mark; font-weight: 700; horizontal-stretch: 1; v-align: center; }

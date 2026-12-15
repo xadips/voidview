@@ -13,7 +13,6 @@ export global DataModel {
     in-out property <string> status;
     in-out property <[DataChart]> charts;
     in-out property <[DataTrade]> trades;
-    in-out property <string> analytics;
     in-out property <int> trade-count;
     in-out property <string> income;
     in-out property <string> expense;
@@ -52,7 +51,7 @@ component Chart inherits Rectangle {
         HorizontalLayout {
             if root.chart.title == "Platinum": Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 20px; height: 20px; }
             if root.chart.title == "Ducats": Image { source: @image-url("../../overlay/assets/ducats.svg"); width: 20px; height: 20px; }
-            if root.chart.title != "Platinum" && root.chart.title != "Ducats": Path { width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20; commands: "M 2 17 L 2 4 M 2 17 L 18 17 M 4 14 L 8 10 L 11 12 L 17 5"; stroke: Tokens.gold; stroke-width: 1.5px; }
+            if root.chart.title != "Platinum" && root.chart.title != "Ducats": Path { width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20; commands: root.chart.title == "Credits" ? "M 3 6 L 10 3 L 17 6 L 10 9 Z M 3 6 L 3 10 L 10 13 L 17 10 L 17 6 M 3 10 L 3 14 L 10 17 L 17 14 L 17 10" : root.chart.title == "Endo" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 6 10 L 10 6 L 14 10 L 10 14 Z" : root.chart.title == "Aya" ? "M 10 2 C 8 6 4 9 4 13 C 4 16 7 18 10 18 C 13 18 16 16 16 13 C 16 9 12 6 10 2 Z M 7 13 C 7 15 8 16 10 16" : root.chart.title == "Vitus Essence" ? "M 10 2 L 16 7 L 14 16 L 10 19 L 6 16 L 4 7 Z M 4 7 L 10 10 L 16 7 M 10 2 L 10 10 L 10 19" : root.chart.title == "Relics opened" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 5 5 L 15 15 M 15 5 L 5 15 M 2 10 L 18 10" : "M 3 6 L 17 6 L 14 3 M 17 6 L 14 9 M 17 14 L 3 14 L 6 11 M 3 14 L 6 17"; stroke: Tokens.gold; stroke-width: 1.5px; }
             Label { text: root.chart.title; font-weight: 700; horizontal-stretch: 1; }
             Stamp { min-width: 34px; preferred-width: 34px; horizontal-stretch: 0; text: root.expanded ? "−" : "+"; accessible-label: (root.expanded ? "Collapse " : "Expand ") + root.chart.title; clicked => { root.expanded = !root.expanded; } }
         }
@@ -107,7 +106,7 @@ component AnalysisSection inherits VerticalLayout {
             padding-left: 8px; padding-right: 8px; spacing: 5px;
             if row.has-image: Image { source: row.image; width: 28px; height: 28px; image-fit: contain; cross-axis-self-alignment: center; }
             if !row.has-image: Label { text: "◇"; width: 28px; h-align: center; v-align: center; tint: Tokens.gold; }
-            Label { text: row.name; horizontal-stretch: 1; min-width: 0px; elide: true; v-align: center; accessible-label: row.name; }
+            Label { text: row.name; horizontal-stretch: 1; min-width: 0px; elide: true; v-align: center; accessible-role: text; accessible-label: row.name; }
             Label { text: row.quantity; width: 44px; h-align: right; v-align: center; }
             Label { text: row.income; width: 68px; h-align: right; v-align: center; tint: #57ae89; }
             Label { text: row.expense; width: 68px; h-align: right; v-align: center; tint: #cf716d; }
@@ -168,7 +167,7 @@ export component DataPage inherits Rectangle {
                 VerticalLayout {
                     x: (parent.width - self.width) / 2; width: min(parent.width, 440px); height: parent.height;
                     alignment: center; spacing: 10px;
-                    Path { width: 80px; height: 60px; viewbox-width: 80; viewbox-height: 60; commands: "M 5 54 L 5 8 M 5 54 L 75 54 M 10 46 L 26 34 L 39 40 L 57 20 L 72 26"; stroke: Tokens.gold; stroke-width: 2px; }
+                    HorizontalLayout { alignment: center; Path { width: 80px; height: 60px; viewbox-width: 80; viewbox-height: 60; commands: "M 5 54 L 5 8 M 5 54 L 75 54 M 10 46 L 26 34 L 39 40 L 57 20 L 72 26"; stroke: Tokens.gold; stroke-width: 2px; } }
                     Label { text: "No account history yet"; font-size: 20px; font-weight: 700; h-align: center; }
                     Label { text: "Balances appear after an inventory read. Completed trades and relic openings appear as they are recorded."; tint: Tokens.platinum-dim; wrap: true; h-align: center; }
                 }
@@ -204,12 +203,12 @@ export component DataPage inherits Rectangle {
                 VerticalLayout {
                     x: (parent.width - self.width) / 2; width: min(parent.width, 440px); height: parent.height;
                     alignment: center; spacing: 10px;
-                    Rectangle {
+                    HorizontalLayout { alignment: center; Rectangle {
                         width: 110px; height: 90px; background: Tokens.raised; border-radius: Tokens.corner-radius;
                         Image { source: @image-url("../../overlay/assets/platinum.svg"); x: 30px; y: 16px; width: 50px; height: 50px; }
                         Path { x: 12px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 3 19 L 18 4 M 9 4 L 18 4 L 18 13"; stroke: #57ae89; stroke-width: 2px; }
                         Path { x: 76px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 19 3 L 4 18 M 4 9 L 4 18 L 13 18"; stroke: #cf716d; stroke-width: 2px; }
-                    }
+                    } }
                     Label { text: "No trades recorded yet"; font-size: 20px; font-weight: 700; h-align: center; }
                     Label { text: "Keep Voidview open in Full mode to capture completed trades automatically. You can also add trades manually."; tint: Tokens.platinum-dim; max-width: 440px; wrap: true; h-align: center; }
                     HorizontalLayout { alignment: center; Stamp { text: "Open trade history"; clicked => { root.tab = 1; } } }

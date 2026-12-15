@@ -394,7 +394,6 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_can_next(page + 1 < pages);
     m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
     let analytics = analytics::project(slice, m.get_show_partners());
-    m.set_analytics(analytics.summary.into());
     m.set_trade_count(analytics.count);
     m.set_income(analytics.income.into());
     m.set_expense(analytics.expense.into());

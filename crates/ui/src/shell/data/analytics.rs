@@ -55,7 +55,6 @@ fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
         .collect()
 }
 pub(super) struct Projection {
-    pub summary: String,
     pub count: i32,
     pub income: String,
     pub expense: String,
@@ -95,15 +94,7 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
                 .add(t.kind, t.platinum, t.quantity);
         }
     }
-    let summary = format!(
-        "All recorded history: {} trades    ·    In {}p    ·    Out {}p    ·    Net {:+}p",
-        total.count,
-        super::number(total.income as i128),
-        super::number(total.expense as i128),
-        total.income as i128 - total.expense as i128
-    );
     Projection {
-        summary,
         count: i32::try_from(total.count).unwrap_or(i32::MAX),
         income: format!("{}p", super::number(total.income as i128)),
         expense: format!("{}p", super::number(total.expense as i128)),
@@ -140,7 +131,7 @@ mod tests {
             ..Default::default()
         };
         let result = project(&slice, false);
-        assert!(result.summary.contains("Net +70p"));
+        assert_eq!(result.net, "+70p");
         assert_eq!(result.categories[0].income, "100p");
         assert_eq!(result.categories[0].expense, "30p");
         assert_eq!(result.sales[0].quantity, "2");
