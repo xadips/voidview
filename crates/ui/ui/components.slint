@@ -9,6 +9,7 @@ import { ScrollView } from "std-widgets.slint";
 
 export component VerticalScrollBar inherits Rectangle {
     in property <length> content-height;
+    in property <bool> keyboard-focus;
     in-out property <length> content-y;
     property <length> max-offset: max(0px, root.content-height - root.height);
     property <length> thumb-height: min(root.height, max(24px, root.height * root.height / max(1px, root.content-height)));
@@ -21,7 +22,7 @@ export component VerticalScrollBar inherits Rectangle {
         width: 6px;
         height: root.thumb-height;
         border-radius: 3px;
-        background: Tokens.platinum-dim;
+        background: root.keyboard-focus ? Tokens.gold : Tokens.platinum-dim;
     }
     area := TouchArea {
         property <length> anchor-y;
@@ -73,34 +74,38 @@ export component KeyboardScroll inherits Rectangle {
     }
     changed reset-revision => { scroller.content-y = 0px; }
     vertical-stretch: 1;
-    border-width: focus.self-focus && !focus.pointer-focus ? 2px : 0px;
-    border-color: Tokens.gold;
     accessible-role: list;
     accessible-label: root.label + ". Use arrow keys, Page Up, Page Down, Home and End to scroll";
     forward-focus: focus;
     focus := FocusScope {
         width: parent.width; height: parent.height;
         focus-on-click: false;
-        // Pointer input retains keyboard scrolling without drawing the keyboard ring.
-        property <bool> pointer-focus;
-        // The list itself holds focus, not a control inside it: only that draws the ring.
+        focus-on-tab-navigation: scroller.content-height > scroller.height;
+        // Track direct focus separately from focus held by a descendant control.
         property <bool> self-focus;
-        focus-gained(_) => { self.self-focus = true; }
-        focus-lost(_) => { self.self-focus = false; }
-        changed has-focus => { if !self.has-focus { self.pointer-focus = false; } }
+        property <bool> keyboard-focus;
+        focus-gained(reason) => {
+            self.self-focus = true;
+            self.keyboard-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost(_) => { self.self-focus = false; self.keyboard-focus = false; }
         key-pressed(event) => {
-            self.pointer-focus = false;
-            if event.text == Key.UpArrow { scroller.content-y = min(0px, scroller.content-y + 48px); return accept; }
-            if event.text == Key.DownArrow { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - 48px); return accept; }
-            if event.text == Key.PageUp { scroller.content-y = min(0px, scroller.content-y + scroller.height); return accept; }
-            if event.text == Key.PageDown { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - scroller.height); return accept; }
-            if event.text == Key.Home { scroller.content-y = 0px; return accept; }
-            if event.text == Key.End { scroller.content-y = min(0px, scroller.height - scroller.content-height); return accept; }
-            return reject;
+            if event.text == Key.UpArrow { scroller.content-y = min(0px, scroller.content-y + 48px); }
+            else if event.text == Key.DownArrow { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - 48px); }
+            else if event.text == Key.PageUp { scroller.content-y = min(0px, scroller.content-y + scroller.height); }
+            else if event.text == Key.PageDown { scroller.content-y = max(min(0px, scroller.height - scroller.content-height), scroller.content-y - scroller.height); }
+            else if event.text == Key.Home { scroller.content-y = 0px; }
+            else if event.text == Key.End { scroller.content-y = min(0px, scroller.height - scroller.content-height); }
+            else { return reject; }
+            self.keyboard-focus = self.self-focus;
+            return accept;
         }
         ScrollBackground {
             width: parent.width; height: parent.height;
-            background-pressed => { focus.pointer-focus = true; focus.focus(); }
+            background-pressed => {
+                focus.keyboard-focus = false;
+                focus.focus();
+            }
         }
         scroller := ScrollView {
             width: parent.width; height: parent.height;
@@ -117,6 +122,7 @@ export component KeyboardScroll inherits Rectangle {
             x: parent.width - self.width;
             height: parent.height;
             content-height: scroller.content-height;
+            keyboard-focus: focus.self-focus && focus.keyboard-focus;
             content-y <=> scroller.content-y;
         }
     }

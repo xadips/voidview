@@ -75,6 +75,7 @@ export component RewardsPage inherits Rectangle {
     }
 
     property <int> pointer-dismiss-serial;
+    property <bool> scroll-keyboard-focus;
     flick := Flickable {
         width: parent.width;
         height: parent.height;
@@ -166,6 +167,8 @@ export component RewardsPage inherits Rectangle {
         forward-focus: scroll-focus;
         scroll-focus := FocusScope {
             focus-on-click: false;
+            focus-gained(reason) => { root.scroll-keyboard-focus = reason == FocusReason.tab-navigation; }
+            focus-lost(_) => { root.scroll-keyboard-focus = false; }
             property <int> dismiss-serial: root.pointer-dismiss-serial;
             changed dismiss-serial => { self.clear-focus(); }
             key-pressed(event) => {
@@ -187,10 +190,6 @@ export component RewardsPage inherits Rectangle {
                 return accept;
             }
 
-            Rectangle {
-                border-width: scroll-focus.has-focus ? 2px : 0px;
-                border-color: Tokens.gold;
-            }
         }
     }
 
@@ -198,6 +197,7 @@ export component RewardsPage inherits Rectangle {
         x: parent.width - self.width;
         height: parent.height;
         content-height: flick.content-height;
+        keyboard-focus: root.scroll-keyboard-focus;
         content-y <=> flick.content-y;
     }
 }

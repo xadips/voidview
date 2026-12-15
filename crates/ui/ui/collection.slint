@@ -465,17 +465,11 @@ export component CollectionPage inherits Rectangle {
                         }
                     }
                 }
-                Rectangle {
-                    width: parent.width;
-                    height: parent.height;
-                    background: transparent;
-                    border-width: focus.has-focus && !focus.pointer-focus ? 2px : 0px;
-                    border-color: Tokens.gold;
-                }
                 if grid.content-height > grid.height: VerticalScrollBar {
                     x: parent.width - self.width;
                     height: parent.height;
                     content-height: grid.content-height;
+                    keyboard-focus: focus.has-focus && !focus.pointer-focus;
                     content-y <=> grid.content-y;
                 }
             }
