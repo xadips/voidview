@@ -5,7 +5,7 @@ import { MarketTurnover, TurnoverModel } from "market-turnover.slint";
 
 export struct DataPoint { x: float, y: float, positive: bool, detail: string }
 export struct DataChart { title: string, value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, direction: int }
-export struct DataTrade { item: string, image: image, has-image: bool, detail: string, amount: string, tone: int, partner: string, key: string, manual: bool }
+export struct DataTrade { item: string, image: image, has-image: bool, image2: image, has-image2: bool, icon: string, time: string, kind: string, quantity: string, category: string, source: string, amount: string, tone: int, partner: string, key: string, manual: bool }
 export struct DataAnalysisRow { icon: string, image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
 export global DataModel {
     in-out property <bool> full;
@@ -22,7 +22,7 @@ export global DataModel {
     in-out property <[DataAnalysisRow]> purchases;
     in-out property <[DataAnalysisRow]> partners;
     in-out property <int> recorded;
-    in-out property <int> range: 30;
+    in-out property <int> range: -24;
     in-out property <bool> change;
     in-out property <int> filter;
     in-out property <bool> oldest;
@@ -47,7 +47,7 @@ component DataIcon inherits Rectangle {
     if root.title == "Endo": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/endo.png"); }
     if root.title == "Aya": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/aya.png"); }
     if root.title == "Vitus Essence": Image { width: 20px; height: 20px; image-fit: contain; source: @image-url("../assets/vitus-essence.png"); }
-    if root.title == "Relics opened" || root.title == "Daily trades": Path {
+    if root.title == "Relics opened" || (root.title == "Daily trades" || root.title == "Trades"): Path {
         width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20;
         commands: root.title == "Relics opened" ? "M 10 2 L 15 5 L 18 10 L 15 15 L 10 18 L 5 15 L 2 10 L 5 5 Z M 5 5 L 15 15 M 15 5 L 5 15 M 2 10 L 18 10" : "M 3 6 L 17 6 L 14 3 M 17 6 L 14 9 M 17 14 L 3 14 L 6 11 M 3 14 L 6 17";
         stroke: Tokens.gold; stroke-width: 1.5px;
@@ -59,7 +59,7 @@ component Chart inherits Rectangle {
     property <int> selected: max(0, root.chart.points.length - 1);
     changed chart => { root.selected = max(0, root.chart.points.length - 1); }
     min-width: 0px; preferred-width: 0px;
-    min-height: root.expanded ? 230px : 155px;
+    min-height: root.expanded ? 270px : 194px;
     background: Tokens.raised; border-radius: Tokens.corner-radius;
     VerticalLayout {
         padding: 10px; spacing: 5px;
@@ -95,7 +95,8 @@ component Chart inherits Rectangle {
                 TouchArea { changed has-hover => { if self.has-hover { root.selected = index; } } clicked => { root.selected = index; } }
             }
         }
-        if root.chart.points.length > 0: Label { text: root.chart.points[root.selected].detail + " · " + root.chart.span; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
+        if root.chart.points.length > 0: Label { text: root.chart.points[root.selected].detail; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
+        if root.chart.points.length > 0: Label { text: root.chart.span; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
     }
 }
 component AnalysisSection inherits VerticalLayout {
@@ -159,14 +160,18 @@ component FlowCard inherits Rectangle {
     }
 }
 export component DataPage inherits Rectangle {
+    init => { DataModel.update(); }
     vertical-stretch: 1;
     property <bool> full: DataModel.full;
     changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.export-path = ""; root.confirm = false; } }
     property <int> recorded: DataModel.recorded;
     changed recorded => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; }
     property <int> tab;
+    property <bool> compact-trades: root.width < (DataModel.show-partners ? 1350px : 1150px);
     property <int> trade-kind;
     property <bool> confirm;
+    property <bool> manual-open;
+    property <bool> export-open;
     property <string> item;
     property <string> quantity: "1";
     property <string> platinum: "0";
@@ -178,7 +183,7 @@ export component DataPage inherits Rectangle {
         padding: 8px; spacing: 6px;
         HorizontalLayout {
             spacing: 5px;
-            for title[index] in ["Overview", "Trade history", "Analytics", "Top market items"]: Stamp { text: title; background: root.tab == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.tab = index; if index == 3 { TurnoverModel.load(); } } }
+            for title[index] in ["Overview", "Trade history", "Analytics", "Top market items"]: Stamp { text: title; background: root.tab == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.tab = index; if index == 0 { DataModel.update(); } if index == 3 { TurnoverModel.load(); } } }
             Rectangle { horizontal-stretch: 1; }
         }
         if root.tab == 3: MarketTurnover { }
@@ -186,7 +191,7 @@ export component DataPage inherits Rectangle {
             vertical-stretch: 1; spacing: 6px;
             HorizontalLayout {
                 Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nFull mode records completed trades from the English EE.log while Voidview is open. Whispers and marking an order sold don’t count." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
-                Stamp { text: "Refresh"; enabled: DataModel.full; clicked => { DataModel.refresh(); } }
+                Stamp { text: "Reload history"; enabled: DataModel.full; clicked => { DataModel.update(); DataModel.refresh(); } }
             }
             if !DataModel.full: Rectangle {
                 vertical-stretch: 1;
@@ -206,7 +211,7 @@ export component DataPage inherits Rectangle {
                 spacing: 6px;
                 HorizontalLayout {
                     spacing: 4px;
-                    for days in [7, 30, 90, 365, 0]: Stamp { text: days == 0 ? "All" : days + "d"; background: DataModel.range == days ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.range = days; DataModel.update(); } }
+                    for days in [-1, -6, -24, 7, 30, 90, 365, 0]: Stamp { text: days == 0 ? "All" : days < 0 ? -days + "h" : days + "d"; horizontal-stretch: 0; min-width: 0px; background: DataModel.range == days ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.range = days; DataModel.update(); } }
                     Rectangle { horizontal-stretch: 1; }
                     Stamp { text: DataModel.change ? "Change" : "Balance"; clicked => { DataModel.change = !DataModel.change; DataModel.update(); } }
                 }
@@ -252,7 +257,7 @@ export component DataPage inherits Rectangle {
                 spacing: 8px;
                 HorizontalLayout {
                     Label { text: "All recorded history · " + DataModel.trade-count + (DataModel.trade-count == 1 ? " trade" : " trades"); horizontal-stretch: 1; v-align: center; }
-                    Stamp { text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
                 }
                 HorizontalLayout {
                     spacing: 6px;
@@ -281,11 +286,23 @@ export component DataPage inherits Rectangle {
                 spacing: 6px;
                 if DataModel.trade-count > 0: HorizontalLayout {
                     spacing: 4px;
-                    for name[index] in ["All", "Sales", "Purchases", "Exchanges"]: Stamp { text: name; background: DataModel.filter == index ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.filter = index; DataModel.page = 0; DataModel.update(); } }
-                    Stamp { text: DataModel.oldest ? "Oldest first" : "Newest first"; clicked => { DataModel.oldest = !DataModel.oldest; DataModel.update(); } }
-                    Stamp { text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
+                    for name[index] in ["All", "Sales", "Purchases", "Exchanges"]: Stamp { horizontal-stretch: 0; min-width: 0px; text: name; background: DataModel.filter == index ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.filter = index; DataModel.page = 0; DataModel.update(); } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.oldest ? "Oldest first" : "Newest first"; clicked => { DataModel.oldest = !DataModel.oldest; DataModel.update(); } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
+                    LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; horizontal-stretch: 1; edited(value) => { DataModel.page = 0; DataModel.update(); } }
                 }
-                if DataModel.trade-count > 0: LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; edited(value) => { DataModel.page = 0; DataModel.update(); } }
+                if DataModel.trade-count > 0 && !root.compact-trades: HorizontalLayout {
+                    padding-left: 8px; padding-right: 18px; spacing: 8px;
+                    Label { text: "Item"; horizontal-stretch: 1; tint: Tokens.platinum-dim; }
+                    Label { text: "Type"; width: max(90px, root.width * 0.095); tint: Tokens.platinum-dim; }
+                    Label { text: "Date / time (UTC)"; width: max(155px, root.width * 0.12); tint: Tokens.platinum-dim; }
+                    Label { text: "Qty"; width: max(44px, root.width * 0.045); tint: Tokens.platinum-dim; }
+                    Label { text: "Category"; width: max(90px, root.width * 0.095); tint: Tokens.platinum-dim; }
+                    Label { text: "Source"; width: max(110px, root.width * 0.095); tint: Tokens.platinum-dim; }
+                    if DataModel.show-partners: Label { text: "Partner"; width: max(100px, root.width * 0.095); tint: Tokens.platinum-dim; }
+                    Label { text: "Platinum"; width: max(90px, root.width * 0.095); tint: Tokens.platinum-dim; }
+                    Rectangle { width: 120px; }
+                }
                 if DataModel.trade-count > 0: KeyboardScroll {
                     label: "Trade history";
                     VerticalLayout {
@@ -298,15 +315,37 @@ export component DataPage inherits Rectangle {
                             property <bool> confirming;
                             property <string> current-key: trade.key;
                             changed current-key => { trade-row.confirming = false; }
-                            min-height: 48px; vertical-stretch: 0; background: Tokens.raised;
+                            min-height: root.compact-trades ? 94px : 72px; vertical-stretch: 0; background: Tokens.raised;
                             HorizontalLayout {
-                                padding-left: 8px; padding-right: 8px; spacing: 7px;
-                                Path { width: 22px; height: 22px; cross-axis-self-alignment: center; viewbox-width: 22; viewbox-height: 22; commands: trade.tone > 0 ? "M 3 19 L 18 4 M 9 4 L 18 4 L 18 13" : trade.tone < 0 ? "M 19 3 L 4 18 M 4 9 L 4 18 L 13 18" : "M 3 7 L 19 7 L 15 3 M 19 15 L 3 15 L 7 19"; stroke: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.gold; stroke-width: 2px; }
-                                if trade.has-image: Image { source: trade.image; width: 36px; height: 36px; image-fit: contain; cross-axis-self-alignment: center; }
-                                Label { text: trade.detail + (trade.partner == "" ? "" : " · " + trade.partner); horizontal-stretch: 1; wrap: true; v-align: center; }
-                                Label { text: trade.amount; tint: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.platinum-dim; width: 82px; h-align: right; v-align: center; }
-                                if trade.manual: Stamp { text: trade-row.confirming ? "Confirm remove" : "Remove"; clicked => { if trade-row.confirming { DataModel.remove(trade.key); trade-row.confirming = false; } else { trade-row.confirming = true; } } }
-                                if trade.manual && trade-row.confirming: Stamp { text: "Cancel"; clicked => { trade-row.confirming = false; } }
+                                padding: 8px; spacing: 8px;
+                                HorizontalLayout { horizontal-stretch: 1; min-width: 100px; spacing: 8px; cross-axis-self-alignment: center;
+                                if trade.has-image: Image { source: trade.image; width: 42px; height: 42px; image-fit: contain; cross-axis-self-alignment: center; }
+                                if !trade.has-image: Rectangle { width: 42px; height: 42px; cross-axis-self-alignment: center;
+                                    Path { x: 7px; y: 7px; width: 28px; height: 28px; viewbox-width: 24; viewbox-height: 24; commands: trade.icon; stroke: Tokens.gold; stroke-width: 1.4px; }
+                                }
+                                if trade.has-image2: Image { source: trade.image2; width: 38px; height: 38px; image-fit: contain; cross-axis-self-alignment: center; }
+                                VerticalLayout { horizontal-stretch: 1; min-width: 100px; spacing: 3px; cross-axis-self-alignment: center;
+                                    Label { text: trade.item; font-weight: 700; wrap: true; accessible-role: text; accessible-label: trade.item; }
+                                    if root.compact-trades: Label { text: trade.time + " · Qty " + trade.quantity + " · " + trade.category + " · " + trade.source + (trade.partner == "" ? "" : " · " + trade.partner); tint: Tokens.platinum-dim; wrap: true; }
+                                }
+                                }
+                                VerticalLayout { width: root.compact-trades ? 90px : max(90px, root.width * 0.095); spacing: 3px; cross-axis-self-alignment: center;
+                                    if root.compact-trades: Label { text: "TYPE"; tint: Tokens.platinum-dim; }
+                                    Label { text: (trade.tone > 0 ? "↗ " : trade.tone < 0 ? "↙ " : "↔ ") + trade.kind; tint: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.gold; }
+                                }
+                                if !root.compact-trades: Label { width: max(155px, root.width * 0.12); text: trade.time; v-align: center; }
+                                if !root.compact-trades: Label { width: max(44px, root.width * 0.045); text: trade.quantity; v-align: center; }
+                                if !root.compact-trades: Label { width: max(90px, root.width * 0.095); text: trade.category; elide: true; v-align: center; }
+                                if !root.compact-trades: Label { width: max(110px, root.width * 0.095); text: trade.source; elide: true; v-align: center; }
+                                if !root.compact-trades && DataModel.show-partners: Label { width: max(100px, root.width * 0.095); text: trade.partner; elide: true; v-align: center; }
+                                VerticalLayout { width: root.compact-trades ? 90px : max(90px, root.width * 0.095); spacing: 3px; cross-axis-self-alignment: center;
+                                    if root.compact-trades: Label { text: "PLATINUM"; tint: Tokens.platinum-dim; }
+                                    HorizontalLayout { spacing: 4px; alignment: start; Label { text: trade.amount; horizontal-stretch: 0; tint: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.platinum-dim; } if trade.tone != 0: Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 16px; height: 16px; } }
+                                }
+                                HorizontalLayout { width: 120px; spacing: 2px; cross-axis-self-alignment: center;
+                                    if trade.manual: Stamp { min-width: 0px; text: trade-row.confirming ? "Confirm" : "Remove"; clicked => { if trade-row.confirming { DataModel.remove(trade.key); trade-row.confirming = false; } else { trade-row.confirming = true; } } }
+                                    if trade.manual && trade-row.confirming: Stamp { min-width: 0px; text: "Cancel"; clicked => { trade-row.confirming = false; } }
+                                }
                             }
                         }
                     }
@@ -324,8 +363,12 @@ export component DataPage inherits Rectangle {
                         Label { text: "No trades recorded yet"; font-size: 20px; font-weight: 700; h-align: center; }
                     }
                 }
-                if DataModel.trade-count == 0: Label { text: "Add a trade manually"; font-weight: 700; }
-                HorizontalLayout {
+                HorizontalLayout { spacing: 4px;
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.manual-open: HorizontalLayout {
                     spacing: 4px;
                     for name[index] in ["Sale", "Purchase", "Exchange"]: Stamp { text: name; background: root.trade-kind == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.trade-kind = index; root.confirm = false; } }
                     LineEdit { text <=> root.item; placeholder-text: "Item"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
@@ -334,14 +377,14 @@ export component DataPage inherits Rectangle {
                     Label { text: "Total plat"; v-align: center; }
                     LineEdit { text <=> root.platinum; accessible-label: "Total platinum"; placeholder-text: "Plat"; width: 65px; edited(value) => { root.confirm = false; } }
                 }
-                HorizontalLayout {
+                if root.manual-open: HorizontalLayout {
                     spacing: 4px;
                     LineEdit { text <=> root.category; placeholder-text: "Category"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     LineEdit { text <=> root.partner; placeholder-text: "Partner (optional)"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     Stamp { text: root.confirm ? "Confirm manual trade" : "Add manual trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
                     if root.confirm: Stamp { text: "Cancel"; clicked => { root.confirm = false; } }
                 }
-                HorizontalLayout {
+                if root.export-open: HorizontalLayout {
                     spacing: 4px;
                     LineEdit { text <=> root.export-path; placeholder-text: "New file path · CSV trades or full JSON"; horizontal-stretch: 1; }
                     Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }

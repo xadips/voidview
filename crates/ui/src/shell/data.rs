@@ -1,5 +1,6 @@
 mod analytics;
 pub(super) mod art;
+mod intraday;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
@@ -101,7 +102,11 @@ fn daily(slice: &DataSlice, index: usize) -> BTreeMap<u64, u64> {
     }
     result
 }
-fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64) -> DataChart {
+fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -> DataChart {
+    if range < 0 {
+        return intraday::chart(slice, index, range.unsigned_abs() as u64, changes, now);
+    }
+    let today = now / 86400;
     let title = [
         "Platinum",
         "Credits",
@@ -179,7 +184,9 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, today: u64)
         cutoff
     };
     let last = today;
-    let plot = plot(values, bars, first, last);
+    let plot = plot(values, bars, first, last, 1, |day, value| {
+        format!("{} · {}", date(day), number(value))
+    });
     DataChart {
         title: title.into(),
         value: current.into(),
@@ -214,7 +221,14 @@ struct Plot {
     low: i128,
     high: i128,
 }
-fn plot(values: Vec<(u64, i128)>, bars: bool, first: u64, last: u64) -> Plot {
+fn plot(
+    values: Vec<(u64, i128)>,
+    bars: bool,
+    first: u64,
+    last: u64,
+    gap: u64,
+    detail: impl Fn(u64, i128) -> String,
+) -> Plot {
     let low = values
         .iter()
         .map(|(_, v)| *v)
@@ -242,7 +256,7 @@ fn plot(values: Vec<(u64, i128)>, bars: bool, first: u64, last: u64) -> Plot {
                 0.9 - 0.8 * (value - low) as f32 / (high - low) as f32
             },
             positive: value >= 0,
-            detail: format!("{} · {}", date(day), number(value)).into(),
+            detail: detail(day, value).into(),
         })
         .collect();
     let path = points
@@ -251,7 +265,7 @@ fn plot(values: Vec<(u64, i128)>, bars: bool, first: u64, last: u64) -> Plot {
         .map(|(i, p)| {
             format!(
                 "{} {} {}",
-                if i == 0 || days[i - 1].saturating_add(1) != days[i] {
+                if i == 0 || days[i - 1].saturating_add(gap) < days[i] {
                     "M"
                 } else {
                     "L"
@@ -275,6 +289,36 @@ fn plot(values: Vec<(u64, i128)>, bars: bool, first: u64, last: u64) -> Plot {
         high,
     }
 }
+fn display_partner(name: &str) -> &str {
+    name.trim_end()
+        .trim_end_matches(|c: char| ('\u{e000}'..='\u{f8ff}').contains(&c))
+        .trim_end()
+}
+fn display_category(t: &Trade) -> &str {
+    if t.category.eq_ignore_ascii_case("other")
+        && t.item.rsplit_once(" (").is_some_and(|(_, suffix)| {
+            [
+                "COMMON RANK ",
+                "UNCOMMON RANK ",
+                "RARE RANK ",
+                "LEGENDARY RANK ",
+            ]
+            .iter()
+            .any(|prefix| {
+                suffix
+                    .strip_prefix(prefix)
+                    .and_then(|s| s.strip_suffix(')'))
+                    .is_some_and(|rank| {
+                        !rank.is_empty() && rank.chars().all(|c| c.is_ascii_digit())
+                    })
+            })
+        })
+    {
+        "Mod"
+    } else {
+        &t.category
+    }
+}
 fn trade_rows(
     slice: &DataSlice,
     filter: i32,
@@ -296,7 +340,9 @@ fn trade_rows(
                     })
                 && (query.is_empty()
                     || t.item.to_lowercase().contains(&query)
+                    || art::clean_name(&t.item).to_lowercase().contains(&query)
                     || t.category.to_lowercase().contains(&query)
+                    || display_category(t).to_lowercase().contains(&query)
                     || (partners
                         && t.partner
                             .as_ref()
@@ -310,30 +356,32 @@ fn trade_rows(
     trades
         .into_iter()
         .map(|t| DataTrade {
-            item: t.item.clone().into(),
+            item: art::clean_name(&t.item).into(),
+            image2: Default::default(),
+            has_image2: false,
             image: Default::default(),
             has_image: false,
             key: serde_json::to_string(t).unwrap_or_default().into(),
             manual: t.source.eq_ignore_ascii_case("manual"),
-            detail: format!(
-                "{} · {:?} · {} ×{} · {} · {}",
-                timestamp(t.at),
-                t.kind,
-                t.item,
-                number(i128::from(t.quantity)),
-                t.category,
-                if t.source.eq_ignore_ascii_case("EE.log") {
-                    "In-game trade"
-                } else if t.source.eq_ignore_ascii_case("manual") {
-                    "Manual entry"
-                } else {
-                    &t.source
-                }
-            )
+            time: timestamp(t.at).into(),
+            kind: format!("{:?}", t.kind).into(),
+            quantity: number(i128::from(t.quantity)).into(),
+            category: display_category(t).into(),
+            source: (if t.source.eq_ignore_ascii_case("EE.log") {
+                "In-game trade"
+            } else if t.source.eq_ignore_ascii_case("manual") {
+                "Manual entry"
+            } else {
+                &t.source
+            })
+            .into(),
+            icon: crate::shell::turnover::category_icon(analytics::category_index(
+                display_category(t),
+            ))
             .into(),
             amount: match t.kind {
-                TradeKind::Sale => format!("+{}p", number(i128::from(t.platinum))),
-                TradeKind::Purchase => format!("−{}p", number(i128::from(t.platinum))),
+                TradeKind::Sale => format!("+{}", number(i128::from(t.platinum))),
+                TradeKind::Purchase => format!("−{}", number(i128::from(t.platinum))),
                 TradeKind::Exchange => "Exchange".into(),
             }
             .into(),
@@ -343,7 +391,7 @@ fn trade_rows(
                 TradeKind::Exchange => 0,
             },
             partner: if partners {
-                t.partner.clone().unwrap_or_default().into()
+                display_partner(t.partner.as_deref().unwrap_or_default()).into()
             } else {
                 "".into()
             },
@@ -374,7 +422,7 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_charts(if full {
         model(
             (0..8)
-                .map(|i| chart(slice, i, m.get_range(), m.get_change(), now / 86400))
+                .map(|i| chart(slice, i, m.get_range(), m.get_change(), now))
                 .collect(),
         )
     } else {
@@ -628,7 +676,7 @@ mod tests {
             daily(&s, 0).values().copied().collect::<Vec<_>>(),
             vec![8, 3]
         );
-        let c = chart(&s, 0, 7, true, 3);
+        let c = chart(&s, 0, 7, true, 3 * 86400);
         assert_eq!(c.points.row_count(), 0); // Missing day is not a daily change.
     }
     #[test]
@@ -682,8 +730,25 @@ mod tests {
                 .partner
                 .is_empty()
         );
+        let mut ranked = s.trades[0].clone();
+        ranked.item = "Focus Fire (RARE RANK 0)".into();
+        assert_eq!(display_category(&ranked), "Mod");
+        ranked.item = "Primed Fulmination (LEGENDARY RANK 10)".into();
+        assert_eq!(display_category(&ranked), "Mod");
+        ranked.category = "Arcane".into();
+        assert_eq!(display_category(&ranked), "Arcane");
         assert!(trade_rows(&s, 0, "private", false, false).is_empty());
         assert_eq!(trade_rows(&s, 0, "private", false, true).len(), 1);
+        let mut platform = s.clone();
+        platform.trades[0].partner = Some("Private\u{e000} ".into());
+        assert_eq!(
+            trade_rows(&platform, 0, "", false, true)[0].partner,
+            "Private"
+        );
+        assert_eq!(
+            platform.trades[0].partner.as_deref(),
+            Some("Private\u{e000} ")
+        );
         assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
     }
 }

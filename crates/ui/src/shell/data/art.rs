@@ -12,11 +12,40 @@ use crate::{DataModel, MainWindow, TurnoverModel};
 type Lookup = BTreeMap<String, Option<String>>;
 type Results = (Arc<Lookup>, Vec<(String, Option<thumbnails::Thumbnail>)>);
 
+pub(super) fn clean_name(name: &str) -> String {
+    name.split(", ")
+        .map(|part| {
+            let part = part.trim();
+            let rank = part.chars().rev().take_while(|c| *c == '\u{e0aa}').count();
+            let part = part.trim_end_matches('\u{e0aa}').trim_end();
+            if rank > 0 {
+                format!("{part} · Rank {rank}")
+            } else if let Some((base, suffix)) = part.rsplit_once(" (") {
+                if let Some((_, rank)) = suffix
+                    .strip_suffix(')')
+                    .and_then(|s| s.rsplit_once(" RANK "))
+                {
+                    if rank.chars().all(|c| c.is_ascii_digit()) {
+                        return format!("{base} · Rank {rank}");
+                    }
+                }
+                part.to_owned()
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 fn name_key(name: &str) -> String {
-    let name = name
+    let clean = clean_name(name);
+    let name = clean
+        .split(", ")
+        .next()
+        .unwrap_or(&clean)
         .split(" · ")
         .next()
-        .unwrap_or(name)
+        .unwrap_or(&clean)
         .trim()
         .to_lowercase();
     name.strip_suffix(" set").unwrap_or(&name).to_owned()
@@ -44,6 +73,13 @@ fn build_lookup(catalog: &CatalogIndex) -> Lookup {
                 .or_else(|| catalog.artwork_name(&component.path))
             {
                 insert(&mut lookup, &component.name, image);
+                if !component.name.starts_with(&recipe.parent_name) {
+                    insert(
+                        &mut lookup,
+                        &format!("{} {}", recipe.parent_name, component.name),
+                        image,
+                    );
+                }
             }
         }
     }
@@ -124,17 +160,33 @@ impl State {
         let market = turnover.get_rows();
         let names: BTreeSet<String> = trades
             .iter()
-            .map(|r| r.item.to_string())
+            .flat_map(|r| {
+                r.item
+                    .split(", ")
+                    .take(2)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
             .chain(sales.iter().map(|r| r.name.to_string()))
             .chain(purchases.iter().map(|r| r.name.to_string()))
             .chain(market.iter().map(|r| r.name.to_string()))
             .collect();
         for (i, mut row) in trades.iter().enumerate() {
             if !row.has_image
-                && let Some(Some(image)) = art.images.get(row.item.as_str())
+                && let Some(Some(image)) = art
+                    .images
+                    .get(row.item.split(", ").next().unwrap_or(row.item.as_str()))
             {
                 row.image = image.clone();
                 row.has_image = true;
+                trades.set_row_data(i, row.clone());
+            }
+            if !row.has_image2
+                && let Some(name) = row.item.split(", ").nth(1)
+                && let Some(Some(image)) = art.images.get(name)
+            {
+                row.image2 = image.clone();
+                row.has_image2 = true;
                 trades.set_row_data(i, row);
             }
         }
@@ -210,6 +262,23 @@ mod tests {
     fn matching_drops_variants_and_rejects_ambiguous_art() {
         assert_eq!(name_key("Wisp Prime Set · rank 0"), "wisp prime");
         assert_eq!(name_key("wisp prime set"), "wisp prime");
+        assert_eq!(name_key("Focus Fire (RARE RANK 0)"), "focus fire");
+        assert_eq!(
+            name_key("Arcane Universal Fallout \u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}"),
+            "arcane universal fallout"
+        );
+        assert_eq!(
+            name_key("Primed Fulmination (LEGENDARY RANK 10)"),
+            "primed fulmination"
+        );
+        assert_eq!(
+            clean_name("Arcane Universal Fallout \u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}"),
+            "Arcane Universal Fallout · Rank 5"
+        );
+        assert_eq!(
+            name_key("Quassus Prime Blade, Quassus Prime Handle"),
+            "quassus prime blade"
+        );
         let mut map = Lookup::new();
         insert(&mut map, "Example", "one.png");
         insert(&mut map, "Example", "two.png");

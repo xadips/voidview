@@ -62,7 +62,7 @@ fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
         .map(|(name, total)| total.row(name, count, max_flow))
         .collect()
 }
-fn category_index(name: &str) -> usize {
+pub(super) fn category_index(name: &str) -> usize {
     match name.trim().to_ascii_lowercase().as_str() {
         "set" | "bundle" => 0,
         "relic" | "relics" => 1,
@@ -117,6 +117,10 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
     for row in &mut category_rows {
         row.icon = crate::shell::turnover::category_icon(category_index(row.name.as_str())).into();
     }
+    let mut partner_rows: Vec<_> = rows(people, true).into_iter().take(20).collect();
+    for row in &mut partner_rows {
+        row.name = super::display_partner(row.name.as_str()).to_owned().into();
+    }
     Projection {
         count: i32::try_from(total.count).unwrap_or(i32::MAX),
         income: format!("{}p", super::number(total.income as i128)),
@@ -125,7 +129,7 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
         categories: category_rows,
         sales: rows(sales, false).into_iter().take(10).collect(),
         purchases: rows(purchases, false).into_iter().take(10).collect(),
-        partners: rows(people, true).into_iter().take(20).collect(),
+        partners: partner_rows,
     }
 }
 
@@ -171,5 +175,13 @@ mod tests {
         let partners = project(&slice, true).partners;
         assert_eq!(partners[0].quantity, "2");
         assert_eq!(partners[0].net, "+70p");
+        let mut platform = slice.clone();
+        platform.trades[0].partner = Some("Private\u{e000}".into());
+        assert!(
+            project(&platform, true)
+                .partners
+                .iter()
+                .all(|row| row.name == "Private")
+        );
     }
 }
