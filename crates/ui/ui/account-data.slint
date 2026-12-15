@@ -123,6 +123,12 @@ component AnalysisSection inherits VerticalLayout {
         }
     }
 }
+component TradeArtwork inherits Rectangle {
+    width: 110px; height: 90px; background: Tokens.raised; border-radius: Tokens.corner-radius;
+    Image { source: @image-url("../../overlay/assets/platinum.svg"); x: 30px; y: 16px; width: 50px; height: 50px; }
+    Path { x: 12px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 3 19 L 18 4 M 9 4 L 18 4 L 18 13"; stroke: #57ae89; stroke-width: 2px; }
+    Path { x: 76px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 19 3 L 4 18 M 4 9 L 4 18 L 13 18"; stroke: #cf716d; stroke-width: 2px; }
+}
 component FlowCard inherits Rectangle {
     in property <string> title;
     in property <string> value;
@@ -212,12 +218,7 @@ export component DataPage inherits Rectangle {
                 VerticalLayout {
                     x: (parent.width - self.width) / 2; width: min(parent.width, 440px); height: parent.height;
                     alignment: center; spacing: 10px;
-                    HorizontalLayout { alignment: center; Rectangle {
-                        width: 110px; height: 90px; background: Tokens.raised; border-radius: Tokens.corner-radius;
-                        Image { source: @image-url("../../overlay/assets/platinum.svg"); x: 30px; y: 16px; width: 50px; height: 50px; }
-                        Path { x: 12px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 3 19 L 18 4 M 9 4 L 18 4 L 18 13"; stroke: #57ae89; stroke-width: 2px; }
-                        Path { x: 76px; y: 50px; width: 22px; height: 22px; viewbox-width: 22; viewbox-height: 22; commands: "M 19 3 L 4 18 M 4 9 L 4 18 L 13 18"; stroke: #cf716d; stroke-width: 2px; }
-                    } }
+                    HorizontalLayout { alignment: center; TradeArtwork { } }
                     Label { text: "No trades recorded yet"; font-size: 20px; font-weight: 700; h-align: center; }
                     Label { text: "Keep Voidview open in Full mode to capture completed trades automatically. You can also add trades manually."; tint: Tokens.platinum-dim; max-width: 440px; wrap: true; h-align: center; }
                     HorizontalLayout { alignment: center; Stamp { text: "Open trade history"; clicked => { root.tab = 1; } } }
@@ -254,20 +255,20 @@ export component DataPage inherits Rectangle {
             }
             if root.tab == 1 && DataModel.full: VerticalLayout {
                 spacing: 6px;
-                HorizontalLayout {
+                if DataModel.trade-count > 0: HorizontalLayout {
                     spacing: 4px;
                     for name[index] in ["All", "Sales", "Purchases", "Exchanges"]: Stamp { text: name; background: DataModel.filter == index ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.filter = index; DataModel.page = 0; DataModel.update(); } }
                     Stamp { text: DataModel.oldest ? "Oldest first" : "Newest first"; clicked => { DataModel.oldest = !DataModel.oldest; DataModel.update(); } }
                     Stamp { text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
                 }
-                LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; edited(value) => { DataModel.page = 0; DataModel.update(); } }
-                KeyboardScroll {
+                if DataModel.trade-count > 0: LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; edited(value) => { DataModel.page = 0; DataModel.update(); } }
+                if DataModel.trade-count > 0: KeyboardScroll {
                     label: "Trade history";
                     VerticalLayout {
                         spacing: 4px; padding-right: 10px;
                         if DataModel.trades.length == 0: Rectangle {
                             height: 76px; vertical-stretch: 0; background: Tokens.raised; border-radius: Tokens.corner-radius;
-                            Label { x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px; text: DataModel.trade-count == 0 ? "No trades recorded yet." : "No matching trades. Try a different search or filter."; tint: Tokens.platinum-dim; wrap: true; v-align: center; }
+                            Label { x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px; text: "No matching trades. Try a different search or filter."; tint: Tokens.platinum-dim; wrap: true; v-align: center; }
                         }
                         for trade in DataModel.trades: trade-row := Rectangle {
                             property <bool> confirming;
@@ -286,11 +287,20 @@ export component DataPage inherits Rectangle {
                         }
                     }
                 }
-                HorizontalLayout {
+                if DataModel.trade-count > 0: HorizontalLayout {
                     Label { text: DataModel.page-label; horizontal-stretch: 1; }
                     Stamp { text: "‹ Previous"; enabled: DataModel.page > 0; clicked => { DataModel.page -= 1; DataModel.update(); } }
                     Stamp { text: "Next ›"; enabled: DataModel.can-next; clicked => { DataModel.page += 1; DataModel.update(); } }
                 }
+                if DataModel.trade-count == 0: Rectangle {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        width: parent.width; height: parent.height; alignment: center; spacing: 8px;
+                        HorizontalLayout { alignment: center; TradeArtwork { } }
+                        Label { text: "No trades recorded yet"; font-size: 20px; font-weight: 700; h-align: center; }
+                    }
+                }
+                if DataModel.trade-count == 0: Label { text: "Add a trade manually"; font-weight: 700; }
                 HorizontalLayout {
                     spacing: 4px;
                     for name[index] in ["Sale", "Purchase", "Exchange"]: Stamp { text: name; background: root.trade-kind == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.trade-kind = index; root.confirm = false; } }
