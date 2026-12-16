@@ -100,8 +100,8 @@ jobs:
     with:
       release_version: ${{ needs.preflight.outputs.version }}
 
-  # Tags cannot read each other's Actions caches. For shipping builds keep
-  # the attested registry-only compiler cache below the 2 GiB archive limit.
+  # Package jobs read Cargo dependencies seeded by package-cache.yml on main.
+  # The separate attested sccache covers compiler misses across release tags.
   linux:
     needs: preflight
     if: github.event_name == 'push' || inputs.platform != 'windows'
@@ -117,22 +117,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare Ubuntu 22.04 release image
-        id: image
-        run: |
-          docker build --file .github/release-linux.Dockerfile --tag voidview-release-linux \
-            --build-arg "USER_ID=$(id -u)" --build-arg "GROUP_ID=$(id -g)" .
-          abi=$(docker run --rm voidview-release-linux dpkg-query -W | sha256sum | cut -d' ' -f1)
-          echo "abi=$abi" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/voidview-release/cargo" target/release-linux
+      - &package-cache
+        name: Prepare native build and restore Cargo dependencies
+        id: package_cache
+        uses: ./.github/release-cache
       - name: Restore dependency compiler cache
         id: compiler_cache
-        if: github.event_name == 'push' && !github.event.repository.private
+        if: github.event_name == 'push' && !github.event.repository.private && steps.package_cache.outputs.abi != ''
         continue-on-error: true
         timeout-minutes: 4
         env:
           GH_TOKEN: ${{ github.token }}
-          CACHE_ABI: ${{ steps.image.outputs.abi }}
+          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
         run: |
           work="$RUNNER_TEMP/voidview-release"
           python3 .github/release-cache/install.py linux "$work/cache-tools"
@@ -191,7 +187,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
-          CACHE_ABI: ${{ steps.image.outputs.abi }}
+          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
         run: |
           work="$RUNNER_TEMP/voidview-release"
           python3 .github/release-cache/cache.py pack --platform linux \
@@ -237,39 +233,26 @@ jobs:
           $active = ((rustup show active-toolchain) -split ' ')[0]
           rustup default $active
           rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
+      - *package-cache
       - name: Restore dependency compiler cache
         id: compiler_cache
-        if: github.event_name == 'push' && !github.event.repository.private
+        if: github.event_name == 'push' && !github.event.repository.private && steps.package_cache.outputs.abi != ''
         continue-on-error: true
         timeout-minutes: 4
         env:
           GH_TOKEN: ${{ github.token }}
+          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $work = Join-Path $env:RUNNER_TEMP 'voidview-release'
           $tools = Join-Path $work 'cache-tools'
           $cache = Join-Path $work 'compiler-cache'
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $msvc = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-            -find 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' | Select-Object -First 1
-          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
-          # Kits also contains non-SDK directories such as wdf and partial installations.
-          $sdk = Get-ChildItem -LiteralPath $kits -Directory |
-            Where-Object {
-              ($_.Name -as [version]) -and
-              (Test-Path -LiteralPath (Join-Path $_.FullName 'um/x64/kernel32.lib') -PathType Leaf) -and
-              (Test-Path -LiteralPath (Join-Path $_.FullName 'ucrt/x64/ucrt.lib') -PathType Leaf)
-            } |
-            Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty Name
-          if (!$msvc -or !$sdk) { throw 'MSVC or Windows SDK version is unavailable' }
-          $abi = "$((Get-Content -LiteralPath $msvc -Raw).Trim())/$sdk"
           python .github/release-cache/install.py windows $tools
           rustc --edition 2024 .github/release-cache/rustc-wrapper.rs -O -o (Join-Path $tools 'rustc-wrapper.exe')
           python .github/release-cache/cache.py restore --platform windows `
-            --target x86_64-pc-windows-msvc --abi $abi `
+            --target x86_64-pc-windows-msvc --abi $env:CACHE_ABI `
             --sccache (Join-Path $tools 'sccache.exe') --directory $cache
-          "abi=$abi" >> $env:GITHUB_OUTPUT
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-about@0.9.3
@@ -309,7 +292,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
-          CACHE_ABI: ${{ steps.compiler_cache.outputs.abi }}
+          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
         run: |
           $work = Join-Path $env:RUNNER_TEMP 'voidview-release'
           $sccache = Join-Path $work 'cache-tools/sccache.exe'
@@ -343,6 +326,7 @@ jobs:
         with:
           persist-credentials: false
       - *windows-toolchain
+      - *package-cache
       - name: Build package smoke tools
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'

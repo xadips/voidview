@@ -1,0 +1,77 @@
+name: Prepare package build and Cargo cache
+description: Prepare native package inputs and restore trusted main-branch Cargo caches
+outputs:
+  abi:
+    description: Native build compatibility fingerprint
+    value: ${{ steps.linux-abi.outputs.abi || steps.windows-abi.outputs.abi }}
+  cache-hit:
+    description: Exact Cargo cache hit
+    value: ${{ steps.linux-cache.outputs.cache-hit || steps.windows-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Prepare Ubuntu 22.04 release image
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        docker build --file .github/release-linux.Dockerfile --tag voidview-release-linux \
+          --build-arg "USER_ID=$(id -u)" --build-arg "GROUP_ID=$(id -g)" .
+        mkdir -p "$RUNNER_TEMP/voidview-release/cargo" target/release-linux
+    - name: Identify Linux native build inputs
+      id: linux-abi
+      if: runner.os == 'Linux'
+      continue-on-error: true
+      shell: bash
+      run: |
+        set -o pipefail
+        abi=$(docker run --rm voidview-release-linux dpkg-query -W -f='${binary:Package}\t${Version}\n' | python3 .github/release-cache/linux_abi.py)
+        echo "abi=$abi" >> "$GITHUB_OUTPUT"
+    - name: Identify Windows compiler and SDK
+      id: windows-abi
+      if: runner.os == 'Windows'
+      continue-on-error: true
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        $msvc = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+          -find 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' | Select-Object -First 1
+        $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
+        $sdk = Get-ChildItem -LiteralPath $kits -Directory |
+          Where-Object {
+            ($_.Name -as [version]) -and
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'um/x64/kernel32.lib') -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'ucrt/x64/ucrt.lib') -PathType Leaf)
+          } |
+          Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty Name
+        if (!$msvc -or !$sdk) { throw 'MSVC or Windows SDK version is unavailable' }
+        $abi = "$((Get-Content -LiteralPath $msvc -Raw).Trim())/$sdk"
+        "abi=$abi" >> $env:GITHUB_OUTPUT
+    # The container mounts this Cargo home at /work/cargo. Only main seeds the cache.
+    - name: Restore Linux package Cargo cache
+      id: linux-cache
+      if: runner.os == 'Linux' && github.event_name == 'push' && steps.linux-abi.outputs.abi != ''
+      continue-on-error: true
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      env:
+        CARGO_HOME: ${{ runner.temp }}/voidview-release/cargo
+      with:
+        shared-key: package-linux-${{ steps.linux-abi.outputs.abi }}
+        workspaces: . -> target/release-linux
+        cache-bin: 'false'
+        cache-targets: 'true'
+        cache-workspace-crates: 'false'
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - name: Restore Windows package Cargo cache
+      id: windows-cache
+      if: runner.os == 'Windows' && github.event_name == 'push' && steps.windows-abi.outputs.abi != ''
+      continue-on-error: true
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: package-windows-${{ steps.windows-abi.outputs.abi }}
+        workspaces: . -> target/release-windows
+        cache-bin: 'false'
+        cache-targets: 'true'
+        cache-workspace-crates: 'false'
+        save-if: ${{ github.ref == 'refs/heads/main' }}
