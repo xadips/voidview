@@ -974,7 +974,7 @@ export component MainWindow inherits Window {
                     mastery-action-clicked(action) => { root.collection-mastery-action-clicked(action); }
                     previous => { root.collection-previous(); }
                     next => { root.collection-next(); }
-                    geometry(width, height, offset) => { if !self.foundry { root.collection-scroll-offset = offset; root.collection-geometry(width, height, offset); } }
+                    geometry(width, height, offset, visual-offset) => { if !self.foundry { root.collection-scroll-offset = visual-offset; root.collection-geometry(width, height, offset); } }
                     craft-card-geometry(columns, height, offset) => { if self.foundry { root.craft-card-geometry(columns, height, offset); } }
                     grid-focus-changed(focused) => { root.collection-grid-focused = focused; }
                 }

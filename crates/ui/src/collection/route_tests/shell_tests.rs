@@ -644,6 +644,19 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
         "unavailable mastery must not claim an eligibility total: {summary}"
     );
     assert!(ui.get_collection_status().contains("Full access"));
+    ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
+    ui.invoke_collection_search("".into());
+    until(&shell, || ui.get_collection_cards().row_count() == 48);
+    for _ in 0..16 {
+        if ui.get_collection_grid_focused() {
+            break;
+        }
+        key(Key::Tab);
+        settle(&shell);
+    }
+    assert!(ui.get_collection_grid_focused());
+    key(Key::Home);
+    settle(&shell);
     // Identical viewport and logical scroll position request the same artwork
     // regardless of whether private details make cards taller.
     let geometries = Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -663,6 +676,48 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     let expanded_geometry = geometries.borrow_mut().pop().unwrap();
     assert!(compact_geometry.1 > 0.0);
     assert_eq!(compact_geometry, expanded_geometry);
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(500.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -190.0,
+    });
+    settle(&shell);
+    let expanded_scrolled = *geometries.borrow().last().unwrap();
+    assert!(
+        expanded_scrolled.2 > 0.0,
+        "geometry={expanded_scrolled:?} visual={} focused={} cards={} compact={}",
+        ui.get_collection_scroll_offset(),
+        ui.get_collection_grid_focused(),
+        ui.get_collection_cards().row_count(),
+        ui.get_collection_compact()
+    );
+    geometries.borrow_mut().clear();
+    ui.set_collection_compact(true);
+    settle(&shell);
+    let compact_scrolled = geometries.borrow_mut().pop().unwrap();
+    assert!((compact_scrolled.2 - expanded_scrolled.2).abs() < 0.01);
+    geometries.borrow_mut().clear();
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(500.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -100000.0,
+    });
+    settle(&shell);
+    let compact_end = geometries.borrow_mut().pop().unwrap();
+    geometries.borrow_mut().clear();
+    ui.set_collection_compact(false);
+    settle(&shell);
+    let expanded_end = geometries.borrow_mut().pop().unwrap();
+    assert!((compact_end.2 - expanded_end.2).abs() < 0.01);
+    geometries.borrow_mut().clear();
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(500.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -100000.0,
+    });
+    settle(&shell);
+    let expanded_end_key = geometries.borrow_mut().pop().unwrap();
+    assert!((compact_end.2 - expanded_end_key.2).abs() < 0.01);
     ui.hide().unwrap();
     drop(shell);
     runtime.shutdown();
