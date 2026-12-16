@@ -363,7 +363,10 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
         .unwrap();
     assert_eq!(read.source, CatalogLoadSource::StaleCache);
     assert!(read.fetched_unix > cached.fetched_unix);
-    assert_eq!(read.coverage.as_deref(), Some("00_next / 00_b / 00_c / 00_u"));
+    assert_eq!(
+        read.coverage.as_deref(),
+        Some("00_next / 00_b / 00_c / 00_u")
+    );
     assert!(
         read.index
             .unwrap()
