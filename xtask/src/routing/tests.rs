@@ -496,7 +496,10 @@ fn package_cache_workflow_routes_packaging_and_routing_checks() {
     repo.lock();
     let base = repo.commit();
 
-    repo.write(".github/workflows/package-cache.yml", "name: package cache\n");
+    repo.write(
+        ".github/workflows/package-cache.yml",
+        "name: package cache\n",
+    );
     repo.commit();
     let scope = repo.scope_from(&base);
     assert_eq!(scope.mode, Mode::Empty);
