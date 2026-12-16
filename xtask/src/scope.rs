@@ -190,7 +190,7 @@ fn classify(path: &str, checks: &mut BTreeSet<&'static str>) -> bool {
             checks.insert("packaging");
             false
         }
-        ".github/workflows/release.yml" => {
+        ".github/workflows/release.yml" | ".github/workflows/package-cache.yml" => {
             checks.extend(["packaging", "routing"]);
             false
         }

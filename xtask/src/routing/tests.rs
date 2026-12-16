@@ -490,6 +490,21 @@ fn release_cache_helper_routes_packaging_checks() {
 }
 
 #[test]
+fn package_cache_workflow_routes_packaging_and_routing_checks() {
+    let repo = Repo::new();
+    repo.package("ui", "ui", "");
+    repo.lock();
+    let base = repo.commit();
+
+    repo.write(".github/workflows/package-cache.yml", "name: package cache\n");
+    repo.commit();
+    let scope = repo.scope_from(&base);
+    assert_eq!(scope.mode, Mode::Empty);
+    assert_eq!(scope.checks, ["packaging", "routing"]);
+    assert!(scope.packages.is_empty());
+}
+
+#[test]
 fn routing_sources_and_policy_select_routing_checks() {
     let repo = Repo::new();
     repo.write(
