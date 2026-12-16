@@ -156,6 +156,35 @@ impl PublicCatalogSource {
         }
     }
 
+    fn optional_payload(
+        &self,
+        http: &Http,
+        text: &str,
+        expected: &str,
+        previous: Option<&ManifestPayload>,
+        cancel: &CancelToken,
+        validate: impl Fn(&mut CatalogIndex, &[u8]) -> bool,
+    ) -> Option<ManifestPayload> {
+        let manifest = riven::manifest_name(text, expected)?;
+        if let Some(old) = previous
+            && old.payload.len() <= MAX_EXPORT_BYTES
+            && old.manifest == manifest
+            && validate(&mut CatalogIndex::default(), old.payload.as_bytes())
+        {
+            return Some(old.clone());
+        }
+        let bytes = http
+            .get(
+                &format!("{}{manifest}", self.manifest),
+                MAX_EXPORT_BYTES,
+                cancel,
+            )
+            .ok()?;
+        let payload = String::from_utf8(bytes).ok()?;
+        validate(&mut CatalogIndex::default(), payload.as_bytes())
+            .then_some(ManifestPayload { manifest, payload })
+    }
+
     pub(crate) fn fetch(
         &self,
         index: &mut CatalogIndex,
@@ -210,61 +239,28 @@ impl PublicCatalogSource {
         if cancel.is_cancelled() {
             return Err(BackendError::Cancelled);
         }
-        let upgrades = riven::manifest_name(text, UPGRADE_EXPORT).and_then(|manifest| {
-            if let Some(old) = previous.as_ref().and_then(|cache| cache.upgrades.as_ref())
-                && old.payload.len() <= MAX_EXPORT_BYTES
-                && old.manifest == manifest
-                && CatalogIndex::default()
-                    .merge_public_upgrades(old.payload.as_bytes())
-                    .is_ok()
-            {
-                return Some(old.clone());
-            }
-            let bytes = http
-                .get(
-                    &format!("{}{manifest}", self.manifest),
-                    MAX_EXPORT_BYTES,
-                    cancel,
-                )
-                .ok()?;
-            let payload = String::from_utf8(bytes).ok()?;
-            CatalogIndex::default()
-                .merge_public_upgrades(payload.as_bytes())
-                .ok()?;
-            Some(ManifestPayload { manifest, payload })
-        });
+        let upgrades = self.optional_payload(
+            http,
+            text,
+            UPGRADE_EXPORT,
+            previous.as_ref().and_then(|cache| cache.upgrades.as_ref()),
+            cancel,
+            |index, bytes| index.merge_public_upgrades(bytes).is_ok(),
+        );
         let upgrades_checked = upgrades.is_some();
         let upgrades =
             upgrades.or_else(|| previous.as_ref().and_then(|cache| cache.upgrades.clone()));
         if cancel.is_cancelled() {
             return Err(BackendError::Cancelled);
         }
-        let artwork = riven::manifest_name(text, ART_EXPORT).and_then(|manifest| {
-            if let Some(art) = previous.as_ref().and_then(|cache| cache.artwork.as_ref())
-                && art.manifest == manifest
-                && art.payload.len() <= MAX_EXPORT_BYTES
-                && CatalogIndex::default()
-                    .merge_public_artwork(art.payload.as_bytes())
-                    .is_ok()
-            {
-                return Some(ManifestPayload {
-                    manifest,
-                    payload: art.payload.clone(),
-                });
-            }
-            let bytes = http
-                .get(
-                    &format!("{}{manifest}", self.manifest),
-                    MAX_EXPORT_BYTES,
-                    cancel,
-                )
-                .ok()?;
-            let payload = String::from_utf8(bytes).ok()?;
-            CatalogIndex::default()
-                .merge_public_artwork(payload.as_bytes())
-                .ok()?;
-            Some(ManifestPayload { manifest, payload })
-        });
+        let artwork = self.optional_payload(
+            http,
+            text,
+            ART_EXPORT,
+            previous.as_ref().and_then(|cache| cache.artwork.as_ref()),
+            cancel,
+            |index, bytes| index.merge_public_artwork(bytes).is_ok(),
+        );
         let artwork = artwork.or_else(|| previous.as_ref().and_then(|cache| cache.artwork.clone()));
         if cancel.is_cancelled() {
             return Err(BackendError::Cancelled);
