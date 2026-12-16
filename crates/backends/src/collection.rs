@@ -339,7 +339,7 @@ impl LiveItemData {
         if self.recipes_enabled && (!self.offline || public_fetched.is_some()) {
             fetched_unix = public_fetched
                 .as_ref()
-                .filter(|read| self.offline || read.artwork_checked)
+                .filter(|read| self.offline || read.supplements_checked)
                 .filter(|_| {
                     !has_catalog || self.now_unix().saturating_sub(fetched_unix) < 7 * 24 * 3600
                 })

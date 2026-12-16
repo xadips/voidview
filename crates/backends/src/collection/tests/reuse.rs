@@ -287,11 +287,14 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     ];
     let mut compressed = Vec::new();
     lzma_rs::lzma_compress(
-        &mut std::io::BufReader::new(names.join("\n").as_bytes()),
+        &mut std::io::BufReader::new(
+            format!("{}\nExportUpgrades_en.json!00_u", names.join("\n")).as_bytes(),
+        ),
         &mut compressed,
     )
     .unwrap();
     let _index = server.mock("GET", "/index").with_body(compressed).create();
+    let _upgrades = server.mock("GET", "/m/ExportUpgrades_en.json!00_u").with_body(r#"{"ExportUpgrades":[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Test","name":"Test","type":"PRIMARY"}]}"#).create();
     let _frames = server.mock("GET", format!("/m/{}", names[0]).as_str()).with_body(r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/New","name":"New","productCategory":"Suits"}]}"#).create();
     let _weapons = server.mock("GET", format!("/m/{}", names[1]).as_str()).with_body(r#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/New","name":"Weapon","productCategory":"LongGuns"}]}"#).create();
     let _resources = server
@@ -317,7 +320,10 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     restarted.recipes_enabled = true;
     let cached = restarted.cached_catalog().unwrap();
     assert_eq!(cached.fetched_unix, 1_025_200);
-    assert_eq!(cached.coverage.as_deref(), Some("00_a / 00_b / 00_c"));
+    assert_eq!(
+        cached.coverage.as_deref(),
+        Some("00_a / 00_b / 00_c / 00_u")
+    );
     let cache_path = dir.path().join("catalog/public-equipment.json");
     let mut legacy: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&cache_path).unwrap()).unwrap();
@@ -357,7 +363,7 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
         .unwrap();
     assert_eq!(read.source, CatalogLoadSource::StaleCache);
     assert!(read.fetched_unix > cached.fetched_unix);
-    assert_eq!(read.coverage.as_deref(), Some("00_next / 00_b / 00_c"));
+    assert_eq!(read.coverage.as_deref(), Some("00_next / 00_b / 00_c / 00_u"));
     assert!(
         read.index
             .unwrap()

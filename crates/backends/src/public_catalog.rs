@@ -14,8 +14,9 @@ const EXPORTS: [&str; 3] = [
     "ExportResources_en.json",
 ];
 const MAX_EXPORT_BYTES: usize = 16 * 1024 * 1024;
-const MAX_CACHE_BYTES: u64 = 4 * MAX_EXPORT_BYTES as u64 * 2 + 4096;
+const MAX_CACHE_BYTES: u64 = 5 * MAX_EXPORT_BYTES as u64 * 2 + 4096;
 const ART_EXPORT: &str = "ExportManifest.json";
+const UPGRADE_EXPORT: &str = "ExportUpgrades_en.json";
 
 #[derive(Serialize, Deserialize)]
 struct Cache {
@@ -24,13 +25,17 @@ struct Cache {
     manifests: [String; 3],
     payloads: [String; 3],
     #[serde(default)]
-    artwork: Option<Artwork>,
+    artwork: Option<ManifestPayload>,
     #[serde(default)]
     artwork_checked: bool,
+    #[serde(default)]
+    upgrades: Option<ManifestPayload>,
+    #[serde(default)]
+    upgrades_checked: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-struct Artwork {
+struct ManifestPayload {
     manifest: String,
     payload: String,
 }
@@ -61,6 +66,13 @@ impl Cache {
                 self.payloads[2].as_bytes(),
             )
             .map_err(|_| BackendError::Unavailable("Invalid public item export".into()))?;
+        if let Some(upgrades) = &self.upgrades
+            && upgrades.payload.len() <= MAX_EXPORT_BYTES
+            && riven::manifest_name(&upgrades.manifest, UPGRADE_EXPORT).as_deref()
+                == Some(&upgrades.manifest)
+        {
+            let _ = index.merge_public_upgrades(upgrades.payload.as_bytes());
+        }
         if let Some(art) = &self.artwork
             && art.payload.len() <= MAX_EXPORT_BYTES
             && riven::manifest_name(&art.manifest, ART_EXPORT).as_deref() == Some(&art.manifest)
@@ -72,11 +84,18 @@ impl Cache {
     fn read(&self) -> PublicCatalogRead {
         PublicCatalogRead {
             fetched_unix: self.fetched_unix,
-            artwork_checked: self.artwork_checked,
+            supplements_checked: self.artwork_checked && self.upgrades_checked,
             coverage: self
                 .manifests
                 .iter()
                 .map(|name| name.split('!').nth(1).unwrap_or(name))
+                .chain(self.upgrades.iter().map(|upgrade| {
+                    upgrade
+                        .manifest
+                        .split('!')
+                        .nth(1)
+                        .unwrap_or(&upgrade.manifest)
+                }))
                 .collect::<Vec<_>>()
                 .join(" / "),
         }
@@ -85,7 +104,7 @@ impl Cache {
 
 pub(crate) struct PublicCatalogRead {
     pub(crate) fetched_unix: u64,
-    pub(crate) artwork_checked: bool,
+    pub(crate) supplements_checked: bool,
     pub(crate) coverage: String,
 }
 
@@ -191,6 +210,35 @@ impl PublicCatalogSource {
         if cancel.is_cancelled() {
             return Err(BackendError::Cancelled);
         }
+        let upgrades = riven::manifest_name(text, UPGRADE_EXPORT).and_then(|manifest| {
+            if let Some(old) = previous.as_ref().and_then(|cache| cache.upgrades.as_ref())
+                && old.payload.len() <= MAX_EXPORT_BYTES
+                && old.manifest == manifest
+                && CatalogIndex::default()
+                    .merge_public_upgrades(old.payload.as_bytes())
+                    .is_ok()
+            {
+                return Some(old.clone());
+            }
+            let bytes = http
+                .get(
+                    &format!("{}{manifest}", self.manifest),
+                    MAX_EXPORT_BYTES,
+                    cancel,
+                )
+                .ok()?;
+            let payload = String::from_utf8(bytes).ok()?;
+            CatalogIndex::default()
+                .merge_public_upgrades(payload.as_bytes())
+                .ok()?;
+            Some(ManifestPayload { manifest, payload })
+        });
+        let upgrades_checked = upgrades.is_some();
+        let upgrades =
+            upgrades.or_else(|| previous.as_ref().and_then(|cache| cache.upgrades.clone()));
+        if cancel.is_cancelled() {
+            return Err(BackendError::Cancelled);
+        }
         let artwork = riven::manifest_name(text, ART_EXPORT).and_then(|manifest| {
             if let Some(art) = previous.as_ref().and_then(|cache| cache.artwork.as_ref())
                 && art.manifest == manifest
@@ -199,7 +247,7 @@ impl PublicCatalogSource {
                     .merge_public_artwork(art.payload.as_bytes())
                     .is_ok()
             {
-                return Some(Artwork {
+                return Some(ManifestPayload {
                     manifest,
                     payload: art.payload.clone(),
                 });
@@ -215,7 +263,7 @@ impl PublicCatalogSource {
             CatalogIndex::default()
                 .merge_public_artwork(payload.as_bytes())
                 .ok()?;
-            Some(Artwork { manifest, payload })
+            Some(ManifestPayload { manifest, payload })
         });
         let artwork = artwork.or_else(|| previous.as_ref().and_then(|cache| cache.artwork.clone()));
         if cancel.is_cancelled() {
@@ -225,6 +273,8 @@ impl PublicCatalogSource {
             version: 1,
             artwork,
             artwork_checked: true,
+            upgrades,
+            upgrades_checked,
             fetched_unix: previous.as_ref().map_or(now_unix, |cache| {
                 now_unix.max(cache.fetched_unix.saturating_add(1))
             }),
@@ -265,6 +315,103 @@ mod tests {
         let mut bytes = Vec::new();
         lzma_rs::lzma_compress(&mut std::io::BufReader::new(text.as_bytes()), &mut bytes).unwrap();
         bytes
+    }
+
+    #[test]
+    fn upgrade_manifest_is_cached_and_restored_with_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = serde_json::json!({"version":1, "fetched_unix":1, "manifests":NAMES, "payloads":BODIES, "artwork_checked":true});
+        let mut server = mockito::Server::new();
+        let source = PublicCatalogSource::new(dir.path().to_owned()).with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+        std::fs::write(source.path(), serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(
+            !source
+                .apply_cached(&mut CatalogIndex::default())
+                .unwrap()
+                .supplements_checked
+        );
+        let names = format!(
+            "{}\nExportUpgrades_en.json!00_a\nExportManifest.json!00_art",
+            NAMES.join("\n")
+        );
+        let index_mock = server
+            .mock("GET", "/index")
+            .with_body(compressed(&names))
+            .expect(2)
+            .create();
+        let upgrades = server.mock("GET", "/m/ExportUpgrades_en.json!00_a")
+            .with_body(r#"{"ExportUpgrades":[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Test","name":"Test Mod","codexSecret":false,"fusionLimit":5,"type":"PRIMARY"}]}"#)
+            .expect(1).create();
+        let _art = server.mock("GET", "/m/ExportManifest.json!00_art")
+            .with_body(r#"{"Manifest":[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Test","textureLocation":"/Lotus/Icons/Test.jpg!00_a"}]}"#)
+            .expect(1).create();
+        for now in [2, 3] {
+            let mut catalog = CatalogIndex::default();
+            assert!(source.refresh(&mut catalog, &CancelToken::new(), now).1);
+            let item = catalog.resolve("/Lotus/Upgrades/Mods/Rifle/Test").unwrap();
+            assert_eq!(item.fusion_limit(), Some(5));
+            assert!(item.image_name().unwrap().starts_with("deimg-"));
+        }
+        upgrades.assert();
+        index_mock.assert();
+        drop(index_mock);
+        let changed = format!(
+            "{}\nExportUpgrades_en.json!00_b\nExportManifest.json!00_art",
+            NAMES.join("\n")
+        );
+        let failing_index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&changed))
+            .expect(1)
+            .create();
+        let failure = server
+            .mock("GET", "/m/ExportUpgrades_en.json!00_b")
+            .with_status(500)
+            .expect(1)
+            .create();
+        let mut retained = CatalogIndex::default();
+        assert!(source.refresh(&mut retained, &CancelToken::new(), 4).1);
+        assert!(
+            retained
+                .resolve("/Lotus/Upgrades/Mods/Rifle/Test")
+                .is_some()
+        );
+        assert!(
+            !source
+                .apply_cached(&mut CatalogIndex::default())
+                .unwrap()
+                .supplements_checked
+        );
+        failure.assert();
+        failing_index.assert();
+        drop(failure);
+        drop(failing_index);
+        let _index = server
+            .mock("GET", "/index")
+            .with_body(compressed(&changed))
+            .expect(1)
+            .create();
+        let next = server.mock("GET", "/m/ExportUpgrades_en.json!00_b")
+            .with_body(r#"{"ExportUpgrades":[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Next","name":"Next Mod","codexSecret":false,"fusionLimit":3,"type":"PRIMARY"}]}"#)
+            .expect(1).create();
+        let mut updated = CatalogIndex::default();
+        let (read, success) = source.refresh(&mut updated, &CancelToken::new(), 5);
+        assert!(success);
+        assert!(read.unwrap().coverage.ends_with("00_b"));
+        assert!(updated.resolve("/Lotus/Upgrades/Mods/Rifle/Next").is_some());
+        assert!(updated.resolve("/Lotus/Upgrades/Mods/Rifle/Test").is_none());
+        next.assert();
+        let mut offline = CatalogIndex::default();
+        assert!(
+            source
+                .apply_cached(&mut offline)
+                .unwrap()
+                .supplements_checked
+        );
+        assert!(offline.resolve("/Lotus/Upgrades/Mods/Rifle/Next").is_some());
     }
 
     #[test]
