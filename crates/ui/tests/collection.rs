@@ -359,6 +359,10 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
             .iter()
             .any(|card| card.name == "Sold frame" && card.has_image)
     });
+    assert!(ui.get_collection_compact());
+    // Wider cards keep enough rows to exercise scrolling with the compact layout.
+    ui.set_density_preference(1);
+    settle();
     let first_art = ElementHandle::find_by_accessible_label(ui, "Artwork: Fixture weapon")
         .next()
         .unwrap();
@@ -443,6 +447,8 @@ fn filters_and_mastery_states_follow_fixture_runtime() {
         plain_width,
         "mastery badge does not move or resize artwork"
     );
+    ui.set_density_preference(0);
+    settle();
     let cards = ui.get_collection_cards();
     let sold = cards.iter().find(|card| card.name == "Sold frame").unwrap();
     assert!(sold.unowned && sold.mastered && sold.accessible_detail.contains("Mastered"));

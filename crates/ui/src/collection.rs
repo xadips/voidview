@@ -790,33 +790,30 @@ impl CollectionView {
             return;
         }
         self.rows_dirty = false;
-        let cards: Vec<_> = self
-            .rows
-            .iter()
-            .map(|row| {
-                let image = row
-                    .image_url()
-                    .and_then(|url| self.art.get(&url))
-                    .and_then(|art| match art {
-                        Art::Ready(image) => Some(image.clone()),
-                        _ => None,
-                    });
-                let (detail, equipped, accessible) = presentation::card_details(row, self.verified);
-                let mastered = self.verified && row.checklist_mastery == ChecklistMastery::Mastered;
-                CollectionCard {
-                    name: row.name.clone().into(),
-                    category: category_index(Some(row.checklist_group)),
-                    detail: detail.into(),
-                    equipped: equipped.into(),
-                    accessible_detail: accessible.into(),
-                    unowned: self.verified
-                        && row.checklist_ownership == ChecklistOwnership::Unowned,
-                    mastered,
-                    has_image: image.is_some(),
-                    image: image.unwrap_or_default(),
-                }
-            })
-            .collect();
+        let cards: Vec<_> =
+            self.rows
+                .iter()
+                .map(|row| {
+                    let image = row.image_url().and_then(|url| self.art.get(&url)).and_then(
+                        |art| match art {
+                            Art::Ready(image) => Some(image.clone()),
+                            _ => None,
+                        },
+                    );
+                    CollectionCard {
+                        name: row.name.clone().into(),
+                        category: category_index(Some(row.checklist_group)),
+                        has_image: image.is_some(),
+                        image: image.unwrap_or_default(),
+                        ..presentation::card(row, self.verified)
+                    }
+                })
+                .collect();
+        ui.set_collection_compact(
+            cards
+                .iter()
+                .all(|card| card.detail.is_empty() && card.equipped.is_empty()),
+        );
         ui.set_collection_cards(ModelRc::new(VecModel::from(cards)));
     }
 }

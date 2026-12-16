@@ -140,6 +140,8 @@ export component CollectionPage inherits Rectangle {
     property <length> collection-column-width: root.density-preference == 1 ? 200px : root.density-preference == 2 ? 170px : 180px;
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
     in property <[CollectionCard]> cards;
+    in property <bool> compact;
+    property <length> collection-row-stride: root.compact ? 138px : 190px;
     in property <[CraftCard]> craft-cards;
     in property <bool> craft-tree-open;
     in property <string> craft-status;
@@ -366,11 +368,11 @@ export component CollectionPage inherits Rectangle {
                 key-pressed(event) => {
                     self.pointer-focus = false;
                     if event.text == Key.UpArrow || event.text == Key.LeftArrow {
-                        grid.content-y = min(0px, grid.content-y + 190px);
+                        grid.content-y = min(0px, grid.content-y + root.collection-row-stride);
                         return accept;
                     }
                     if event.text == Key.DownArrow || event.text == Key.RightArrow {
-                        grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - 190px);
+                        grid.content-y = max(min(0px, grid.height - grid.content-height), grid.content-y - root.collection-row-stride);
                         return accept;
                     }
                     if event.text == Key.PageUp {
@@ -396,10 +398,12 @@ export component CollectionPage inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     content-width: self.width;
+                    property <length> row-stride: root.collection-row-stride;
+                    changed row-stride => { self.clamp-and-report(); }
                     property <int> columns: max(1, floor(max(0px, self.width - 12px) / root.collection-column-width));
-                    content-height: ceil(root.cards.length / self.columns) * 190px;
+                    content-height: ceil(root.cards.length / self.columns) * root.collection-row-stride;
                     function report-geometry() {
-                        root.geometry(self.columns * 170, self.height / 1px, -self.content-y / 1px);
+                        root.geometry(self.columns * 170, self.height / root.collection-row-stride * 190, -self.content-y / root.collection-row-stride * 190);
                     }
                     function clamp-and-report() {
                         let bottom = min(0px, self.height - self.content-height);
@@ -418,9 +422,9 @@ export component CollectionPage inherits Rectangle {
                     }
                     for card[i] in root.cards: Rectangle {
                         x: mod(i, grid.columns) * root.collection-column-width;
-                        y: floor(i / grid.columns) * 190px;
+                        y: floor(i / grid.columns) * root.collection-row-stride;
                         width: root.collection-column-width - 6px;
-                        height: 184px;
+                        height: root.collection-row-stride - 6px;
                         background: Tokens.raised; border-radius: Tokens.corner-radius;
                         border-width: root.hair;
                         border-color: Tokens.rule;
@@ -442,6 +446,19 @@ export component CollectionPage inherits Rectangle {
                                         category: card.category;
                                         x: (parent.width - self.width) / 2;
                                         y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                                if card.badge != "": Rectangle {
+                                    x: 0px; y: 0px; height: 18px;
+                                    width: badge-label.preferred-width + 12px;
+                                    border-radius: 6px; border-width: 1px;
+                                    border-color: card.unowned ? Tokens.rule-control : Tokens.rule-bright;
+                                    background: card.unowned ? Tokens.raised : Tokens.rule-bright;
+                                    badge-label := Label {
+                                        x: 6px; width: parent.width - 12px; height: parent.height;
+                                        text: card.badge; font-family: ReadingType.sans; font-size: 12px; font-weight: card.unowned ? 400 : 700;
+                                        tint: card.unowned ? Tokens.platinum-dim : Tokens.platinum;
+                                        v-align: center;
                                     }
                                 }
                                 if card.mastered: Rectangle {

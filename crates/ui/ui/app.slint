@@ -255,6 +255,7 @@ export component MainWindow inherits Window {
     callback craft-tree-geometry(float, float);
     callback craft-card-geometry(float, float, float);
     in property <[CollectionCard]> collection-cards;
+    in property <bool> collection-compact;
     in-out property <string> collection-search-text;
     in property <int> collection-scroll-revision;
     out property <float> collection-scroll-offset;
@@ -938,6 +939,7 @@ export component MainWindow inherits Window {
                     open-helper => { root.mastery-helper-toggle(); }
                     open-progress => { root.collection-progress-toggle(); }
                     cards: root.collection-cards;
+                    compact: root.collection-compact;
                     craft-cards: root.craft-cards;
                     craft-tree-open: root.craft-tree-open;
                     craft-status: root.craft-status;
