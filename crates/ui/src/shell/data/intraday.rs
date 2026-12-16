@@ -1,4 +1,4 @@
-use super::{DataChart, DataSlice, field, model, number, plot, timestamp};
+use super::{DataChart, DataSlice, field, midpoint, model, number, plot, timestamp};
 use std::collections::BTreeMap;
 
 fn short_time(at: u64) -> String {
@@ -150,6 +150,11 @@ pub(super) fn chart(
         bars,
         zero: plot.zero,
         direction: delta.map_or(0, |v| v.signum() as i32),
+        axis_low: number(plot.low).into(),
+        axis_mid: midpoint(plot.low, plot.high).into(),
+        axis_high: number(plot.high).into(),
+        axis_start: short_time(start).into(),
+        axis_end: short_time(now).into(),
         span: format!(
             "{} – {} UTC · Range {} to {}",
             short_time(start),
@@ -196,6 +201,36 @@ mod tests {
         assert!(!events.points.row_data(1).unwrap().detail.contains("01:05"));
         let only_one = chart(&slice, 0, 1, false, 7001);
         assert_eq!(only_one.change, "In range: no comparison");
+    }
+    #[test]
+    fn intraday_change_scale_includes_zero_and_both_signs() {
+        let slice = DataSlice {
+            balances: vec![
+                BalanceSample {
+                    at: 3400,
+                    platinum: Some(8),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 3500,
+                    platinum: Some(5),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 3550,
+                    platinum: Some(9),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let chart = chart(&slice, 0, 1, true, 3600);
+        assert_eq!(chart.axis_low, "-3");
+        assert_eq!(chart.axis_mid, "0.5");
+        assert_eq!(chart.axis_high, "4");
+        assert!(chart.zero > 0.1 && chart.zero < 0.9);
+        assert!((chart.points.row_data(0).unwrap().y - 0.9).abs() < 0.0001);
+        assert!((chart.points.row_data(1).unwrap().y - 0.1).abs() < 0.0001);
     }
     #[test]
     fn intraday_keeps_observation_times_and_event_buckets() {

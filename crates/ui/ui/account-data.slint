@@ -4,7 +4,7 @@ import { LineEdit } from "std-widgets.slint";
 import { MarketTurnover, TurnoverModel } from "market-turnover.slint";
 
 export struct DataPoint { x: float, y: float, positive: bool, detail: string }
-export struct DataChart { title: string, value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, direction: int }
+export struct DataChart { title: string, value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, axis-low: string, axis-mid: string, axis-high: string, axis-start: string, axis-end: string, direction: int }
 export struct DataTrade { item: string, image: image, has-image: bool, image2: image, has-image2: bool, icon: string, time: string, kind: string, quantity: string, category: string, source: string, amount: string, tone: int, partner: string, key: string, manual: bool }
 export struct DataAnalysisRow { icon: string, image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
 export global DataModel {
@@ -57,7 +57,8 @@ component Chart inherits Rectangle {
     in property <DataChart> chart;
     in-out property <bool> expanded;
     property <int> selected: max(0, root.chart.points.length - 1);
-    changed chart => { root.selected = max(0, root.chart.points.length - 1); }
+    property <bool> hovering: false;
+    changed chart => { root.selected = root.hovering ? min(root.selected, max(0, root.chart.points.length - 1)) : max(0, root.chart.points.length - 1); if root.chart.points.length == 0 { root.hovering = false; } }
     min-width: 0px; preferred-width: 0px;
     min-height: root.expanded ? 270px : 194px;
     background: Tokens.raised; border-radius: Tokens.corner-radius;
@@ -75,28 +76,54 @@ component Chart inherits Rectangle {
             Label { text: root.chart.change; tint: root.chart.direction > 0 ? #57ae89 : root.chart.direction < 0 ? #cf716d : Tokens.platinum-dim; horizontal-stretch: 1; v-align: center; }
         }
         if root.chart.points.length == 0: Label { text: "No observations in this range"; tint: Tokens.platinum-dim; vertical-stretch: 1; v-align: center; }
-        if root.chart.points.length > 0: plot := Rectangle {
-            min-height: 55px; vertical-stretch: 1; background: Tokens.well;
-            for i in 3: Rectangle { y: i * parent.height / 2; width: parent.width; height: 1px; background: Tokens.rule-control; }
-            if !root.chart.bars: Path { width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000; fit: fill; commands: root.chart.path; stroke: Tokens.gold; stroke-width: 2px; }
-            if root.chart.bars: Rectangle { y: root.chart.zero * parent.height; width: parent.width; height: 1px; background: Tokens.platinum-dim; }
-            for point[index] in root.chart.points: Rectangle {
-                x: point.x * parent.width - 3px;
-                y: min(point.y, root.chart.zero) * parent.height; width: 6px; height: max(2px, abs(point.y - root.chart.zero) * parent.height); background: point.positive ? #57ae89 : #cf716d; visible: root.chart.bars;
+        if root.chart.points.length > 0: HorizontalLayout {
+            spacing: 5px;
+            Rectangle {
+                min-width: 92px; preferred-width: 92px; horizontal-stretch: 0; min-height: 55px; vertical-stretch: 1;
+                if root.chart.axis-low != root.chart.axis-high: Label { y: max(0px, parent.height * 0.1 - self.height / 2); width: parent.width; height: 15px; text: root.chart.axis-high; h-align: right; tint: Tokens.platinum-dim; font-size: 11px; }
+                Label { y: max(0px, parent.height * 0.5 - self.height / 2); width: parent.width; height: 15px; text: root.chart.axis-mid; h-align: right; tint: Tokens.platinum-dim; font-size: 11px; }
+                if root.chart.axis-low != root.chart.axis-high: Label { y: min(parent.height - self.height, parent.height * 0.9 - self.height / 2); width: parent.width; height: 15px; text: root.chart.axis-low; h-align: right; tint: Tokens.platinum-dim; font-size: 11px; }
             }
-            for point[index] in root.chart.points: Rectangle {
-                x: point.x * parent.width - 3px; y: point.y * parent.height - 3px;
-                width: 6px; height: 6px; border-radius: 3px; background: Tokens.gold; visible: !root.chart.bars;
-            }
-            for point[index] in root.chart.points: Rectangle {
-                property <float> start: index == 0 ? 0 : (root.chart.points[index - 1].x + point.x) / 2;
-                property <float> end: index + 1 == root.chart.points.length ? 1 : (root.chart.points[index + 1].x + point.x) / 2;
-                x: self.start * parent.width; width: (self.end - self.start) * parent.width; height: parent.height;
-                TouchArea { changed has-hover => { if self.has-hover { root.selected = index; } } clicked => { root.selected = index; } }
+            plot := Rectangle {
+                horizontal-stretch: 1;
+                min-height: 55px; vertical-stretch: 1; background: Tokens.well;
+                accessible-role: text; accessible-label: root.chart.title + ". " + root.chart.span;
+                for i in 3: Rectangle { y: (0.1 + i * 0.4) * parent.height; width: parent.width; height: 1px; background: Tokens.rule-control; }
+                if !root.chart.bars: Path { width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000; fit: fill; commands: root.chart.path; stroke: Tokens.gold; stroke-width: 2px; }
+                if root.chart.bars: Rectangle { y: root.chart.zero * parent.height; width: parent.width; height: 1px; background: Tokens.platinum-dim; }
+                for point[index] in root.chart.points: Rectangle {
+                    x: point.x * parent.width - 3px;
+                    y: min(point.y, root.chart.zero) * parent.height; width: 6px; height: max(2px, abs(point.y - root.chart.zero) * parent.height); background: point.positive ? #57ae89 : #cf716d; visible: root.chart.bars;
+                }
+                for point[index] in root.chart.points: Rectangle {
+                    x: point.x * parent.width - 3px; y: point.y * parent.height - 3px;
+                    width: 6px; height: 6px; border-radius: 3px; background: Tokens.gold; visible: !root.chart.bars;
+                }
+                for point[index] in root.chart.points: Rectangle {
+                    property <float> start: index == 0 ? 0 : (root.chart.points[index - 1].x + point.x) / 2;
+                    property <float> end: index + 1 == root.chart.points.length ? 1 : (root.chart.points[index + 1].x + point.x) / 2;
+                    x: self.start * parent.width; width: (self.end - self.start) * parent.width; height: parent.height;
+                    TouchArea { changed has-hover => { if self.has-hover { root.selected = index; root.hovering = true; } else if root.selected == index { root.hovering = false; } } clicked => { root.selected = index; } }
+                }
+                if root.hovering: Rectangle {
+                    x: root.chart.points[root.selected].x * parent.width;
+                    width: 1px; height: parent.height; background: Tokens.platinum-dim;
+                }
+                if root.hovering: Rectangle {
+                    width: min(parent.width, max(120px, tip-label.preferred-width + 8px)); height: max(24px, tip-label.preferred-height + 4px);
+                    x: max(0px, min(parent.width - self.width, root.chart.points[root.selected].x * parent.width - self.width / 2));
+                    y: root.chart.points[root.selected].y > 0.5 ? 2px : max(0px, parent.height - self.height - 2px);
+                    background: Tokens.raised; border-width: 1px; border-color: Tokens.gold; border-radius: 3px;
+                    tip-label := Label { x: 4px; width: parent.width - 8px; height: parent.height; text: root.chart.points[root.selected].detail; font-size: 11px; wrap: true; v-align: center; }
+                }
             }
         }
+        if root.chart.points.length > 0: HorizontalLayout {
+            padding-left: 97px;
+            Label { text: root.chart.axis-start; tint: Tokens.platinum-dim; font-size: 11px; horizontal-stretch: 1; }
+            Label { text: root.chart.axis-end; tint: Tokens.platinum-dim; font-size: 11px; }
+        }
         if root.chart.points.length > 0: Label { text: root.chart.points[root.selected].detail; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
-        if root.chart.points.length > 0: Label { text: root.chart.span; tint: Tokens.platinum-dim; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; elide: true; accessible-role: text; accessible-label: self.text; }
     }
 }
 component AnalysisSection inherits VerticalLayout {

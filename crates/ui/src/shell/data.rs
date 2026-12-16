@@ -48,6 +48,16 @@ pub(super) fn number(value: i128) -> String {
     }
     result
 }
+fn midpoint(low: i128, high: i128) -> String {
+    let sum = low + high;
+    if sum % 2 == 0 {
+        number(sum / 2)
+    } else if sum < 0 && sum / 2 == 0 {
+        "-0.5".into()
+    } else {
+        format!("{}.5", number(sum / 2))
+    }
+}
 fn timestamp(at: u64) -> String {
     i64::try_from(at)
         .ok()
@@ -204,6 +214,11 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
                 0
             }
         }),
+        axis_low: number(plot.low).into(),
+        axis_mid: midpoint(plot.low, plot.high).into(),
+        axis_high: number(plot.high).into(),
+        axis_start: date(first).replace(" UTC", "").into(),
+        axis_end: date(last).replace(" UTC", "").into(),
         span: format!(
             "{} – {} · Range {} to {}",
             date(first).replace(" UTC", ""),
@@ -648,6 +663,13 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scale_midpoints_preserve_half_values() {
+        assert_eq!(super::midpoint(0, 1), "0.5");
+        assert_eq!(super::midpoint(-2, 1), "-0.5");
+        assert_eq!(super::midpoint(-4, 1), "-1.5");
+        assert_eq!(super::midpoint(1000, 3000), "2,000");
+    }
     use super::*;
     use slint::Model;
     #[test]
@@ -678,6 +700,30 @@ mod tests {
         );
         let c = chart(&s, 0, 7, true, 3 * 86400);
         assert_eq!(c.points.row_count(), 0); // Missing day is not a daily change.
+    }
+    #[test]
+    fn daily_change_scale_includes_zero_for_negative_bars() {
+        let slice = DataSlice {
+            balances: vec![
+                BalanceSample {
+                    at: 86400,
+                    platinum: Some(8),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 2 * 86400,
+                    platinum: Some(3),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let chart = chart(&slice, 0, 7, true, 2 * 86400);
+        assert_eq!(chart.axis_low, "-5");
+        assert_eq!(chart.axis_mid, "-2.5");
+        assert_eq!(chart.axis_high, "0");
+        assert!((chart.zero - 0.1).abs() < 0.0001);
+        assert!((chart.points.row_data(0).unwrap().y - 0.9).abs() < 0.0001);
     }
     #[test]
     fn export_omits_hidden_partners_and_wont_overwrite() {
