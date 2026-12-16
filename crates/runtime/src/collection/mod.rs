@@ -137,6 +137,8 @@ pub struct CollectionRow {
     pub category: Option<Category>,
     /// The rank every copy on this row carries; `None` for unranked things and the unranked stack.
     pub rank: Option<u32>,
+    /// Rank quantities for a grouped checklist Arcane; empty for ordinary holdings.
+    pub rank_counts: Vec<(u32, u32)>,
     /// The highest rank the card can reach, where known.
     pub max_rank: Option<u32>,
     /// The catalogue's image file name; see [`CollectionRow::image_url`].

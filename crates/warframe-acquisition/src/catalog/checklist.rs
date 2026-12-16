@@ -60,7 +60,14 @@ pub(super) fn checklist_upgrade_mod(item: &WfcdItem) -> bool {
 }
 
 fn excluded_path(path: &str) -> bool {
-    is_khora_companion(path)
+    // These are internal ability listeners, not collectible Arcane Steadfast entries.
+    matches!(
+        path,
+        "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility1Listener"
+            | "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility2Listener"
+            | "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility3Listener"
+            | "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility4Listener"
+    ) || is_khora_companion(path)
         || is_modular_weapon_part(path)
         || super::modular::is_auxiliary_equipment_part(path)
         || super::modular::is_modular_equipment_base(path)

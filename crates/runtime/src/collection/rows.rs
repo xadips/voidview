@@ -100,7 +100,9 @@ impl CollectionRow {
 
     /// The unranked stack of a mod or arcane, which also holds every rank-0 copy.
     pub fn is_unranked_upgrade(&self) -> bool {
-        self.rank.is_none() && matches!(self.category, Some(Category::Mod | Category::Arcane))
+        self.rank.is_none()
+            && self.rank_counts.is_empty()
+            && matches!(self.category, Some(Category::Mod | Category::Arcane))
     }
 
     /// Whether one copy is priced at `min_price` or more. Above zero an unpriced row fails.

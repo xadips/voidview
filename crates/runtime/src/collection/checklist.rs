@@ -51,12 +51,12 @@ impl CollectionState {
         }
         let excluded = |path: &str| checklist_excluded(self.catalog.as_deref(), path);
         let held: HashSet<&str> = self.rows.iter().map(CollectionRow::catalog_path).collect();
-        let mut union = self
-            .rows
-            .iter()
-            .filter(|row| !excluded(row.catalog_path()))
-            .cloned()
-            .collect::<Vec<_>>();
+        let mut union = group_arcanes(
+            self.rows
+                .iter()
+                .filter(|row| !excluded(row.catalog_path()))
+                .cloned(),
+        );
         if let Some(catalog) = &self.catalog {
             for (path, metadata) in catalog.classified_items() {
                 if !held.contains(path) && !excluded(path) {
@@ -147,6 +147,58 @@ impl CollectionState {
     }
 }
 
+/// Combine only checklist Arcane holdings, retaining rank and equipment evidence.
+fn group_arcanes(rows: impl Iterator<Item = CollectionRow>) -> Vec<CollectionRow> {
+    let mut grouped: Vec<CollectionRow> = Vec::with_capacity(rows.size_hint().0);
+    let mut indices = BTreeMap::<String, usize>::new();
+    for row in rows {
+        if row.category != Some(super::Category::Arcane) {
+            grouped.push(row);
+            continue;
+        }
+        let path = row.catalog_path().to_owned();
+        if let Some(&index) = indices.get(&path) {
+            let item = &mut grouped[index];
+            if row.quantity == 0 {
+                continue;
+            }
+            if item.quantity == 0 {
+                *item = row;
+                continue;
+            }
+            if item.rank_counts.is_empty() {
+                item.rank_counts
+                    .push((item.rank.unwrap_or(0), item.quantity));
+            }
+            let rank = row.rank.unwrap_or(0);
+            if let Some((_, quantity)) = item.rank_counts.iter_mut().find(|(r, _)| *r == rank) {
+                *quantity = quantity.saturating_add(row.quantity);
+            } else {
+                item.rank_counts.push((rank, row.quantity));
+                item.rank_counts.sort_unstable_by_key(|(rank, _)| *rank);
+            }
+            item.quantity = item.quantity.saturating_add(row.quantity);
+            item.equipped = item
+                .equipped
+                .zip(row.equipped)
+                .map(|(a, b)| a.saturating_add(b));
+            if item.rank_counts.len() > 1 {
+                item.rank = None;
+                item.id = path;
+            }
+        } else {
+            indices.insert(path, grouped.len());
+            grouped.push(row);
+        }
+    }
+    for row in &mut grouped {
+        if row.rank_counts.len() == 1 {
+            row.rank_counts.clear();
+        }
+    }
+    grouped
+}
+
 fn checklist_mastery(
     metadata: Option<&warframe_acquisition::CatalogMetadata>,
     facts: Option<&Arc<MasteryFacts>>,
@@ -197,5 +249,40 @@ fn count_row(counts: &mut ChecklistCounts, row: &CollectionRow) {
         ChecklistMastery::Unmastered => counts.mastery_known += 1,
         ChecklistMastery::Unknown => counts.mastery_unknown += 1,
         ChecklistMastery::NotApplicable => counts.mastery_not_applicable += 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grouping_handles_zero_rows_overflow_and_unknown_equipped() {
+        let row = |rank: Option<u32>, quantity, equipped| CollectionRow {
+            id: format!("/Lotus/Arcane#{}", rank.unwrap_or(0)),
+            category: Some(super::super::Category::Arcane),
+            rank,
+            quantity,
+            equipped,
+            ..Default::default()
+        };
+        let result = group_arcanes(
+            vec![
+                row(None, 0, None),
+                row(None, u32::MAX, Some(1)),
+                row(Some(5), 2, None),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].id, "/Lotus/Arcane");
+        assert_eq!(result[0].quantity, u32::MAX);
+        assert_eq!(result[0].equipped, None);
+        assert_eq!(result[0].rank_counts, [(0, u32::MAX), (5, 2)]);
+        assert!(!result[0].is_unranked_upgrade());
+        let same = group_arcanes(vec![row(None, 2, Some(0)), row(Some(0), 1, Some(1))].into_iter());
+        assert!(same[0].rank_counts.is_empty());
+        assert!(same[0].is_unranked_upgrade());
+        assert_eq!(same[0].equipped, Some(1));
     }
 }

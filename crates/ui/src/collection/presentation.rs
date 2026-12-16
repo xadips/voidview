@@ -66,7 +66,7 @@ impl CollectionView {
     }
 }
 
-/// Display each held rank on its own card; a Mod or Arcane stack is rank zero.
+/// Describe the checklist card, including a mixed-rank Arcane breakdown.
 pub(super) fn card(row: &CollectionRow, verified: bool) -> CollectionCard {
     let owned = verified && row.checklist_ownership == ChecklistOwnership::Owned;
     let (badge, ownership) = match (verified, row.checklist_ownership) {
@@ -83,8 +83,25 @@ pub(super) fn card(row: &CollectionRow, verified: bool) -> CollectionCard {
             None => "Rank 0".to_owned(),
         })
     });
-    let detail = rank.unwrap_or_default();
-    let spoken_detail = [detail.clone(), ownership]
+    let detail = if owned && row.rank_counts.len() > 1 {
+        row.rank_counts
+            .iter()
+            .map(|(rank, count)| format!("R{rank} ×{count}"))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    } else {
+        rank.unwrap_or_default()
+    };
+    let spoken_rank = if owned && row.rank_counts.len() > 1 {
+        row.rank_counts
+            .iter()
+            .map(|(rank, count)| format!("Rank {rank}, {count} held"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    } else {
+        detail.clone()
+    };
+    let spoken_detail = [spoken_rank, ownership]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -171,5 +188,25 @@ mod tests {
         row.checklist_ownership = ChecklistOwnership::Owned;
         assert_eq!(card(&row, true).detail, "");
         assert!(card(&row, true).accessible_detail.contains("1 held"));
+    }
+    #[test]
+    fn arcane_mixed_ranks_keep_total_and_accessible_breakdown() {
+        let row = CollectionRow {
+            category: Some(Category::Arcane),
+            quantity: 4,
+            max_rank: Some(5),
+            rank_counts: vec![(0, 3), (5, 1)],
+            checklist_ownership: ChecklistOwnership::Owned,
+            ..Default::default()
+        };
+        let view = card(&row, true);
+        assert_eq!(view.badge, "×4");
+        assert_eq!(view.detail, "R0 ×3 · R5 ×1");
+        assert!(
+            view.accessible_detail
+                .contains("Rank 0, 3 held, Rank 5, 1 held")
+        );
+        assert_eq!(card(&row, false).badge, "");
+        assert!(!card(&row, false).detail.contains('×'));
     }
 }

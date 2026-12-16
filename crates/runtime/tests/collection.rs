@@ -3719,3 +3719,102 @@ fn prime_part_absence_uses_complete_inventory_sections() {
         ChecklistOwnership::Unknown
     );
 }
+
+#[test]
+fn arcane_checklist_excludes_internal_listeners_and_groups_ranks() {
+    use runtime::collection::ChecklistOwnership;
+    const PATH: &str = "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceOnCast";
+    let index = catalog(br#"[
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceOnCast","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility1Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility2Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility3Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility4Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"}
+    ]"#);
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"RawUpgrades":[],"Upgrades":[]}"#)
+        .unwrap();
+    let mut session = Session::start(
+        FakeBackend::new()
+            .with_setup(setup(AccessMode::Full))
+            .with_catalog(index),
+    );
+    let query = CollectionQuery {
+        catalogue: true,
+        search: "Arcane Steadfast".into(),
+        ..Default::default()
+    };
+    session.query(query.clone());
+    assert_eq!(session.collection().matching, 1);
+    assert_eq!(
+        session.collection().rows[0].checklist_ownership,
+        ChecklistOwnership::Unknown
+    );
+    session.fake.set_game_read(InventoryRead {
+        facts: Some(facts.clone()),
+        ..Default::default()
+    });
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    assert_eq!(
+        session.collection().rows[0].checklist_ownership,
+        ChecklistOwnership::Unowned
+    );
+    assert_eq!(session.collection().checklist_counts.unowned, 1);
+    let holdings = vec![
+        CollectionRow {
+            rank: None,
+            max_rank: Some(5),
+            equipped: Some(1),
+            ..row(PATH, "Arcane Steadfast", Category::Arcane, 3)
+        },
+        CollectionRow {
+            rank: Some(5),
+            max_rank: Some(5),
+            equipped: Some(0),
+            ..row(
+                &format!("{PATH}#5"),
+                "Arcane Steadfast",
+                Category::Arcane,
+                1,
+            )
+        },
+    ];
+    session.fake.set_game_read(InventoryRead {
+        rows: holdings.clone(),
+        facts: Some(facts),
+        ..Default::default()
+    });
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    let slice = session.collection();
+    assert_eq!(slice.matching, 1);
+    let card = &slice.rows[0];
+    assert_eq!(
+        (card.checklist_ownership, card.quantity, card.equipped),
+        (ChecklistOwnership::Owned, 4, Some(1))
+    );
+    assert_eq!(card.rank_counts, [(0, 3), (5, 1)]);
+    assert_eq!(slice.checklist_counts.owned, 1);
+    session.query(CollectionQuery {
+        ownership: Ownership::Missing,
+        ..query.clone()
+    });
+    assert_eq!(session.collection().matching, 0);
+    session.query(CollectionQuery {
+        catalogue: false,
+        ..Default::default()
+    });
+    assert_eq!(session.collection().rows.len(), 2);
+    assert!(
+        session
+            .collection()
+            .rows
+            .iter()
+            .all(|row| row.rank_counts.is_empty())
+    );
+}

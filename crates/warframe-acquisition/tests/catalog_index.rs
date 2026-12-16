@@ -1284,3 +1284,35 @@ fn modular_equipment_checklist_excludes_auxiliary_parts_and_bases() {
         assert_eq!(catalog.checklist_classification(path), None);
     }
 }
+
+#[test]
+fn arcane_listeners_are_excluded_only_from_the_checklist() {
+    use warframe_acquisition::ChecklistClassification;
+    let index = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceOnCast","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility1Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility2Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility3Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"},
+      {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility4Listener","name":"Arcane Steadfast","category":"Arcanes","type":"Warframe Arcane"}
+    ]"#).unwrap();
+    let real = "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceOnCast";
+    assert_ne!(
+        index.checklist_classification(real),
+        Some(ChecklistClassification::Excluded)
+    );
+    for number in 1..=4 {
+        let path = format!(
+            "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility{number}Listener"
+        );
+        assert_eq!(
+            index.checklist_classification(&path),
+            Some(ChecklistClassification::Excluded)
+        );
+        assert_eq!(index.resolve(&path).unwrap().name(), "Arcane Steadfast");
+    }
+    let adjacent = "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceAbility5Listener";
+    assert_ne!(
+        index.checklist_classification(adjacent),
+        Some(ChecklistClassification::Excluded)
+    );
+}

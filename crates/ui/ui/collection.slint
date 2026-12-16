@@ -477,7 +477,10 @@ export component CollectionPage inherits Rectangle {
                                 }
                             }
                             Label { text: card.name; font-family: ReadingType.sans; font-size: ReadingType.body-size; font-weight: 700; elide: true; }
-                            if card.detail != "": Label { text: card.detail; font-family: ReadingType.sans; font-size: ReadingType.body-size; tint: Tokens.platinum; elide: true; }
+                            if card.detail != "": rank-detail := Label {
+                                text: card.detail; font-family: ReadingType.sans; font-size: ReadingType.body-size; tint: Tokens.platinum; elide: true;
+                                Tooltip { Rectangle { visible: rank-detail.preferred-width > rank-detail.width; background: Tokens.well; border-width: 1px; border-color: Tokens.rule-control; HorizontalLayout { padding: 8px; Label { text: card.detail; } } } }
+                            }
                             if card.equipped != "": Label { text: card.equipped; font-family: ReadingType.sans; font-size: ReadingType.detail-size; tint: Tokens.platinum-dim; elide: true; }
                         }
                     }
