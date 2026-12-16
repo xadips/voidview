@@ -34,14 +34,8 @@ fn bucket_detail(start: u64, end: u64, value: i128) -> String {
     )
 }
 
-pub(super) fn chart(
-    slice: &DataSlice,
-    index: usize,
-    hours: u64,
-    changes: bool,
-    now: u64,
-) -> DataChart {
-    let title = [
+fn chart_title(index: usize) -> &'static str {
+    [
         "Platinum",
         "Credits",
         "Endo",
@@ -50,7 +44,17 @@ pub(super) fn chart(
         "Vitus Essence",
         "Relics opened",
         "Trades",
-    ][index];
+    ][index]
+}
+
+pub(super) fn chart(
+    slice: &DataSlice,
+    index: usize,
+    hours: u64,
+    changes: bool,
+    now: u64,
+) -> DataChart {
+    let title = chart_title(index);
     let start = now.saturating_sub(hours * 3600);
     let bucket = match hours {
         1 => 300,
