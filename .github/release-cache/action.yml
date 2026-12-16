@@ -26,6 +26,19 @@ runs:
         set -o pipefail
         abi=$(docker run --rm voidview-release-linux dpkg-query -W -f='${binary:Package}\t${Version}\n' | python3 .github/release-cache/linux_abi.py)
         echo "abi=$abi" >> "$GITHUB_OUTPUT"
+    # rust-cache keys include every installed compiler. Keep the same set on
+    # both the main cache builder and the tagged Windows package jobs.
+    - name: Install the pinned Windows toolchain
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        rustup toolchain install
+        # Keep only the pinned compiler on this disposable VM.
+        $active = ((rustup show active-toolchain) -split ' ')[0]
+        rustup default $active
+        rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
     - name: Identify Windows compiler and SDK
       id: windows-abi
       if: runner.os == 'Windows'

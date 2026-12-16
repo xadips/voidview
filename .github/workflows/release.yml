@@ -223,16 +223,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - &windows-toolchain
-        name: Install the pinned toolchain
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          rustup toolchain install
-          # Keep only the pinned compiler on this disposable VM.
-          $active = ((rustup show active-toolchain) -split ' ')[0]
-          rustup default $active
-          rustup toolchain list --quiet | Where-Object { $_ -ne $active } | ForEach-Object { rustup toolchain uninstall $_ }
       - *package-cache
       - name: Restore dependency compiler cache
         id: compiler_cache
@@ -325,7 +315,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - *windows-toolchain
       - *package-cache
       - name: Build package smoke tools
         env:

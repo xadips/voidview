@@ -59,8 +59,6 @@ jobs:
       CARGO_TARGET_DIR: target/release-windows
     steps:
       - *checkout
-      - name: Install the pinned toolchain
-        run: rustup toolchain install
       - *cache
       - name: Compile MSVC dependencies
         if: steps.package_cache.outputs.abi != '' && steps.package_cache.outputs.cache-hit != 'true'
