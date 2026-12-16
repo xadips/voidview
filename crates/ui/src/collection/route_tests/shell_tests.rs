@@ -644,6 +644,25 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
         "unavailable mastery must not claim an eligibility total: {summary}"
     );
     assert!(ui.get_collection_status().contains("Full access"));
+    // Identical viewport and logical scroll position request the same artwork
+    // regardless of whether private details make cards taller.
+    let geometries = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let captured = geometries.clone();
+    ui.on_collection_geometry(move |width, height, offset| {
+        captured.borrow_mut().push((width, height, offset));
+    });
+    ui.set_collection_compact(false);
+    settle(&shell);
+    geometries.borrow_mut().clear();
+    ui.set_collection_compact(true);
+    settle(&shell);
+    let compact_geometry = geometries.borrow_mut().pop().unwrap();
+    geometries.borrow_mut().clear();
+    ui.set_collection_compact(false);
+    settle(&shell);
+    let expanded_geometry = geometries.borrow_mut().pop().unwrap();
+    assert!(compact_geometry.1 > 0.0);
+    assert_eq!(compact_geometry, expanded_geometry);
     ui.hide().unwrap();
     drop(shell);
     runtime.shutdown();

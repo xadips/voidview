@@ -141,7 +141,8 @@ export component CollectionPage inherits Rectangle {
     property <length> hair: max(1phx, floor(1px / 1phx) * 1phx);
     in property <[CollectionCard]> cards;
     in property <bool> compact;
-    property <length> collection-row-stride: root.compact ? 138px : 190px;
+    property <length> compact-row-stride: 138px;
+    property <length> collection-row-stride: root.compact ? root.compact-row-stride : 190px;
     in property <[CraftCard]> craft-cards;
     in property <bool> craft-tree-open;
     in property <string> craft-status;
@@ -403,7 +404,8 @@ export component CollectionPage inherits Rectangle {
                     property <int> columns: max(1, floor(max(0px, self.width - 12px) / root.collection-column-width));
                     content-height: ceil(root.cards.length / self.columns) * root.collection-row-stride;
                     function report-geometry() {
-                        root.geometry(self.columns * 170, self.height / root.collection-row-stride * 190, -self.content-y / root.collection-row-stride * 190);
+                        // Prefetch height must not reveal whether cards contain private details.
+                        root.geometry(self.columns * 170, self.height / root.compact-row-stride * 190, -self.content-y / root.collection-row-stride * 190);
                     }
                     function clamp-and-report() {
                         let bottom = min(0px, self.height - self.content-height);
