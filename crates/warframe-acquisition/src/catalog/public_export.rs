@@ -32,6 +32,97 @@ struct Item {
 }
 
 impl CatalogIndex {
+    /// Add visible equippable mods from the official upgrades export.
+    pub fn merge_public_upgrades(&mut self, bytes: &[u8]) -> Result<(), CatalogError> {
+        #[derive(Deserialize)]
+        struct Upgrades {
+            #[serde(rename = "ExportUpgrades")]
+            rows: Vec<Upgrade>,
+        }
+        #[derive(Deserialize, PartialEq)]
+        #[serde(rename_all = "camelCase")]
+        struct Upgrade {
+            unique_name: String,
+            name: String,
+            #[serde(default)]
+            codex_secret: bool,
+            #[serde(default)]
+            exclude_from_codex: bool,
+            #[serde(default, rename = "type")]
+            item_type: String,
+            #[serde(default)]
+            fusion_limit: Option<u32>,
+            #[serde(default)]
+            compat_name: Option<String>,
+        }
+        let export: Upgrades =
+            serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
+        if export.rows.is_empty() {
+            return Err(CatalogError::InvalidMetadata);
+        }
+        let mut rows = std::collections::BTreeMap::new();
+        for row in export.rows {
+            if row.codex_secret || row.exclude_from_codex || !valid_unique_name(&row.unique_name) {
+                continue;
+            }
+            let is_mod = row.unique_name.starts_with("/Lotus/Upgrades/Mods/");
+            let is_augment =
+                row.unique_name.starts_with("/Lotus/Powersuits/") && row.item_type == "WARFRAME";
+            let is_external = matches!(
+                row.item_type.as_str(),
+                "STANCE" | "SENTINEL" | "KAVAT" | "KUBROW" | "HELMINTH CHARGER"
+            );
+            if !is_mod && !is_augment && !is_external {
+                continue;
+            }
+            validated_name(&row.name)?;
+            match rows.entry(row.unique_name.clone()) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(row);
+                }
+                std::collections::btree_map::Entry::Occupied(slot) if slot.get() == &row => {}
+                std::collections::btree_map::Entry::Occupied(_) => {
+                    return Err(CatalogError::InvalidMetadata);
+                }
+            }
+        }
+        for (path, row) in rows {
+            if self.items.contains_key(&path) {
+                continue;
+            }
+            let item = super::WfcdItem {
+                unique_name: path.clone(),
+                name: row.name,
+                item_type: match row.item_type.as_str() {
+                    "WARFRAME" if path.starts_with("/Lotus/Powersuits/") => "Warframe Mod",
+                    "STANCE" => "Stance Mod",
+                    "SENTINEL" | "KAVAT" | "KUBROW" | "HELMINTH CHARGER" => "Companion Mod",
+                    _ => "",
+                }
+                .into(),
+                category: "Mods".into(),
+                masterable: false,
+                components: Vec::new(),
+                image_name: None,
+                wikia_url: None,
+                rewards: None,
+                ducats: None,
+                fusion_limit: row.fusion_limit,
+                compat_name: row.compat_name,
+            };
+            if !path.starts_with("/Lotus/Upgrades/Mods/")
+                && !super::checklist::checklist_upgrade_mod(&item)
+            {
+                continue;
+            }
+            let metadata = CatalogMetadata::from_wfcd(&item, Some(Category::Mod))?;
+            self.insert(&path, metadata, false)?;
+            self.classified_paths.insert(path);
+            self.index_checklist(&[item]);
+        }
+        Ok(())
+    }
+
     /// Fill missing artwork from the official manifest using exact item identities.
     pub fn merge_public_artwork(&mut self, bytes: &[u8]) -> Result<(), CatalogError> {
         #[derive(Deserialize)]
@@ -349,6 +440,99 @@ mod tests {
     const RESOURCES: &[u8] = br#"{"ExportResources":[
       {"uniqueName":"/Lotus/Recipes/ExampleComponent","name":"Example Neuroptics","excludeFromCodex":true},
       {"uniqueName":"/Lotus/Items/Card","name":"Card"}]}"#;
+
+    #[test]
+    fn official_upgrades_add_visible_mods_with_rank_and_exact_artwork() {
+        let mut catalog = CatalogIndex::from_wfcd_json(br#"[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Existing","name":"Original","category":"Mods","imageName":"original.jpg"}]"#).unwrap();
+        let upgrades = br#"{"ExportUpgrades":[
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Focus","name":"Focus Fire","fusionLimit":5,"type":"PRIMARY"},
+          {"uniqueName":"/Lotus/Powersuits/Example/Augment","name":"Augment","type":"WARFRAME","fusionLimit":3},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Existing","name":"Replacement","fusionLimit":5,"type":"PRIMARY"},
+          {"uniqueName":"/Lotus/Types/Sentinels/SentinelPrecepts/Test","name":"Precept","type":"SENTINEL","compatName":"Helios","fusionLimit":5},
+          {"uniqueName":"/Lotus/Types/Friendly/Pets/Test/ExamplePrecepts/Test","name":"Pet Precept","type":"KAVAT"},
+          {"uniqueName":"/Lotus/Weapons/Tenno/Melee/MeleeTrees/Test","name":"Stance","type":"STANCE"},
+          {"uniqueName":"/Lotus/Types/Friendly/Pets/Other","name":"Unknown","type":"SENTINEL"},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Hidden","name":"Hidden","codexSecret":true},
+          {"uniqueName":"/Lotus/Powersuits/Example/Ability","name":"Ability","type":"ABILITY"}
+        ]}"#;
+        catalog.merge_public_upgrades(upgrades).unwrap();
+        let focus = catalog.resolve("/Lotus/Upgrades/Mods/Rifle/Focus").unwrap();
+        assert_eq!(focus.name(), "Focus Fire");
+        assert_eq!(focus.category(), Some(Category::Mod));
+        assert_eq!(focus.fusion_limit(), Some(5));
+        assert!(catalog.checklist_upgrade_mod("/Lotus/Powersuits/Example/Augment"));
+        for path in [
+            "/Lotus/Types/Sentinels/SentinelPrecepts/Test",
+            "/Lotus/Types/Friendly/Pets/Test/ExamplePrecepts/Test",
+            "/Lotus/Weapons/Tenno/Melee/MeleeTrees/Test",
+        ] {
+            assert!(catalog.checklist_upgrade_mod(path));
+            assert_eq!(
+                catalog.resolve(path).unwrap().category(),
+                Some(Category::Mod)
+            );
+        }
+        assert!(
+            catalog
+                .resolve("/Lotus/Types/Sentinels/SentinelPrecepts/Test")
+                .unwrap()
+                .companion_native_precept()
+        );
+        assert!(
+            catalog
+                .resolve("/Lotus/Types/Friendly/Pets/Other")
+                .is_none()
+        );
+        assert!(
+            catalog
+                .resolve("/Lotus/Upgrades/Mods/Rifle/Hidden")
+                .is_none()
+        );
+        assert!(
+            catalog
+                .resolve("/Lotus/Powersuits/Example/Ability")
+                .is_none()
+        );
+        assert_eq!(
+            catalog
+                .resolve("/Lotus/Upgrades/Mods/Rifle/Existing")
+                .unwrap()
+                .name(),
+            "Original"
+        );
+        catalog.merge_public_artwork(br#"{"Manifest":[
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Focus","textureLocation":"/Lotus/Icons/Focus.jpg!00_abc"},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Existing","textureLocation":"/Lotus/Icons/New.jpg!00_abc"}
+        ]}"#).unwrap();
+        assert!(
+            warframe_domain::artwork_url(
+                catalog
+                    .artwork_name("/Lotus/Upgrades/Mods/Rifle/Focus")
+                    .unwrap()
+            )
+            .ends_with("Focus.jpg!00_abc")
+        );
+        assert_eq!(
+            catalog.artwork_name("/Lotus/Upgrades/Mods/Rifle/Existing"),
+            Some("original.jpg")
+        );
+    }
+
+    #[test]
+    fn conflicting_or_malformed_upgrades_leave_catalog_unchanged() {
+        let mut catalog = CatalogIndex::default();
+        let bytes = br#"{"ExportUpgrades":[
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/A","name":"First"},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/A","name":"Second"}
+        ]}"#;
+        assert!(catalog.merge_public_upgrades(bytes).is_err());
+        assert!(catalog.resolve("/Lotus/Upgrades/Mods/Rifle/A").is_none());
+        assert!(
+            catalog
+                .merge_public_upgrades(br#"{"ExportUpgrades":[{}]}"#)
+                .is_err()
+        );
+    }
 
     #[test]
     fn official_artwork_uses_exact_ids_and_preserves_wfcd() {
