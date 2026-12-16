@@ -679,7 +679,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     ui.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(500.0, 500.0),
         delta_x: 0.0,
-        delta_y: -190.0,
+        delta_y: -361.0,
     });
     settle(&shell);
     let expanded_scrolled = *geometries.borrow().last().unwrap();
@@ -695,7 +695,22 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     ui.set_collection_compact(true);
     settle(&shell);
     let compact_scrolled = geometries.borrow_mut().pop().unwrap();
-    assert!((compact_scrolled.2 - expanded_scrolled.2).abs() < 0.01);
+    assert_eq!(compact_scrolled.2, expanded_scrolled.2);
+    ui.set_collection_compact(false);
+    settle(&shell);
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(500.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -1088.0,
+    });
+    settle(&shell);
+    let expanded_fractional = *geometries.borrow().last().unwrap();
+    assert_eq!(expanded_fractional.2, 1449.0);
+    geometries.borrow_mut().clear();
+    ui.set_collection_compact(true);
+    settle(&shell);
+    let compact_fractional = geometries.borrow_mut().pop().unwrap();
+    assert_eq!(compact_fractional.2, expanded_fractional.2);
     geometries.borrow_mut().clear();
     ui.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(500.0, 500.0),
@@ -708,7 +723,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     ui.set_collection_compact(false);
     settle(&shell);
     let expanded_end = geometries.borrow_mut().pop().unwrap();
-    assert!((compact_end.2 - expanded_end.2).abs() < 0.01);
+    assert_eq!(compact_end.2, expanded_end.2);
     geometries.borrow_mut().clear();
     ui.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(500.0, 500.0),
@@ -717,7 +732,7 @@ fn shell_route_survives_held_art_query_navigation_and_geometry() {
     });
     settle(&shell);
     let expanded_end_key = geometries.borrow_mut().pop().unwrap();
-    assert!((compact_end.2 - expanded_end_key.2).abs() < 0.01);
+    assert_eq!(compact_end.2, expanded_end_key.2);
     ui.hide().unwrap();
     drop(shell);
     runtime.shutdown();

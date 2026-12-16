@@ -410,11 +410,15 @@ export component CollectionPage inherits Rectangle {
                     }
                     property <int> columns: max(1, floor(max(0px, self.width - 12px) / root.collection-column-width));
                     content-height: ceil(root.cards.length / self.columns) * root.collection-row-stride;
+                    property <float> reported-anchor: 0;
                     function report-geometry() {
                         // Prefetch height must not reveal whether cards contain private details.
                         if self.previous-stride != self.row-stride { return; }
                         let max-anchor = max(0, ceil(root.cards.length / self.columns) - self.height / root.compact-row-stride);
-                        root.geometry(self.columns * 170, self.height / root.compact-row-stride * 190, min(-self.content-y / self.row-stride, max-anchor) * 190, -self.content-y / self.row-stride * 190);
+                        let anchor = min(-self.content-y / self.row-stride, max-anchor) * 190;
+                        // Retain the previous anchor through floating-point layout rescaling.
+                        if anchor == 0 || abs(anchor - self.reported-anchor) >= 0.01 { self.reported-anchor = anchor; }
+                        root.geometry(self.columns * 170, self.height / root.compact-row-stride * 190, self.reported-anchor, -self.content-y / self.row-stride * 190);
                     }
                     function clamp-and-report() {
                         if self.previous-stride != self.row-stride { return; }
