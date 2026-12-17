@@ -72,7 +72,7 @@ jobs:
         env:
           VOIDVIEW_REQUIRE_CARGO_ABOUT: '1'
         run: cargo xtask ci packaging
-      - name: Test dependency compiler cache
+      - name: Test Linux Cargo cache fingerprint
         run: python3 -B -m unittest discover -s .github/release-cache
 
   verify:
@@ -101,44 +101,20 @@ jobs:
       release_version: ${{ needs.preflight.outputs.version }}
 
   # Package jobs read Cargo dependencies seeded by package-cache.yml on main.
-  # The separate attested sccache covers compiler misses across release tags.
   linux:
     needs: preflight
     if: github.event_name == 'push' || inputs.platform != 'windows'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: read
     outputs:
       artifact: ${{ steps.archive.outputs.artifact-id }}
-      cache: ${{ steps.cache_archive.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &package-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - &package-cache
         name: Prepare native build and restore Cargo dependencies
-        id: package_cache
         uses: ./.github/release-cache
-      - name: Restore dependency compiler cache
-        id: compiler_cache
-        if: github.event_name == 'push' && !github.event.repository.private && steps.package_cache.outputs.abi != ''
-        continue-on-error: true
-        timeout-minutes: 4
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
-        run: |
-          work="$RUNNER_TEMP/voidview-release"
-          python3 .github/release-cache/install.py linux "$work/cache-tools"
-          docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --volume "$PWD:/build/checkout:ro" --volume "$work:/work" \
-            --workdir /build/checkout voidview-release-linux \
-            rustc --edition 2024 .github/release-cache/rustc-wrapper.rs -O -o /work/cache-tools/rustc-wrapper
-          python3 .github/release-cache/cache.py restore --platform linux \
-            --target x86_64-unknown-linux-gnu --abi "$CACHE_ABI" \
-            --sccache "$work/cache-tools/sccache" --directory "$work/compiler-cache"
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-about@0.9.3
@@ -148,7 +124,6 @@ jobs:
             --output "$RUNNER_TEMP/voidview-release/THIRD_PARTY_LICENSES.txt"
       - name: Build and verify on Ubuntu 22.04
         env:
-          COMPILER_CACHE: ${{ steps.compiler_cache.outcome == 'success' }}
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
           # The user-local archive updates itself; only tagged builds name a feed.
           VOIDVIEW_UPDATE_CHANNEL: archive
@@ -165,14 +140,7 @@ jobs:
             --env VOIDVIEW_UPDATE_CHANNEL
             --env VOIDVIEW_UPDATE_FEED
             --workdir /build/checkout)
-          cache_args=()
-          if [[ "$COMPILER_CACHE" == true ]]; then
-            cache_args=(--env RUSTC_WRAPPER=/work/cache-tools/rustc-wrapper
-              --env VOIDVIEW_SCCACHE=/work/cache-tools/sccache
-              --env SCCACHE_DIR=/work/compiler-cache --env SCCACHE_CACHE_SIZE=1536M
-              --env SCCACHE_IGNORE_SERVER_IO_ERROR=1)
-          fi
-          docker run "${container_args[@]}" "${cache_args[@]}" voidview-release-linux .github/release-linux.sh build
+          docker run "${container_args[@]}" voidview-release-linux .github/release-linux.sh build
           docker run "${container_args[@]}" --network none voidview-release-linux .github/release-linux.sh smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: archive
@@ -181,74 +149,23 @@ jobs:
           path: ${{ runner.temp }}/voidview-release/archives/*.tar.gz
           compression-level: 0
           if-no-files-found: error
-      - name: Pack dependency compiler cache
-        id: cache_payload
-        if: steps.compiler_cache.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
-        run: |
-          work="$RUNNER_TEMP/voidview-release"
-          python3 .github/release-cache/cache.py pack --platform linux \
-            --target x86_64-unknown-linux-gnu --abi "$CACHE_ABI" \
-            --sccache "$work/cache-tools/sccache" --directory "$work/compiler-cache" \
-            --output "$work/cache.tar.gz"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: cache_archive
-        if: steps.cache_payload.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 2
-        with:
-          name: voidview-rust-cache-linux-v1
-          overwrite: true
-          path: ${{ runner.temp }}/voidview-release/cache.tar.gz
-          compression-level: 0
-          if-no-files-found: error
 
   windows:
     needs: preflight
     if: github.event_name == 'push' || inputs.platform != 'linux'
     runs-on: windows-2022
-    permissions:
-      contents: read
-      actions: read
     env: &windows-target
       CARGO_TARGET_DIR: target/release-windows
     outputs:
       artifact: ${{ steps.archive.outputs.artifact-id }}
-      cache: ${{ steps.cache_archive.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *package-checkout
       - *package-cache
-      - name: Restore dependency compiler cache
-        id: compiler_cache
-        if: github.event_name == 'push' && !github.event.repository.private && steps.package_cache.outputs.abi != ''
-        continue-on-error: true
-        timeout-minutes: 4
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $work = Join-Path $env:RUNNER_TEMP 'voidview-release'
-          $tools = Join-Path $work 'cache-tools'
-          $cache = Join-Path $work 'compiler-cache'
-          python .github/release-cache/install.py windows $tools
-          rustc --edition 2024 .github/release-cache/rustc-wrapper.rs -O -o (Join-Path $tools 'rustc-wrapper.exe')
-          python .github/release-cache/cache.py restore --platform windows `
-            --target x86_64-pc-windows-msvc --abi $env:CACHE_ABI `
-            --sccache (Join-Path $tools 'sccache.exe') --directory $cache
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-about@0.9.3
       - name: Build native MSVC package
         env:
-          COMPILER_CACHE: ${{ steps.compiler_cache.outcome == 'success' }}
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
           VOIDVIEW_UPDATE_FEED: >-
             ${{ github.event_name == 'push' &&
@@ -256,17 +173,7 @@ jobs:
             'https://updates.q22.my.id/') || '' }}
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
-        run: |
-          if ($env:COMPILER_CACHE -eq 'true') {
-            $work = Join-Path $env:RUNNER_TEMP 'voidview-release'
-            $env:RUSTC_WRAPPER = Join-Path $work 'cache-tools/rustc-wrapper.exe'
-            $env:VOIDVIEW_SCCACHE = Join-Path $work 'cache-tools/sccache.exe'
-            $env:SCCACHE_DIR = Join-Path $work 'compiler-cache'
-            $env:SCCACHE_CACHE_SIZE = '1024M'
-            $env:SCCACHE_IGNORE_SERVER_IO_ERROR = '1'
-            if (!$env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo' }
-          }
-          ./.github/release-windows.ps1 -Phase build
+        run: ./.github/release-windows.ps1 -Phase build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: archive
         with:
@@ -274,32 +181,6 @@ jobs:
           path: |
             ${{ runner.temp }}/voidview-release/archives/*.zip
             ${{ runner.temp }}/voidview-release/archives/*-windows-x64-setup.exe
-          compression-level: 0
-          if-no-files-found: error
-      - name: Pack dependency compiler cache
-        id: cache_payload
-        if: steps.compiler_cache.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          CACHE_ABI: ${{ steps.package_cache.outputs.abi }}
-        run: |
-          $work = Join-Path $env:RUNNER_TEMP 'voidview-release'
-          $sccache = Join-Path $work 'cache-tools/sccache.exe'
-          & $sccache --show-stats
-          python .github/release-cache/cache.py pack --platform windows `
-            --target x86_64-pc-windows-msvc --abi $env:CACHE_ABI `
-            --sccache $sccache --directory (Join-Path $work 'compiler-cache') `
-            --output (Join-Path $work 'cache.tar.gz')
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: cache_archive
-        if: steps.cache_payload.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 2
-        with:
-          name: voidview-rust-cache-windows-v1
-          overwrite: true
-          path: ${{ runner.temp }}/voidview-release/cache.tar.gz
           compression-level: 0
           if-no-files-found: error
 
@@ -311,10 +192,7 @@ jobs:
     outputs:
       artifact: ${{ steps.tools.outputs.artifact-id }}
     steps:
-      - &windows-checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *package-checkout
       - *package-cache
       - name: Build package smoke tools
         env:
@@ -333,7 +211,7 @@ jobs:
     needs: [windows, windows-tools]
     runs-on: windows-2022
     steps:
-      - *windows-checkout
+      - *package-checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows.outputs.artifact }}
@@ -346,37 +224,6 @@ jobs:
         env:
           VOIDVIEW_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: ./.github/release-windows.ps1 -Phase smoke
-
-  cache-provenance:
-    needs: [linux, windows]
-    if: >-
-      github.event_name == 'push' && !cancelled() && !github.event.repository.private &&
-      (needs.linux.outputs.cache != '' || needs.windows.outputs.cache != '')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    continue-on-error: true
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - name: Download Linux dependency compiler cache
-        if: needs.linux.outputs.cache != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.linux.outputs.cache }}
-          path: ${{ runner.temp }}/compiler-caches/linux
-      - name: Download Windows dependency compiler cache
-        if: needs.windows.outputs.cache != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.windows.outputs.cache }}
-          path: ${{ runner.temp }}/compiler-caches/windows
-      - name: Attest dependency cache provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/compiler-caches/*/cache.tar.gz
 
   assemble:
     needs: [packaging-checks, linux, windows, windows-smoke, verify, candidate-ocr]

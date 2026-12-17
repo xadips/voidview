@@ -480,8 +480,8 @@ fn release_cache_helper_routes_packaging_checks() {
     let base = repo.commit();
 
     repo.write(
-        ".github/release-cache/cache.py",
-        "# new compiler cache helper\n",
+        ".github/release-cache/linux_abi.py",
+        "# native cache compatibility helper\n",
     );
     repo.commit();
     let scope = repo.scope_from(&base);

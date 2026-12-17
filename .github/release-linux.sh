@@ -26,7 +26,6 @@ case "$1" in
     "$release_tool" package build-smoke --target "$target" \
       --target-dir "$CARGO_TARGET_DIR" > /work/harness-path
     test -x "$(cat /work/harness-path)"
-    if [[ -n "${VOIDVIEW_SCCACHE:-}" ]]; then "$VOIDVIEW_SCCACHE" --show-stats || true; fi
     ;;
   smoke)
     archive=("$archives"/*.tar.gz)

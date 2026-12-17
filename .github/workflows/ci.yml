@@ -450,7 +450,7 @@ jobs:
       - name: Test release assembly and draft recovery
         if: ${{ !inputs.packaging_checked && (fromJSON(needs.scope.outputs.check_scope).mode == 'full' || contains(fromJSON(needs.scope.outputs.check_scope).checks, 'packaging')) }}
         run: cargo xtask ci packaging
-      - name: Test dependency compiler cache
+      - name: Test Linux Cargo cache fingerprint
         if: ${{ !inputs.packaging_checked && (fromJSON(needs.scope.outputs.check_scope).mode == 'full' || contains(fromJSON(needs.scope.outputs.check_scope).checks, 'packaging')) }}
         run: python3 -B -m unittest discover -s .github/release-cache
 
