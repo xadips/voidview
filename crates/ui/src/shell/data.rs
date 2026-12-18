@@ -155,6 +155,29 @@ fn daily(slice: &DataSlice, index: usize) -> BTreeMap<u64, u64> {
     }
     result
 }
+fn observed_days(slice: &DataSlice, cutoff: u64, today: u64) -> (u64, u64) {
+    let profile_start = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at / 86400)
+        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
+        .filter(|day| *day >= cutoff && *day <= today)
+        .min()
+        .unwrap_or(today);
+    let first = cutoff.max(profile_start);
+    let last = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at / 86400)
+        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
+        .filter(|day| *day >= first && *day <= today)
+        .max()
+        .unwrap_or(today);
+    (first, last)
+}
+
 fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -> DataChart {
     if range < 0 {
         return intraday::chart(slice, index, range.unsigned_abs() as u64, changes, now);
@@ -200,16 +223,7 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
         }
     }
     let bars = changes || index >= 6;
-    let profile_start = slice
-        .balances
-        .iter()
-        .map(|sample| sample.at / 86400)
-        .chain(slice.relics.iter().map(|at| at / 86400))
-        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
-        .filter(|day| *day >= cutoff && *day <= today)
-        .min()
-        .unwrap_or(today);
-    let first = cutoff.max(profile_start);
+    let (first, last) = observed_days(slice, cutoff, today);
     let delta = if index < 6 {
         all.range(first..=today)
             .next()
@@ -223,15 +237,6 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
         .filter(|v| *v != 0)
         .map(|v| format!("{}{}", if v > 0 { "+" } else { "" }, axis_labels(v, v).0))
         .unwrap_or_default();
-    let last = slice
-        .balances
-        .iter()
-        .map(|sample| sample.at / 86400)
-        .chain(slice.relics.iter().map(|at| at / 86400))
-        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
-        .filter(|day| *day >= first && *day <= today)
-        .max()
-        .unwrap_or(today);
     let plot = plot(values, bars, first, last, 1, |day, value| {
         format!("{} · {}", date(day), number(value))
     });
@@ -374,7 +379,16 @@ fn trade_rows(
     let mut trades: Vec<_> = slice
         .trades
         .iter()
-        .filter(|t| {
+        .map(|t| {
+            let offer = ranked_offer(t);
+            let name = offer
+                .as_ref()
+                .map_or_else(|| art::clean_name(&t.item), |(name, _)| name.clone());
+            let quantity = offer.as_ref().map_or(t.quantity, |(_, count)| *count);
+            let category = display_category(t, offer.is_some());
+            (t, name, quantity, category)
+        })
+        .filter(|(t, name, _, category)| {
             (filter == 0
                 || filter
                     == match t.kind {
@@ -384,27 +398,23 @@ fn trade_rows(
                     })
                 && (query.is_empty()
                     || t.item.to_lowercase().contains(&query)
-                    || art::clean_name(&t.item).to_lowercase().contains(&query)
-                    || ranked_offer(t)
-                        .is_some_and(|(name, _)| name.to_lowercase().contains(&query))
+                    || name.to_lowercase().contains(&query)
                     || t.category.to_lowercase().contains(&query)
-                    || display_category(t).to_lowercase().contains(&query)
+                    || category.to_lowercase().contains(&query)
                     || (partners
                         && t.partner
                             .as_ref()
                             .is_some_and(|p| p.to_lowercase().contains(&query))))
         })
         .collect();
-    trades.sort_by_key(|t| t.at);
+    trades.sort_by_key(|(t, _, _, _)| t.at);
     if !oldest {
         trades.reverse();
     }
     trades
         .into_iter()
-        .map(|t| DataTrade {
-            item: ranked_offer(t)
-                .map_or_else(|| art::clean_name(&t.item), |(name, _)| name)
-                .into(),
+        .map(|(t, name, quantity, category)| DataTrade {
+            item: name.into(),
             image2: Default::default(),
             has_image2: false,
             image: Default::default(),
@@ -413,11 +423,8 @@ fn trade_rows(
             manual: t.source.eq_ignore_ascii_case("manual"),
             time: timestamp(t.at).into(),
             kind: format!("{:?}", t.kind).into(),
-            quantity: number(i128::from(
-                ranked_offer(t).map_or(t.quantity, |(_, count)| count),
-            ))
-            .into(),
-            category: display_category(t).into(),
+            quantity: number(i128::from(quantity)).into(),
+            category: category.into(),
             source: (if t.source.eq_ignore_ascii_case("EE.log") {
                 "In-game trade"
             } else if t.source.eq_ignore_ascii_case("manual") {
@@ -426,10 +433,7 @@ fn trade_rows(
                 &t.source
             })
             .into(),
-            icon: crate::shell::turnover::category_icon(analytics::category_index(
-                display_category(t),
-            ))
-            .into(),
+            icon: crate::shell::turnover::category_icon(analytics::category_index(category)).into(),
             amount: match t.kind {
                 TradeKind::Sale => format!("+{}", number(i128::from(t.platinum))),
                 TradeKind::Purchase => format!("−{}", number(i128::from(t.platinum))),
@@ -750,7 +754,7 @@ mod tests {
         let (name, count) = ranked_offer(&trade).unwrap();
         assert_eq!(name, "Arcane Steadfast · Rank 3 ×1 · Rank 0 ×2");
         assert_eq!(count, 3);
-        assert_eq!(display_category(&trade), "Arcane");
+        assert_eq!(display_category(&trade, true), "Arcane");
         let mut six = trade.clone();
         six.item = vec![rank0.clone(); 6].join(", ");
         assert_eq!(
@@ -896,11 +900,11 @@ mod tests {
         );
         let mut ranked = s.trades[0].clone();
         ranked.item = "Focus Fire (RARE RANK 0)".into();
-        assert_eq!(display_category(&ranked), "Mod");
+        assert_eq!(display_category(&ranked, false), "Mod");
         ranked.item = "Primed Fulmination (LEGENDARY RANK 10)".into();
-        assert_eq!(display_category(&ranked), "Mod");
+        assert_eq!(display_category(&ranked, false), "Mod");
         ranked.category = "Arcane".into();
-        assert_eq!(display_category(&ranked), "Arcane");
+        assert_eq!(display_category(&ranked, false), "Arcane");
         assert!(trade_rows(&s, 0, "private", false, false).is_empty());
         assert_eq!(trade_rows(&s, 0, "private", false, true).len(), 1);
         let mut platform = s.clone();

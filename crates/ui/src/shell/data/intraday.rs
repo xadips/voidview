@@ -47,6 +47,37 @@ fn chart_title(index: usize) -> &'static str {
     ][index]
 }
 
+fn observed_bounds(slice: &DataSlice, start: u64, now: u64, bucket: u64) -> (u64, u64) {
+    let last = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at)
+        .chain(slice.relics.iter().copied())
+        .chain(slice.trades.iter().map(|trade| trade.at))
+        .filter(|at| *at >= start && *at <= now)
+        .max()
+        .unwrap_or(now);
+    // Event bars start at bucket boundaries, which may precede the event itself.
+    let first = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at)
+        .filter(|at| *at >= start && *at <= now)
+        .chain(
+            slice
+                .relics
+                .iter()
+                .copied()
+                .chain(slice.trades.iter().map(|trade| trade.at))
+                .filter(|at| *at >= start && *at <= now)
+                .map(|at| (at / bucket * bucket).max(start)),
+        )
+        .min()
+        .unwrap_or(start);
+    let last = last.max(first);
+    (first, last)
+}
+
 pub(super) fn chart(
     slice: &DataSlice,
     index: usize,
@@ -106,32 +137,7 @@ pub(super) fn chart(
     }
     let total: i128 = values.values().sum();
     let bars = changes || index >= 6;
-    let times: Vec<_> = slice
-        .balances
-        .iter()
-        .map(|sample| sample.at)
-        .chain(slice.relics.iter().copied())
-        .chain(slice.trades.iter().map(|trade| trade.at))
-        .filter(|at| *at >= start && *at <= now)
-        .collect();
-    // Event bars start at bucket boundaries, which may precede the event itself.
-    let first = slice
-        .balances
-        .iter()
-        .map(|sample| sample.at)
-        .filter(|at| *at >= start && *at <= now)
-        .chain(
-            slice
-                .relics
-                .iter()
-                .copied()
-                .chain(slice.trades.iter().map(|trade| trade.at))
-                .filter(|at| *at >= start && *at <= now)
-                .map(|at| (at / bucket * bucket).max(start)),
-        )
-        .min()
-        .unwrap_or(start);
-    let last = times.iter().copied().max().unwrap_or(now).max(first);
+    let (first, last) = observed_bounds(slice, start, now, bucket);
     let plot = plot(
         values.into_iter().collect(),
         bars,

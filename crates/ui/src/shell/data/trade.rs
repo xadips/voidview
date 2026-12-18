@@ -36,10 +36,8 @@ pub(super) fn ranked_offer(trade: &Trade) -> Option<(String, u32)> {
         .join(" · ");
     Some((format!("{name} · {breakdown}"), count))
 }
-pub(super) fn display_category(t: &Trade) -> &str {
-    if ranked_offer(t).is_some()
-        && (t.item.starts_with("Arcane ") || t.category.eq_ignore_ascii_case("Arcane"))
-    {
+pub(super) fn display_category(t: &Trade, grouped: bool) -> &str {
+    if grouped && (t.item.starts_with("Arcane ") || t.category.eq_ignore_ascii_case("Arcane")) {
         return "Arcane";
     }
     if t.category.eq_ignore_ascii_case("other")

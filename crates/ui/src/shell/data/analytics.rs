@@ -91,11 +91,12 @@ pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
     let mut people = BTreeMap::<String, Totals>::new();
     for t in &slice.trades {
         let offer = super::ranked_offer(t);
+        let category = super::display_category(t, offer.is_some());
         let quantity = offer.as_ref().map_or(t.quantity, |(_, count)| *count);
         let name = offer.map_or_else(|| super::art::clean_name(&t.item), |(name, _)| name);
         total.add(t.kind, t.platinum, quantity);
         categories
-            .entry(super::display_category(t).to_owned())
+            .entry(category.to_owned())
             .or_default()
             .add(t.kind, t.platinum, quantity);
         match t.kind {
