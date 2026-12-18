@@ -120,11 +120,23 @@ fn scan_fixture(scenario: u8, portal: bool) {
                 sequence,
             ));
         }
-    } else if scenario == 20 {
-        let image = corpus::pixels::Rgba::decode_png(include_bytes!(
-            "../../corpus/data/reward-masked/frames/reward-masked-4card-fps.png"
-        ))
-        .unwrap()
+    } else if scenario == 20 || scenario == 21 {
+        let image = if scenario == 20 {
+            corpus::pixels::Rgba::decode_png(include_bytes!(
+                "../../corpus/data/reward-masked/frames/reward-masked-4card-fps.png"
+            ))
+            .unwrap()
+        } else {
+            let cases =
+                corpus::pipelines::reward::load_default_frames(&["reward-3card-1080p"]).unwrap();
+            let case = &cases[0];
+            corpus::pixels::Rgba::from_raw(
+                case.image.width(),
+                case.image.height(),
+                crate::riven_overlay::manual_overlay::reward_tests::with_three_bars(case),
+            )
+            .unwrap()
+        }
         .resize(2560, 1440)
         .unwrap();
         let pixels: Arc<[u8]> = image.data().to_vec().into();
@@ -285,7 +297,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
         mode: AccessMode::Overlay,
         preferences: Preferences::default(),
     });
-    if scenario == 19 || scenario == 20 {
+    if (19..=21).contains(&scenario) {
         let manifest: serde_json::Value =
             serde_json::from_slice(include_bytes!("../../corpus/data/own-kiosk/manifest.json"))
                 .unwrap();
@@ -297,13 +309,19 @@ fn scan_fixture(scenario: u8, portal: bool) {
                 .map(|tile| serde_json::json!({"item": {"name": tile["name"]}}))
                 .collect()
         } else {
-            let manifest: corpus::Manifest = serde_json::from_slice(include_bytes!(
-                "../../corpus/data/reward-masked/manifest.json"
-            ))
-            .unwrap();
-            let frame = manifest
-                .frame("reward-masked-4card-fps")
-                .expect("reward fixture");
+            let (manifest_bytes, frame_id): (&[u8], &str) = if scenario == 20 {
+                (
+                    include_bytes!("../../corpus/data/reward-masked/manifest.json"),
+                    "reward-masked-4card-fps",
+                )
+            } else {
+                (
+                    include_bytes!("../../corpus/data/reward-title-bands/manifest.json"),
+                    "reward-3card-1080p",
+                )
+            };
+            let manifest: corpus::Manifest = serde_json::from_slice(manifest_bytes).unwrap();
+            let frame = manifest.frame(frame_id).expect("reward fixture");
             let mut cards: Vec<_> = frame.cards.iter().collect();
             cards.sort_by_key(|card| card.slot);
             cards
@@ -331,7 +349,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
     backends.kiosk_poller = Arc::new(KioskBackend);
     let runtime = Runtime::start_with_overlay(backends, Some(host), true).unwrap();
     until("monitor", || !fake.monitor_sinks().is_empty());
-    if scenario == 19 || scenario == 20 {
+    if (19..=21).contains(&scenario) {
         until("cached relic catalogue", || {
             runtime.snapshot().slices.collection.relic_catalog.is_some()
         });
@@ -371,6 +389,7 @@ fn scan_fixture(scenario: u8, portal: bool) {
         || scenario == 17
         || scenario == 19
         || scenario == 20
+        || scenario == 21
     {
         let sub = runtime.subscribe(|| {});
         let id = runtime.dispatch(runtime::OverlayIntent::ScanScreen);
@@ -385,13 +404,13 @@ fn scan_fixture(scenario: u8, portal: bool) {
             13 | 14 => runtime::overlay::OverlayScanStatus::CaptureUnavailable,
             17 => runtime::overlay::OverlayScanStatus::WindowUnavailable,
             19 => runtime::overlay::OverlayScanStatus::Kiosk,
-            20 => runtime::overlay::OverlayScanStatus::Reward,
+            20 | 21 => runtime::overlay::OverlayScanStatus::Reward,
             _ => unreachable!("only explicit scan scenarios reach this branch"),
         };
         until("explicit scan displayed", || {
             runtime.snapshot().slices.overlay_scan_status.status == expected
         });
-        if scenario == 19 || scenario == 20 {
+        if (19..=21).contains(&scenario) {
             if scenario == 19 {
                 assert!(counters.captures() >= 2, "kiosk requires two settled looks");
             }
@@ -544,6 +563,11 @@ fn manual_scan_finds_and_dismisses_a_settled_kiosk_without_log_events() {
 #[test]
 fn manual_scan_finds_and_dismisses_four_rewards_without_log_events() {
     riven_private_fixture(20);
+}
+
+#[test]
+fn manual_scan_finds_and_dismisses_three_rewards_without_log_events() {
+    riven_private_fixture(21);
 }
 
 #[test]

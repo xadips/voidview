@@ -892,6 +892,10 @@ mod tests {
 mod extra_tests;
 
 #[cfg(test)]
+#[path = "manual_overlay_reward_tests.rs"]
+pub(crate) mod reward_tests;
+
+#[cfg(test)]
 #[path = "manual_overlay_cycle_tests.rs"]
 mod cycle_tests;
 
