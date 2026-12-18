@@ -49,17 +49,17 @@ impl Totals {
         }
     }
 }
-fn rows(map: BTreeMap<&str, Totals>, count: bool) -> Vec<DataAnalysisRow> {
+fn rows(map: BTreeMap<String, Totals>, count: bool) -> Vec<DataAnalysisRow> {
     let mut entries: Vec<_> = map.into_iter().collect();
     entries.sort_by(|a, b| {
         (b.1.income + b.1.expense)
             .cmp(&(a.1.income + a.1.expense))
-            .then_with(|| a.0.cmp(b.0))
+            .then_with(|| a.0.cmp(&b.0))
     });
     let max_flow = entries.first().map_or(0, |(_, t)| t.income + t.expense);
     entries
         .into_iter()
-        .map(|(name, total)| total.row(name, count, max_flow))
+        .map(|(name, total)| total.row(&name, count, max_flow))
         .collect()
 }
 pub(super) fn category_index(name: &str) -> usize {
@@ -85,32 +85,35 @@ pub(super) struct Projection {
 }
 pub(super) fn project(slice: &DataSlice, partners: bool) -> Projection {
     let mut total = Totals::default();
-    let mut categories = BTreeMap::<&str, Totals>::new();
-    let mut sales = BTreeMap::<&str, Totals>::new();
-    let mut purchases = BTreeMap::<&str, Totals>::new();
-    let mut people = BTreeMap::<&str, Totals>::new();
+    let mut categories = BTreeMap::<String, Totals>::new();
+    let mut sales = BTreeMap::<String, Totals>::new();
+    let mut purchases = BTreeMap::<String, Totals>::new();
+    let mut people = BTreeMap::<String, Totals>::new();
     for t in &slice.trades {
-        total.add(t.kind, t.platinum, t.quantity);
+        let offer = super::ranked_offer(t);
+        let quantity = offer.as_ref().map_or(t.quantity, |(_, count)| *count);
+        let name = offer.map_or_else(|| super::art::clean_name(&t.item), |(name, _)| name);
+        total.add(t.kind, t.platinum, quantity);
         categories
-            .entry(&t.category)
+            .entry(super::display_category(t).to_owned())
             .or_default()
-            .add(t.kind, t.platinum, t.quantity);
+            .add(t.kind, t.platinum, quantity);
         match t.kind {
             TradeKind::Sale => sales
-                .entry(&t.item)
+                .entry(name)
                 .or_default()
-                .add(t.kind, t.platinum, t.quantity),
+                .add(t.kind, t.platinum, quantity),
             TradeKind::Purchase => purchases
-                .entry(&t.item)
+                .entry(name)
                 .or_default()
-                .add(t.kind, t.platinum, t.quantity),
+                .add(t.kind, t.platinum, quantity),
             TradeKind::Exchange => {}
         }
         if partners && let Some(partner) = t.partner.as_deref() {
             people
-                .entry(partner)
+                .entry(partner.to_owned())
                 .or_default()
-                .add(t.kind, t.platinum, t.quantity);
+                .add(t.kind, t.platinum, quantity);
         }
     }
     let mut category_rows: Vec<_> = rows(categories, false).into_iter().take(50).collect();

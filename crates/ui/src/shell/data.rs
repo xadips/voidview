@@ -1,6 +1,7 @@
 mod analytics;
 pub(super) mod art;
 mod intraday;
+mod trade;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use trade::{display_category, ranked_offer};
 
 fn now() -> u64 {
     SystemTime::now()
@@ -48,15 +50,56 @@ pub(super) fn number(value: i128) -> String {
     }
     result
 }
-fn midpoint(low: i128, high: i128) -> String {
-    let sum = low + high;
-    if sum % 2 == 0 {
-        number(sum / 2)
-    } else if sum < 0 && sum / 2 == 0 {
-        "-0.5".into()
-    } else {
-        format!("{}.5", number(sum / 2))
+fn axis_labels(low: i128, high: i128) -> (String, String) {
+    fn compact(value: i128, precision: usize) -> String {
+        let abs = value.unsigned_abs();
+        let (scale, suffix) = if abs >= 1_000_000_000 {
+            (1_000_000_000_f64, "B")
+        } else if abs >= 1_000_000 {
+            (1_000_000_f64, "M")
+        } else if abs >= 10_000 {
+            (1_000_f64, "K")
+        } else {
+            return number(value);
+        };
+        let mut v = format!("{:.*}", precision, value as f64 / scale);
+        if v.contains('.') {
+            while v.ends_with('0') {
+                v.pop();
+            }
+            if v.ends_with('.') {
+                v.pop();
+            }
+        }
+        format!("{v}{suffix}")
     }
+    for precision in 1..=6 {
+        let a = compact(low, precision);
+        let b = compact(high, precision);
+        if a != b || low == high {
+            return (a, b);
+        }
+    }
+    (number(low), number(high))
+}
+fn short_date(day: u64, year: bool) -> String {
+    i64::try_from(day.saturating_mul(86400))
+        .ok()
+        .and_then(|seconds| time::OffsetDateTime::from_unix_timestamp(seconds).ok())
+        .map_or_else(
+            || "Unknown".into(),
+            |d| {
+                let month = [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ][usize::from(u8::from(d.month()) - 1)];
+                if year {
+                    format!("{month} {} {}", d.day(), d.year())
+                } else {
+                    format!("{month} {}", d.day())
+                }
+            },
+        )
 }
 fn timestamp(at: u64) -> String {
     i64::try_from(at)
@@ -125,49 +168,18 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
         "Aya",
         "Vitus Essence",
         "Relics opened",
-        "Daily trades",
+        "Trades",
     ][index];
     let all = daily(slice, index);
-    let current = if index < 6 {
-        all.last_key_value()
-            .map(|(_, v)| number(i128::from(*v)))
-            .unwrap_or_else(|| "—".into())
-    } else {
-        number(i128::from(all.get(&today).copied().unwrap_or(0)))
-    };
-    let today_delta = if index < 6 {
-        all.get(&today).and_then(|v| {
-            today
-                .checked_sub(1)
-                .and_then(|day| all.get(&day))
-                .map(|previous| i128::from(*v) - i128::from(*previous))
-        })
-    } else {
-        None
-    };
-    let change = if index < 6 {
-        all.get(&today)
-            .and_then(|v| {
-                today
-                    .checked_sub(1)
-                    .and_then(|day| all.get(&day))
-                    .map(|previous| {
-                        let difference = i128::from(*v) - i128::from(*previous);
-                        format!(
-                            "Today {}{}",
-                            if difference > 0 { "+" } else { "" },
-                            number(difference)
-                        )
-                    })
-            })
-            .unwrap_or_else(|| "Today: no comparison".into())
-    } else {
-        "Recorded today".into()
-    };
     let cutoff = if range <= 0 {
         0
     } else {
         today.saturating_sub(range as u64 - 1)
+    };
+    let current = if index < 6 {
+        all.last_key_value().map(|(_, v)| i128::from(*v))
+    } else {
+        Some(all.range(cutoff..=today).map(|(_, v)| i128::from(*v)).sum())
     };
     let mut previous: Option<(u64, u64)> = None;
     let mut values = Vec::new();
@@ -188,24 +200,62 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
         }
     }
     let bars = changes || index >= 6;
-    let first = if range <= 0 {
-        values.first().map_or(today, |v| v.0)
+    let profile_start = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at / 86400)
+        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
+        .filter(|day| *day >= cutoff && *day <= today)
+        .min()
+        .unwrap_or(today);
+    let first = cutoff.max(profile_start);
+    let delta = if index < 6 {
+        all.range(first..=today)
+            .next()
+            .zip(all.range(first..=today).next_back())
+            .filter(|(a, b)| a.0 != b.0)
+            .map(|(a, b)| i128::from(*b.1) - i128::from(*a.1))
     } else {
-        cutoff
+        None
     };
-    let last = today;
+    let change = delta
+        .filter(|v| *v != 0)
+        .map(|v| format!("{}{}", if v > 0 { "+" } else { "" }, axis_labels(v, v).0))
+        .unwrap_or_default();
+    let last = slice
+        .balances
+        .iter()
+        .map(|sample| sample.at / 86400)
+        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.trades.iter().map(|trade| trade.at / 86400))
+        .filter(|day| *day >= first && *day <= today)
+        .max()
+        .unwrap_or(today);
     let plot = plot(values, bars, first, last, 1, |day, value| {
         format!("{} · {}", date(day), number(value))
     });
+    let (axis_low, axis_high) = axis_labels(plot.low, plot.high);
+    let year = |day: u64| {
+        i64::try_from(day.saturating_mul(86400))
+            .ok()
+            .and_then(|seconds| time::OffsetDateTime::from_unix_timestamp(seconds).ok())
+            .map(|date| date.year())
+    };
+    let show_year = year(first) != year(last);
     DataChart {
         title: title.into(),
-        value: current.into(),
+        value: current
+            .map(|v| axis_labels(v, v).0)
+            .unwrap_or_else(|| "—".into())
+            .into(),
+        exact_value: current.map(number).unwrap_or_else(|| "—".into()).into(),
         change: change.into(),
         points: model(plot.points),
         path: plot.path.into(),
         bars,
         zero: plot.zero,
-        direction: today_delta.map_or(0, |delta| {
+        direction: delta.map_or(0, |delta| {
             if delta > 0 {
                 1
             } else if delta < 0 {
@@ -214,11 +264,10 @@ fn chart(slice: &DataSlice, index: usize, range: i32, changes: bool, now: u64) -
                 0
             }
         }),
-        axis_low: number(plot.low).into(),
-        axis_mid: midpoint(plot.low, plot.high).into(),
-        axis_high: number(plot.high).into(),
-        axis_start: date(first).replace(" UTC", "").into(),
-        axis_end: date(last).replace(" UTC", "").into(),
+        axis_low: axis_low.into(),
+        axis_high: axis_high.into(),
+        axis_start: short_date(first, show_year).into(),
+        axis_end: short_date(last, show_year).into(),
         span: format!(
             "{} – {} · Range {} to {}",
             date(first).replace(" UTC", ""),
@@ -259,7 +308,12 @@ fn plot(
     let days: Vec<_> = values.iter().map(|(day, _)| *day).collect();
     let points: Vec<_> = values
         .into_iter()
-        .map(|(day, value)| DataPoint {
+        .enumerate()
+        .map(|(index, (day, value))| DataPoint {
+            edge: index == 0
+                || index + 1 == days.len()
+                || days[index - 1].saturating_add(gap) < day
+                || day.saturating_add(gap) < days[index + 1],
             x: if first == last {
                 0.5
             } else {
@@ -309,31 +363,6 @@ fn display_partner(name: &str) -> &str {
         .trim_end_matches(|c: char| ('\u{e000}'..='\u{f8ff}').contains(&c))
         .trim_end()
 }
-fn display_category(t: &Trade) -> &str {
-    if t.category.eq_ignore_ascii_case("other")
-        && t.item.rsplit_once(" (").is_some_and(|(_, suffix)| {
-            [
-                "COMMON RANK ",
-                "UNCOMMON RANK ",
-                "RARE RANK ",
-                "LEGENDARY RANK ",
-            ]
-            .iter()
-            .any(|prefix| {
-                suffix
-                    .strip_prefix(prefix)
-                    .and_then(|s| s.strip_suffix(')'))
-                    .is_some_and(|rank| {
-                        !rank.is_empty() && rank.chars().all(|c| c.is_ascii_digit())
-                    })
-            })
-        })
-    {
-        "Mod"
-    } else {
-        &t.category
-    }
-}
 fn trade_rows(
     slice: &DataSlice,
     filter: i32,
@@ -356,6 +385,8 @@ fn trade_rows(
                 && (query.is_empty()
                     || t.item.to_lowercase().contains(&query)
                     || art::clean_name(&t.item).to_lowercase().contains(&query)
+                    || ranked_offer(t)
+                        .is_some_and(|(name, _)| name.to_lowercase().contains(&query))
                     || t.category.to_lowercase().contains(&query)
                     || display_category(t).to_lowercase().contains(&query)
                     || (partners
@@ -371,7 +402,9 @@ fn trade_rows(
     trades
         .into_iter()
         .map(|t| DataTrade {
-            item: art::clean_name(&t.item).into(),
+            item: ranked_offer(t)
+                .map_or_else(|| art::clean_name(&t.item), |(name, _)| name)
+                .into(),
             image2: Default::default(),
             has_image2: false,
             image: Default::default(),
@@ -380,7 +413,10 @@ fn trade_rows(
             manual: t.source.eq_ignore_ascii_case("manual"),
             time: timestamp(t.at).into(),
             kind: format!("{:?}", t.kind).into(),
-            quantity: number(i128::from(t.quantity)).into(),
+            quantity: number(i128::from(
+                ranked_offer(t).map_or(t.quantity, |(_, count)| count),
+            ))
+            .into(),
             category: display_category(t).into(),
             source: (if t.source.eq_ignore_ascii_case("EE.log") {
                 "In-game trade"
@@ -663,15 +699,98 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn scale_midpoints_preserve_half_values() {
-        assert_eq!(super::midpoint(0, 1), "0.5");
-        assert_eq!(super::midpoint(-2, 1), "-0.5");
-        assert_eq!(super::midpoint(-4, 1), "-1.5");
-        assert_eq!(super::midpoint(1000, 3000), "2,000");
-    }
     use super::*;
     use slint::Model;
+    #[test]
+    fn selected_period_uses_observed_extent_totals_and_exact_value() {
+        let slice = DataSlice {
+            balances: vec![
+                BalanceSample {
+                    at: 86400,
+                    credits: Some(300_000_000),
+                    ..Default::default()
+                },
+                BalanceSample {
+                    at: 3 * 86400,
+                    credits: Some(300_454_000),
+                    ..Default::default()
+                },
+            ],
+            relics: vec![86400, 86401, 3 * 86400],
+            ..Default::default()
+        };
+        let balance = chart(&slice, 1, 7, false, 4 * 86400);
+        assert_eq!(balance.exact_value, "300,454,000");
+        assert_eq!(balance.value, "300.5M");
+        assert_eq!(balance.change, "+454K");
+        assert_eq!(balance.axis_start, "Jan 2");
+        assert_eq!(balance.axis_end, "Jan 4");
+        assert!((balance.points.row_data(0).unwrap().x - 0.02).abs() < 0.001);
+        assert!((balance.points.row_data(1).unwrap().x - 0.98).abs() < 0.001);
+        assert_eq!(chart(&slice, 6, 7, false, 4 * 86400).value, "3");
+    }
+    #[test]
+    fn logged_ranked_offers_group_by_item_and_keep_original_transaction() {
+        let rank0 = format!("Arcane Steadfast{}", "\u{e0a8}".repeat(5));
+        let rank3 = format!(
+            "Arcane Steadfast{}{}",
+            "\u{e0aa}".repeat(3),
+            "\u{e0a8}".repeat(2)
+        );
+        let trade = Trade {
+            at: 1,
+            kind: TradeKind::Purchase,
+            item: format!("{rank3}, {rank0}, {rank0}"),
+            quantity: 1,
+            platinum: 90,
+            partner: None,
+            source: "EE.log".into(),
+            category: "Bundle".into(),
+        };
+        let (name, count) = ranked_offer(&trade).unwrap();
+        assert_eq!(name, "Arcane Steadfast · Rank 3 ×1 · Rank 0 ×2");
+        assert_eq!(count, 3);
+        assert_eq!(display_category(&trade), "Arcane");
+        let mut six = trade.clone();
+        six.item = vec![rank0.clone(); 6].join(", ");
+        assert_eq!(
+            ranked_offer(&six),
+            Some(("Arcane Steadfast · Rank 0".into(), 6))
+        );
+        six.item = rank0.clone();
+        six.quantity = 6;
+        assert_eq!(
+            ranked_offer(&six),
+            Some(("Arcane Steadfast · Rank 0".into(), 6))
+        );
+        six.kind = TradeKind::Exchange;
+        assert!(ranked_offer(&six).is_none());
+
+        let slice = DataSlice {
+            trades: vec![trade.clone()],
+            ..Default::default()
+        };
+        let rows = trade_rows(&slice, 0, "rank 3", false, false);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].quantity, "3");
+        assert_eq!(rows[0].amount, "−90");
+        assert_eq!(rows[0].key, serde_json::to_string(&trade).unwrap());
+        let totals = analytics::project(&slice, false);
+        assert_eq!(totals.purchases[0].quantity, "3");
+        assert_eq!(totals.expense, "90p");
+        let mut mixed = trade.clone();
+        mixed.item = format!("{rank0}, Other{}", "\u{e0a8}".repeat(5));
+        assert!(ranked_offer(&mixed).is_none());
+        let mut manual = trade;
+        manual.source = "manual".into();
+        assert!(ranked_offer(&manual).is_none());
+    }
+    #[test]
+    fn compact_axes_distinguish_close_large_values() {
+        let (low, high) = axis_labels(300_000_001, 300_000_009);
+        assert_ne!(low, high);
+        assert!(low.len() <= 12 && high.len() <= 12);
+    }
     #[test]
     fn sparse_daily_balances_and_changes() {
         let s = DataSlice {
@@ -720,7 +839,6 @@ mod tests {
         };
         let chart = chart(&slice, 0, 7, true, 2 * 86400);
         assert_eq!(chart.axis_low, "-5");
-        assert_eq!(chart.axis_mid, "-2.5");
         assert_eq!(chart.axis_high, "0");
         assert!((chart.zero - 0.1).abs() < 0.0001);
         assert!((chart.points.row_data(0).unwrap().y - 0.9).abs() < 0.0001);

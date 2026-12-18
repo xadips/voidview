@@ -12,13 +12,26 @@ use crate::{DataModel, DataTrade, MainWindow, TurnoverModel};
 type Lookup = BTreeMap<String, Option<String>>;
 type Results = (Arc<Lookup>, Vec<(String, Option<thumbnails::Thumbnail>)>);
 
+pub(super) fn marked_rank(part: &str) -> Option<(&str, usize)> {
+    let part = part.trim();
+    let marks: Vec<_> = part
+        .chars()
+        .rev()
+        .take_while(|c| matches!(c, '\u{e0aa}' | '\u{e0a8}'))
+        .collect();
+    if marks.is_empty() {
+        return None;
+    }
+    Some((
+        part.trim_end_matches(['\u{e0aa}', '\u{e0a8}']).trim_end(),
+        marks.iter().filter(|c| **c == '\u{e0aa}').count(),
+    ))
+}
 pub(super) fn clean_name(name: &str) -> String {
     name.split(", ")
         .map(|part| {
             let part = part.trim();
-            let rank = part.chars().rev().take_while(|c| *c == '\u{e0aa}').count();
-            let part = part.trim_end_matches('\u{e0aa}').trim_end();
-            if rank > 0 {
+            if let Some((part, rank)) = marked_rank(part) {
                 format!("{part} · Rank {rank}")
             } else if let Some((base, suffix)) = part.rsplit_once(" (") {
                 if let Some((_, rank)) = suffix
