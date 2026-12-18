@@ -283,7 +283,9 @@ impl RivenHost {
             && (kiosk_now.0 != self.last_kiosk.0 || self.last_kiosk.1 == KioskState::Closed);
         self.last_reward = reward_now;
         self.last_kiosk = kiosk_now;
-        if (new_reward || new_kiosk)
+        let protect_manual_reward = self.manual_visit(slices)
+            && (state.manual.is_none() || matches!(state.manual, Some(ManualView::Reward(..))));
+        if (new_kiosk || (new_reward && !protect_manual_reward))
             && (self
                 .active
                 .is_some_and(|visit| visit.kind == VisitKind::Manual)
@@ -898,6 +900,42 @@ pub(super) fn frame_matches_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reward_cue_keeps_manual_scan_and_later_sessions_can_resume() {
+        let (runtime, feed) = crate::riven_overlay::test_manual_feed();
+        let mut slices = Slices::default();
+        Arc::make_mut(&mut slices.setup).preferences.relic_overlay = true;
+        let mut host = RivenHost::new(None, &slices, None);
+        let mut state = State::default();
+        host.pending = Some(Visit {
+            expires: Instant::now() + Duration::from_secs(20),
+            kind: VisitKind::Manual,
+        });
+        Arc::make_mut(&mut slices.reward).session = Some(1);
+        Arc::make_mut(&mut slices.reward).phase = RewardPhase::Reading;
+        assert!(host.update_automatic_sessions(&slices, &mut state, &feed, true));
+        assert!(host.pending.is_some());
+        host.pending = None;
+        host.active = Some(Visit {
+            expires: Instant::now() + Duration::from_secs(20),
+            kind: VisitKind::Manual,
+        });
+        state.manual = Some(ManualView::Reward(
+            manual_reward(vec![], None, None),
+            recognize::Interface::Full,
+        ));
+        Arc::make_mut(&mut slices.reward).session = Some(2);
+        host.update_automatic_sessions(&slices, &mut state, &feed, true);
+        assert!(host.active.is_some());
+        assert!(matches!(state.manual, Some(ManualView::Reward(..))));
+        host.active = None;
+        state.manual = None;
+        Arc::make_mut(&mut slices.reward).session = Some(3);
+        assert!(host.update_automatic_sessions(&slices, &mut state, &feed, true));
+        assert_eq!(host.last_reward.0, Some(3));
+        assert!(runtime.shutdown_within(Duration::from_secs(5)));
+    }
 
     fn placed_riven_survives_expired_scan_until_departure(manual: bool) {
         use crate::riven_overlay::{ManualEvidence, ManualRead, Message, Worker};

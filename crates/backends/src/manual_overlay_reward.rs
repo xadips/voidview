@@ -9,9 +9,7 @@ pub(super) fn reward_read(
     let Some((interface, count)) = recognize::interface::search_reward(image) else {
         return Ok(None);
     };
-    // The bar detector's three-card count has only synthetic evidence. A missing outer bar can
-    // otherwise turn a four-card screen into a confidently wrong narrower result.
-    if count != 2 && count != 4 {
+    if !(2..=4).contains(&count) {
         return Ok(None);
     }
     let options = ReadOptions {
@@ -27,6 +25,9 @@ pub(super) fn reward_read(
                 Err(error) => return reward_failure(error),
             }
         }
+    }
+    if count == 3 && !outside_three_is_empty(engine, image, options)? {
+        return Ok(None);
     }
     let candidates = CardCandidates {
         pool: &[],
@@ -49,4 +50,26 @@ pub(super) fn reward_failure(
         ReadFailure::Crop(_) => Err(OverlayScanStatus::UnsupportedLayout),
         ReadFailure::Engine(_) => Err(OverlayScanStatus::ModelUnavailable),
     }
+}
+
+// Isolate the portions of four-card outer title bands that lie beyond the three-card block.
+// A missing divider on a wider screen must not turn it into a complete narrower result.
+fn outside_three_is_empty(
+    engine: &mut dyn recognize::OcrEngine,
+    image: &ImageView<'_>,
+    options: ReadOptions,
+) -> Result<bool, OverlayScanStatus> {
+    for slot in [0, 3] {
+        match recognize::reward::read_three_outer(engine, image, slot, options) {
+            Ok(text) if text.trim().is_empty() => {}
+            Ok(_) => return Ok(false),
+            Err(error) => {
+                return match reward_failure(error) {
+                    Ok(_) => Ok(false),
+                    Err(status) => Err(status),
+                };
+            }
+        }
+    }
+    Ok(true)
 }

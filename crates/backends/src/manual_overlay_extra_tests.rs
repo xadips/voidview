@@ -337,6 +337,20 @@ mod tests {
         })
     }
 
+    fn with_three_bars(case: &corpus::pipelines::reward::FrameCase) -> Vec<u8> {
+        let mut pixels = case.image.data().to_vec();
+        let width = case.image.width() as usize;
+        for card in 0..3 {
+            for y in 478..481 {
+                for x in 599 + 242 * card..837 + 242 * card {
+                    let at = (y * width + x) * 4;
+                    pixels[at..at + 3].fill(200);
+                }
+            }
+        }
+        pixels
+    }
+
     #[test]
     fn reward_requires_proven_count_and_every_title() {
         let cases = load_default_frames(&[
@@ -380,16 +394,27 @@ mod tests {
                 "{id}"
             );
         }
-        let mut engine = FakeEngine::always(text("Paris Prime Blueprint"));
-        assert!(
-            reward_read(
-                &mut engine,
-                &three.view(),
-                &three.catalog,
-                ReadOptions::default()
-            )
-            .unwrap()
-            .is_none()
+        let pixels = with_three_bars(three);
+        let view = ImageView::new(1920, 1080, 1920 * 4, PixelFormat::Rgba8, &pixels).unwrap();
+        assert_eq!(
+            recognize::interface::search_reward(&view).map(|(_, n)| n),
+            Some(3)
+        );
+        let script = FakeScript::new();
+        script.push(text(""));
+        script.push(text(""));
+        for name in &three.expected {
+            script.push(text(name));
+        }
+        let mut engine = FakeEngine::with_script(script);
+        let Some(Read::Reward(cards, _)) =
+            reward_read(&mut engine, &view, &three.catalog, ReadOptions::default()).unwrap()
+        else {
+            panic!("expected three complete cards")
+        };
+        assert_eq!(
+            cards.iter().map(|c| &c.name).collect::<Vec<_>>(),
+            three.expected.iter().collect::<Vec<_>>()
         );
         let script = FakeScript::new();
         script.push(text(""));
@@ -411,6 +436,31 @@ mod tests {
     }
 
     #[test]
+    fn requires_models_damaged_four_does_not_publish_three() {
+        let Some(mut engine) = crate::test_models::model() else {
+            return;
+        };
+        let cases = load_default_frames(&["reward-4card-1080p"]).unwrap();
+        let case = &cases[0];
+        let pixels = with_three_bars(case);
+        let image = ImageView::new(1920, 1080, 1920 * 4, PixelFormat::Rgba8, &pixels).unwrap();
+        assert_eq!(
+            recognize::interface::search_reward(&image).map(|(_, n)| n),
+            Some(3)
+        );
+        assert!(
+            reward_read(
+                engine.as_mut(),
+                &image,
+                &case.catalog,
+                ReadOptions::default()
+            )
+            .unwrap()
+            .is_none()
+        );
+    }
+
+    #[test]
     fn requires_models_real_model_reads_proven_reward_corpus_frames() {
         let Some(models) = std::env::var_os("VOIDVIEW_MODELS_DIR") else {
             assert!(std::env::var_os("VOIDVIEW_REQUIRE_MODELS").is_none());
@@ -419,13 +469,21 @@ mod tests {
         let chosen =
             recognize::choice::reward(&recognize::choice::Locations::with_models(models)).unwrap();
         let mut engine = chosen.factory.create().unwrap();
-        let cases =
-            load_default_frames(&["reward-masked-2card-tooltip", "reward-masked-4card-fps"])
-                .unwrap();
+        let cases = load_default_frames(&[
+            "reward-masked-2card-tooltip",
+            "reward-masked-4card-fps",
+            "reward-3card-1080p",
+        ])
+        .unwrap();
         for case in &cases {
             let id = &case.id;
+            let pixels = (case.id == "reward-3card-1080p").then(|| with_three_bars(case));
+            let view = pixels.as_ref().map_or_else(
+                || case.view(),
+                |p| ImageView::new(1920, 1080, 1920 * 4, PixelFormat::Rgba8, p).unwrap(),
+            );
             let Some(Read::Reward(cards, _)) =
-                reward_read(engine.as_mut(), &case.view(), &case.catalog, chosen.read).unwrap()
+                reward_read(engine.as_mut(), &view, &case.catalog, chosen.read).unwrap()
             else {
                 panic!("{id} must produce a complete validated reward read");
             };

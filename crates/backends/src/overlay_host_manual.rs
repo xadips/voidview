@@ -158,9 +158,9 @@ pub(super) fn manual_reward(
         best_ducats: None,
         ownership_verified: false,
     };
-    // The manual scanner checks a two- or four-card layout and reads every slot in order;
+    // The manual scanner checks a two-, three- or four-card layout and reads every slot in order;
     // any failed slot rejects the whole scan (manual_overlay::reward_read).
-    crown_rewards(&mut view, matches!(count, 2 | 4));
+    crown_rewards(&mut view, matches!(count, 2..=4));
     view
 }
 

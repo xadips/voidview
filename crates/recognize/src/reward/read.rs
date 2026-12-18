@@ -256,9 +256,19 @@ fn with_slot_request<R>(
     options: ReadOptions,
     read: impl FnOnce(&OcrRequest<'_>) -> Result<R, ReadFailure>,
 ) -> Result<R, ReadFailure> {
-    let (prep, interface) = (options.prep, options.interface);
+    let interface = options.interface;
     let rect = title_rect_in(interface, cards, slot, frame.width(), frame.height())
         .ok_or(ReadFailure::Crop(ImageError::CropOutOfBounds))?;
+    with_rect_request(frame, rect, options, read)
+}
+
+fn with_rect_request<R>(
+    frame: &ImageView<'_>,
+    rect: crate::image::PixelRect,
+    options: ReadOptions,
+    read: impl FnOnce(&OcrRequest<'_>) -> Result<R, ReadFailure>,
+) -> Result<R, ReadFailure> {
+    let prep = options.prep;
     // The title band reserves room above the title for a second line, and on a one-line title
     // that room is empty, so anything the game draws up there arrives as a speck floating above
     // the words. A single-block layout has to call one of them "the block", and when it picks the
@@ -292,6 +302,37 @@ pub fn read_slot(
     options: ReadOptions,
 ) -> Result<String, ReadFailure> {
     with_slot_request(frame, cards, slot, options, |request| {
+        Ok(output_text(&engine.recognize_text(request)?))
+    })
+}
+
+/// Read the parts of four-card outer title bands beyond a centred three-card block.
+pub fn read_three_outer(
+    engine: &mut dyn OcrEngine,
+    frame: &ImageView<'_>,
+    slot: usize,
+    options: ReadOptions,
+) -> Result<String, ReadFailure> {
+    if slot != 0 && slot != 3 {
+        return Err(ReadFailure::Crop(ImageError::CropOutOfBounds));
+    }
+    let mut rect = title_rect_in(options.interface, 4, slot, frame.width(), frame.height())
+        .ok_or(ReadFailure::Crop(ImageError::CropOutOfBounds))?;
+    let left = title_rect_in(options.interface, 3, 0, frame.width(), frame.height())
+        .ok_or(ReadFailure::Crop(ImageError::CropOutOfBounds))?;
+    let right = title_rect_in(options.interface, 3, 2, frame.width(), frame.height())
+        .ok_or(ReadFailure::Crop(ImageError::CropOutOfBounds))?;
+    if slot == 0 {
+        rect.width = left.x.saturating_sub(rect.x).min(rect.width);
+    } else {
+        let end = rect.x.saturating_add(rect.width);
+        rect.x = rect.x.max(right.x.saturating_add(right.width));
+        rect.width = end.saturating_sub(rect.x);
+    }
+    if rect.width == 0 {
+        return Err(ReadFailure::Crop(ImageError::CropOutOfBounds));
+    }
+    with_rect_request(frame, rect, options, |request| {
         Ok(output_text(&engine.recognize_text(request)?))
     })
 }

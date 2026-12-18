@@ -131,7 +131,7 @@ fn manual_reward_ranks_only_complete_validated_scan_layouts() {
         Some(&prices),
         Some(&entries),
     );
-    assert_eq!((view.best_platinum, view.best_ducats), (None, None));
+    assert_eq!((view.best_platinum, view.best_ducats), (None, Some(1)));
     let view = manual_reward(
         cards(&[
             "Beta Prime Part",

@@ -30,7 +30,7 @@ pub use names::names_logged_reward;
 pub use prep::{
     CropPrep, PreparedCrop, UPSCALE, normalize_contrast, prepare_crop, threshold_inverted,
 };
-pub use read::{ReadFailure, ReadOptions, read_cards, read_cards_in, read_slot};
+pub use read::{ReadFailure, ReadOptions, read_cards, read_cards_in, read_slot, read_three_outer};
 pub use recognition::{
     FailureTrace, MIN_PUBLISHED_CARDS, PublicationGate, ROUTINE_MISS_WARNING_STREAK,
     ReadConstraint, RecognitionUpdate, RecognizedRewards, RewardObservation, RewardPublication,
