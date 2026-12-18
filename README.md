@@ -50,6 +50,8 @@ Voidview is in development. It has read-only game access and no telemetry. Open 
 
 In Full mode, use **Data freshness → Refresh inventory** to see your holdings. For overlays, enable the relevant features in Settings. Use **Scan Screen** when you want to scan the current game screen.
 
+For relic recommendations, use **Full** mode and enable **Relic Overlays**. Open the mission relic picker in Warframe. If the panel is missing, click **Scan Screen** and return to the picker with **Equip for Mission** visible. The **All** tab in Omnia fissures ranks up to four owned Lith, Meso, Neo or Axi relics by expected Platinum value at a refinement you own. Requiem relics are excluded.
+
 On Windows, **Overlay** and **Full** access let Voidview listen for Warframe's real-time relic reward messages through DBWIN while the game is running. Voidview keeps reading `EE.log` in case a message is missed or another app already uses DBWIN. Check **Reader details → Log Monitor** on the Rewards page to see the current source status.
 
 If rewards do not appear automatically, enable **Relic Overlays** in Settings. While the two, three or four reward cards are visible, click **Scan Screen** and return to Warframe before the vote ends. The manual scan reads the cards directly from the game window.

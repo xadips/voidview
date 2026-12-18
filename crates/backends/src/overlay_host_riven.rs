@@ -1,3 +1,6 @@
+use super::manual::manual_view;
+#[cfg(test)]
+pub(super) use super::manual::manual_view_for_slices;
 use super::*;
 use runtime::overlay::OverlayScanStatus;
 
@@ -161,6 +164,15 @@ impl RivenHost {
         let automatic = self.automatic_capture_allowed();
         let busy = self.update_automatic_sessions(slices, state, feed, automatic);
         self.clear_disabled_snapshot(slices);
+        if matches!(state.manual, Some(ManualView::Picker(_)))
+            && (!slices.setup.preferences.relic_overlay
+                || !slices.setup.mode.policy().acquire_inventory)
+        {
+            self.retire(state);
+            self.active = None;
+            self.pending = None;
+            self.status(feed, OverlayScanStatus::Idle);
+        }
         let enabled = (slices.setup.preferences.riven_overlay
             || slices.setup.preferences.relic_overlay
             || slices.setup.preferences.kiosk_overlay)
@@ -474,6 +486,7 @@ impl RivenHost {
                             || self.manual_portal_frame(&geometry)
                             || self.manual_sway_frame(&geometry, tracked)) =>
                 {
+                    let picker_read = matches!(&read, crate::riven_overlay::ManualRead::Picker(_));
                     let preview_read =
                         matches!(&read, crate::riven_overlay::ManualRead::Preview(_));
                     if !matches!(&read, crate::riven_overlay::ManualRead::Riven(_)) {
@@ -484,6 +497,14 @@ impl RivenHost {
                             continue;
                         }
                         self.retire(state);
+                        if picker_read {
+                            let latest = feed.snapshot().slices;
+                            if latest.setup.preferences.relic_overlay
+                                && latest.setup.mode.policy().acquire_inventory
+                            {
+                                self.status(feed, OverlayScanStatus::RelicPickerNeedsData);
+                            }
+                        }
                         return;
                     };
                     if !self.can_place(&geometry, tracked, self.manual_portal_frame(&geometry)) {
@@ -590,7 +611,9 @@ impl RivenHost {
         state.riven = None;
         self.set_riven_placed(false);
         let status = match manual {
-            ManualView::Reward(..) => OverlayScanStatus::RewardPlacementUnavailable,
+            ManualView::Reward(..) | ManualView::Picker(..) => {
+                OverlayScanStatus::RewardPlacementUnavailable
+            }
             ManualView::Kiosk(..) => OverlayScanStatus::KioskPlacementUnavailable,
             ManualView::Riven(..) | ManualView::Preview(..) => {
                 OverlayScanStatus::RivenPlacementUnavailable
@@ -757,6 +780,7 @@ impl RivenHost {
                     OverlayScanStatus::Current
                         | OverlayScanStatus::Comparison
                         | OverlayScanStatus::Reward
+                        | OverlayScanStatus::RelicPicker
                         | OverlayScanStatus::Kiosk
                         | OverlayScanStatus::Scanning
                 )
@@ -805,67 +829,6 @@ fn update_manual_status(
     state.manual = None;
 }
 
-fn manual_view(
-    read: crate::riven_overlay::ManualRead,
-    feed: &OverlayFeed,
-) -> Option<(OverlayScanStatus, ManualView)> {
-    let slices = feed.snapshot().slices;
-    manual_view_for_slices(read, &slices)
-}
-
-pub(super) fn manual_view_for_slices(
-    read: crate::riven_overlay::ManualRead,
-    slices: &Slices,
-) -> Option<(OverlayScanStatus, ManualView)> {
-    let preferences = slices.setup.preferences;
-    let prices = slices.collection.overlay_data.prices.as_deref();
-    match read {
-        crate::riven_overlay::ManualRead::Preview(view) if preferences.riven_overlay => {
-            let status = if !view.complete {
-                OverlayScanStatus::RivenIncomplete
-            } else if view.stats.iter().any(|stat| stat.grade.is_none()) {
-                OverlayScanStatus::RivenPreviewUngraded
-            } else {
-                OverlayScanStatus::RivenPreview
-            };
-            Some((status, ManualView::Preview(view)))
-        }
-        crate::riven_overlay::ManualRead::Riven(view) if preferences.riven_overlay => {
-            let status = if !view.old_complete || (!view.single && !view.new_complete) {
-                OverlayScanStatus::RivenIncomplete
-            } else if view.old.iter().all(|stat| stat.grade.is_none())
-                || (!view.single && view.new.iter().all(|stat| stat.grade.is_none()))
-            {
-                OverlayScanStatus::RivenUngraded
-            } else if view.single {
-                OverlayScanStatus::Current
-            } else {
-                OverlayScanStatus::Comparison
-            };
-            Some((status, ManualView::Riven(view)))
-        }
-        crate::riven_overlay::ManualRead::Reward(cards, interface) if preferences.relic_overlay => {
-            let entries = slices
-                .collection
-                .overlay_data
-                .catalog
-                .as_ref()
-                .map(|catalog| catalog.reward_entries());
-            let mut view = manual_reward(cards, prices, entries.as_deref());
-            populate_reward_evidence(&mut view, slices);
-            Some((
-                OverlayScanStatus::Reward,
-                ManualView::Reward(view, interface),
-            ))
-        }
-        crate::riven_overlay::ManualRead::Kiosk(read) if preferences.kiosk_overlay => Some((
-            OverlayScanStatus::Kiosk,
-            ManualView::Kiosk(manual_kiosk(read, prices)),
-        )),
-        _ => None,
-    }
-}
-
 impl Drop for RivenHost {
     fn drop(&mut self) {
         self.gate.store(false, Ordering::Release);
@@ -900,6 +863,70 @@ pub(super) fn frame_matches_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_picker_requires_full_access_and_held_data() {
+        let mut slices = Slices::default();
+        Arc::make_mut(&mut slices.setup).preferences.relic_overlay = true;
+        let read =
+            || crate::riven_overlay::ManualRead::Picker(super::super::relic_picker_ocr::Era::Omnia);
+        assert!(manual_view_for_slices(read(), &slices).is_none());
+        Arc::make_mut(&mut slices.setup).mode = runtime::access::AccessMode::Full;
+        assert!(manual_view_for_slices(read(), &slices).is_none());
+    }
+
+    #[test]
+    fn manual_omnia_picker_ranks_held_standard_relics_only() {
+        use runtime::collection::{CollectionRow, RelicCatalogRead, RelicHoldings};
+        use warframe_acquisition::{CatalogLoadSource, PriceTable, RelicRewardIndex};
+
+        let mut slices = Slices::default();
+        let setup = Arc::make_mut(&mut slices.setup);
+        setup.preferences.relic_overlay = true;
+        setup.mode = runtime::access::AccessMode::Full;
+        let collection = Arc::make_mut(&mut slices.collection);
+        let index = RelicRewardIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Types/Game/Projections/A","name":"Lith A1 Intact","rewards":[{"chance":100,"item":{"name":"Cheap Prime Part"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/B","name":"Axi B1 Intact","rewards":[{"chance":100,"item":{"name":"Cheap Prime Part"}}]},
+          {"uniqueName":"/Lotus/Types/Game/Projections/C","name":"Requiem I Intact","rewards":[{"chance":100,"item":{"name":"Cheap Prime Part"}}]}
+        ]"#).unwrap();
+        collection.relic_catalog = Some(RelicCatalogRead {
+            index: Arc::new(index),
+            source: CatalogLoadSource::StaleCache,
+            fetched_unix: 0,
+            snapshot_date: None,
+            requires_refresh: false,
+        });
+        collection.overlay_data.prices = Some(Arc::new(
+            PriceTable::from_dump_json(
+                br#"{"Cheap Prime Part":[{"order_type":"sell","median":5,"volume":4}]}"#,
+                "2026-07-27",
+            )
+            .unwrap(),
+        ));
+        collection.relic_holdings = Some(RelicHoldings {
+            absence_known: true,
+            rows: ["A", "B", "C"]
+                .into_iter()
+                .map(|suffix| CollectionRow {
+                    id: format!("/Lotus/Types/Game/Projections/{suffix}"),
+                    quantity: 2,
+                    ..Default::default()
+                })
+                .collect(),
+        });
+        let read =
+            crate::riven_overlay::ManualRead::Picker(super::super::relic_picker_ocr::Era::Omnia);
+        let Some((OverlayScanStatus::RelicPicker, ManualView::Picker(view))) =
+            manual_view_for_slices(read, &slices)
+        else {
+            panic!("expected Omnia recommendations");
+        };
+        assert_eq!(view.rows.len(), 2);
+        assert!(view.rows.iter().any(|row| row.name.starts_with("Lith A1")));
+        assert!(view.rows.iter().any(|row| row.name.starts_with("Axi B1")));
+        assert!(view.rows.iter().all(|row| !row.name.starts_with("Requiem")));
+    }
 
     #[test]
     fn reward_cue_keeps_manual_scan_and_later_sessions_can_resume() {

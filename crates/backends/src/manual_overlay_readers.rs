@@ -2,6 +2,28 @@
 
 use super::*;
 
+fn validate_picker(
+    era: crate::overlay_host::relic_picker_ocr::Era,
+    feed: &OverlayFeed,
+    run: &CaptureRun,
+) -> Result<Option<Read>, OverlayScanStatus> {
+    let latest = feed.snapshot().slices;
+    if !latest.setup.preferences.relic_overlay || !run.permitted(feed) {
+        return Ok(None);
+    }
+    if !latest.setup.mode.policy().acquire_inventory {
+        return Err(OverlayScanStatus::RelicPickerNeedsFull);
+    }
+    if latest.collection.overlay_data.prices.is_none()
+        || latest.collection.relic_catalog.is_none()
+        || (latest.collection.relic_holdings.is_none()
+            && latest.collection.saved_relic_holdings.is_none())
+    {
+        return Err(OverlayScanStatus::RelicPickerNeedsData);
+    }
+    Ok(Some(Read::Picker(era)))
+}
+
 pub(super) struct Readers {
     pub(super) index: Option<Arc<warframe_acquisition::RelicRewardIndex>>,
     entries: Vec<RewardEntry>,
@@ -87,10 +109,15 @@ impl Readers {
         self.preview_cache.set_sheet(sheet.clone());
         let slices = &snapshot.slices;
         let preferences = slices.setup.preferences;
-        let mut reader_error = None;
-        let mut preview_pending = false;
         self.preview_seen = false;
         self.preview_retrying = false;
+        if preferences.relic_overlay
+            && let Some(era) = crate::overlay_host::relic_picker_ocr::read_picker(engine, image)
+        {
+            return validate_picker(era, feed, run);
+        }
+        let mut reader_error = None;
+        let mut preview_pending = false;
         let riven = if preferences.riven_overlay
             && config.screen.riven_interface() == Some(Interface::Full)
         {

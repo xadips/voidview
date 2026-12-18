@@ -241,7 +241,7 @@ impl State {
                 }
                 OverlayScanStatus::CaptureUnavailable => "Could not capture the game window.",
                 OverlayScanStatus::RewardPlacementUnavailable => {
-                    "Reward screen recognized; overlay placement unavailable."
+                    "Relic screen recognized; overlay placement unavailable."
                 }
                 OverlayScanStatus::KioskPlacementUnavailable => {
                     "Kiosk screen recognized; overlay placement unavailable."
@@ -270,6 +270,13 @@ impl State {
                     "Riven scan ended. Select Scan Screen to read it again."
                 }
                 OverlayScanStatus::Reward => "Relic rewards are shown in the overlay.",
+                OverlayScanStatus::RelicPickerNeedsFull => {
+                    "Select Full access to use owned relic recommendations."
+                }
+                OverlayScanStatus::RelicPickerNeedsData => {
+                    "Refresh inventory and item data to see relic recommendations."
+                }
+                OverlayScanStatus::RelicPicker => "Relic recommendations are shown in the overlay.",
                 OverlayScanStatus::Kiosk => "Ducat kiosk prices are shown in the overlay.",
                 OverlayScanStatus::Ambiguous => "The screen could not be identified confidently.",
                 OverlayScanStatus::CatalogueUnavailable => {

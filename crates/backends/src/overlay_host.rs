@@ -26,13 +26,14 @@ use automatic::AutomaticViews;
 mod kiosk;
 #[path = "overlay_host_manual.rs"]
 mod manual;
-use manual::{manual_kiosk, manual_reward};
+#[cfg(test)]
+use manual::manual_reward;
 #[path = "overlay_host_platform.rs"]
 mod platform_host;
 #[path = "overlay_host_relic_picker.rs"]
 mod relic_picker;
 #[path = "overlay_host_relic_picker_ocr.rs"]
-mod relic_picker_ocr;
+pub(crate) mod relic_picker_ocr;
 use platform_host::{HostSurface, HostTracker, start_host};
 #[path = "overlay_host_reward.rs"]
 mod reward;
@@ -776,6 +777,7 @@ fn kiosk_view(slice: &KioskSlice, table: Option<&PriceTable>) -> Option<KioskVie
 
 enum ManualView {
     Reward(RewardView, recognize::Interface),
+    Picker(overlay::RelicPickerView),
     Kiosk(KioskView),
     Riven(RivenView),
     Preview(crate::riven_chat_preview::Preview),

@@ -262,6 +262,19 @@ fn project(
     spends: &[runtime::RelicPickerSpend],
     presented: Arc<AtomicBool>,
 ) -> Option<Panel> {
+    Some(Panel {
+        view: project_view(era, collection, spends)?,
+        geometry,
+        era,
+        presented,
+    })
+}
+
+pub(super) fn project_view(
+    era: Era,
+    collection: &CollectionSlice,
+    spends: &[runtime::RelicPickerSpend],
+) -> Option<RelicPickerView> {
     let prices = collection.overlay_data.prices.as_deref()?;
     let index = &collection.relic_catalog.as_ref()?.index;
     let (holdings, saved) = if let Some(live) = &collection.relic_holdings {
@@ -304,24 +317,19 @@ fn project(
     } else {
         note
     };
-    Some(Panel {
-        view: RelicPickerView {
-            era: era.label().into(),
-            rows: recommendations
-                .rows
-                .into_iter()
-                .map(|row| RelicPickerRow {
-                    name: row.name,
-                    refinement: row.refinement.map(str::to_owned),
-                    count: row.count,
-                    platinum: row.platinum,
-                })
-                .collect(),
-            note,
-        },
-        geometry,
-        era,
-        presented,
+    Some(RelicPickerView {
+        era: era.label().into(),
+        rows: recommendations
+            .rows
+            .into_iter()
+            .map(|row| RelicPickerRow {
+                name: row.name,
+                refinement: row.refinement.map(str::to_owned),
+                count: row.count,
+                platinum: row.platinum,
+            })
+            .collect(),
+        note,
     })
 }
 

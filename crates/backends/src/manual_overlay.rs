@@ -24,6 +24,7 @@ pub(crate) enum Read {
     Riven(RivenView),
     Preview(crate::riven_chat_preview::Preview),
     Reward(Vec<RewardObservation>, Interface),
+    Picker(crate::overlay_host::relic_picker_ocr::Era),
     Kiosk(KioskRead),
 }
 

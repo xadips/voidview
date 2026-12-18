@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Era {
+pub(crate) enum Era {
     Lith,
     Meso,
     Neo,
@@ -101,9 +101,64 @@ fn picker_marker(body: &str) -> bool {
         .filter(|word| !word.is_empty())
         .map(str::to_ascii_uppercase)
         .collect();
-    words
-        .windows(3)
-        .any(|triple| triple == ["EQUIP", "FOR", "MISSION"])
+    words.iter().enumerate().any(|(i, word)| {
+        word.starts_with("EQUIP") && words[i..].join("").starts_with("EQUIPFORMISSION")
+    })
+}
+
+/// Recognize a mission picker from its heading and action button.
+/// The standalone ALL filter only means Omnia when the relic heading also matches.
+pub(crate) fn read_picker(
+    engine: &mut dyn recognize::OcrEngine,
+    image: &ImageView<'_>,
+) -> Option<Era> {
+    picker_from_crops(image.width(), image.height(), |rect| {
+        let crop = image.crop(rect).ok()?;
+        Some(
+            engine
+                .recognize_text(&OcrRequest::text(crop, Layout::Sparse))
+                .ok()?
+                .text(),
+        )
+    })
+}
+
+fn picker_from_crops(
+    w: u32,
+    h: u32,
+    mut read: impl FnMut(recognize::PixelRect) -> Option<String>,
+) -> Option<Era> {
+    if w < 640 || h < 360 {
+        return None;
+    }
+    let action = read(recognize::PixelRect {
+        x: w * 60 / 100,
+        y: h * 80 / 100,
+        width: w * 40 / 100,
+        height: h * 18 / 100,
+    })?;
+    if !picker_marker(&action) {
+        return None;
+    }
+    let header = read(recognize::PixelRect {
+        x: 0,
+        y: 0,
+        width: w / 2,
+        height: h / 5,
+    })?;
+    if let Some(era) = parse_heading(&header).or_else(|| parse_bare_era(&header)) {
+        return Some(era);
+    }
+    let upper = header.to_ascii_uppercase();
+    let words: Vec<_> = upper
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|s| !s.is_empty())
+        .collect();
+    (words.join("").contains("VOIDRELICSREFINEMENT")
+        && words
+            .iter()
+            .any(|word| *word == "ALL" || *word == "ALLCOLLECTED"))
+    .then_some(Era::Omnia)
 }
 
 fn read_crop(
@@ -227,6 +282,19 @@ impl Worker {
                                     picker_marker(&action).then_some(era)
                                 })
                             };
+                            let era = era.or_else(|| {
+                                picker_from_crops(size.width, size.height, |rect| {
+                                    if !permitted() {
+                                        return None;
+                                    }
+                                    read_crop(
+                                        engine.as_mut(),
+                                        &frame,
+                                        BufferRect::new(rect.x, rect.y, rect.width, rect.height),
+                                        &mut pixels,
+                                    )
+                                })
+                            });
                             if !permitted() || !config.screen.frame_current(&geometry) {
                                 return None;
                             }
@@ -285,6 +353,33 @@ impl Drop for Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn omnia_requires_relic_title_and_mission_button() {
+        fn parse(action: &str, header: &str) -> Option<Era> {
+            let mut replies = [action, header].into_iter();
+            picker_from_crops(2480, 1406, |_| replies.next().map(str::to_owned))
+        }
+        assert_eq!(
+            parse("EQUIP FOR MISSION", "VOID RELICS REFINEMENT ALL"),
+            Some(Era::Omnia)
+        );
+        assert_eq!(parse("EQUIP FOR MISSION", "ALL"), None);
+        assert_eq!(
+            parse("EQUIPFORMISSION", "VOID RELICS REFINEMENT ALLCOLLECTED"),
+            Some(Era::Omnia)
+        );
+        assert_eq!(parse("EQUIP", "VOID RELICS REFINEMENT ALL"), None);
+        assert_eq!(
+            parse("UNEQUIP FOR MISSION", "VOID RELICS REFINEMENT ALL"),
+            None
+        );
+        assert_eq!(
+            parse("EQUIPFOR MISSION", "VOID RELICS REFINEMENT ALLCOLLECTED"),
+            Some(Era::Omnia)
+        );
+        assert_eq!(parse("EQUIP FOR MISSION", "LITH ERA"), Some(Era::Lith));
+        assert_eq!(parse("EQUIP FOR MISSION", "LITH ERA NEO ERA"), None);
+    }
     #[test]
     fn mission_hint_does_not_load_ocr() {
         let engine: Option<Option<()>> = optional_ocr(Some(Era::Lith), || panic!("OCR was loaded"));

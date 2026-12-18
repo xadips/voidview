@@ -2,6 +2,78 @@
 use super::*;
 use capture::{BufferSize, FrameGeometry};
 use overlay::HudFrame;
+use runtime::overlay::OverlayScanStatus;
+
+pub(super) fn manual_view(
+    read: crate::riven_overlay::ManualRead,
+    feed: &OverlayFeed,
+) -> Option<(OverlayScanStatus, ManualView)> {
+    let slices = feed.snapshot().slices;
+    manual_view_for_slices(read, &slices)
+}
+
+pub(super) fn manual_view_for_slices(
+    read: crate::riven_overlay::ManualRead,
+    slices: &Slices,
+) -> Option<(OverlayScanStatus, ManualView)> {
+    let preferences = slices.setup.preferences;
+    let prices = slices.collection.overlay_data.prices.as_deref();
+    match read {
+        crate::riven_overlay::ManualRead::Preview(view) if preferences.riven_overlay => {
+            let status = if !view.complete {
+                OverlayScanStatus::RivenIncomplete
+            } else if view.stats.iter().any(|stat| stat.grade.is_none()) {
+                OverlayScanStatus::RivenPreviewUngraded
+            } else {
+                OverlayScanStatus::RivenPreview
+            };
+            Some((status, ManualView::Preview(view)))
+        }
+        crate::riven_overlay::ManualRead::Riven(view) if preferences.riven_overlay => {
+            let status = if !view.old_complete || (!view.single && !view.new_complete) {
+                OverlayScanStatus::RivenIncomplete
+            } else if view.old.iter().all(|stat| stat.grade.is_none())
+                || (!view.single && view.new.iter().all(|stat| stat.grade.is_none()))
+            {
+                OverlayScanStatus::RivenUngraded
+            } else if view.single {
+                OverlayScanStatus::Current
+            } else {
+                OverlayScanStatus::Comparison
+            };
+            Some((status, ManualView::Riven(view)))
+        }
+        crate::riven_overlay::ManualRead::Reward(cards, interface) if preferences.relic_overlay => {
+            let entries = slices
+                .collection
+                .overlay_data
+                .catalog
+                .as_ref()
+                .map(|catalog| catalog.reward_entries());
+            let mut view = manual_reward(cards, prices, entries.as_deref());
+            populate_reward_evidence(&mut view, slices);
+            Some((
+                OverlayScanStatus::Reward,
+                ManualView::Reward(view, interface),
+            ))
+        }
+        crate::riven_overlay::ManualRead::Picker(era)
+            if preferences.relic_overlay && slices.setup.mode.policy().acquire_inventory =>
+        {
+            let view = super::relic_picker::project_view(
+                era,
+                &slices.collection,
+                &slices.relic_picker.spends,
+            )?;
+            Some((OverlayScanStatus::RelicPicker, ManualView::Picker(view)))
+        }
+        crate::riven_overlay::ManualRead::Kiosk(read) if preferences.kiosk_overlay => Some((
+            OverlayScanStatus::Kiosk,
+            ManualView::Kiosk(manual_kiosk(read, prices)),
+        )),
+        _ => None,
+    }
+}
 
 impl State {
     // Keep obsolete log sessions withdrawn even after the manual scene departs. A session may
@@ -113,6 +185,7 @@ pub(super) fn scene(
         ManualView::Reward(view, interface) => {
             reward_scene(size, &hud.with_interface(*interface), view, 1.0, measure)
         }
+        ManualView::Picker(view) => overlay::relic_picker_scene(size, *hud, view, measure),
         ManualView::Kiosk(view) => kiosk_scene(size, hud, view, KioskFrame::settled(view), measure),
         ManualView::Riven(view) => riven_scene(size, hud, view, measure),
         ManualView::Preview(view) => {
