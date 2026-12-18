@@ -77,11 +77,15 @@ impl LiveItemData {
                         .refresh(&mut index, cancel, self.now_unix().max(now_unix))
                 };
                 if public_ok {
-                    if reused_community {
-                        source = CatalogLoadSource::Network;
-                    }
                     if let Some(read) = &public {
                         fetched_unix = fetched_unix.max(read.fetched_unix);
+                    }
+                    if public.as_ref().is_some_and(|read| read.supplements_checked) {
+                        if reused_community {
+                            source = CatalogLoadSource::Network;
+                        }
+                    } else {
+                        source = CatalogLoadSource::StaleCache;
                     }
                 } else if self.recipes_enabled && !self.offline {
                     source = CatalogLoadSource::StaleCache;

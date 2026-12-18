@@ -27,7 +27,10 @@ fn older(stamp: Option<u64>, now: u64, max: u64) -> bool {
 
 pub(super) fn is_stale(state: &CollectionState, kind: ItemKind, now: u64) -> bool {
     match kind {
-        ItemKind::Catalog => catalog_is_stale(state.items.catalog_stamp, now),
+        ItemKind::Catalog => {
+            state.items.failures.get(&kind).copied().unwrap_or(0) > 0
+                || catalog_is_stale(state.items.catalog_stamp, now)
+        }
         ItemKind::Relics => state.items.relics.as_ref().is_none_or(|read| {
             read.requires_refresh || relic_catalog_is_stale(Some(read.fetched_unix), now)
         }),
@@ -84,6 +87,21 @@ impl ItemDataState {
 #[cfg(test)]
 mod refresh_policy_tests {
     use super::*;
+
+    #[test]
+    fn partial_catalog_remains_stale_until_retry_succeeds() {
+        let mut state = CollectionState::default();
+        let kind = ItemKind::Catalog;
+        state.items.catalog_stamp = Some(100);
+        assert!(!is_stale(&state, kind, 100));
+        state.items.attempts.insert(kind, 100);
+        state.items.record_result(kind, true);
+        assert!(is_stale(&state, kind, 100));
+        assert!(!state.items.retry_due(kind, 100 + ITEM_DATA_RETRY_SECS - 1));
+        assert!(state.items.retry_due(kind, 100 + ITEM_DATA_RETRY_SECS));
+        state.items.record_result(kind, false);
+        assert!(!is_stale(&state, kind, 100 + ITEM_DATA_RETRY_SECS));
+    }
 
     #[test]
     fn catalog_and_recipes_age_at_twelve_hours() {

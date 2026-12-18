@@ -363,6 +363,25 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
             format!("{}/index", server.url()),
             format!("{}/m/", server.url()),
         );
+    let mut partial_community =
+        live(dir.path(), vec![Ok(CATALOG.to_vec())], &calls).with_clock(|| 1_700_000);
+    partial_community.recipes_enabled = true;
+    partial_community.public_catalog =
+        crate::public_catalog::PublicCatalogSource::new(dir.path().join("catalog")).with_urls(
+            format!("{}/index", server.url()),
+            format!("{}/m/", server.url()),
+        );
+    let partial_read = partial_community
+        .fetch_catalog(1_700_000, &CancelToken::new())
+        .unwrap();
+    assert_eq!(partial_read.source, CatalogLoadSource::StaleCache);
+    assert!(
+        partial_read
+            .index
+            .unwrap()
+            .resolve("/Lotus/Powersuits/Next")
+            .is_some()
+    );
     let read = partial
         .fetch_catalog(1_700_000, &CancelToken::new())
         .unwrap();
