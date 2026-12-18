@@ -41,7 +41,29 @@ pub(super) fn observe_reward(
         return;
     }
     let uptime = leading_uptime_ms(line.as_bytes());
+    if source == LogSource::Dbwin
+        && (line.len() > 4096
+            || uptime.is_some_and(|at| {
+                at > now
+                    .unix_secs
+                    .saturating_sub(session.process.started)
+                    .saturating_add(30)
+                    .saturating_mul(1000)
+            }))
+    {
+        return;
+    }
+    let mut recovered_untimed = false;
     if session.dbwin_pairing {
+        // Old EE.log screen events must not mutate the parser or claim an echo. The
+        // live DBWIN copy can arrive immediately after the delayed file batch.
+        let preload = content.contains("/Lotus/Types/Game/Projections/");
+        let close = content.contains("ProjectionRewardChoice.lua: Relic reward screen shut down");
+        if source == LogSource::EeLog
+            && (pre_restart || (stale_ms > REWARD_STALE_LIMIT_MS && !preload && !close))
+        {
+            return;
+        }
         if uptime
             .zip(session.reward_open_uptime)
             .is_some_and(|(at, opened)| at < opened)
@@ -49,24 +71,27 @@ pub(super) fn observe_reward(
         {
             return;
         }
+        recovered_untimed = recover_untimed(session, source, uptime, content, now, out);
         if content.contains("OpenVoidProjectionRewardScreen")
             && let Some(at) = uptime
         {
             // The game can omit a close marker. Fifteen seconds approximates the vote
             // window, so treat a much later open as a new visit even without that close.
-            if session.reward.reward_window_open()
+            let open = session.reward.reward_window_open();
+            let later_visit = open
                 && session
                     .reward_open_uptime
-                    .is_some_and(|prior| at.saturating_sub(prior) >= 15_000)
-            {
+                    .is_some_and(|prior| at.saturating_sub(prior) >= 15_000);
+            if later_visit {
                 session.reward = RewardLogMachine::default();
                 out.push(Observation::RewardScreen {
                     event: RewardEvent::Closed,
                     at: session.stamp(0),
                 });
             }
-            session.reward_open_uptime =
-                Some(session.reward_open_uptime.map_or(at, |last| last.max(at)));
+            if !open || later_visit {
+                session.reward_open_uptime = Some(at);
+            }
         }
     }
     if source == LogSource::ProtonDebugStr && !session.proton_observed {
@@ -79,6 +104,9 @@ pub(super) fn observe_reward(
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     content.hash(&mut hasher);
     let hash = hasher.finish();
+    if recovered_untimed {
+        session.echoes.retain(|(_, _, key, _)| *key != hash);
+    }
     if let Some(index) = session.echoes.iter().position(|(_, other, key, prior)| {
         *other != source
             && *key == hash
@@ -117,10 +145,53 @@ pub(super) fn observe_reward(
         at.uptime_ms = leading_uptime_ms(line.as_bytes());
     }
     for event in session.reward.observe_line(line) {
+        match &event {
+            RewardEvent::Opened => {
+                session.dbwin_reward_open = source == LogSource::Dbwin;
+                session.reward_open_mono = Some(now.mono_ms);
+                if session.dbwin_pairing {
+                    session.reward_open_uptime = uptime;
+                }
+            }
+            RewardEvent::Closed => {
+                session.dbwin_reward_open = false;
+                session.reward_open_mono = None;
+            }
+            _ => {}
+        }
         if let Some(event) = reward_event(event, stale_ms, pre_restart) {
             out.push(Observation::RewardScreen { event, at });
         }
     }
+}
+
+// Only a live untimed opener can recover a missed close after 30 seconds; this
+// heuristic must never treat an old EE.log echo as a new visit.
+fn recover_untimed(
+    session: &mut Session,
+    source: LogSource,
+    uptime: Option<u64>,
+    content: &str,
+    now: Time,
+    out: &mut Vec<Observation>,
+) -> bool {
+    if source != LogSource::Dbwin
+        || uptime.is_some()
+        || session.reward_open_uptime.is_some()
+        || !content.contains("OpenVoidProjectionRewardScreen")
+        || !session.reward.reward_window_open()
+        || !session
+            .reward_open_mono
+            .is_some_and(|at| now.mono_ms.saturating_sub(at) > 30_000)
+    {
+        return false;
+    }
+    session.reward = RewardLogMachine::default();
+    out.push(Observation::RewardScreen {
+        event: RewardEvent::Closed,
+        at: session.stamp(0),
+    });
+    true
 }
 
 /// The reward events that mean "the screen is up right now" are dropped when the line is too old
@@ -286,6 +357,123 @@ mod dbwin_tests {
     }
 
     #[test]
+    fn dbwin_untimed_visit_recovers_without_reopening_a_delayed_file_echo() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        let live = "VoidProjections: OpenVoidProjectionRewardScreenRMI";
+        let file = "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI";
+        observe_reward(
+            &mut session,
+            live,
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            file,
+            LogSource::EeLog,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert_eq!(session.reward_open_uptime, None);
+        let later = Time {
+            mono_ms: 41_001,
+            unix_secs: 1_031,
+        };
+        observe_reward(
+            &mut session,
+            live,
+            LogSource::Dbwin,
+            0,
+            false,
+            later,
+            &mut out,
+        );
+        let count = out.len();
+        observe_reward(
+            &mut session,
+            file,
+            LogSource::EeLog,
+            31_001,
+            false,
+            later,
+            &mut out,
+        );
+        assert_eq!(out.len(), count);
+        assert_eq!(
+            out.iter()
+                .filter(|o| matches!(
+                    o,
+                    Observation::RewardScreen {
+                        event: RewardEvent::Opened,
+                        ..
+                    }
+                ))
+                .count(),
+            2
+        );
+        assert_eq!(
+            out.iter()
+                .filter(|o| matches!(
+                    o,
+                    Observation::RewardScreen {
+                        event: RewardEvent::Closed,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
+        assert!(session.reward.reward_window_open());
+        assert!(session.dbwin_reward_open);
+    }
+
+    #[test]
+    fn dbwin_file_recovery_resets_live_open_marker() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(session.dbwin_reward_open);
+        observe_reward(
+            &mut session,
+            "120.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::EeLog,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(session.reward.reward_window_open());
+        assert!(!session.dbwin_reward_open);
+        assert_eq!(session.reward_open_uptime, Some(120_000));
+    }
+
+    #[test]
     fn dbwin_new_visit_recovers_when_close_was_missed() {
         let config = Config::new("/nonexistent", crate::discovery::Env::new());
         let now = Time {
@@ -334,6 +522,188 @@ mod dbwin_tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn dbwin_stale_file_opener_does_not_claim_live_untimed_event() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        for (stale_ms, pre_restart) in [(21_000, false), (0, true)] {
+            let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+            session.dbwin_pairing = true;
+            let mut out = Vec::new();
+            observe_reward(
+                &mut session,
+                "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+                LogSource::EeLog,
+                stale_ms,
+                pre_restart,
+                now,
+                &mut out,
+            );
+            assert!(out.is_empty());
+            assert!(!session.reward.reward_window_open());
+            observe_reward(
+                &mut session,
+                "VoidProjections: OpenVoidProjectionRewardScreenRMI",
+                LogSource::Dbwin,
+                0,
+                false,
+                now,
+                &mut out,
+            );
+            assert!(out.iter().any(|o| matches!(o, Observation::RewardScreen { event: RewardEvent::Opened, at } if at.source == LogSource::Dbwin)));
+        }
+    }
+
+    #[test]
+    fn dbwin_repeated_opener_does_not_move_current_visit_boundary() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            "102.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            "101.000 ProjectionRewardChoice.lua: Missing icon data!",
+            LogSource::EeLog,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            "101.100 ProjectionRewardChoice.lua: Missing icon data!",
+            LogSource::EeLog,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            "103.000 ProjectionRewardChoice.lua: Got rewards",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        observe_reward(
+            &mut session,
+            "103.100 ProjectionsCountdown.lua: Initialize timer",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(out.iter().any(|o| matches!(
+            o,
+            Observation::RewardScreen {
+                event: RewardEvent::Choices {
+                    expected_choices: 2,
+                    ..
+                },
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn dbwin_rejects_future_uptime_without_poisoning_ee_recovery() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(
+            GameProcess {
+                pid: 7,
+                started: 900,
+            },
+            now,
+            &config,
+        );
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "999999.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(out.is_empty());
+        assert_eq!(session.reward_open_uptime, None);
+        observe_reward(
+            &mut session,
+            "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::EeLog,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(out.iter().any(|o| matches!(o, Observation::RewardScreen { event: RewardEvent::Opened, at } if at.source == LogSource::EeLog)));
+    }
+
+    #[test]
+    fn dbwin_file_rotation_preserves_live_visit_and_close_resets_boundary() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        assert!(session.dbwin_reward_open);
+        let before = out.len();
+        session.close_screens(&mut out, session.dbwin_reward_open);
+        assert_eq!(out.len(), before);
+        assert!(session.reward.reward_window_open());
+        assert_eq!(session.reward_open_uptime, Some(100_000));
+        session.close_screens(&mut out, false);
+        assert!(!session.reward.reward_window_open());
+        assert_eq!(session.reward_open_uptime, None);
+        assert!(!session.dbwin_reward_open);
     }
 
     #[test]

@@ -1,6 +1,26 @@
 use super::*;
 
 impl Engine {
+    #[cfg(windows)]
+    pub(crate) fn set_dbwin_status(&mut self, active: bool, confirmed: bool) {
+        self.dbwin_active = active;
+        self.dbwin_confirmed = confirmed;
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn game_process(&self) -> Option<GameProcess> {
+        self.session.as_ref().map(|session| session.process)
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn reward_debug_line(&mut self, line: &str, now: Time) -> Vec<Observation> {
+        let mut out = Vec::new();
+        if let Some(session) = &mut self.session {
+            observe_reward(session, line, LogSource::Dbwin, 0, false, now, &mut out);
+        }
+        out
+    }
+
     pub(super) fn health(&self, now: Time) -> BackendHealth {
         let Some(session) = &self.session else {
             return BackendHealth::new(

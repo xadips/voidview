@@ -59,6 +59,8 @@ impl RewardLogMachine {
 
     pub fn observe_line(&mut self, line: &str) -> Vec<RewardLogEvent> {
         if let Some(path) = projection_path(line)
+            && path.len() <= 512
+            && self.loaded_relics.len() < 16
             && !self.loaded_relics.iter().any(|loaded| loaded == path)
         {
             self.loaded_relics.push(path.to_owned());
@@ -113,7 +115,7 @@ impl RewardLogMachine {
     fn observe_open_line(&mut self, line: &str) -> Option<Vec<RewardLogEvent>> {
         if let Some((prefix, path)) = line.split_once(GETS_REWARD) {
             let path = path.trim();
-            if path.starts_with("/Lotus/") {
+            if path.starts_with("/Lotus/") && path.len() <= 512 {
                 self.local_reward_path = Some(path.to_owned());
                 self.local_identity = prefix
                     .split_whitespace()
@@ -129,6 +131,8 @@ impl RewardLogMachine {
             .into_iter()
             .find_map(|marker| line.split_once(marker).map(|(_, value)| value.trim()))
             && !identity.is_empty()
+            && identity.len() <= 128
+            && self.responders.len() < 16
             && !self.responders.iter().any(|known| known == identity)
         {
             self.responders.push(identity.to_owned());
@@ -143,7 +147,11 @@ impl RewardLogMachine {
         }
         if let Some((_, identity)) = line.split_once(WAITING_REWARD) {
             let identity = identity.trim();
-            if !identity.is_empty() && !self.squad_ring.iter().any(|known| known == identity) {
+            if !identity.is_empty()
+                && identity.len() <= 128
+                && self.squad_ring.len() < 16
+                && !self.squad_ring.iter().any(|known| known == identity)
+            {
                 self.squad_ring.push(identity.to_owned());
                 self.responses_complete_emitted = false;
                 return Some(vec![RewardLogEvent::ResponderExpected {
@@ -159,7 +167,7 @@ impl RewardLogMachine {
             if !self.responses_complete_emitted {
                 self.responses_complete_emitted = true;
                 for identity in &self.responders {
-                    if !self.squad_ring.contains(identity) {
+                    if self.squad_ring.len() < 16 && !self.squad_ring.contains(identity) {
                         self.squad_ring.push(identity.clone());
                     }
                 }
@@ -214,4 +222,34 @@ fn projection_path(line: &str) -> Option<&str> {
         .find(|character: char| character == ')' || character.is_ascii_whitespace())
         .unwrap_or(remainder.len());
     Some(&remainder[..end])
+}
+
+#[cfg(test)]
+mod bounds_tests {
+    use super::*;
+
+    #[test]
+    fn dbwin_untrusted_reward_hints_are_bounded() {
+        let mut machine = RewardLogMachine::default();
+        for index in 0..100 {
+            machine.observe_line(&format!("/Lotus/Types/Game/Projections/Relic{index}"));
+        }
+        assert_eq!(machine.loaded_relics.len(), 16);
+        machine.observe_line("OpenVoidProjectionRewardScreen");
+        for index in 0..100 {
+            machine.observe_line(&format!("Client got reward info from player{index}"));
+            machine.observe_line(&format!("Still waiting on response from player{index}"));
+        }
+        machine.observe_line("Client has reward info for all players now");
+        assert_eq!(machine.responders.len(), 16);
+        assert!(machine.squad_ring.len() <= 16);
+        machine.observe_line(&format!("player gets reward /Lotus/{}", "x".repeat(513)));
+        assert!(machine.local_reward_path.is_none());
+        let mut oversized = RewardLogMachine::default();
+        oversized.observe_line(&format!(
+            "/Lotus/Types/Game/Projections/{}",
+            "x".repeat(513)
+        ));
+        assert!(oversized.loaded_relics.is_empty());
+    }
 }

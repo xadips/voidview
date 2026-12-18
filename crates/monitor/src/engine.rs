@@ -114,6 +114,8 @@ struct Session {
     read_failed: bool,
     proton_observed: bool,
     reward_open_uptime: Option<u64>,
+    reward_open_mono: Option<u64>,
+    dbwin_reward_open: bool,
     dbwin_pairing: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
@@ -152,6 +154,8 @@ impl Session {
             read_failed: false,
             proton_observed: false,
             reward_open_uptime: None,
+            reward_open_mono: None,
+            dbwin_reward_open: false,
             dbwin_pairing: cfg!(windows),
             kiosk_proton: false,
             history_since: None,
@@ -175,9 +179,9 @@ impl Session {
     }
 
     /// What the log narrates is over: close what it left open, forget the rest.
-    fn close_screens(&mut self, out: &mut Vec<Observation>) {
+    fn close_screens(&mut self, out: &mut Vec<Observation>, preserve_reward: bool) {
         let stamp = self.stamp(0);
-        if self.reward.reward_window_open() {
+        if !preserve_reward && self.reward.reward_window_open() {
             out.push(Observation::RewardScreen {
                 event: RewardEvent::Closed,
                 at: stamp,
@@ -194,12 +198,17 @@ impl Session {
         self.trade_waiting_header = false;
         self.picker.reset(stamp, out);
         withdraw_chat(self, out);
-        self.reward = RewardLogMachine::default();
+        if !preserve_reward {
+            self.reward = RewardLogMachine::default();
+            self.reward_open_uptime = None;
+            self.reward_open_mono = None;
+            self.dbwin_reward_open = false;
+            self.echoes.clear();
+        }
         self.kiosk = KioskLogMachine::default();
         self.kiosk_proton = false;
         self.uptime.reset();
         self.last_uptime_ms = None;
-        self.echoes.clear();
         self.riven_echoes.clear();
         self.whisper_echoes.clear();
         self.wine_wide.clear();
@@ -244,26 +253,6 @@ impl Engine {
             #[cfg(windows)]
             dbwin_confirmed: false,
         }
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn set_dbwin_status(&mut self, active: bool, confirmed: bool) {
-        self.dbwin_active = active;
-        self.dbwin_confirmed = confirmed;
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn game_process(&self) -> Option<GameProcess> {
-        self.session.as_ref().map(|session| session.process)
-    }
-
-    #[cfg(any(windows, test))]
-    pub(crate) fn reward_debug_line(&mut self, line: &str, now: Time) -> Vec<Observation> {
-        let mut out = Vec::new();
-        if let Some(session) = &mut self.session {
-            observe_reward(session, line, LogSource::Dbwin, 0, false, now, &mut out);
-        }
-        out
     }
 
     pub fn set_private_history(&mut self, enabled: bool) {
@@ -345,7 +334,7 @@ impl Engine {
             (None, None) => {}
             (Some(_), None) => {
                 if let Some(mut session) = self.session.take() {
-                    session.close_screens(out);
+                    session.close_screens(out, false);
                 }
                 self.gate.cancel();
             }
@@ -357,7 +346,7 @@ impl Engine {
                     out.push(Observation::GameReplaced);
                 }
                 if let Some(mut session) = self.session.take() {
-                    session.close_screens(out);
+                    session.close_screens(out, false);
                 }
                 let mut session = Session::new(game, now, &self.config);
                 session.history_since = self.history_since;
@@ -488,7 +477,7 @@ fn poll_ee(session: &mut Session, out: &mut Vec<Observation>) -> Vec<u8> {
                     session.read_failed = false;
                 }
                 if replaced {
-                    session.close_screens(out);
+                    session.close_screens(out, session.dbwin_reward_open);
                     session.trade_session_start = trade_head_session_start(session);
                     session.trade_waiting_header = session.trade_session_start.is_none();
                 }
@@ -523,7 +512,7 @@ fn follow(session: &mut Session, candidate: Option<Candidate>, out: &mut Vec<Obs
     }
     if session.tailer.is_some() {
         tracing::info!(source = ?candidate.source, "following another EE.log");
-        session.close_screens(out);
+        session.close_screens(out, session.dbwin_reward_open);
     } else {
         tracing::info!(source = ?candidate.source, "following EE.log");
     }
@@ -662,6 +651,8 @@ fn reset_for_uptime_restart(
     session.wine_wide.clear();
     session.proton_observed = false;
     session.reward_open_uptime = None;
+    session.reward_open_mono = None;
+    session.dbwin_reward_open = false;
     session.kiosk_proton = false;
     let at = session.stamp(0);
     session.picker.reset(at, out);
