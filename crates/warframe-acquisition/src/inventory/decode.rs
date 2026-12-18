@@ -839,20 +839,22 @@ fn accumulated_entry(
     fallback_category: Category,
     catalog: Option<&CatalogIndex>,
 ) -> AccumulatedEntry {
-    let path_category = category_from_path(path);
-    let category =
-        if fallback_category == Category::Blueprint && path_category == Category::PrimePart {
-            Category::PrimePart
-        } else {
-            catalog
-                .and_then(|catalog| catalog.resolve(path))
-                .and_then(|metadata| metadata.category())
-                .unwrap_or(fallback_category)
-        };
     let metadata = catalog.and_then(|catalog| catalog.resolve(path));
+    let category = if fallback_category == Category::Blueprint
+        && category_from_path(path) == Category::PrimePart
+    {
+        Category::PrimePart
+    } else {
+        metadata
+            .and_then(|item| item.category())
+            .unwrap_or(fallback_category)
+    };
     AccumulatedEntry {
         path: path.to_owned(),
-        name: metadata.map(|metadata| metadata.name().to_owned()),
+        name: metadata
+            .map(|metadata| metadata.name())
+            .or_else(|| catalog.and_then(|catalog| catalog.public_item_name(path)))
+            .map(str::to_owned),
         category,
         quantity: 0,
         mastered: false,
@@ -860,7 +862,6 @@ fn accumulated_entry(
         max_rank: metadata.map(|metadata| metadata.max_rank()),
         rank: None,
         fusion_limit: metadata.and_then(|metadata| metadata.fusion_limit()),
-        // Components without a classified item identity still carry exact-path art.
         image_name: catalog
             .and_then(|catalog| catalog.artwork_name(path))
             .map(str::to_owned),

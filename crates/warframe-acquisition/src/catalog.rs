@@ -156,6 +156,7 @@ pub struct CatalogIndex {
     component_art: BTreeMap<String, Option<String>>,
     public_art: BTreeMap<String, String>,
     component_names: BTreeMap<String, Option<String>>,
+    public_item_names: BTreeMap<String, Option<String>>,
     public_component_ducats: BTreeMap<String, u32>,
     component_wiki_owners: BTreeMap<String, Option<String>>,
     item_wiki_urls: BTreeMap<String, Option<String>>,

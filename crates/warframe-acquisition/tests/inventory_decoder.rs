@@ -1515,3 +1515,33 @@ fn modular_companions_and_kdrives_keep_independent_assembled_evidence() {
     assert_eq!(facts.modular_equipment_count(MOA), Some((0, false)));
     assert_eq!(facts.modular_equipment_count(DECK), Some((0, false)));
 }
+
+#[test]
+fn official_resource_names_resolve_held_unknowns_without_promoting_them() {
+    let mut catalog = CatalogIndex::default();
+    let frames = br#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/X","name":"Frame","productCategory":"Suits"}]}"#;
+    let weapons = br#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/X","name":"Weapon","productCategory":"LongGuns"}]}"#;
+    let resources = br#"{"ExportResources":[
+        {"uniqueName":"/Lotus/Types/Future/Something","name":"Future Token"},
+        {"uniqueName":"/Lotus/Types/Future/Ambiguous","name":"First"},
+        {"uniqueName":"/Lotus/Types/Future/Ambiguous","name":"Second"}
+    ]}"#;
+    catalog
+        .merge_public_exports(frames, weapons, resources)
+        .unwrap();
+    assert_eq!(
+        catalog.public_item_name("/Lotus/Types/Future/Something"),
+        Some("Future Token")
+    );
+    assert_eq!(
+        catalog.public_item_name("/Lotus/Types/Future/Ambiguous"),
+        None
+    );
+    assert!(catalog.resolve("/Lotus/Types/Future/Something").is_none());
+    let payload = br#"{"LastInventorySync":1,"MiscItems":[{"ItemType":"/Lotus/Types/Future/Something","ItemCount":2}]}"#;
+    let snapshot = InventoryJsonDecoder::with_catalog(&catalog)
+        .decode(payload)
+        .unwrap();
+    assert_eq!(snapshot.entries()[0].item.name, "Future Token");
+    assert_eq!(snapshot.entries()[0].quantity, 2);
+}

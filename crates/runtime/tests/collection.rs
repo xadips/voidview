@@ -3870,3 +3870,62 @@ fn refreshed_catalogue_redescribes_held_ranked_items_without_inventory_refresh()
     assert_eq!(found.rank, Some(3));
     assert_eq!(found.max_rank, Some(5));
 }
+
+#[test]
+fn refreshed_official_name_and_art_describe_unclassified_held_resource() {
+    const PATH: &str = "/Lotus/Types/Future/ExampleItem";
+    let fake = all_item_data_fake()
+        .with_cached_catalog(catalog(DUCAT_CATALOG), NOW - HOUR)
+        .with_cached_relic_catalog(relic_index(), NOW - HOUR)
+        .with_cached_prices(current_table(DUMP));
+    fake.set_game_read(saved(vec![row(
+        PATH,
+        "Example Item",
+        Category::Resource,
+        3,
+    )]));
+    let mut session = Session::start(fake);
+    session.wait_for_item_data([0, 0, 0]);
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    let mut index = CatalogIndex::from_wfcd_json(DUCAT_CATALOG).unwrap();
+    index.merge_public_exports(
+        br#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/X","name":"X","productCategory":"Suits"}]}"#,
+        br#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/X","name":"X","productCategory":"LongGuns"}]}"#,
+        br#"{"ExportResources":[{"uniqueName":"/Lotus/Types/Future/ExampleItem","name":"Actual Resource","parentName":"/Lotus/Types/Future/NewResourceBase"}]}"#,
+    ).unwrap();
+    index.merge_public_artwork(br#"{"Manifest":[{"uniqueName":"/Lotus/Types/Future/ExampleItem","textureLocation":"/Lotus/Interface/Icons/Future.png!00_abc"}]}"#).unwrap();
+    assert!(index.resolve(PATH).is_none());
+    session.fake.script_catalog(Ok(CatalogRead {
+        index: Some(Arc::new(index)),
+        source: CatalogLoadSource::Network,
+        fetched_unix: NOW + HOUR,
+        coverage: None,
+    }));
+    session
+        .fake
+        .script_relic_catalog(Ok(relic_read(NOW, CatalogLoadSource::Network)));
+    session.fake.script_price_dump(Ok(current_table(DUMP)));
+    assert_eq!(
+        session.run(CollectionIntent::RefreshItemData),
+        Outcome::Done
+    );
+    session.query(CollectionQuery {
+        catalogue: true,
+        search: "Actual Resource".into(),
+        ..Default::default()
+    });
+    assert_eq!(session.collection().matching, 1);
+    let found = &session.collection().rows[0];
+    assert_eq!(found.name, "Actual Resource");
+    assert_eq!(found.quantity, 3);
+    assert_eq!(found.category, Some(Category::Resource));
+    assert!(
+        found
+            .image_name
+            .as_deref()
+            .is_some_and(|s| s.starts_with("deimg-"))
+    );
+}

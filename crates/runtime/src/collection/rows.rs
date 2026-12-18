@@ -131,11 +131,17 @@ pub(crate) fn enrich(
         .map(|row| {
             let mut row = row.clone();
             let path = row.catalog_path().to_owned();
-            if let Some(metadata) = catalog.and_then(|catalog| catalog.resolve(&path)) {
-                row.name = metadata.name().to_owned();
-                row.category = metadata.category().or(row.category);
-                row.max_rank = row.max_rank.or(metadata.fusion_limit());
-                if let Some(image) = metadata.image_name() {
+            if let Some(catalog) = catalog {
+                if let Some(metadata) = catalog.resolve(&path) {
+                    row.name = metadata.name().to_owned();
+                    row.category = metadata.category().or(row.category);
+                    row.max_rank = row.max_rank.or(metadata.fusion_limit());
+                } else if row.category == Some(Category::Resource)
+                    && let Some(name) = catalog.public_item_name(&path)
+                {
+                    row.name = name.to_owned();
+                }
+                if let Some(image) = catalog.artwork_name(&path) {
                     row.image_name = Some(image.to_owned());
                 }
             }

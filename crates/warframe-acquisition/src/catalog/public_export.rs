@@ -33,36 +33,109 @@ struct Item {
     exclude_from_codex: bool,
 }
 
+#[derive(Deserialize)]
+struct Upgrades {
+    #[serde(rename = "ExportUpgrades")]
+    rows: Vec<Upgrade>,
+}
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Upgrade {
+    unique_name: String,
+    name: String,
+    #[serde(default)]
+    codex_secret: bool,
+    #[serde(default)]
+    exclude_from_codex: bool,
+    #[serde(default, rename = "type")]
+    item_type: String,
+    #[serde(default)]
+    fusion_limit: Option<u32>,
+    #[serde(default)]
+    compat_name: Option<String>,
+    #[serde(default)]
+    polarity: String,
+    #[serde(default)]
+    base_drain: Option<i32>,
+    #[serde(default)]
+    level_stats: Vec<serde_json::Value>,
+}
+fn structured_card(row: &Upgrade) -> bool {
+    matches!(
+        row.item_type.as_str(),
+        "WARFRAME"
+            | "PRIMARY"
+            | "SECONDARY"
+            | "MELEE"
+            | "PARAZON"
+            | "ARCH-GUN"
+            | "ARCH-MELEE"
+            | "ARCHWING"
+            | "AURA"
+            | "STANCE"
+            | "SENTINEL"
+            | "KAVAT"
+            | "KUBROW"
+            | "HELMINTH CHARGER"
+    ) && !row.polarity.is_empty()
+        && row.base_drain.is_some()
+        && row.fusion_limit.is_some()
+        && !row.level_stats.is_empty()
+}
+
+fn public_item_classification(
+    source: &str,
+    item: &Item,
+) -> Option<(Category, &'static str, &'static str)> {
+    Some(match (source, item.product_category.as_str()) {
+        ("frames", "Suits") => (Category::Frame, "Warframe", "Warframes"),
+        ("frames", "SpaceSuits") => (Category::Frame, "Archwing", "Warframes"),
+        ("frames", "MechSuits") => (Category::Frame, "Necramech", "Warframes"),
+        ("weapons", "LongGuns") => (Category::Weapon, "", "Primary"),
+        ("weapons", "Pistols") => (Category::Weapon, "", "Secondary"),
+        ("weapons", "Melee") => (Category::Weapon, "", "Melee"),
+        ("weapons", "SpaceGuns") => (Category::Weapon, "Arch-Gun", "Arch-Gun"),
+        ("weapons", "SpaceMelee") => (Category::Weapon, "Arch-Melee", "Arch-Melee"),
+        ("weapons", "SentinelWeapons") => (Category::Weapon, "Companion Weapon", "Primary"),
+        ("resources", _) => (Category::Resource, "Resource", "Resources"),
+        _ => return None,
+    })
+}
+
+fn standalone_resource(source: &str, item: &Item) -> bool {
+    source == "resources"
+        && !item.unique_name.starts_with("/Lotus/Types/Recipes/")
+        && (item.parent_name == "/Lotus/Types/Items/MiscItems/ResourceItem"
+            || (item.unique_name.contains("/Resources/")
+                && (item.parent_name.ends_with("DogTagBase")
+                    || item.parent_name == "/Lotus/Types/Items/MiscItems/MiscItemBase")))
+        && !item.codex_secret
+        && !item.exclude_from_codex
+}
+
+fn official_resource_names(
+    resources: &[Item],
+) -> std::collections::BTreeMap<String, Option<String>> {
+    let mut public_names = std::collections::BTreeMap::new();
+    for item in resources {
+        if valid_unique_name(&item.unique_name)
+            && !item.name.trim().is_empty()
+            && let Ok(name) = validated_name(&item.name)
+        {
+            super::merge_unique(&mut public_names, &item.unique_name, Some(name));
+        }
+    }
+    public_names
+}
+
 impl CatalogIndex {
+    /// Official exact-ID name for resources absent from the community catalogue.
+    pub fn public_item_name(&self, path: &str) -> Option<&str> {
+        self.public_item_names.get(path).and_then(Option::as_deref)
+    }
+
     /// Add visible equippable mods from the official upgrades export.
     pub fn merge_public_upgrades(&mut self, bytes: &[u8]) -> Result<(), CatalogError> {
-        #[derive(Deserialize)]
-        struct Upgrades {
-            #[serde(rename = "ExportUpgrades")]
-            rows: Vec<Upgrade>,
-        }
-        #[derive(Deserialize, PartialEq)]
-        #[serde(rename_all = "camelCase")]
-        struct Upgrade {
-            unique_name: String,
-            name: String,
-            #[serde(default)]
-            codex_secret: bool,
-            #[serde(default)]
-            exclude_from_codex: bool,
-            #[serde(default, rename = "type")]
-            item_type: String,
-            #[serde(default)]
-            fusion_limit: Option<u32>,
-            #[serde(default)]
-            compat_name: Option<String>,
-            #[serde(default)]
-            polarity: String,
-            #[serde(default)]
-            base_drain: Option<i32>,
-            #[serde(default)]
-            level_stats: Vec<serde_json::Value>,
-        }
         let export: Upgrades =
             serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
         if export.rows.is_empty() {
@@ -83,27 +156,7 @@ impl CatalogIndex {
                 row.item_type.as_str(),
                 "STANCE" | "SENTINEL" | "KAVAT" | "KUBROW" | "HELMINTH CHARGER"
             );
-            let structured_card = matches!(
-                row.item_type.as_str(),
-                "WARFRAME"
-                    | "PRIMARY"
-                    | "SECONDARY"
-                    | "MELEE"
-                    | "PARAZON"
-                    | "ARCH-GUN"
-                    | "ARCH-MELEE"
-                    | "ARCHWING"
-                    | "AURA"
-                    | "STANCE"
-                    | "SENTINEL"
-                    | "KAVAT"
-                    | "KUBROW"
-                    | "HELMINTH CHARGER"
-            ) && !row.polarity.is_empty()
-                && row.base_drain.is_some()
-                && row.fusion_limit.is_some()
-                && !row.level_stats.is_empty();
-            if !is_mod && !is_augment && !is_external && !structured_card {
+            if !is_mod && !is_augment && !is_external && !structured_card(&row) {
                 continue;
             }
             if row.name.trim().is_empty() {
@@ -139,6 +192,7 @@ impl CatalogIndex {
                 }
                 continue;
             }
+            let is_structured_card = structured_card(&row);
             let item = super::WfcdItem {
                 unique_name: path.clone(),
                 name: row.name,
@@ -161,10 +215,7 @@ impl CatalogIndex {
             };
             if !path.starts_with("/Lotus/Upgrades/Mods/")
                 && !super::checklist::checklist_upgrade_mod(&item)
-                && !(row.base_drain.is_some()
-                    && !row.polarity.is_empty()
-                    && row.fusion_limit.is_some()
-                    && !row.level_stats.is_empty())
+                && !is_structured_card
             {
                 continue;
             }
@@ -341,6 +392,7 @@ impl CatalogIndex {
             return Err(CatalogError::InvalidMetadata);
         }
         let mut additions = Vec::new();
+        let public_names = official_resource_names(&resources);
         let mut names = Vec::new();
         let mut renamed = Vec::new();
         for (items, source) in [
@@ -356,30 +408,11 @@ impl CatalogIndex {
                 {
                     continue;
                 }
-                let (category, item_type, group) = match (source, item.product_category.as_str()) {
-                    ("frames", "Suits") => (Category::Frame, "Warframe", "Warframes"),
-                    ("frames", "SpaceSuits") => (Category::Frame, "Archwing", "Warframes"),
-                    ("frames", "MechSuits") => (Category::Frame, "Necramech", "Warframes"),
-                    ("weapons", "LongGuns") => (Category::Weapon, "", "Primary"),
-                    ("weapons", "Pistols") => (Category::Weapon, "", "Secondary"),
-                    ("weapons", "Melee") => (Category::Weapon, "", "Melee"),
-                    ("weapons", "SpaceGuns") => (Category::Weapon, "Arch-Gun", "Arch-Gun"),
-                    ("weapons", "SpaceMelee") => (Category::Weapon, "Arch-Melee", "Arch-Melee"),
-                    ("weapons", "SentinelWeapons") => {
-                        (Category::Weapon, "Companion Weapon", "Primary")
-                    }
-                    ("resources", _) => (Category::Resource, "Resource", "Resources"),
-                    _ => continue,
+                let Some((category, item_type, group)) = public_item_classification(source, &item)
+                else {
+                    continue;
                 };
-                let standalone = source == "resources"
-                    && !item.unique_name.starts_with("/Lotus/Types/Recipes/")
-                    && (item.parent_name == "/Lotus/Types/Items/MiscItems/ResourceItem"
-                        || (item.unique_name.contains("/Resources/")
-                            && (item.parent_name.ends_with("DogTagBase")
-                                || item.parent_name
-                                    == "/Lotus/Types/Items/MiscItems/MiscItemBase")))
-                    && !item.codex_secret
-                    && !item.exclude_from_codex;
+                let standalone = standalone_resource(source, &item);
                 if self.items.contains_key(&item.unique_name) {
                     if source != "resources" || standalone {
                         renamed.push((
@@ -422,6 +455,7 @@ impl CatalogIndex {
                 additions.push((item, category));
             }
         }
+        self.public_item_names = public_names;
         for (path, name, category) in renamed {
             if let Some(existing) = self.items.get_mut(&path) {
                 existing.name = name;
