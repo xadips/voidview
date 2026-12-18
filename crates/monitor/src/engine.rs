@@ -116,6 +116,7 @@ struct Session {
     reward_open_uptime: Option<u64>,
     reward_open_mono: Option<u64>,
     dbwin_reward_open: bool,
+    dbwin_active: bool,
     dbwin_pairing: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
@@ -156,6 +157,7 @@ impl Session {
             reward_open_uptime: None,
             reward_open_mono: None,
             dbwin_reward_open: false,
+            dbwin_active: false,
             dbwin_pairing: cfg!(windows),
             kiosk_proton: false,
             history_since: None,

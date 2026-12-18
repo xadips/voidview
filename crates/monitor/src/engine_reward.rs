@@ -71,7 +71,7 @@ pub(super) fn observe_reward(
         {
             return;
         }
-        recovered_untimed = recover_untimed(session, source, uptime, content, now, out);
+        recovered_untimed = recover_untimed(session, source, uptime, content, stale_ms, now, out);
         if content.contains("OpenVoidProjectionRewardScreen")
             && let Some(at) = uptime
         {
@@ -116,6 +116,7 @@ pub(super) fn observe_reward(
                 || uptime.zip(*prior).is_none_or(|(a, b)| a == b))
     }) {
         session.echoes.remove(index);
+        remember_paired_open(session, source, uptime, content);
         return;
     }
     // Card/roster lines have no effect until the parser has an open screen. Do not
@@ -165,24 +166,44 @@ pub(super) fn observe_reward(
     }
 }
 
-// Only a live untimed opener can recover a missed close after 30 seconds; this
-// heuristic must never treat an old EE.log echo as a new visit.
+fn remember_paired_open(
+    session: &mut Session,
+    source: LogSource,
+    uptime: Option<u64>,
+    content: &str,
+) {
+    if session.dbwin_pairing
+        && source == LogSource::EeLog
+        && session.dbwin_reward_open
+        && session.reward_open_uptime.is_none()
+        && content.contains("OpenVoidProjectionRewardScreen")
+    {
+        session.reward_open_uptime = uptime;
+    }
+}
+
+// Use elapsed time when one of the openers has no timestamp. A file opener is
+// eligible only after disconnection, accounting for its estimated staleness.
 fn recover_untimed(
     session: &mut Session,
     source: LogSource,
     uptime: Option<u64>,
     content: &str,
+    stale_ms: u64,
     now: Time,
     out: &mut Vec<Observation>,
 ) -> bool {
-    if source != LogSource::Dbwin
-        || uptime.is_some()
-        || session.reward_open_uptime.is_some()
+    let live_untimed = source == LogSource::Dbwin && uptime.is_none();
+    let file_fallback = source == LogSource::EeLog
+        && uptime.is_some()
+        && !session.dbwin_active
+        && session.reward_open_uptime.is_none();
+    if !(live_untimed || file_fallback)
         || !content.contains("OpenVoidProjectionRewardScreen")
         || !session.reward.reward_window_open()
         || !session
             .reward_open_mono
-            .is_some_and(|at| now.mono_ms.saturating_sub(at) > 30_000)
+            .is_some_and(|at| now.mono_ms.saturating_sub(stale_ms).saturating_sub(at) > 30_000)
     {
         return false;
     }
@@ -386,7 +407,7 @@ mod dbwin_tests {
             now,
             &mut out,
         );
-        assert_eq!(session.reward_open_uptime, None);
+        assert_eq!(session.reward_open_uptime, Some(100_000));
         let later = Time {
             mono_ms: 41_001,
             unix_secs: 1_031,
@@ -436,6 +457,104 @@ mod dbwin_tests {
             1
         );
         assert!(session.reward.reward_window_open());
+        assert!(session.dbwin_reward_open);
+    }
+
+    #[test]
+    fn dbwin_disconnected_untimed_visit_recovers_on_fresh_file_opener() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        session.dbwin_active = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        let later = Time {
+            mono_ms: 45_000,
+            unix_secs: 1_035,
+        };
+        let old = "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI";
+        observe_reward(
+            &mut session,
+            old,
+            LogSource::EeLog,
+            35_000,
+            false,
+            later,
+            &mut out,
+        );
+        assert_eq!(out.len(), 1);
+        session.dbwin_active = false;
+        observe_reward(
+            &mut session,
+            old,
+            LogSource::EeLog,
+            35_000,
+            false,
+            later,
+            &mut out,
+        );
+        assert_eq!(out.len(), 1);
+        observe_reward(
+            &mut session,
+            "135.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::EeLog,
+            0,
+            false,
+            later,
+            &mut out,
+        );
+        assert_eq!(out.len(), 3);
+        assert!(session.reward.reward_window_open());
+        assert!(!session.dbwin_reward_open);
+        assert_eq!(session.reward_open_uptime, Some(135_000));
+    }
+
+    #[test]
+    fn dbwin_untimed_opener_recovers_after_timed_visit() {
+        let config = Config::new("/nonexistent", crate::discovery::Env::new());
+        let now = Time {
+            mono_ms: 10_000,
+            unix_secs: 1_000,
+        };
+        let mut session = Session::new(GameProcess { pid: 7, started: 1 }, now, &config);
+        session.dbwin_pairing = true;
+        let mut out = Vec::new();
+        observe_reward(
+            &mut session,
+            "100.000 VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            now,
+            &mut out,
+        );
+        let later = Time {
+            mono_ms: 41_001,
+            unix_secs: 1_031,
+        };
+        observe_reward(
+            &mut session,
+            "VoidProjections: OpenVoidProjectionRewardScreenRMI",
+            LogSource::Dbwin,
+            0,
+            false,
+            later,
+            &mut out,
+        );
+        assert_eq!(out.len(), 3);
+        assert_eq!(session.reward_open_uptime, None);
         assert!(session.dbwin_reward_open);
     }
 

@@ -5,6 +5,9 @@ impl Engine {
     pub(crate) fn set_dbwin_status(&mut self, active: bool, confirmed: bool) {
         self.dbwin_active = active;
         self.dbwin_confirmed = confirmed;
+        if let Some(session) = &mut self.session {
+            session.dbwin_active = active;
+        }
     }
 
     #[cfg(windows)]
