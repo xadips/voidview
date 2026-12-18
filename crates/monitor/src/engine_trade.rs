@@ -66,6 +66,17 @@ impl TradeLog {
         stale_ms: u64,
         unix: u64,
     ) -> Option<CompletedTrade> {
+        // A delayed network message and its continuation do not change a parsed offer.
+        if let Some(pending) = &self.pending
+            && pending.parsed.is_some()
+            && ((uptime.is_none() && !line.contains("Dialog.lua:"))
+                || (uptime.is_some_and(|at| stale_ms > 10_000 || at < pending.uptime)
+                    && line
+                        .split_once(char::is_whitespace)
+                        .is_some_and(|(_, rest)| rest.trim_start().starts_with("Net ["))))
+        {
+            return None;
+        }
         if stale_ms > 10_000 {
             self.pending = None;
             return None;
@@ -220,6 +231,34 @@ mod tests {
         }
         log.observe(&format!("2.000 {SUCCESS}"), Some(2000), 0, 101)
             .unwrap()
+    }
+    #[test]
+    fn completed_offer_still_rejects_cancel_and_expired_success() {
+        for expired in [false, true] {
+            let mut log = TradeLog::default();
+            log.observe(&format!("1.000 {START}"), Some(1000), 0, 100);
+            for line in [
+                "PLATINUM x 1",
+                "and will receive from Example the following:",
+                "Part",
+                END,
+            ] {
+                log.observe(line, None, 0, 100);
+            }
+            if !expired {
+                log.observe(
+                    "2.000 Script [Info]: Dialog.lua: cancelled",
+                    Some(2000),
+                    0,
+                    100,
+                );
+            }
+            let at = if expired { 121_001 } else { 3000 };
+            assert!(
+                log.observe(&format!("2.000 {SUCCESS}"), Some(at), 0, 100)
+                    .is_none()
+            );
+        }
     }
     #[test]
     fn parses_buy_sale_and_exchange() {

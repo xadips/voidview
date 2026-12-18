@@ -80,6 +80,48 @@ fn titled_dialog_records_selected_trade_and_preserves_items() {
 }
 
 #[test]
+fn delayed_merged_network_message_does_not_drop_trade() {
+    let (mut world, path) = setup(true);
+    let offer = concat!(
+        "100.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=",
+        "Are you sure you want to accept this trade? You are offering:\n",
+        "PLATINUM x 30\nand will receive from Example the following:\n",
+        "Invented Arcane \u{e0aa}\u{e0aa}\u{e0aa}\u{e0a8}\u{e0a8}\n",
+        "Invented Arcane \u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}\n",
+        "Invented Arcane \u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}\n",
+        ", leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)\n",
+    );
+    for line in [
+        offer,
+        "88.000 Net [Info]: 100.500 Net [Info]: delayed\nunrelated continuation\n",
+        SELECT,
+        RESULT,
+        TITLED_SUCCESS,
+    ] {
+        world.append(&path, line.as_bytes());
+    }
+    let events = world.after(1);
+    let trade = events
+        .iter()
+        .find_map(|e| match e {
+            Observation::TradeCompleted(t) => Some(t),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(trade.received.len(), 3);
+    assert!(
+        trade.received[0]
+            .0
+            .ends_with("\u{e0aa}\u{e0aa}\u{e0aa}\u{e0a8}\u{e0a8}")
+    );
+    assert!(
+        trade.received[1]
+            .0
+            .ends_with("\u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}\u{e0a8}")
+    );
+}
+
+#[test]
 fn titled_dialog_rejects_cancel_and_unselected_result() {
     for intermediate in [
         "100.500 Script [Info]: Dialog.lua: SendResult_MENU_CANCEL()\n",
