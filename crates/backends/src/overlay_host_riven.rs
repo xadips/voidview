@@ -800,7 +800,10 @@ fn update_manual_status(
     use crate::riven_overlay::ManualEvidence;
     if evidence == ManualEvidence::PreviewPending {
         state.riven = None;
-        if matches!(state.manual, Some(ManualView::Riven(_))) {
+        if matches!(
+            state.manual,
+            Some(ManualView::Riven(_) | ManualView::Picker(_))
+        ) {
             state.manual = None;
         }
         return;
@@ -1261,6 +1264,25 @@ mod tests {
             crate::riven_overlay::ManualEvidence::PreviewPending,
         );
         assert!(matches!(state.manual, Some(ManualView::Preview(_))));
+    }
+
+    #[test]
+    fn pending_preview_withdraws_previous_relic_picker() {
+        let mut state = State {
+            manual: Some(ManualView::Picker(overlay::RelicPickerView {
+                era: "Omnia".into(),
+                rows: vec![],
+                note: None,
+            })),
+            ..Default::default()
+        };
+        update_manual_status(
+            &mut state,
+            &Slices::default(),
+            OverlayScanStatus::Scanning,
+            crate::riven_overlay::ManualEvidence::PreviewPending,
+        );
+        assert!(state.manual.is_none());
     }
 
     #[test]
