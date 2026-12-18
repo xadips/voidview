@@ -50,6 +50,10 @@ Voidview is in development. It has read-only game access and no telemetry. Open 
 
 In Full mode, use **Data freshness → Refresh inventory** to see your holdings. For overlays, enable the relevant features in Settings. Use **Scan Screen** when you want to scan the current game screen.
 
+On Windows, **Overlay** and **Full** access let Voidview listen for Warframe's real-time relic reward messages through DBWIN while the game is running. Voidview keeps reading `EE.log` in case a message is missed or another app already uses DBWIN. Check **Reader details → Log Monitor** on the Rewards page to see the current source status.
+
+If rewards do not appear automatically, enable **Relic Overlays** in Settings. While the two, three or four reward cards are visible, click **Scan Screen** and return to Warframe before the vote ends. The manual scan reads the cards directly from the game window.
+
 Open **Market → Buy** to search the public catalogue without signing in. Select an item to compare listings or open **Statistics** for prices and trade volume over 48 hours or 90 days. Copy a seller's whisper and paste it into Warframe chat to contact them. Link your account in **Market → My orders** to manage your own listings.
 
 In Full mode, Voidview records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. Trade partners stay hidden until you choose to show them. Export trades as CSV or all history as JSON to a new local file; hidden partners are omitted. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.

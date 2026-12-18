@@ -19,6 +19,7 @@ tracing = "0.1"
 
 # Windows has no procfs; image names come from the process table.
 [target.'cfg(windows)'.dependencies]
+dbwin = { path = "../dbwin" }
 sysinfo = { version = "0.39", default-features = false, features = ["system"] }
 
 [dev-dependencies]

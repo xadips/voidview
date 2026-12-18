@@ -1,6 +1,8 @@
 //! Convert process and EE.log updates into runtime observations, one tick at a time.
+#[path = "engine_health.rs"]
+mod engine_health;
 #[path = "engine_reward.rs"]
-mod engine_reward;
+pub(crate) mod engine_reward;
 use engine_reward::{canonical, observe_reward, relevant_reward};
 #[path = "engine_riven.rs"]
 mod riven;
@@ -99,7 +101,7 @@ struct Session {
     attached_unix: u64,
     tailer: Option<Tailer>,
     proton: Tailer,
-    echoes: VecDeque<(u64, LogSource, u64)>,
+    echoes: VecDeque<(u64, LogSource, u64, Option<u64>)>,
     riven_echoes: VecDeque<(u64, LogSource, RivenKind, Option<u64>)>,
     riven_chat: crate::riven_chat::Machine,
     whisper_echoes: VecDeque<(u64, u64)>,
@@ -111,6 +113,8 @@ struct Session {
     resolve_soon: bool,
     read_failed: bool,
     proton_observed: bool,
+    reward_open_uptime: Option<u64>,
+    dbwin_pairing: bool,
     /// The realtime Proton stream has delivered kiosk lines: EE.log's late copies are ignored.
     kiosk_proton: bool,
     history_since: Option<u64>,
@@ -147,6 +151,8 @@ impl Session {
             resolve_soon: false,
             read_failed: false,
             proton_observed: false,
+            reward_open_uptime: None,
+            dbwin_pairing: cfg!(windows),
             kiosk_proton: false,
             history_since: None,
             trade_session_start: None,
@@ -213,6 +219,10 @@ pub struct Engine {
     reported: Option<(HealthState, String)>,
     private_history: bool,
     history_since: Option<u64>,
+    #[cfg(windows)]
+    dbwin_active: bool,
+    #[cfg(windows)]
+    dbwin_confirmed: bool,
 }
 
 impl Engine {
@@ -229,7 +239,31 @@ impl Engine {
             reported: None,
             private_history: false,
             history_since: None,
+            #[cfg(windows)]
+            dbwin_active: false,
+            #[cfg(windows)]
+            dbwin_confirmed: false,
         }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn set_dbwin_status(&mut self, active: bool, confirmed: bool) {
+        self.dbwin_active = active;
+        self.dbwin_confirmed = confirmed;
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn game_process(&self) -> Option<GameProcess> {
+        self.session.as_ref().map(|session| session.process)
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn reward_debug_line(&mut self, line: &str, now: Time) -> Vec<Observation> {
+        let mut out = Vec::new();
+        if let Some(session) = &mut self.session {
+            observe_reward(session, line, LogSource::Dbwin, 0, false, now, &mut out);
+        }
+        out
     }
 
     pub fn set_private_history(&mut self, enabled: bool) {
@@ -335,42 +369,7 @@ impl Engine {
             }
         }
     }
-
-    fn health(&self, now: Time) -> BackendHealth {
-        let Some(session) = &self.session else {
-            return BackendHealth::new(
-                HealthState::Idle,
-                if self.launcher {
-                    "Waiting for Warframe (the launcher is open)"
-                } else {
-                    "Waiting for Warframe"
-                },
-            );
-        };
-        let mut health = if session.read_failed {
-            BackendHealth::new(HealthState::Failed, "EE.log could not be read")
-        } else if session.tailer.is_some() {
-            BackendHealth::new(HealthState::Ready, "Reading EE.log")
-                .with_last_success(Some(now.unix_secs))
-        } else if now.mono_ms.saturating_sub(session.attached_mono)
-            < duration_ms(self.config.log_grace)
-        {
-            BackendHealth::new(HealthState::Idle, "Waiting for EE.log")
-        } else {
-            BackendHealth::new(
-                HealthState::Degraded,
-                "EE.log was not found for the running game",
-            )
-        };
-        if session.proton_observed {
-            health
-                .message
-                .push_str("; Proton reward debug strings observed this session");
-        }
-        health
-    }
 }
-
 fn step_session(
     session: &mut Session,
     config: &Config,
@@ -662,6 +661,7 @@ fn reset_for_uptime_restart(
     session.riven_echoes.clear();
     session.wine_wide.clear();
     session.proton_observed = false;
+    session.reward_open_uptime = None;
     session.kiosk_proton = false;
     let at = session.stamp(0);
     session.picker.reset(at, out);

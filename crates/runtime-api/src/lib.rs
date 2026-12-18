@@ -171,6 +171,7 @@ pub enum LogSource {
     #[default]
     EeLog,
     ProtonDebugStr,
+    Dbwin,
 }
 
 /// When a log line was written, as far as the log says.

@@ -57,6 +57,8 @@ pub struct LogMonitor {
     config: Config,
     probe: Arc<dyn ProcessProbe>,
     clock: Arc<dyn Clock>,
+    #[cfg(windows)]
+    use_system_probe: bool,
 }
 
 impl LogMonitor {
@@ -70,6 +72,8 @@ impl LogMonitor {
             config,
             probe: Arc::from(system_probe()),
             clock: Arc::new(SystemClock::new()),
+            #[cfg(windows)]
+            use_system_probe: true,
         }
     }
 
@@ -77,6 +81,10 @@ impl LogMonitor {
     #[must_use]
     pub fn with_probe(mut self, probe: impl ProcessProbe + 'static) -> Self {
         self.probe = Arc::new(probe);
+        #[cfg(windows)]
+        {
+            self.use_system_probe = false;
+        }
         self
     }
 
@@ -95,6 +103,9 @@ impl MonitorBackend for LogMonitor {
     fn run_with_private_history(&self, sink: ObservationSink, cancel: &CancelToken, enabled: bool) {
         let mut engine = Engine::new(self.config.clone(), Arc::clone(&self.probe));
         engine.set_private_history(enabled);
+        #[cfg(windows)]
+        let mut debug =
+            debug_source::Source::new(self.use_system_probe, debug_source::system_factory);
         while !cancel.is_cancelled() {
             for mut observation in engine.tick(self.clock.now()) {
                 match &mut observation {
@@ -110,7 +121,19 @@ impl MonitorBackend for LogMonitor {
                     return;
                 }
             }
+            #[cfg(windows)]
+            for mut observation in debug.poll(&mut engine, self.clock.now()) {
+                if let runtime_api::Observation::RewardScreen { at, .. } = &mut observation {
+                    at.observed_at = Some(Instant::now());
+                }
+                if !sink.send(observation) {
+                    return;
+                }
+            }
             cancel.sleep(self.config.poll_interval);
         }
     }
 }
+
+#[cfg(any(windows, test))]
+mod debug_source;

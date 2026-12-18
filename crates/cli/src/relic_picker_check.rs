@@ -42,6 +42,7 @@ mod host {
         visits: u32,
         ee_log_opens: u32,
         proton_log_opens: u32,
+        dbwin_opens: u32,
         withdrawn: bool,
         stopped: Option<HostExit>,
     }
@@ -54,6 +55,7 @@ mod host {
             let count = match source {
                 LogSource::EeLog => &mut state.ee_log_opens,
                 LogSource::ProtonDebugStr => &mut state.proton_log_opens,
+                LogSource::Dbwin => &mut state.dbwin_opens,
             };
             *count = count.saturating_add(1);
         }
@@ -90,6 +92,7 @@ mod host {
         visits: u32,
         ee_log_opens: u32,
         proton_log_opens: u32,
+        dbwin_opens: u32,
         withdrawal_observed: bool,
         recommendations_match: Option<bool>,
         dismissal_confirmed: Option<bool>,
@@ -189,6 +192,7 @@ mod host {
             visits: progress.visits,
             ee_log_opens: progress.ee_log_opens,
             proton_log_opens: progress.proton_log_opens,
+            dbwin_opens: progress.dbwin_opens,
             withdrawal_observed: progress.withdrawn,
             recommendations_match: match_confirmed,
             dismissal_confirmed: dismissed,
