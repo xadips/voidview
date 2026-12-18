@@ -28,6 +28,8 @@ struct Item {
     #[serde(default)]
     prime_selling_price: Option<u32>,
     #[serde(default)]
+    parent_name: String,
+    #[serde(default)]
     exclude_from_codex: bool,
 }
 
@@ -54,6 +56,12 @@ impl CatalogIndex {
             fusion_limit: Option<u32>,
             #[serde(default)]
             compat_name: Option<String>,
+            #[serde(default)]
+            polarity: String,
+            #[serde(default)]
+            base_drain: Option<i32>,
+            #[serde(default)]
+            level_stats: Vec<serde_json::Value>,
         }
         let export: Upgrades =
             serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
@@ -62,7 +70,10 @@ impl CatalogIndex {
         }
         let mut rows = std::collections::BTreeMap::new();
         for row in export.rows {
-            if row.codex_secret || row.exclude_from_codex || !valid_unique_name(&row.unique_name) {
+            if row.exclude_from_codex
+                || !valid_unique_name(&row.unique_name)
+                || (row.codex_secret && (row.fusion_limit.is_none() || row.item_type.is_empty()))
+            {
                 continue;
             }
             let is_mod = row.unique_name.starts_with("/Lotus/Upgrades/Mods/");
@@ -72,10 +83,34 @@ impl CatalogIndex {
                 row.item_type.as_str(),
                 "STANCE" | "SENTINEL" | "KAVAT" | "KUBROW" | "HELMINTH CHARGER"
             );
-            if !is_mod && !is_augment && !is_external {
+            let structured_card = matches!(
+                row.item_type.as_str(),
+                "WARFRAME"
+                    | "PRIMARY"
+                    | "SECONDARY"
+                    | "MELEE"
+                    | "PARAZON"
+                    | "ARCH-GUN"
+                    | "ARCH-MELEE"
+                    | "ARCHWING"
+                    | "AURA"
+                    | "STANCE"
+                    | "SENTINEL"
+                    | "KAVAT"
+                    | "KUBROW"
+                    | "HELMINTH CHARGER"
+            ) && !row.polarity.is_empty()
+                && row.base_drain.is_some()
+                && row.fusion_limit.is_some()
+                && !row.level_stats.is_empty();
+            if !is_mod && !is_augment && !is_external && !structured_card {
                 continue;
             }
-            validated_name(&row.name)?;
+            if row.name.trim().is_empty() {
+                continue;
+            }
+            let mut row = row;
+            row.name = validated_name(&row.name)?;
             match rows.entry(row.unique_name.clone()) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
                     slot.insert(row);
@@ -86,8 +121,22 @@ impl CatalogIndex {
                 }
             }
         }
+        if rows.is_empty() {
+            return Err(CatalogError::InvalidMetadata);
+        }
         for (path, row) in rows {
-            if self.items.contains_key(&path) {
+            if let Some(existing) = self.items.get_mut(&path) {
+                existing.name = row.name;
+                if existing.category.is_none() {
+                    existing.category = Some(Category::Mod);
+                    self.classified_paths.insert(path.clone());
+                }
+                if existing.fusion_limit.is_none() {
+                    existing.fusion_limit = super::believable_fusion_limit(row.fusion_limit);
+                }
+                if !path.starts_with("/Lotus/Upgrades/Mods/") {
+                    self.checklist_upgrade_mods.insert(path.clone(), true);
+                }
                 continue;
             }
             let item = super::WfcdItem {
@@ -112,13 +161,106 @@ impl CatalogIndex {
             };
             if !path.starts_with("/Lotus/Upgrades/Mods/")
                 && !super::checklist::checklist_upgrade_mod(&item)
+                && !(row.base_drain.is_some()
+                    && !row.polarity.is_empty()
+                    && row.fusion_limit.is_some()
+                    && !row.level_stats.is_empty())
             {
                 continue;
             }
             let metadata = CatalogMetadata::from_wfcd(&item, Some(Category::Mod))?;
             self.insert(&path, metadata, false)?;
-            self.classified_paths.insert(path);
+            self.classified_paths.insert(path.clone());
             self.index_checklist(&[item]);
+            if !path.starts_with("/Lotus/Upgrades/Mods/") {
+                self.checklist_upgrade_mods.insert(path, true);
+            }
+        }
+        Ok(())
+    }
+
+    /// Merge collectible arcanes from the official relic and arcane export.
+    pub fn merge_public_arcanes(&mut self, bytes: &[u8]) -> Result<(), CatalogError> {
+        #[derive(Deserialize)]
+        struct Export {
+            #[serde(rename = "ExportRelicArcane")]
+            rows: Vec<Arcane>,
+        }
+        #[derive(Deserialize, PartialEq)]
+        #[serde(rename_all = "camelCase")]
+        struct Arcane {
+            unique_name: String,
+            name: String,
+            #[serde(default)]
+            exclude_from_codex: bool,
+            #[serde(default)]
+            level_stats: Vec<serde_json::Value>,
+        }
+        let export: Export =
+            serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
+        if export.rows.is_empty() {
+            return Err(CatalogError::InvalidMetadata);
+        }
+        let mut rows = std::collections::BTreeMap::new();
+        for row in export.rows {
+            if row.exclude_from_codex
+                || row.level_stats.is_empty()
+                || !row
+                    .unique_name
+                    .starts_with("/Lotus/Upgrades/CosmeticEnhancers/")
+                || !valid_unique_name(&row.unique_name)
+            {
+                continue;
+            }
+            if row.name.trim().is_empty() {
+                continue;
+            }
+            let mut row = row;
+            row.name = validated_name(&row.name)?;
+            match rows.entry(row.unique_name.clone()) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(row);
+                }
+                std::collections::btree_map::Entry::Occupied(slot) if slot.get() == &row => {}
+                std::collections::btree_map::Entry::Occupied(_) => {
+                    return Err(CatalogError::InvalidMetadata);
+                }
+            }
+        }
+        if rows.is_empty() {
+            return Err(CatalogError::InvalidMetadata);
+        }
+        for (path, row) in rows {
+            if let Some(existing) = self.items.get_mut(&path) {
+                existing.name = row.name;
+                if existing.category.is_none() {
+                    existing.category = Some(Category::Arcane);
+                    self.classified_paths.insert(path.clone());
+                }
+                if existing.fusion_limit.is_none() {
+                    existing.fusion_limit = super::believable_fusion_limit(
+                        u32::try_from(row.level_stats.len() - 1).ok(),
+                    );
+                }
+                continue;
+            }
+            let item = super::WfcdItem {
+                unique_name: path.clone(),
+                name: row.name,
+                item_type: String::new(),
+                category: "Arcanes".into(),
+                masterable: false,
+                components: Vec::new(),
+                image_name: None,
+                wikia_url: None,
+                rewards: None,
+                ducats: None,
+                fusion_limit: u32::try_from(row.level_stats.len() - 1).ok(),
+                compat_name: None,
+            };
+            let metadata = CatalogMetadata::from_wfcd(&item, Some(Category::Arcane))?;
+            self.insert(&path, metadata, false)?;
+            self.classified_paths.insert(path);
         }
         Ok(())
     }
@@ -151,6 +293,9 @@ impl CatalogIndex {
                 continue;
             };
             super::merge_unique(&mut images, &row.unique_name, Some(name));
+        }
+        if !images.values().any(Option::is_some) {
+            return Err(CatalogError::InvalidMetadata);
         }
         for item in self.items.values_mut() {
             if item
@@ -197,6 +342,7 @@ impl CatalogIndex {
         }
         let mut additions = Vec::new();
         let mut names = Vec::new();
+        let mut renamed = Vec::new();
         for (items, source) in [
             (frames, "frames"),
             (weapons, "weapons"),
@@ -225,13 +371,39 @@ impl CatalogIndex {
                     ("resources", _) => (Category::Resource, "Resource", "Resources"),
                     _ => continue,
                 };
+                let standalone = source == "resources"
+                    && !item.unique_name.starts_with("/Lotus/Types/Recipes/")
+                    && (item.parent_name == "/Lotus/Types/Items/MiscItems/ResourceItem"
+                        || (item.unique_name.contains("/Resources/")
+                            && (item.parent_name.ends_with("DogTagBase")
+                                || item.parent_name
+                                    == "/Lotus/Types/Items/MiscItems/MiscItemBase")))
+                    && !item.codex_secret
+                    && !item.exclude_from_codex;
                 if self.items.contains_key(&item.unique_name) {
+                    if source != "resources" || standalone {
+                        renamed.push((
+                            item.unique_name,
+                            validated_name(&item.name)?,
+                            if standalone {
+                                Some(Category::Resource)
+                            } else {
+                                None
+                            },
+                        ));
+                    }
                     continue;
                 }
                 let name = validated_name(&item.name)?;
                 if source == "resources" {
-                    names.push((item.unique_name, name, item.prime_selling_price));
-                    continue;
+                    names.push((
+                        item.unique_name.clone(),
+                        name.clone(),
+                        item.prime_selling_price,
+                    ));
+                    if !standalone {
+                        continue;
+                    }
                 }
                 let item = super::WfcdItem {
                     unique_name: item.unique_name,
@@ -248,6 +420,15 @@ impl CatalogIndex {
                     compat_name: None,
                 };
                 additions.push((item, category));
+            }
+        }
+        for (path, name, category) in renamed {
+            if let Some(existing) = self.items.get_mut(&path) {
+                existing.name = name;
+                if existing.category.is_none() && category.is_some() {
+                    existing.category = category;
+                    self.classified_paths.insert(path);
+                }
             }
         }
         for (path, name, ducats) in names {
@@ -498,7 +679,7 @@ mod tests {
                 .resolve("/Lotus/Upgrades/Mods/Rifle/Existing")
                 .unwrap()
                 .name(),
-            "Original"
+            "Replacement"
         );
         catalog.merge_public_artwork(br#"{"Manifest":[
           {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Focus","textureLocation":"/Lotus/Icons/Focus.jpg!00_abc"},
@@ -516,6 +697,106 @@ mod tests {
             catalog.artwork_name("/Lotus/Upgrades/Mods/Rifle/Existing"),
             Some("original.jpg")
         );
+    }
+
+    #[test]
+    fn imports_future_secret_equippable_items_and_standalone_resources() {
+        let mut index = CatalogIndex::default();
+        index.merge_public_upgrades(br#"{"ExportUpgrades":[
+            {"uniqueName":"/Lotus/Upgrades/Mods/Future/Example","name":"Future Mod","codexSecret":true,"type":"SECONDARY","fusionLimit":10},
+            {"uniqueName":"/Lotus/Upgrades/Mods/Future/Hidden","name":"Hidden","codexSecret":true}
+        ]}"#).unwrap();
+        index.merge_public_arcanes(br#"{"ExportRelicArcane":[
+            {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Future/Example","name":"Future Arcane","codexSecret":true,"levelStats":[{},{}]},
+            {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Future/Listener","name":"Listener","excludeFromCodex":true,"levelStats":[{}]},
+            {"uniqueName":"/Lotus/Types/Game/Projections/Future","name":"Future Relic","levelStats":[{}]}
+        ]}"#).unwrap();
+        index.merge_public_exports(FRAMES, WEAPONS, br#"{"ExportResources":[
+            {"uniqueName":"/Lotus/Types/Gameplay/Future/Resources/Material","name":"Future Material","parentName":"/Lotus/Types/Items/MiscItems/ResourceItem"},
+            {"uniqueName":"/Lotus/Types/Gameplay/Future/Resources/Currency","name":"Future Currency","parentName":"/Lotus/Types/Items/MiscItems/MiscItemBase"},
+            {"uniqueName":"/Lotus/Types/Gameplay/Future/Resources/Medal","name":"Future Medal","parentName":"/Lotus/Types/Gameplay/Future/Resources/FutureDogTagBase"},
+            {"uniqueName":"/Lotus/Types/Items/ShipDecos/Future","name":"Future Decoration","parentName":"/Lotus/Types/Items/ShipDecos/ShipDecoItem"}
+        ]}"#).unwrap();
+        for path in [
+            "/Lotus/Upgrades/Mods/Future/Example",
+            "/Lotus/Upgrades/CosmeticEnhancers/Future/Example",
+            "/Lotus/Types/Gameplay/Future/Resources/Material",
+            "/Lotus/Types/Gameplay/Future/Resources/Currency",
+            "/Lotus/Types/Gameplay/Future/Resources/Medal",
+        ] {
+            assert!(index.classified_items().any(|(id, _)| id == path), "{path}");
+        }
+        assert_eq!(
+            index
+                .resolve("/Lotus/Upgrades/CosmeticEnhancers/Future/Example")
+                .unwrap()
+                .fusion_limit(),
+            Some(1)
+        );
+        assert!(
+            index
+                .resolve("/Lotus/Upgrades/CosmeticEnhancers/Future/Listener")
+                .is_none()
+        );
+        assert!(
+            index
+                .resolve("/Lotus/Types/Items/ShipDecos/Future")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn promotes_unclassified_exact_ids_and_imports_structured_future_cards() {
+        let mut index = CatalogIndex::from_wfcd_json(br#"[
+            {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Future/Example","name":"Old Arcane","category":"Unknown"},
+            {"uniqueName":"/Lotus/Types/Gameplay/Future/Resources/Material","name":"Old Material","category":"Unknown"},
+            {"uniqueName":"/Lotus/Weapons/Future/Card","name":"Old Mod","category":"Unknown"}
+        ]"#).unwrap();
+        index.merge_public_upgrades(br#"{"ExportUpgrades":[{"uniqueName":"/Lotus/Weapons/Future/Card","name":"Future Mod","type":"MELEE","polarity":"AP_ATTACK","baseDrain":6,"fusionLimit":5,"levelStats":[{}]}]}"#).unwrap();
+        index.merge_public_arcanes(br#"{"ExportRelicArcane":[{"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Future/Example","name":"Future Arcane","levelStats":[{},{}]}]}"#).unwrap();
+        index.merge_public_exports(FRAMES, WEAPONS, br#"{"ExportResources":[{"uniqueName":"/Lotus/Types/Gameplay/Future/Resources/Material","name":"Future Material","parentName":"/Lotus/Types/Items/MiscItems/ResourceItem"}]}"#).unwrap();
+        for (path, name, category) in [
+            ("/Lotus/Weapons/Future/Card", "Future Mod", Category::Mod),
+            (
+                "/Lotus/Upgrades/CosmeticEnhancers/Future/Example",
+                "Future Arcane",
+                Category::Arcane,
+            ),
+            (
+                "/Lotus/Types/Gameplay/Future/Resources/Material",
+                "Future Material",
+                Category::Resource,
+            ),
+        ] {
+            let item = index.resolve(path).unwrap();
+            assert_eq!(item.name(), name);
+            assert_eq!(item.category(), Some(category));
+            assert!(index.classified_items().any(|(id, _)| id == path));
+        }
+        assert_eq!(
+            index
+                .resolve("/Lotus/Weapons/Future/Card")
+                .unwrap()
+                .fusion_limit(),
+            Some(5)
+        );
+        assert_eq!(
+            index
+                .resolve("/Lotus/Upgrades/CosmeticEnhancers/Future/Example")
+                .unwrap()
+                .fusion_limit(),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn empty_artwork_does_not_clear_existing_images() {
+        let mut index = CatalogIndex::default();
+        let path = "/Lotus/Items/Future";
+        index.merge_public_artwork(br#"{"Manifest":[{"uniqueName":"/Lotus/Items/Future","textureLocation":"/Lotus/Icons/Future.png!00_abc"}]}"#).unwrap();
+        let before = index.artwork_name(path).unwrap().to_owned();
+        assert!(index.merge_public_artwork(br#"{"Manifest":[]}"#).is_err());
+        assert_eq!(index.artwork_name(path), Some(before.as_str()));
     }
 
     #[test]
@@ -586,7 +867,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             index.resolve("/Lotus/Weapons/Shotgun").unwrap().name(),
-            "WFCD Shotgun"
+            "New Shotgun"
         );
         assert!(
             index
