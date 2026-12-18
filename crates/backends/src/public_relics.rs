@@ -23,6 +23,22 @@ struct ExportCache {
     payloads: Vec<String>,
 }
 
+/// Recover the Arcane export already saved by older releases.
+pub(crate) fn cached_arcanes(directory: &std::path::Path) -> Option<String> {
+    const NAME: &str = "ExportRelicArcane_en.json";
+    let cache = crate::regular_file::read_json::<ExportCache>(
+        &directory.join("public-relic-exports.json"),
+        200 * 1024 * 1024,
+    )?;
+    let (manifest, payload) = cache.manifests.first().zip(cache.payloads.first())?;
+    if payload.len() > 16 * 1024 * 1024
+        || riven::manifest_name(manifest, NAME).as_deref() != Some(manifest.as_str())
+    {
+        return None;
+    }
+    Some(payload.clone())
+}
+
 impl PublicRelics {
     pub(crate) fn new(directory: PathBuf) -> Option<Self> {
         Some(Self {

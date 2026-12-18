@@ -288,12 +288,17 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     let mut compressed = Vec::new();
     lzma_rs::lzma_compress(
         &mut std::io::BufReader::new(
-            format!("{}\nExportUpgrades_en.json!00_u", names.join("\n")).as_bytes(),
+            format!("{}\nExportUpgrades_en.json!00_u\nExportRelicArcane_en.json!00_arc\nExportManifest.json!00_art", names.join("\n")).as_bytes(),
         ),
         &mut compressed,
     )
     .unwrap();
     let _index = server.mock("GET", "/index").with_body(compressed).create();
+    let _arcanes = server.mock("GET", "/m/ExportRelicArcane_en.json!00_arc").with_body(r#"{"ExportRelicArcane":[{"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Future","name":"Future","levelStats":[{}]}]}"#).create();
+    let _art = server
+        .mock("GET", "/m/ExportManifest.json!00_art")
+        .with_body(r#"{"Manifest":[{"uniqueName":"/Lotus/Powersuits/New","textureLocation":"/Lotus/Icons/New.png!00_a"}]}"#)
+        .create();
     let _upgrades = server.mock("GET", "/m/ExportUpgrades_en.json!00_u").with_body(r#"{"ExportUpgrades":[{"uniqueName":"/Lotus/Upgrades/Mods/Rifle/Test","name":"Test","type":"PRIMARY"}]}"#).create();
     let _frames = server.mock("GET", format!("/m/{}", names[0]).as_str()).with_body(r#"{"ExportWarframes":[{"uniqueName":"/Lotus/Powersuits/New","name":"New","productCategory":"Suits"}]}"#).create();
     let _weapons = server.mock("GET", format!("/m/{}", names[1]).as_str()).with_body(r#"{"ExportWeapons":[{"uniqueName":"/Lotus/Weapons/New","name":"Weapon","productCategory":"LongGuns"}]}"#).create();
@@ -322,7 +327,7 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     assert_eq!(cached.fetched_unix, 1_025_200);
     assert_eq!(
         cached.coverage.as_deref(),
-        Some("00_a / 00_b / 00_c / 00_u")
+        Some("00_a / 00_b / 00_c / 00_u / 00_arc")
     );
     let cache_path = dir.path().join("catalog/public-equipment.json");
     let mut legacy: serde_json::Value =
@@ -365,7 +370,7 @@ fn restarted_combined_catalog_uses_the_public_check_time() {
     assert!(read.fetched_unix > cached.fetched_unix);
     assert_eq!(
         read.coverage.as_deref(),
-        Some("00_next / 00_b / 00_c / 00_u")
+        Some("00_next / 00_b / 00_c / 00_u / 00_arc")
     );
     assert!(
         read.index
