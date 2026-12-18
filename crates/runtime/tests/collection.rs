@@ -3818,3 +3818,55 @@ fn arcane_checklist_excludes_internal_listeners_and_groups_ranks() {
             .all(|row| row.rank_counts.is_empty())
     );
 }
+
+#[test]
+fn refreshed_catalogue_redescribes_held_ranked_items_without_inventory_refresh() {
+    const PATH: &str = "/Lotus/Upgrades/CosmeticEnhancers/Utility/FutureArcane";
+    const OLD: &[u8] = br#"[{"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/FutureArcane","name":"Old Arcane","category":"Arcanes"}]"#;
+    const NEW: &[u8] = br#"[{"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/Utility/FutureArcane","name":"New Arcane","category":"Arcanes","imageName":"New.png","fusionLimit":5}]"#;
+    let fake = all_item_data_fake()
+        .with_cached_catalog(catalog(OLD), NOW - HOUR)
+        .with_cached_relic_catalog(relic_index(), NOW - HOUR)
+        .with_cached_prices(current_table(DUMP));
+    let mut held = row(&format!("{PATH}#3"), "Internal Name", Category::Arcane, 2);
+    held.rank = Some(3);
+    fake.set_game_read(saved(vec![held]));
+    let mut session = Session::start(fake);
+    session.wait_for_item_data([0, 0, 0]);
+    assert_eq!(
+        session.run(CollectionIntent::RefreshInventory),
+        Outcome::Done
+    );
+    session.query(CollectionQuery {
+        catalogue: true,
+        search: "Old Arcane".into(),
+        ..Default::default()
+    });
+    assert_eq!(session.collection().matching, 1);
+    session.fake.script_catalog(Ok(catalog_read(
+        NEW,
+        NOW + HOUR,
+        CatalogLoadSource::Network,
+    )));
+    session
+        .fake
+        .script_relic_catalog(Ok(relic_read(NOW, CatalogLoadSource::Network)));
+    session.fake.script_price_dump(Ok(current_table(DUMP)));
+    assert_eq!(
+        session.run(CollectionIntent::RefreshItemData),
+        Outcome::Done
+    );
+    assert_eq!(session.collection().matching, 0);
+    session.query(CollectionQuery {
+        catalogue: true,
+        search: "New Arcane".into(),
+        ..Default::default()
+    });
+    assert_eq!(session.collection().matching, 1);
+    let found = &session.collection().rows[0];
+    assert_eq!(found.name, "New Arcane");
+    assert_eq!(found.quantity, 2);
+    assert_eq!(found.image_name.as_deref(), Some("New.png"));
+    assert_eq!(found.rank, Some(3));
+    assert_eq!(found.max_rank, Some(5));
+}

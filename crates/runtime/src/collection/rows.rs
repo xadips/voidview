@@ -134,6 +134,7 @@ pub(crate) fn enrich(
             if let Some(metadata) = catalog.and_then(|catalog| catalog.resolve(&path)) {
                 row.name = metadata.name().to_owned();
                 row.category = metadata.category().or(row.category);
+                row.max_rank = row.max_rank.or(metadata.fusion_limit());
                 if let Some(image) = metadata.image_name() {
                     row.image_name = Some(image.to_owned());
                 }
