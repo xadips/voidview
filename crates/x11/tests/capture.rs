@@ -11,6 +11,7 @@ use support::Xvfb;
 use x11::{X11Source, identity};
 use x11rb::connection::Connection;
 use x11rb::protocol::composite::{ConnectionExt as _, Redirect};
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, InputFocus, PropMode,
     WindowClass,
@@ -190,7 +191,22 @@ fn capture_wine_child_excludes_covering_windows_and_checks_identity_and_geometry
     let target = discovery.foreground().unwrap().unwrap();
     assert_eq!(identity(&target), Some((game, Some(pid))));
     assert_eq!(target.logical_rect, LogicalRect::new(35, 48, 220, 160));
-    assert_eq!(target.output.logical_rect, LogicalRect::new(0, 0, 800, 600));
+    let monitors = producer
+        .randr_get_monitors(root, true)
+        .unwrap()
+        .reply()
+        .unwrap();
+    assert_eq!(monitors.monitors.len(), 1);
+    let monitor = &monitors.monitors[0];
+    assert_eq!(
+        target.output.logical_rect,
+        LogicalRect::new(
+            monitor.x.into(),
+            monitor.y.into(),
+            monitor.width.into(),
+            monitor.height.into()
+        )
+    );
     assert_eq!(target.output.scale, Scale120::ONE);
     let mut capture = discovery.capture_backend();
     let assert_game_pixels = |frame: capture::Frame| {
