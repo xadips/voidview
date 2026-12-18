@@ -172,13 +172,17 @@ fn platform_checks_are_scoped_to_native_paths() {
 #[test]
 fn shared_windows_crate_sources_select_native_checks() {
     let repo = Repo::new();
-    for package in ["backends", "cli", "platform", "ui", "xtask"] {
+    for package in [
+        "backends", "cli", "dbwin", "monitor", "platform", "ui", "xtask",
+    ] {
         repo.package(package, package, "");
     }
     repo.lock();
     let base = repo.commit();
 
-    for package in ["backends", "cli", "platform", "ui", "xtask"] {
+    for package in [
+        "backends", "cli", "dbwin", "monitor", "platform", "ui", "xtask",
+    ] {
         repo.write(
             &format!("crates/{package}/src/lib.rs"),
             "// shared code edit\n",
@@ -189,7 +193,9 @@ fn shared_windows_crate_sources_select_native_checks() {
     assert_eq!(scope.mode, Mode::Packages);
     assert_eq!(
         scope.windows_packages,
-        ["backends", "cli", "platform", "ui", "xtask"]
+        [
+            "backends", "cli", "dbwin", "monitor", "platform", "ui", "xtask"
+        ]
     );
 }
 

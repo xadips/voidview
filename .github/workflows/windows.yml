@@ -22,6 +22,8 @@ on:
       - "Cargo.toml"
       - "rust-toolchain.toml"
       - ".github/workflows/windows.yml"
+      - "crates/dbwin/**"
+      - "crates/monitor/**"
 
 permissions:
   contents: read
@@ -86,6 +88,15 @@ jobs:
           fromJSON(steps.scope.outputs.scope).mode == 'full' ||
           contains(fromJSON(steps.scope.outputs.scope).packages, 'windows-privacy')
         run: cargo test --locked --lib -p windows-privacy
+      - name: Verify Windows reward detection and log fallback
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'dbwin') ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'monitor')
+        run: |
+          cargo test --locked --lib -p dbwin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --lib -p monitor dbwin_
       - name: Verify capture geometry and overlay placement
         if: >-
           env.WARM_CACHE_ONLY != 'true' &&

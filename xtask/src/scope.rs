@@ -24,6 +24,8 @@ const WINDOWS_PACKAGES: &[&str] = &[
     "backends",
     "capture-windows",
     "cli",
+    "dbwin",
+    "monitor",
     "overlay-windows",
     "platform",
     "ui",
