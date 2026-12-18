@@ -6,6 +6,26 @@ use super::{
     validated_name,
 };
 
+fn count_stats<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
+    struct Count;
+    impl<'de> serde::de::Visitor<'de> for Count {
+        type Value = usize;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a sequence of level stats")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<usize, A::Error> {
+            let mut count = 0usize;
+            while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                count = count.saturating_add(1);
+            }
+            Ok(count)
+        }
+    }
+    deserializer.deserialize_seq(Count)
+}
+
 #[derive(Deserialize)]
 struct Export<T> {
     #[serde(rename = "ExportWarframes")]
@@ -57,8 +77,8 @@ struct Upgrade {
     polarity: String,
     #[serde(default)]
     base_drain: Option<i32>,
-    #[serde(default)]
-    level_stats: Vec<serde_json::Value>,
+    #[serde(default, deserialize_with = "count_stats")]
+    level_stats: usize,
 }
 fn structured_card(row: &Upgrade) -> bool {
     matches!(
@@ -80,7 +100,7 @@ fn structured_card(row: &Upgrade) -> bool {
     ) && !row.polarity.is_empty()
         && row.base_drain.is_some()
         && row.fusion_limit.is_some()
-        && !row.level_stats.is_empty()
+        && row.level_stats != 0
 }
 
 fn public_item_classification(
@@ -244,8 +264,8 @@ impl CatalogIndex {
             name: String,
             #[serde(default)]
             exclude_from_codex: bool,
-            #[serde(default)]
-            level_stats: Vec<serde_json::Value>,
+            #[serde(default, deserialize_with = "count_stats")]
+            level_stats: usize,
         }
         let export: Export =
             serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
@@ -255,7 +275,7 @@ impl CatalogIndex {
         let mut rows = std::collections::BTreeMap::new();
         for row in export.rows {
             if row.exclude_from_codex
-                || row.level_stats.is_empty()
+                || row.level_stats == 0
                 || !row
                     .unique_name
                     .starts_with("/Lotus/Upgrades/CosmeticEnhancers/")
@@ -289,9 +309,8 @@ impl CatalogIndex {
                     self.classified_paths.insert(path.clone());
                 }
                 if existing.fusion_limit.is_none() {
-                    existing.fusion_limit = super::believable_fusion_limit(
-                        u32::try_from(row.level_stats.len() - 1).ok(),
-                    );
+                    existing.fusion_limit =
+                        super::believable_fusion_limit(u32::try_from(row.level_stats - 1).ok());
                 }
                 continue;
             }
@@ -306,7 +325,7 @@ impl CatalogIndex {
                 wikia_url: None,
                 rewards: None,
                 ducats: None,
-                fusion_limit: u32::try_from(row.level_stats.len() - 1).ok(),
+                fusion_limit: u32::try_from(row.level_stats - 1).ok(),
                 compat_name: None,
             };
             let metadata = CatalogMetadata::from_wfcd(&item, Some(Category::Arcane))?;
@@ -645,6 +664,54 @@ impl CatalogIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_rank_metadata_uses_counts_without_retaining_stats() {
+        let mut index = CatalogIndex::default();
+        index.merge_public_upgrades(br#"{"ExportUpgrades":[
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/A","name":"A","fusionLimit":2,"levelStats":[{"stats":["damage",{"nested":true}]},{}]},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/A","name":"A","fusionLimit":2,"levelStats":[null,{"different":42}]}
+        ]}"#).unwrap();
+        assert_eq!(
+            index
+                .resolve("/Lotus/Upgrades/Mods/Rifle/A")
+                .unwrap()
+                .fusion_limit(),
+            Some(2)
+        );
+        assert!(
+            index
+                .merge_public_upgrades(
+                    br#"{"ExportUpgrades":[
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/B","name":"B","levelStats":[{}]},
+          {"uniqueName":"/Lotus/Upgrades/Mods/Rifle/B","name":"B","levelStats":[{},{}]}
+        ]}"#
+                )
+                .is_err()
+        );
+
+        index.merge_public_arcanes(br#"{"ExportRelicArcane":[
+          {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/A","name":"A","levelStats":[{"stats":["strength",{"nested":true}]},{}]},
+          {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/A","name":"A","levelStats":[null,{"different":42}]}
+        ]}"#).unwrap();
+        assert_eq!(
+            index
+                .resolve("/Lotus/Upgrades/CosmeticEnhancers/A")
+                .unwrap()
+                .fusion_limit(),
+            Some(1)
+        );
+        assert!(
+            index
+                .merge_public_arcanes(
+                    br#"{"ExportRelicArcane":[
+          {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/B","name":"B","levelStats":[{}]},
+          {"uniqueName":"/Lotus/Upgrades/CosmeticEnhancers/B","name":"B","levelStats":[{},{}]}
+        ]}"#
+                )
+                .is_err()
+        );
+    }
 
     const FRAMES: &[u8] = br#"{"ExportWarframes":[
       {"uniqueName":"/Lotus/Powersuits/Example","name":"Example","productCategory":"Suits"},
