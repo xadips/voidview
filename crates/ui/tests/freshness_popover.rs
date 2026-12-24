@@ -86,12 +86,17 @@ fn wait_for<T>(shell: &Shell, condition: impl Fn() -> Option<T>) -> T {
 }
 
 fn check_game_transitions(shell: &Shell, runtime: &Runtime, fake: &FakeBackend) {
-    let sink = wait_for(shell, || fake.monitor_sinks().last().cloned());
+    // The restarted monitor registers its sink on its own thread, after the access mode is shown.
+    // Until then the last sink belongs to the retired monitor and refuses observations.
+    let sink = wait_for(shell, || {
+        let sink = fake.monitor_sinks().pop()?;
+        sink.send(Observation::GameProcess { running: true })
+            .then_some(sink)
+    });
     let ui = shell.window();
     let inventory = || ui.get_freshness_indicators().row_data(0).unwrap();
     let status = |label: &str| (inventory().status == label).then_some(());
 
-    assert!(sink.send(Observation::GameProcess { running: true }));
     wait_for(shell, || shell.slices().health.game_running.then_some(()));
     runtime.dispatch(CollectionIntent::RefreshInventory);
     wait_for(shell, || status("Live"));

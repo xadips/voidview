@@ -1142,7 +1142,9 @@ fn browser_searches_all_drops_and_preserves_planner_at_minimum_and_wide_sizes() 
     ui.invoke_relic_browse_search("".into());
     runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Full));
     let deadline = Instant::now() + Duration::from_secs(10);
-    while shell.slices().setup.mode != AccessMode::Full {
+    // The holdings above are withdrawn before the Companion mode is published, so the mode can
+    // still read as the old Full here. Reads are accepted once ownership is verified again.
+    while !shell.slices().collection.ownership_verified {
         assert!(Instant::now() < deadline, "Full access was not restored");
         std::thread::sleep(Duration::from_millis(5));
         shell.pump();

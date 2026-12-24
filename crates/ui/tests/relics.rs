@@ -63,7 +63,10 @@ fn filters_results_and_keyboard_controls_work_headlessly() {
     ui.invoke_relic_set_view(1);
     assert_eq!(ui.get_relic_owned(), 0);
     let started = Instant::now();
-    while ui.get_relic_rows().row_count() != 2 {
+    // The catalogue and the prices load separately, so rows can appear before their values.
+    while ui.get_relic_rows().row_count() != 2
+        || ui.get_relic_rows().iter().any(|row| row.intact == "—")
+    {
         assert!(started.elapsed() < Duration::from_secs(30));
         std::thread::sleep(Duration::from_millis(5));
         shell.pump();
