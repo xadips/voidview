@@ -6,6 +6,8 @@ pub mod app;
 pub mod args;
 pub mod backends;
 mod collection;
+#[cfg(windows)]
+pub mod fonts;
 pub mod help;
 #[cfg(feature = "live-checks")]
 pub mod livecheck;

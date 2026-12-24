@@ -460,6 +460,8 @@ impl State {
 impl Shell {
     /// Builds the window and subscribes to the runtime; select the renderer first.
     pub fn new(runtime: Runtime, options: ShellOptions) -> Result<Self, slint::PlatformError> {
+        #[cfg(windows)]
+        crate::fonts::add_symbol_fallback();
         let ui = MainWindow::new()?;
         crate::selling::init(&ui);
 

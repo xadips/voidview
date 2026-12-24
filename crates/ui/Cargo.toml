@@ -43,6 +43,7 @@ slint = { version = "=1.19.0", default-features = false, features = [
     "backend-winit",
     "renderer-femtovg-wgpu",
     "renderer-software",
+    "unstable-fontique-012",
     "unstable-winit-030",
     "unstable-wgpu-30",
     "log",

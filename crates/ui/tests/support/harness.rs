@@ -40,7 +40,8 @@ impl Drop for RequestGateGuard<'_> {
 }
 
 /// Installs the software testing platform with mocked time. `threading` enables Slint's
-/// event-loop proxy for tests that drive the shell from other threads.
+/// event-loop proxy for tests that drive the shell from other threads. Tests that build the window
+/// without a shell get the same symbol font as the application.
 pub fn set_headless_platform(threading: bool) {
     slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
         mock_time: true,
@@ -48,6 +49,8 @@ pub fn set_headless_platform(threading: bool) {
         renderer_name: Some("software".into()),
     })))
     .unwrap();
+    #[cfg(windows)]
+    ui::fonts::add_symbol_fallback();
 }
 
 #[track_caller]
