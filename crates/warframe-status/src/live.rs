@@ -14,12 +14,14 @@ pub struct StatusLink {
     commands: Sender<Command>,
     committed: Arc<Mutex<Option<Presence>>>,
     socket: Arc<Mutex<SocketState>>,
+    done: Mutex<Option<Receiver<()>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 #[derive(Default)]
 struct SocketState {
     closed: bool,
+    signed_in: bool,
     active: Option<TcpStream>,
 }
 
@@ -34,6 +36,7 @@ impl SocketState {
 
     fn close(&mut self) {
         self.closed = true;
+        self.signed_in = false;
         if let Some(socket) = self.active.take() {
             let _ = socket.shutdown(Shutdown::Both);
         }
@@ -87,6 +90,7 @@ impl StatusLink {
 
     fn connect_url(url: String, token: String, initial: Presence) -> Self {
         let (commands, inbox) = channel();
+        let (done_tx, done_rx) = channel();
         let committed = Arc::new(Mutex::new(None));
         let held = Arc::clone(&committed);
         let socket = Arc::new(Mutex::new(SocketState::default()));
@@ -94,11 +98,13 @@ impl StatusLink {
         let token = Zeroizing::new(token);
         let worker = std::thread::spawn(move || {
             run_controlled(&url, &token, initial, &inbox, &held, &worker_socket);
+            let _ = done_tx.send(());
         });
         Self {
             commands,
             committed,
             socket,
+            done: Mutex::new(Some(done_rx)),
             worker: Mutex::new(Some(worker)),
         }
     }
@@ -117,11 +123,25 @@ impl StatusLink {
 
     /// Stop and join the socket worker. Safe to call even while another handle is watching.
     pub fn close(&self) {
+        let _ = self.commands.send(Command::Close);
+        let signed_in = self
+            .socket
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .signed_in;
+        if signed_in
+            && let Some(done) = self
+                .done
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+        {
+            let _ = done.recv_timeout(Duration::from_secs(2));
+        }
         self.socket
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .close();
-        let _ = self.commands.send(Command::Close);
         let mut worker = self.worker.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(worker) = worker.take() {
             let _ = worker.join();
@@ -212,6 +232,7 @@ fn run_controlled(
         let result = session(url, token, &mut wanted, inbox, committed, socket, &resolver);
         let mut state = socket.lock().unwrap_or_else(PoisonError::into_inner);
         state.active = None;
+        state.signed_in = false;
         if state.closed {
             return;
         }
@@ -316,14 +337,16 @@ fn connect_presence(
     let (mut socket, _) = tungstenite::client_tls_with_config(request, stream, None, connector)
         .map_err(|_| SessionError::Handshake)?;
     // Reads would otherwise block until the server says something, which can be minutes, and a
-    // close asked for in the meantime would sit unsent that whole time. A one-second read timeout
+    // close asked for in the meantime would sit unsent that whole time. A short read timeout
     // turns the read into a poll the command channel gets a turn between.
     match socket.get_mut() {
         tungstenite::stream::MaybeTlsStream::Plain(stream) => {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
         }
         tungstenite::stream::MaybeTlsStream::Rustls(stream) => {
-            let _ = stream.sock.set_read_timeout(Some(Duration::from_secs(1)));
+            let _ = stream
+                .sock
+                .set_read_timeout(Some(Duration::from_millis(250)));
         }
         _ => {}
     }
@@ -376,6 +399,11 @@ fn session(
         }
         match inbox.try_recv() {
             Ok(Command::Close) => {
+                if signed_in {
+                    let _ = socket.send(tungstenite::Message::Text(
+                        set_status_frame(Presence::Invisible).into(),
+                    ));
+                }
                 let _ = socket.close(None);
                 return Ok(());
             }
@@ -421,6 +449,10 @@ fn session(
                 // nothing would ever be sent, and the app would have committed a status that was
                 // never asked for.
                 signed_in = true;
+                active_socket
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .signed_in = true;
                 pending_since = None;
                 last_retry = Some(std::time::Instant::now());
                 if *committed.lock().unwrap_or_else(PoisonError::into_inner) != Some(*wanted) {
@@ -442,6 +474,10 @@ fn session(
                 // which case asking for what is already held would be a wasted frame.
                 if !signed_in {
                     signed_in = true;
+                    active_socket
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .signed_in = true;
                     if status != *wanted {
                         socket
                             .send(tungstenite::Message::Text(set_status_frame(*wanted).into()))
@@ -490,6 +526,7 @@ mod handshake_tests {
             commands,
             committed: std::sync::Arc::new(Mutex::new(Some(Presence::Online))),
             socket: std::sync::Arc::new(Mutex::new(SocketState::default())),
+            done: Mutex::new(None),
             worker: Mutex::new(None),
         };
         std::thread::scope(|scope| {
@@ -745,6 +782,59 @@ mod handshake_tests {
                 ))
                 .unwrap();
             while socket.read().is_ok() {}
+        });
+        let link = StatusLink::connect_url(url, "test-token".into(), Presence::Online);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while link.committed() != Some(Presence::Online) {
+            assert!(Instant::now() < deadline, "status did not settle");
+            thread::sleep(Duration::from_millis(10));
+        }
+        link.close();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn closing_a_signed_in_link_sets_invisible_before_closing() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut socket = accept_socket(stream);
+            assert!(read_text(&mut socket).is_some());
+            socket
+                .send(tungstenite::Message::Text(
+                    r#"{"route":"@wfm|cmd/auth/signIn:ok"}"#.into(),
+                ))
+                .unwrap();
+            assert_eq!(
+                read_text(&mut socket),
+                Some(set_status_frame(Presence::Online))
+            );
+            socket
+                .send(tungstenite::Message::Text(
+                    r#"{"route":"@wfm|cmd/status/set:ok","payload":"online"}"#.into(),
+                ))
+                .unwrap();
+            assert_eq!(
+                read_text(&mut socket),
+                Some(set_status_frame(Presence::Invisible)),
+                "going offline must tell warframe.market to go invisible before closing"
+            );
+            let mut saw_close = false;
+            loop {
+                match socket.read() {
+                    Ok(tungstenite::Message::Close(_)) => {
+                        saw_close = true;
+                        break;
+                    }
+                    Ok(_) => continue,
+                    Err(_) => break,
+                }
+            }
+            assert!(saw_close, "going offline must send a WebSocket close frame");
         });
         let link = StatusLink::connect_url(url, "test-token".into(), Presence::Online);
         let deadline = Instant::now() + Duration::from_secs(30);
