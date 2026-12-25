@@ -130,8 +130,10 @@ struct Carry {
     policy: LookPolicy,
     /// When the previous look ended and how soon the next may start.
     next_at: Option<Instant>,
-    /// The interface found by the bar search, for a screen with no `EE.cfg` record.
-    searched: Option<Interface>,
+    viewport: Option<(u32, u32, Interface)>,
+    /// Last verified pane. Use a stationary crop for motion comparisons; OCR
+    /// remeasures changed frames independently, including after scrolling.
+    pane: Option<Layout>,
 }
 
 struct Poll {
@@ -191,9 +193,9 @@ impl Poll {
         !cancel.is_cancelled()
     }
 
-    fn interface_of(&mut self, frame: &ImageView<'_>) -> Interface {
-        self.screen
-            .resolve_interface(frame, &mut self.carry.searched)
+    fn interface(&self) -> Interface {
+        // Full is omitted from EE.cfg. Reward-card bars are not a kiosk scale signal.
+        self.screen.interface().unwrap_or(Interface::Full)
     }
 
     fn capture(&mut self, cancel: &KioskCancel<'_>) -> Result<(Frame, u32, u32), LookFailure> {
@@ -265,7 +267,6 @@ impl KioskPoll for Poll {
             || self.foreign_toplevel.as_deref() != frame.geometry().foreign_toplevel()
         {
             self.reset();
-            self.carry.searched = None;
         }
         self.window_identity = identity;
         self.x11_identity = frame.geometry().x11_window();
@@ -302,11 +303,7 @@ impl KioskPoll for Poll {
     }
 
     fn reset(&mut self) {
-        let searched = self.carry.searched.take();
-        self.carry = Carry {
-            searched,
-            ..Carry::default()
-        };
+        self.carry = Carry::default();
         self.cache = Arc::new(SlotCache::new());
         self.window_identity = None;
         self.portal_generation = None;
@@ -344,7 +341,7 @@ impl ManualPoll {
     }
 
     pub fn look(&mut self, frame: &ImageView<'_>) -> Result<ManualLook, LookFailure> {
-        let interface = self.0.interface_of(frame);
+        let interface = self.0.interface();
         if interface != Interface::Full {
             return Ok(ManualLook {
                 read: None,
@@ -377,12 +374,21 @@ impl Poll {
         let absent = self.carry.policy.missed();
         if absent {
             self.cache = Arc::new(SlotCache::new());
+            if self.carry.pane.take().is_some() {
+                self.carry.profile = None;
+            }
         }
         absent
     }
 
     fn look_at(&mut self, frame: &ImageView<'_>) -> Result<Outcome, LookFailure> {
-        let interface = self.interface_of(frame);
+        let interface = self.interface();
+        let viewport = (frame.width(), frame.height(), interface);
+        if self.carry.viewport.is_some_and(|old| old != viewport) {
+            self.carry = Carry::default();
+            self.cache = Arc::new(SlotCache::new());
+        }
+        self.carry.viewport = Some(viewport);
         let named = label(interface);
         let Some(layout) = Layout::new(interface, frame.width(), frame.height()) else {
             return Err(LookFailure::new(format!(
@@ -393,7 +399,8 @@ impl Poll {
         };
         let luma = recognize::kiosk::prep::FrameLuma::new(frame);
         let luma = luma.view();
-        let profile = row_profiles_for(&luma, &layout);
+        let tracking = self.carry.pane.unwrap_or(layout);
+        let profile = row_profiles_for(&luma, &tracking);
         let rows = profile.len();
         // Frame to frame: only pixels that moved between two looks count, so a still screen is
         // still at any offset from anything.
@@ -407,7 +414,7 @@ impl Poll {
                 rows: moved,
                 inspect_presence,
             } => {
-                return Ok(self.motion_outcome(&layout, rows, moved, inspect_presence, named));
+                return Ok(self.motion_outcome(&tracking, rows, moved, inspect_presence, named));
             }
             LookDecision::Settling => {
                 self.carry.next_at = Some(Instant::now() + self.timing.motion);
@@ -483,11 +490,15 @@ impl Poll {
                 interface: named,
             });
         };
+        if looked.layout != tracking {
+            self.carry.pane = looked.layout.grid().map(Layout::measured);
+            self.carry.profile = Some(row_profiles_for(&luma, &looked.layout));
+        }
         self.carry.policy.read_succeeded(hash);
         self.carry.next_at = Some(Instant::now() + self.timing.after_read);
         Ok(Outcome {
             scroll: measured,
-            read: Some(read_of(&layout, &looked)),
+            read: Some(read_of(&looked)),
             revalidated: false,
             grid_absent: false,
             interface: named,
@@ -547,8 +558,10 @@ fn rect(parts: Option<recognize::PixelRect>) -> ChipRect {
     }
 }
 
-fn read_of(layout: &Layout, looked: &Look) -> KioskRead {
+fn read_of(looked: &Look) -> KioskRead {
+    let layout = looked.layout;
     KioskRead {
+        grid: layout.grid(),
         cells: looked
             .cells
             .iter()
@@ -829,6 +842,50 @@ mod tests {
 
     fn requests(rig: &Rig) -> usize {
         rig.factory.script().requests().len()
+    }
+
+    #[test]
+    fn automatic_and_manual_share_the_measured_grid_and_reset_on_resize() {
+        let base = corpus("kiosk-calibration", "kiosk-open.png");
+        let mut tall = Pixels {
+            width: 1920,
+            height: 1200,
+            rgba: vec![0; 1920 * 1200 * 4],
+        };
+        let start = 60 * 1920 * 4;
+        tall.rgba[start..start + base.rgba.len()].copy_from_slice(&base.rgba);
+        let mut rig = make_rig(vec![Ok(tall.clone()), Ok(tall.clone())], None);
+        assert!(look(&mut rig).unwrap().read.is_none());
+        let automatic = look(&mut rig).unwrap().read.unwrap();
+        let grid = automatic.grid.unwrap();
+        let cell = automatic
+            .cells
+            .iter()
+            .find(|c| (c.col, c.row) == (0, 0))
+            .unwrap();
+        let tile = grid.tile(0, 0).unwrap();
+        assert_eq!(cell.rect.x, tile.x);
+        assert_eq!(cell.rect.y + cell.rect.height, tile.y + tile.height);
+        let mut poll = ManualPoll(make_rig(vec![], None).poll);
+        let mut scan = |p: &Pixels| {
+            poll.look(
+                &ImageView::new(
+                    p.width,
+                    p.height,
+                    p.width as usize * 4,
+                    PixelFormat::Rgba8,
+                    &p.rgba,
+                )
+                .unwrap(),
+            )
+            .unwrap()
+        };
+        assert!(scan(&tall).read.is_none());
+        assert_eq!(scan(&tall).read.as_ref(), Some(&automatic));
+        assert!(scan(&tall).revalidated);
+        let resized = scan(&base);
+        assert!(!resized.revalidated && resized.read.is_none());
+        assert!(scan(&base).read.unwrap().grid.is_none());
     }
 
     #[test]

@@ -100,6 +100,7 @@ fn cell(col: u32, row: u32, name: &str) -> KioskCell {
 fn reading(names: &[&str], scroll_dy: i32) -> LookReport {
     LookReport {
         read: Some(KioskRead {
+            grid: None,
             cells: names
                 .iter()
                 .enumerate()

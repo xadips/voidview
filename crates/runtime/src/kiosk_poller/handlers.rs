@@ -180,6 +180,7 @@ fn rebuilt(state: &mut KioskPollerState, ctx: &mut Ctx<'_>) {
     state.slice.cells.clear();
     state.slice.basket.clear();
     state.slice.scroll_dy = None;
+    state.slice.grid = None;
     state.slice.read_latency = None;
     state.slice.settled_look = None;
     state.slice.settled_session = None;
@@ -406,6 +407,7 @@ fn looked(state: &mut KioskPollerState, report: LookReport, ctx: &mut Ctx<'_>) {
         next.cells.clear();
         next.basket.clear();
         next.scroll_dy = None;
+        next.grid = None;
         next.read_latency = None;
         next.settled_look = None;
         next.settled_session = None;
@@ -416,6 +418,7 @@ fn looked(state: &mut KioskPollerState, report: LookReport, ctx: &mut Ctx<'_>) {
         next.cells = read.cells.clone();
         next.basket = read.basket.clone();
         next.scroll_dy = Some(read.scroll_dy);
+        next.grid = read.grid;
         next.read_latency = Some(report.latency);
     }
     if read.is_some()
@@ -491,6 +494,7 @@ fn failed(state: &mut KioskPollerState, failure: &LookFailure, ctx: &mut Ctx<'_>
         state.slice.cells.clear();
         state.slice.basket.clear();
         state.slice.scroll_dy = None;
+        state.slice.grid = None;
         state.slice.read_latency = None;
         state.slice.settled_look = None;
         state.slice.settled_session = None;

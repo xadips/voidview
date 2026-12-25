@@ -263,6 +263,7 @@ mod tests {
 
     fn kiosk() -> Arc<KioskView> {
         Arc::new(KioskView {
+            grid: None,
             session: 1,
             epoch: 1,
             cells: vec![],

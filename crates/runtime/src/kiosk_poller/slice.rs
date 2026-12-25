@@ -7,7 +7,7 @@ use capture::FrameGeometry;
 
 /// A slot's rectangle in the captured frame's own pixels. Map it onto the screen through
 /// [`KioskSlice::geometry`] (`FrameGeometry`); the overlay's design-pixel placement needs only
-/// the column, row and [`KioskSlice::scroll_dy`].
+/// the column, row, [`KioskSlice::grid`] and [`KioskSlice::scroll_dy`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChipRect {
     pub x: u32,
@@ -80,6 +80,8 @@ pub struct KioskSlice {
     /// The grid's offset at the latest read, in the overlay's design pixels
     /// (`KioskView::scroll_dy`); deltas in [`Self::scroll`] accumulate on it.
     pub scroll_dy: Option<i32>,
+    /// Measured tile positions for this settled read, or the reference layout.
+    pub grid: Option<hud_geometry::kiosk::Grid>,
     pub cells: Vec<KioskCell>,
     pub basket: Vec<KioskBasketRow>,
     /// How long the look that produced `cells` and `basket` took, capture to result.
@@ -114,6 +116,7 @@ pub struct LookReport {
 /// A settled read of the grid and basket.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KioskRead {
+    pub grid: Option<hud_geometry::kiosk::Grid>,
     pub cells: Vec<KioskCell>,
     pub basket: Vec<KioskBasketRow>,
     /// The grid's offset in design pixels.

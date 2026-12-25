@@ -139,11 +139,11 @@ pub fn read_grid_in(
     dy: i32,
     options: ReadOptions,
 ) -> Result<Vec<GridCell>, OcrError> {
-    let Some(layout) = Layout::new(options.interface, frame.width(), frame.height()) else {
-        return Ok(Vec::new());
-    };
     let luma = FrameLuma::new(frame);
     let luma = luma.view();
+    let Some(layout) = super::grid::resolve(&luma, options.interface) else {
+        return Ok(Vec::new());
+    };
     let context = LookContext {
         frame,
         luma: &luma,
@@ -243,7 +243,7 @@ pub(super) fn tooltip_rect(frame: &ImageView<'_>, layout: &Layout) -> Option<Pix
     const TOP_PERCENT: usize = 70;
     const SIDE_NUMERATOR: usize = 3;
     const SIDE_DENOMINATOR: usize = 4;
-    let scale = frame.height() as f32 / 1080.0;
+    let scale = layout.hud_height() as f32 / 1080.0;
     let panel_width = (PANEL_WIDTH * scale).round() as usize;
     let offset = ((BORDER_OFFSET * scale).round() as usize).max(2);
     let probe = (SIDE_PROBE * scale).round() as usize;
@@ -437,11 +437,11 @@ pub fn read_basket_in(
     candidates: &CandidateSet,
     options: ReadOptions,
 ) -> Result<Vec<BasketRow>, OcrError> {
-    let Some(layout) = Layout::new(options.interface, frame.width(), frame.height()) else {
-        return Ok(Vec::new());
-    };
     let luma = FrameLuma::new(frame);
     let luma = luma.view();
+    let Some(layout) = super::grid::resolve(&luma, options.interface) else {
+        return Ok(Vec::new());
+    };
     let context = LookContext {
         frame,
         luma: &luma,
@@ -487,7 +487,7 @@ pub(super) fn read_basket_row(
         return Ok(None);
     }
     if let Some(rect) = layout.basket_ducat_rect(index)
-        && !ducat_text(luma, rect)
+        && !ducat_text(luma, rect, layout.hud_height())
     {
         return Ok(None);
     }
@@ -519,13 +519,13 @@ pub(super) fn read_basket_row(
     }))
 }
 
-fn ducat_text(frame: &ImageView<'_>, rect: PixelRect) -> bool {
+fn ducat_text(frame: &ImageView<'_>, rect: PixelRect, hud_height: u32) -> bool {
     let Some(crop) = crop_of(frame, rect) else {
         return false;
     };
     let gray = gray_floor(&crop);
     let width = crop.width() as usize;
-    let span = ((frame.height() as f32 / 1080.0 * 2.0).round() as usize).max(2);
+    let span = ((hud_height as f32 / 1080.0 * 2.0).round() as usize).max(2);
     if width <= span * 2 {
         return false;
     }
@@ -540,7 +540,7 @@ fn ducat_text(frame: &ImageView<'_>, rect: PixelRect) -> bool {
                 .count()
         })
         .sum::<usize>();
-    edges as f32 >= 15.0 * frame.height() as f32 / 1080.0
+    edges as f32 >= 15.0 * hud_height as f32 / 1080.0
 }
 
 /// Reads the game's optional `N X` marker in full-charset band text, avoiding name initials
@@ -1233,11 +1233,13 @@ mod tests {
         );
         assert!(ducat_text(
             &frame.view(),
-            layout.basket_ducat_rect(2).unwrap()
+            layout.basket_ducat_rect(2).unwrap(),
+            layout.hud_height()
         ));
         assert!(!ducat_text(
             &frame.view(),
-            layout.basket_ducat_rect(8).unwrap()
+            layout.basket_ducat_rect(8).unwrap(),
+            layout.hud_height()
         ));
     }
 

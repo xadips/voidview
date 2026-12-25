@@ -17,6 +17,7 @@ platform = { path = "../platform" }
 runtime-api = { path = "../runtime-api" }
 secret = { path = "../secret" }
 capture = { path = "../capture" }
+hud-geometry = { path = "../hud-geometry" }
 local-store = { path = "../local-store" }
 riven = { path = "../riven" }
 serde.workspace = true

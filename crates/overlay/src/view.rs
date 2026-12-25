@@ -6,9 +6,9 @@ use thiserror::Error;
 
 /// A card whose OCR confidence is below this is uncertain.
 pub const UNCERTAIN_BELOW: f32 = 0.8;
-/// Columns of the kiosk grid.
+/// Columns of the reference kiosk grid.
 pub const KIOSK_COLUMNS: u8 = hud_geometry::kiosk::GRID_COLS as u8;
-/// Rows of the kiosk grid.
+/// Rows of the reference kiosk grid.
 pub const KIOSK_ROWS: u8 = hud_geometry::kiosk::GRID_ROWS as u8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -25,7 +25,7 @@ pub enum ViewError {
     },
     #[error("card {index} has a confidence that is not a finite number in 0..=1")]
     BadConfidence { index: usize },
-    #[error("kiosk cell ({col}, {row}) is outside the {KIOSK_COLUMNS}x{KIOSK_ROWS} grid")]
+    #[error("kiosk cell ({col}, {row}) is outside the current grid")]
     CellOutOfRange { col: u8, row: u8 },
     #[error("kiosk cell ({col}, {row}) appears twice")]
     DuplicateCell { col: u8, row: u8 },
@@ -173,6 +173,8 @@ pub struct SetPart {
 /// What the kiosk overlay shows: price chips on the grid and the basket.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KioskView {
+    /// Reflowed tile positions in the captured game window, if measured.
+    pub grid: Option<hud_geometry::kiosk::Grid>,
     pub session: u64,
     /// The poller epoch this payload came from; it increases with every look.
     pub epoch: u64,
@@ -192,7 +194,13 @@ impl KioskView {
     pub fn validate(&self) -> Result<(), ViewError> {
         let mut seen = HashSet::new();
         for cell in &self.cells {
-            if cell.col >= KIOSK_COLUMNS || cell.row >= KIOSK_ROWS {
+            let inside = match self.grid {
+                Some(grid) => grid
+                    .tile(usize::from(cell.col), usize::from(cell.row))
+                    .is_some(),
+                None => cell.col < KIOSK_COLUMNS && cell.row < KIOSK_ROWS,
+            };
+            if !inside {
                 return Err(ViewError::CellOutOfRange {
                     col: cell.col,
                     row: cell.row,
@@ -379,6 +387,7 @@ mod tests {
 
     fn kiosk(cells: Vec<KioskCell>, basket_indices: &[u8]) -> KioskView {
         KioskView {
+            grid: None,
             session: 1,
             epoch: 1,
             cells,
