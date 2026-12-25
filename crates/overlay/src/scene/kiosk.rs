@@ -2,8 +2,8 @@
 //!
 //! With calibrated anchors from `hud_geometry::kiosk`: grid chips hang from the top-right corner of their tile by their
 //! right edge, basket and total chips right-align on their pair edge with the digits' baseline on
-//! the game's. Positions are design pixels of the 1920x1080 calibration mapped through the
-//! [`HudFrame`]; the grid rides the scroll offset inside the pane's clip (design `y` 193 to 983),
+//! the game's. Reflowed tiles use the same capture coordinates as OCR, mapped to the
+//! game rectangle (not the monitor). The grid rides the scroll offset inside the pane's clip,
 //! the basket does not move, and the whole overlay fades with `opacity`.
 
 use capture::BufferSize;
@@ -65,7 +65,32 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
     frame: KioskFrame,
     measure: &mut M,
 ) -> DrawList {
-    let mut s = Scene::new(size, *hud, measure);
+    let window = *hud;
+    let fitted = view.grid.map(|grid| {
+        let (w, h) = grid.size();
+        let canvas = hud_geometry::kiosk::canvas_height(w, h);
+        let sy = window.size.height / h as f32;
+        HudFrame::new(
+            PxPoint::new(
+                window.origin.x,
+                window.origin.y + ((h - canvas) / 2) as f32 * sy,
+            ),
+            PxSize::new(window.size.width, canvas as f32 * sy),
+        )
+    });
+    let mut s = Scene::new(size, fitted.unwrap_or(window), measure);
+    grid_chips(&mut s, window, view, frame);
+    fixed_chips(&mut s, view);
+    wrap_opacity(s.list, frame.opacity)
+}
+
+fn grid_chips<M: TextMeasure + ?Sized>(
+    s: &mut Scene<'_, M>,
+    window: HudFrame,
+    view: &KioskView,
+    frame: KioskFrame,
+) {
+    let hud = s.hud;
     let dy = if frame.scroll_dy.is_finite() {
         f64::from(frame.scroll_dy)
     } else {
@@ -80,38 +105,72 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
     let live = view.mastery == KioskMasteryStatus::Live;
 
     // The grid: chips ride the scroll inside the pane's own clip.
-    let clip = PxRect::new(
-        hud.origin.x,
-        hud.y(pane_top),
-        hud.size.width,
-        hud.y(pane_bottom) - hud.y(pane_top),
-    );
+    let clip = if let Some(grid) = view.grid {
+        let bounds = grid.bounds();
+        let (w, h) = grid.size();
+        let sx = window.size.width / w as f32;
+        let sy = window.size.height / h as f32;
+        PxRect::new(
+            window.origin.x + bounds.x as f32 * sx,
+            window.origin.y + bounds.y as f32 * sy,
+            bounds.width as f32 * sx,
+            bounds.height as f32 * sy,
+        )
+    } else {
+        PxRect::new(
+            hud.origin.x,
+            hud.y(pane_top),
+            hud.size.width,
+            hud.y(pane_bottom) - hud.y(pane_top),
+        )
+    };
     s.list.push(DrawOp::PushLayer {
         clip: Some(clip),
         opacity: 1.0,
     });
     for cell in &view.cells {
-        let Some((x, y)) = tile_anchor(1920, 1080, usize::from(cell.col), usize::from(cell.row))
-        else {
-            continue;
+        let (col, row) = (usize::from(cell.col), usize::from(cell.row));
+        let (at, tile_width) = if let Some(grid) = view.grid {
+            let Some(tile) = grid.tile(col, row) else {
+                continue;
+            };
+            let (w, h) = grid.size();
+            let sx = window.size.width / w as f32;
+            (
+                PxPoint::new(
+                    window.origin.x + (tile.x + tile.width - 1) as f32 * sx,
+                    window.origin.y + tile.y as f32 * window.size.height / h as f32 + hud.len(dy),
+                ),
+                tile.width as f32 * sx,
+            )
+        } else {
+            let Some((x, y)) = tile_anchor(1920, 1080, col, row) else {
+                continue;
+            };
+            let top = f64::from(y) + dy;
+            if top > pane_bottom || top + 40.0 < pane_top {
+                continue;
+            }
+            (
+                PxPoint::new(hud.x_from_centre(f64::from(x)), hud.y(top)),
+                s.len(TILE_W),
+            )
         };
-        let top = f64::from(y) + dy;
-        if top > pane_bottom || top + 40.0 < pane_top {
-            continue;
-        }
-        let at = PxPoint::new(hud.x_from_centre(f64::from(x)), hud.y(top));
         match (&cell.mastery, live) {
-            (Some(m), true) => mastery_strip(&mut s, at, cell, *m),
+            (Some(m), true) => mastery_strip(s, at, tile_width, cell, *m),
             _ => {
                 if let Some(p) = cell.platinum {
-                    price_chip(&mut s, at, &p.to_string());
+                    price_chip(s, at, &p.to_string());
                 }
             }
         }
     }
     s.list.push(DrawOp::PopLayer);
+}
 
-    // The note and the basket do not scroll.
+/// The note and the basket use the fitted HUD and do not scroll.
+fn fixed_chips<M: TextMeasure + ?Sized>(s: &mut Scene<'_, M>, view: &KioskView) {
+    let hud = s.hud;
     if view.mastery == KioskMasteryStatus::Unavailable {
         let text = "MASTERY: NO LIVE INVENTORY";
         let style = s.style(FontRole::Ui, Weight::Bold, NOTE_SIZE, CHIP_INK, 0.0);
@@ -122,7 +181,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
         let metrics = s.measure(text, &style);
         let (pad_x, pad_y) = (s.len(PAD_X), s.len(PAD_Y));
         chip_plate(
-            &mut s,
+            s,
             PxRect::new(
                 anchor.x - pad_x,
                 anchor.y - metrics.height() / 2.0 - pad_y,
@@ -130,7 +189,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
                 metrics.height() + 2.0 * pad_y,
             ),
         );
-        shadowed_text(&mut s, text, &style, anchor, HAlign::Start, VAlign::Centre);
+        shadowed_text(s, text, &style, anchor, HAlign::Start, VAlign::Centre);
     }
     for chip in &view.basket {
         let Some((right, baseline)) = basket_row_pair(1920, 1080, usize::from(chip.index)) else {
@@ -140,7 +199,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             .platinum
             .map_or_else(|| "—".to_owned(), |p| p.to_string());
         pair_chip(
-            &mut s,
+            s,
             hud.x_from_centre(f64::from(right)),
             hud.y(f64::from(baseline)),
             &text,
@@ -151,7 +210,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
     if !view.basket.is_empty() {
         let (right, baseline) = total_row_pair(1920, 1080);
         pair_chip(
-            &mut s,
+            s,
             hud.x_from_centre(f64::from(right)),
             hud.y(f64::from(baseline)),
             &view
@@ -161,7 +220,6 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             Some(TOTAL_SCOPE),
         );
     }
-    wrap_opacity(s.list, frame.opacity)
 }
 
 /// The chips' text over its 1 px shadow.
@@ -319,6 +377,7 @@ fn pair_chip<M: TextMeasure + ?Sized>(
 fn mastery_strip<M: TextMeasure + ?Sized>(
     s: &mut Scene<'_, M>,
     at: PxPoint,
+    tile_width: f32,
     cell: &KioskCell,
     mastery: KioskMastery,
 ) {
@@ -345,7 +404,7 @@ fn mastery_strip<M: TextMeasure + ?Sized>(
     } else {
         BADGE_CLEARANCE_1080
     };
-    let max_w = s.len(TILE_W - f64::from(clearance));
+    let max_w = (tile_width - s.len(f64::from(clearance))).max(0.0);
     let width_of = |with_fraction: bool, with_mark: bool| {
         let mut items = vec![
             fact_m.advance,
@@ -450,6 +509,69 @@ mod tests {
     use crate::view::BasketChip;
 
     #[test]
+    fn measured_grid_anchors_in_game_pixels_even_beyond_six_columns() {
+        use hud_geometry::kiosk::{Axis, Grid};
+        let grid = Grid::new(
+            3840,
+            1080,
+            Axis {
+                first: 470,
+                last: 2670,
+                extent: 177,
+                count: 12,
+            },
+            Axis {
+                first: 259,
+                last: 679,
+                extent: 177,
+                count: 3,
+            },
+        )
+        .unwrap();
+        let mut view = KioskView {
+            grid: Some(grid),
+            session: 1,
+            epoch: 1,
+            cells: vec![KioskCell {
+                col: 11,
+                row: 2,
+                name: "part".into(),
+                platinum: Some(12),
+                mastery: None,
+            }],
+            basket: vec![],
+            total_platinum: None,
+            scroll_dy: 0.0,
+            mastery: KioskMasteryStatus::Off,
+        };
+        assert!(view.validate().is_ok());
+        let hud = HudFrame::new(PxPoint::new(17.5, 9.0), PxSize::new(2880.0, 810.0));
+        let list = kiosk_scene(
+            BufferSize::new(3200, 900),
+            &hud,
+            &view,
+            KioskFrame::settled(&view),
+            &mut FixedMeasure::default(),
+        );
+        let plate = list
+            .ops()
+            .iter()
+            .find_map(|op| match op {
+                DrawOp::Rect {
+                    rect,
+                    fill: Some(CHIP_PLATE),
+                    ..
+                } => Some(rect),
+                _ => None,
+            })
+            .unwrap();
+        assert!((plate.right() - (17.5 + 2846.0 * 0.75)).abs() <= 0.5);
+        assert!((plate.y - (9.0 + 679.0 * 0.75)).abs() <= 0.5);
+        view.cells[0].col = 12;
+        assert!(view.validate().is_err());
+    }
+
+    #[test]
     fn total_identifies_matched_rows_and_keeps_the_game_anchor() {
         for (width, height, x, y, hud_width, hud_height) in [
             (1920, 1080, 0.0, 0.0, 1920.0, 1080.0),
@@ -459,6 +581,7 @@ mod tests {
             let size = BufferSize { width, height };
             let hud = HudFrame::new(PxPoint::new(x, y), PxSize::new(hud_width, hud_height));
             let mut view = KioskView {
+                grid: None,
                 session: 1,
                 epoch: 1,
                 cells: vec![],
@@ -542,6 +665,7 @@ mod tests {
             let mask = hud_geometry::kiosk::total_chip_mask(width, height);
             for amount in [None, Some(488), Some(u32::MAX)] {
                 let view = KioskView {
+                    grid: None,
                     session: 1,
                     epoch: 1,
                     cells: vec![],
@@ -590,6 +714,7 @@ mod tests {
         };
         let hud = HudFrame::new(PxPoint::new(0.0, 0.0), PxSize::new(1920.0, 1080.0));
         let mut view = KioskView {
+            grid: None,
             session: 1,
             epoch: 1,
             cells: vec![],

@@ -5482,6 +5482,7 @@ name = "runtime"
 version = "0.4.8"
 dependencies = [
  "capture",
+ "hud-geometry",
  "local-store",
  "platform",
  "riven",

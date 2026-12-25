@@ -765,6 +765,7 @@ fn kiosk_view(slice: &KioskSlice, table: Option<&PriceTable>) -> Option<KioskVie
         c.platinum.map(|price| total.saturating_add(price))
     });
     Some(KioskView {
+        grid: slice.grid,
         session,
         epoch: slice.scroll.look,
         cells,
@@ -1476,6 +1477,7 @@ mod entry_fixture {
                 scroll: Some(0),
                 revalidated: false,
                 read: Some(KioskRead {
+                    grid: None,
                     cells: vec![KioskCell {
                         col: 0,
                         row: 0,

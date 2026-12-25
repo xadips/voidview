@@ -233,6 +233,16 @@ pub struct LocatedLabels {
 /// Counts sharp horizontal glyph edges per row in the requested rectangle, separating dim text
 /// from smooth gradients and trim better than a luma threshold.
 pub fn row_profiles(frame: &ImageView<'_>, x: u32, y: u32, w: u32, h: u32) -> Vec<f32> {
+    row_profiles_scaled(frame, PixelRect::new(x, y, w, h), TEXT_EDGE_SPAN as usize)
+}
+
+pub(super) fn row_profiles_scaled(frame: &ImageView<'_>, rect: PixelRect, span: usize) -> Vec<f32> {
+    let PixelRect {
+        x,
+        y,
+        width: w,
+        height: h,
+    } = rect;
     let (width, height) = (frame.width(), frame.height());
     let w = w.min(width.saturating_sub(x));
     let h = h.min(height.saturating_sub(y));
@@ -248,12 +258,17 @@ pub fn row_profiles(frame: &ImageView<'_>, x: u32, y: u32, w: u32, h: u32) -> Ve
     }) else {
         return rows;
     };
-    let luma = gray_floor(&region);
+    let converted;
+    let luma = if region.format() == crate::PixelFormat::Gray8 && region.stride() == w as usize {
+        &region.data()[..w as usize * h as usize]
+    } else {
+        converted = gray_floor(&region);
+        &converted
+    };
     let stride = w as usize;
-    if !holds_any_text_class(&luma) {
+    if !holds_any_text_class(luma) {
         return rows;
     }
-    let span = TEXT_EDGE_SPAN as usize;
     for (row, slot) in rows.iter_mut().enumerate() {
         let line = &luma[row * stride..(row + 1) * stride];
         let mut sum = 0_u32;
@@ -275,13 +290,40 @@ pub fn row_profiles(frame: &ImageView<'_>, x: u32, y: u32, w: u32, h: u32) -> Ve
 
 /// Profile the selected layout, retrying narrower panes when a tooltip masks its strip.
 pub fn row_profiles_for(frame: &ImageView<'_>, layout: &hud_geometry::kiosk::Layout) -> Vec<f32> {
+    if layout.needs_measurement() {
+        // Motion must be measured in a fixed region, not one that follows the
+        // cards. The first settled look will locate the actual grid.
+        let h = hud_geometry::kiosk::canvas_height(frame.width(), frame.height());
+        return row_profiles_scaled(
+            frame,
+            PixelRect::new(0, 0, frame.width(), frame.height()),
+            (h as usize / 360).max(2),
+        );
+    }
     let PixelRect {
         x,
         y,
         width: w,
         height: h,
     } = layout.grid_strip();
-    let rows = row_profiles(frame, x, y, w, h);
+    let rows_for = |left, width| {
+        // Reference profiles (including Legacy) have a calibrated stroke span.
+        // Scale it and the absolute edge-count floor only for measured grids.
+        let scale = if layout.grid().is_some() {
+            layout.hud_height() as f32 / 1080.0
+        } else {
+            1.0
+        };
+        let span = ((TEXT_EDGE_SPAN as f32 * scale).floor() as usize).max(2);
+        let mut rows = row_profiles_scaled(frame, PixelRect::new(left, y, width, h), span);
+        if scale < 1.0 && scale > 0.0 {
+            for value in &mut rows {
+                *value /= scale;
+            }
+        }
+        rows
+    };
+    let rows = rows_for(x, w);
     // Retry narrower regions when tooltip text defeats the full-width profile.
     {
         let at = layout.label_anchors(rows.len());
@@ -305,7 +347,7 @@ pub fn row_profiles_for(frame: &ImageView<'_>, layout: &hud_geometry::kiosk::Lay
                 } else {
                     x + index * part_width
                 };
-                let mut candidate = row_profiles(frame, left, y, part_width, h);
+                let mut candidate = rows_for(left, part_width);
                 for value in &mut candidate {
                     *value *= parts as f32;
                 }

@@ -112,6 +112,7 @@ impl KioskPoll for Scripted {
             geometry: None,
             scroll: Some(0),
             read: self.kiosk_ready.load(Ordering::Relaxed).then(|| KioskRead {
+                grid: None,
                 cells: (0..16)
                     .map(|i| KioskCell {
                         col: i % 4,

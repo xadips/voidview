@@ -1191,6 +1191,7 @@ mod tests {
     #[test]
     fn unselected_preview_evidence_never_withdraws_a_kiosk() {
         let kiosk = KioskView {
+            grid: None,
             session: 42,
             epoch: 0,
             cells: vec![],
@@ -1316,6 +1317,7 @@ mod tests {
             floating: false,
         };
         let kiosk = KioskView {
+            grid: None,
             session: 42,
             epoch: 0,
             cells: vec![],

@@ -216,6 +216,7 @@ mod tests {
         let mut presence = ManualPresence::default();
         let kiosk = || {
             Read::Kiosk(KioskRead {
+                grid: None,
                 cells: vec![],
                 basket: vec![],
                 scroll_dy: 0,
@@ -383,6 +384,7 @@ mod tests {
                 for earlier in [
                     Read::Reward(vec![], Interface::Full),
                     Read::Kiosk(KioskRead {
+                        grid: None,
                         cells: vec![],
                         basket: vec![],
                         scroll_dy: 0,

@@ -21,6 +21,8 @@ use hud_geometry::kiosk::Layout;
 /// What one frame says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
+    /// The actual crops used by every worker, including any grid reflow.
+    pub layout: Layout,
     /// The grid's offset in the frame's own pixels, and how many label bands back it.
     pub located: LocatedLabels,
     /// The same offset rebased onto the overlay's design pixels (`KioskView::scroll_dy`).
@@ -183,6 +185,7 @@ pub struct PersistentLook {
 }
 
 struct Work {
+    layout: Layout,
     pixels: std::sync::Arc<[u8]>,
     luma: std::sync::Arc<[u8]>,
     width: u32,
@@ -223,14 +226,12 @@ impl PersistentLook {
                             &work.pixels,
                         )
                         .map_err(|_| OcrError::Engine("invalid kiosk frame"))?;
-                        let layout = Layout::new(work.options.interface, work.width, work.height)
-                            .ok_or(OcrError::Engine("invalid kiosk layout"))?;
                         let luma = ImageView::gray(work.width, work.height, &work.luma)
                             .map_err(|_| OcrError::Engine("invalid kiosk luma"))?;
                         let context = LookContext {
                             frame: &frame,
                             luma: &luma,
-                            layout: &layout,
+                            layout: &work.layout,
                             candidates: &work.candidates,
                             options: work.options,
                             cache: Some(&work.cache),
@@ -301,6 +302,7 @@ impl PersistentLook {
         for (worker, send) in self.workers.iter().enumerate() {
             if send
                 .send(Work {
+                    layout,
                     pixels: pixels.clone(),
                     luma: luma.clone(),
                     width: frame.width(),
@@ -396,7 +398,11 @@ enum Done {
 /// The layout and the locator's answer for `frame`, or `None` when the interface has no layout
 /// at this size or the strip holds no label bands.
 fn locate(frame: &ImageView<'_>, options: ReadOptions) -> Option<(Layout, LocatedLabels, usize)> {
-    let layout = Layout::new(options.interface, frame.width(), frame.height())?;
+    let layout = super::grid::resolve(frame, options.interface)?;
+    if layout.grid().is_some() {
+        let located = super::grid::verify(frame, layout)?;
+        return Some((layout, located, layout.grid_strip().height as usize));
+    }
     let profile = row_profiles_for(frame, &layout);
     let at = layout.label_anchors(profile.len());
     let located = label_offset_with(
@@ -418,6 +424,7 @@ fn look_of(
     basket: Vec<BasketRow>,
 ) -> Look {
     Look {
+        layout: *layout,
         located,
         scroll_dy: to_design_px_in(located.dy, strip_rows, layout.strip_design_height()),
         cells,

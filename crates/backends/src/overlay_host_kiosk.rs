@@ -123,6 +123,7 @@ pub(super) fn settled_read_changed(old: &KioskSlice, new: &KioskSlice) -> bool {
             || new.settled_look != old.settled_look
             || new.settled_session != old.settled_session
             || new.settled_geometry != old.settled_geometry
+            || new.grid != old.grid
             || new.session != old.session
             || new.cells != old.cells
             || new.basket != old.basket

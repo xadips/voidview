@@ -1,5 +1,5 @@
-//! Fixture-tested kiosk geometry calibrated at 1920x1080. Coordinates scale with window height
-//! and horizontal offsets are measured from the window centre, so layouts retain their proportions.
+//! Kiosk geometry. The reference layout is calibrated at 1920x1080. A reflowed grid is
+//! measured in capture pixels and travels with the read, including its scroll position.
 
 use crate::{Interface, Rect};
 
@@ -422,6 +422,85 @@ mod legacy {
     pub const BASKET_H: u32 = 26;
 }
 
+/// Equally spaced tile edges on one axis. Interpolate between the outermost observed
+/// positions instead of accumulating rounding error over many columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Axis {
+    pub first: u32,
+    pub last: u32,
+    pub extent: u32,
+    pub count: u8,
+}
+
+impl Axis {
+    fn fits(self, limit: u32) -> bool {
+        self.count >= 2
+            && self.extent > 0
+            && self
+                .last
+                .checked_add(self.extent)
+                .is_some_and(|end| end <= limit)
+            && self.last.saturating_sub(self.first) / u32::from(self.count - 1) >= self.extent
+    }
+
+    fn position(self, index: usize) -> Option<u32> {
+        (index < usize::from(self.count)).then(|| {
+            let intervals = u32::from(self.count - 1);
+            self.first + ((self.last - self.first) * index as u32 + intervals / 2) / intervals
+        })
+    }
+}
+
+/// A bounded, verified lattice of complete tiles. No unobserved outer rows are extrapolated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grid {
+    width: u32,
+    height: u32,
+    x: Axis,
+    y: Axis,
+}
+
+impl Grid {
+    pub fn new(width: u32, height: u32, x: Axis, y: Axis) -> Option<Self> {
+        (width.max(height) <= crate::MAX_DIMENSION && x.fits(width) && y.fits(height)).then_some(
+            Self {
+                width,
+                height,
+                x,
+                y,
+            },
+        )
+    }
+
+    pub fn size(self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    pub fn tile(self, col: usize, row: usize) -> Option<Rect<u32>> {
+        Some(Rect::new(
+            self.x.position(col)?,
+            self.y.position(row)?,
+            self.x.extent,
+            self.y.extent,
+        ))
+    }
+
+    pub fn bounds(self) -> Rect<u32> {
+        Rect::new(
+            self.x.first,
+            self.y.first,
+            self.x.last - self.x.first + self.x.extent,
+            self.y.last - self.y.first + self.y.extent,
+        )
+    }
+}
+
+/// Fit the fixed HUD (including basket and tooltip) on the constraining axis. Tile
+/// dimensions and positions are *not* inferred from this scale.
+pub fn canvas_height(width: u32, height: u32) -> u32 {
+    height.min((f64::from(width) * 9.0 / 16.0).round() as u32)
+}
+
 /// Where the kiosk draws its grid and basket for one interface and frame size.
 ///
 /// Full is the calibration (the free functions above, which stay what the overlay uses). Legacy
@@ -432,6 +511,7 @@ pub struct Layout {
     width: u32,
     height: u32,
     legacy: bool,
+    grid: Option<Grid>,
 }
 
 impl Layout {
@@ -441,25 +521,64 @@ impl Layout {
                 width,
                 height,
                 legacy: false,
+                grid: None,
             }),
             Interface::Legacy if (width, height) == LEGACY_FRAME => Some(Self {
                 width,
                 height,
                 legacy: true,
+                grid: None,
             }),
             Interface::Legacy | Interface::Custom(_) => None,
         }
     }
 
-    pub const fn grid_cols(&self) -> usize {
+    pub fn measured(grid: Grid) -> Self {
+        Self {
+            width: grid.width,
+            height: grid.height,
+            legacy: false,
+            grid: Some(grid),
+        }
+    }
+
+    pub fn grid(&self) -> Option<Grid> {
+        self.grid
+    }
+
+    /// Allow small rounding differences from window decorations and fractional DPI.
+    /// Outside the calibrated aspect, a fixed strip is not evidence of a kiosk.
+    pub fn needs_measurement(&self) -> bool {
+        !self.legacy
+            && self.grid.is_none()
+            && (f64::from(self.width) * 9.0 - f64::from(self.height) * 16.0).abs()
+                > f64::from(self.height) * 16.0 * 0.015
+    }
+
+    pub fn grid_cols(&self) -> usize {
+        if let Some(grid) = self.grid {
+            return usize::from(grid.x.count);
+        }
         if self.legacy { legacy::COLS } else { GRID_COLS }
     }
 
-    pub const fn grid_rows(&self) -> usize {
+    pub fn grid_rows(&self) -> usize {
+        if let Some(grid) = self.grid {
+            return usize::from(grid.y.count);
+        }
         if self.legacy { legacy::ROWS } else { GRID_ROWS }
     }
 
     pub fn grid_label_rect(&self, col: usize, row: usize, dy: i32) -> Option<Rect<u32>> {
+        if let Some(grid) = self.grid {
+            let tile = grid.tile(col, row)?;
+            // Names stack upward from the bottom border. Allow three lines even
+            // when the game shrinks tiles without shrinking the text.
+            let h = (LABEL_H * self.hud_height() as f32).round() as u32;
+            let h = h.min(tile.height);
+            let y = (tile.y + tile.height - h).checked_add_signed(dy)?;
+            return (y <= self.height - h).then_some(Rect::new(tile.x, y, tile.width, h));
+        }
         if !self.legacy {
             return grid_label_rect(self.width, self.height, col, row, dy);
         }
@@ -478,9 +597,37 @@ impl Layout {
         ))
     }
 
+    pub fn hud_height(&self) -> u32 {
+        if self.grid.is_some() {
+            canvas_height(self.width, self.height)
+        } else {
+            self.height
+        }
+    }
+
+    fn basket_rect(&self, mut rect: Rect<u32>) -> Option<Rect<u32>> {
+        if let Some(grid) = self.grid {
+            let h = self.hud_height();
+            rect.y += (self.height - h) / 2;
+            // A reflow may extend into the expected basket. Never read those
+            // tiles as a sale or infer a total from the wrong pane.
+            let right = grid.bounds().right() as u32;
+            let end = rect.x + rect.width;
+            rect.x = rect.x.max(right);
+            rect.width = end.checked_sub(rect.x)?;
+            if rect.is_empty()
+                || end > self.width
+                || right > self.width / 2 + (fcx(1360.0) * h as f32) as u32
+            {
+                return None;
+            }
+        }
+        Some(rect)
+    }
+
     pub fn basket_label_rect(&self, row: usize) -> Option<Rect<u32>> {
         if !self.legacy {
-            return basket_label_rect(self.width, self.height, row);
+            return self.basket_rect(basket_label_rect(self.width, self.hud_height(), row)?);
         }
         (row < BASKET_ROWS).then(|| {
             Rect::new(
@@ -496,7 +643,7 @@ impl Layout {
     /// lane (the basket names start 25 px inside the pane), so it is the same crop.
     pub fn basket_quantity_rect(&self, row: usize) -> Option<Rect<u32>> {
         if !self.legacy {
-            return basket_quantity_rect(self.width, self.height, row);
+            return self.basket_rect(basket_quantity_rect(self.width, self.hud_height(), row)?);
         }
         self.basket_label_rect(row)
     }
@@ -506,10 +653,10 @@ impl Layout {
         if self.legacy {
             return None;
         }
-        let (_, baseline) = basket_row_pair(self.width, self.height, row)?;
-        let scale = self.height as f32 / 1080.0;
+        let (_, baseline) = basket_row_pair(self.width, self.hud_height(), row)?;
+        let scale = self.hud_height() as f32 / 1080.0;
         let x = (self.width as f32 / 2.0 + (1780.0 - 960.0) * scale).round();
-        Some(Rect::new(
+        self.basket_rect(Rect::new(
             x as u32,
             (baseline - 21.0 * scale).round() as u32,
             (21.0 * scale).round() as u32,
@@ -518,6 +665,9 @@ impl Layout {
     }
 
     pub fn grid_strip(&self) -> Rect<u32> {
+        if let Some(grid) = self.grid {
+            return grid.bounds();
+        }
         if !self.legacy {
             return grid_strip(self.width, self.height);
         }
@@ -537,6 +687,18 @@ impl Layout {
 
     /// [`label_anchors`] for this layout, for a profile of `rows` samples of its strip.
     pub fn label_anchors(&self, rows: usize) -> LabelAnchors {
+        if let Some(grid) = self.grid {
+            let scale = rows as f32 / grid.bounds().height as f32;
+            let unit = self.hud_height() as f32 / CAL;
+            return LabelAnchors {
+                strip_top: 0,
+                first_top: ((grid.y.extent as f32 - LABEL_BAND_H_1080 as f32 * unit) * scale)
+                    .round() as i32,
+                pitch: ((grid.y.last - grid.y.first) as f32 / f32::from(grid.y.count - 1) * scale)
+                    .round() as i32,
+                band: (LABEL_BAND_H_1080 as f32 * unit * scale).round() as i32,
+            };
+        }
         if !self.legacy {
             return label_anchors(rows);
         }
@@ -567,7 +729,9 @@ impl Layout {
     /// The height of the grid strip in the overlay design-pixel units:
     /// Full's 790 design pixels; Legacy has no overlay design, so its own pixels.
     pub fn strip_design_height(&self) -> i32 {
-        if self.legacy {
+        if let Some(grid) = self.grid {
+            (grid.bounds().height as f32 * CAL / self.hud_height() as f32).round() as i32
+        } else if self.legacy {
             self.grid_strip().height as i32
         } else {
             GRID_STRIP_H_1080

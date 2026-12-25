@@ -338,6 +338,7 @@ fn kiosk(
     let basket = basket(basket_rows);
     let total_platinum = basket.iter().map(|row| row.platinum).sum();
     KioskView {
+        grid: None,
         session: 7,
         epoch: 3,
         cells,

@@ -381,18 +381,6 @@ impl Screen {
         search_reward(frame).map(|(interface, _)| interface)
     }
 
-    /// Resolve the kiosk's interface, caching the search for this visit.
-    pub(crate) fn resolve_interface(
-        &self,
-        frame: &ImageView<'_>,
-        searched: &mut Option<Interface>,
-    ) -> Interface {
-        self.interface().unwrap_or_else(|| {
-            *searched
-                .get_or_insert_with(|| Self::search_interface(frame).unwrap_or(Interface::Full))
-        })
-    }
-
     /// Reward OCR retains its known/Full/Legacy ladder before searching for a slider.
     pub(crate) fn reward_ladder(
         &self,

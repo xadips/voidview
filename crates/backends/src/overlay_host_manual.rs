@@ -270,6 +270,7 @@ pub(super) fn manual_kiosk(
         chip.platinum.map(|value| total.saturating_add(value))
     });
     KioskView {
+        grid: read.grid,
         session: 0,
         epoch: 0,
         cells,
@@ -297,6 +298,7 @@ mod tests {
 
     fn kiosk(session: u64) -> Arc<KioskView> {
         Arc::new(KioskView {
+            grid: None,
             session,
             epoch: 0,
             cells: vec![],
