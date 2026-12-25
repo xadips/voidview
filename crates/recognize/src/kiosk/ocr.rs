@@ -672,12 +672,29 @@ fn read_slot(
         options,
         cache,
     )?;
-    match options.retry {
-        Some(prep) if first.is_none() && prep != options.names => {
-            read_crop(engine, &crop, prep, slot.candidates, options, cache)
-        }
-        _ => Ok(first),
+    if first.is_some() {
+        return Ok(first);
     }
+    let Some(retry) = options.retry.filter(|&prep| prep != options.names) else {
+        return Ok(None);
+    };
+    let second = read_crop(engine, &crop, retry, slot.candidates, options, cache)?;
+    if second.is_some() {
+        return Ok(second);
+    }
+    // Bright card art behind the label can defeat both raw top-hat segmentation and the hard
+    // 74 % binarisation cutoff; contrast-normalised grayscale preserves anti-aliased strokes.
+    if retry == CropPrep::Binarised && options.names != CropPrep::Gray {
+        return read_crop(
+            engine,
+            &crop,
+            CropPrep::Gray,
+            slot.candidates,
+            options,
+            cache,
+        );
+    }
+    Ok(None)
 }
 
 /// One crop prepared with `prep`, read and named from the candidates.
@@ -1589,6 +1606,41 @@ mod tests {
                 "basket recognition must stay inside the game basket pane: {rows:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_slot_that_fails_raw_and_binarised_falls_back_to_gray() {
+        let frame = corpus_frame("kiosk-open.png");
+        let candidates = candidates();
+        let options = ReadOptions {
+            names: CropPrep::Raw,
+            retry: Some(CropPrep::Binarised),
+            ..ReadOptions::default()
+        };
+        // Returns a match only on non-binarised grayscale crops (i.e. CropPrep::Gray, which has
+        // intermediate luma values rather than only 0/255).
+        struct OnlyAntiAliasedGray(FakeEngine);
+        impl OcrEngine for OnlyAntiAliasedGray {
+            fn info(&self) -> &crate::engine::EngineInfo {
+                self.0.info()
+            }
+            fn recognize(&mut self, request: &OcrRequest<'_>) -> Result<OcrOutput, OcrError> {
+                let is_gray = request.image.format() == crate::image::PixelFormat::Gray8;
+                let has_midtones = is_gray
+                    && (0..request.image.height())
+                        .flat_map(|y| request.image.row(y).iter().copied())
+                        .any(|v| (20..=235).contains(&v));
+                if has_midtones {
+                    self.0.recognize(request)
+                } else {
+                    Ok(text_output(""))
+                }
+            }
+        }
+        let mut engine = OnlyAntiAliasedGray(silent_then("Tiberon Prime Barrel"));
+        let cells = read_grid_in(&mut engine, &frame.view(), &candidates, 0, options).unwrap();
+        assert!(!cells.is_empty());
+        assert!(cells.iter().all(|c| c.name == "Tiberon Prime Barrel"));
     }
 
     /// Reads the first crop as nothing and every later one as `then`.
