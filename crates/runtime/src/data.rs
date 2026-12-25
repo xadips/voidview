@@ -42,11 +42,37 @@ pub struct Trade {
     pub category: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub enum DataIntent {
     Refresh,
     Record(Trade),
     RemoveManual(Trade),
+    /// Merge an exported history file (trades, relics, balances) into this profile.
+    ImportHistory {
+        trades: Vec<Trade>,
+        relics: Vec<u64>,
+        balances: Vec<BalanceSample>,
+    },
+}
+
+impl std::fmt::Debug for DataIntent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DataIntent::Refresh => f.write_str("Refresh"),
+            DataIntent::Record(trade) => f.debug_tuple("Record").field(trade).finish(),
+            DataIntent::RemoveManual(trade) => f.debug_tuple("RemoveManual").field(trade).finish(),
+            DataIntent::ImportHistory {
+                trades,
+                relics,
+                balances,
+            } => f
+                .debug_struct("ImportHistory")
+                .field("trades", &trades.len())
+                .field("relics", &relics.len())
+                .field("balances", &balances.len())
+                .finish(),
+        }
+    }
 }
 
 impl std::fmt::Debug for Trade {
@@ -202,6 +228,31 @@ pub(crate) fn handle(
             }
             write(backend, Some(id), ctx, move |backend| {
                 backend.remove_manual_trade(trade)
+            })
+        }
+        DataIntent::ImportHistory {
+            trades,
+            relics,
+            balances,
+        } => {
+            const MAX_IMPORT: usize = 10_000;
+            let valid = trades.len() <= MAX_IMPORT
+                && relics.len() <= MAX_IMPORT
+                && balances.len() <= MAX_IMPORT
+                && trades.iter().all(valid_trade)
+                && relics
+                    .iter()
+                    .all(|at| (946_684_800..=20_000_000_000).contains(at))
+                && balances
+                    .iter()
+                    .all(|sample| (946_684_800..=20_000_000_000).contains(&sample.at));
+            if !valid {
+                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
+                    "invalid import file",
+                )));
+            }
+            write(backend, Some(id), ctx, move |backend| {
+                backend.import_data(trades, relics, balances)
             })
         }
     }

@@ -773,22 +773,7 @@ impl InventoryBackend for LiveInventory {
         snapshot: runtime::rivens::SavedRivens,
         _cancel: &CancelToken,
     ) -> Result<(), BackendError> {
-        if !self.account_storage_is_private() {
-            return Err(BackendError::Store(
-                "saved Rivens could not be written".into(),
-            ));
-        }
-        let bytes = serde_json::to_vec(&snapshot)
-            .map_err(|_| BackendError::Store("saved Rivens could not be encoded".into()))?;
-        self.store
-            .call(move |store| {
-                store.save_rivens_validated(snapshot.revision, snapshot.complete, &bytes, |old| {
-                    serde_json::from_slice::<runtime::rivens::SavedRivens>(old)
-                        .is_ok_and(|saved| saved.is_valid())
-                })
-            })
-            .map_err(store_call_error)?
-            .map_err(|_| BackendError::Store("saved Rivens could not be written".into()))
+        data::save_rivens(self, snapshot)
     }
     fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
         data::load_data(self)
@@ -805,6 +790,14 @@ impl InventoryBackend for LiveInventory {
     }
     fn remove_manual_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
         data::remove_manual_trade(self, trade)
+    }
+    fn import_data(
+        &self,
+        trades: Vec<runtime::data::Trade>,
+        relics: Vec<u64>,
+        balances: Vec<runtime::data::BalanceSample>,
+    ) -> Result<bool, BackendError> {
+        data::import_data(self, trades, relics, balances)
     }
 
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {

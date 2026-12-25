@@ -580,6 +580,38 @@ fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(
     file.write_all(contents.as_bytes())
         .map_err(|e| format!("Could not write export: {e}"))
 }
+#[derive(serde::Deserialize)]
+struct ImportedHistory {
+    #[serde(default)]
+    balances: Vec<BalanceSample>,
+    #[serde(default)]
+    relics: Vec<u64>,
+    #[serde(default)]
+    trades: Vec<Trade>,
+}
+
+/// Read an exported history JSON file for merging into this profile.
+fn import(path: &str) -> Result<DataIntent, String> {
+    if path.trim().is_empty() {
+        return Err("Enter the path to an exported history JSON file.".into());
+    }
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("Could not read import file: {e}"))?;
+    let imported: ImportedHistory = serde_json::from_str(&text).map_err(|e| {
+        format!("Could not parse import file (choose a Voidview JSON history export): {e}")
+    })?;
+    if imported.trades.len() > 10_000
+        || imported.relics.len() > 10_000
+        || imported.balances.len() > 10_000
+    {
+        return Err("Import file is too large; nothing was imported.".into());
+    }
+    Ok(DataIntent::ImportHistory {
+        trades: imported.trades,
+        relics: imported.relics,
+        balances: imported.balances,
+    })
+}
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_update(move || {
@@ -667,6 +699,31 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             ui.global::<DataModel>().set_feedback(message.into());
         }
     });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_import_file(move |path| {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            if state.slices.borrow().setup.mode != AccessMode::Full
+                || state.setup_pending.get().is_some()
+            {
+                return;
+            }
+            let current = state.runtime.snapshot();
+            if current.slices.setup.mode != AccessMode::Full {
+                return;
+            }
+            match import(path.as_str()) {
+                Ok(intent) => {
+                    let id = state.runtime.dispatch(intent);
+                    state.intents.borrow_mut().insert(id, "DATA IMPORT");
+                    ui.global::<DataModel>()
+                        .set_feedback("History import submitted (merging).".into());
+                }
+                Err(message) => ui.global::<DataModel>().set_feedback(message.into()),
+            }
+        }
+    });
 }
 pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outcome, text: &str) {
     if state.slices.borrow().setup.mode != AccessMode::Full {
@@ -674,6 +731,19 @@ pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outc
     }
     if let Some(ui) = state.ui.upgrade() {
         let data = ui.global::<DataModel>();
+        if label == "DATA IMPORT" {
+            data.set_feedback(
+                match outcome {
+                    runtime::Outcome::Done => "History imported and merged.".into(),
+                    runtime::Outcome::Accepted => "History import started.".into(),
+                    runtime::Outcome::Failed(error) => {
+                        format!("History import failed, {error}")
+                    }
+                }
+                .into(),
+            );
+            return;
+        }
         data.set_feedback(format!("Trade: {text}").into());
         if label == "DATA RECORD" && matches!(outcome, runtime::Outcome::Done) {
             data.set_recorded(data.get_recorded().wrapping_add(1));
@@ -918,5 +988,49 @@ mod tests {
             Some("Private\u{e000} ")
         );
         assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
+    }
+
+    #[test]
+    fn export_json_and_import_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        let slice = DataSlice {
+            balances: vec![BalanceSample {
+                at: 1_700_000_000,
+                platinum: Some(500),
+                credits: Some(1_000_000),
+                endo: Some(50_000),
+                ducats: Some(300),
+                aya: Some(12),
+                vitus: Some(40),
+                trades_remaining: Some(15),
+            }],
+            relics: vec![1_700_000_100, 1_700_000_200],
+            trades: vec![Trade {
+                at: 1_700_000_300,
+                kind: TradeKind::Sale,
+                item: "Precision Intensify".into(),
+                quantity: 1,
+                platinum: 25,
+                partner: Some("Tenno".into()),
+                source: "EE.log".into(),
+                category: "Mod".into(),
+            }],
+            ..Default::default()
+        };
+        export(&slice, path.to_str().unwrap(), true, true).unwrap();
+        let intent = import(path.to_str().unwrap()).unwrap();
+        match intent {
+            DataIntent::ImportHistory {
+                trades,
+                relics,
+                balances,
+            } => {
+                assert_eq!(trades, slice.trades);
+                assert_eq!(relics, slice.relics);
+                assert_eq!(balances, slice.balances);
+            }
+            _ => panic!("expected ImportHistory"),
+        }
     }
 }

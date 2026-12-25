@@ -1,5 +1,6 @@
 //! The everyday commands: status, watch, mode, refresh, fake and the market read commands.
 
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -98,6 +99,91 @@ pub fn status(paths: &Paths, offline: bool, wait: Duration) -> Result<(), String
         }
         Ok(())
     })
+}
+
+/// Merge trade, relic and balance history from another PC's database into this profile.
+///
+/// The merge never touches the target's inventory snapshot; events deduplicate by stable
+/// key and balance samples by timestamp (the target wins ties). A real merge holds the
+/// profile lease while it runs and writes a timestamped backup of the target database
+/// beside it first.
+pub fn merge_history(
+    paths: &Paths,
+    source: &Path,
+    database: Option<&Path>,
+    dry_run: bool,
+) -> Result<(), String> {
+    let target = database.map_or_else(|| paths.database(), Path::to_path_buf);
+    if !source.is_file() {
+        return Err(format!("source database not found: {}", source.display()));
+    }
+    if !target.is_file() {
+        return Err(format!(
+            "target database not found: {} (run Voidview once so it creates the profile database)",
+            target.display()
+        ));
+    }
+    let source_path = fs::canonicalize(source)
+        .map_err(|error| format!("cannot resolve {}: {error}", source.display()))?;
+    let target_path = fs::canonicalize(&target)
+        .map_err(|error| format!("cannot resolve {}: {error}", target.display()))?;
+    if source_path == target_path {
+        return Err("source and target are the same database; nothing to merge".to_owned());
+    }
+    let default_database = fs::canonicalize(paths.database()).unwrap_or_default();
+    let _lease = if target_path == default_database {
+        Some(backends::exclusive_storage_lease(&paths.data).map_err(|error| format!("{error}"))?)
+    } else {
+        None
+    };
+    let backup = if dry_run {
+        None
+    } else {
+        Some(backup_database(&target)?)
+    };
+    let report = local_store::merge_history(&target, source, dry_run)
+        .map_err(|error| format!("history merge failed: {error}"))?;
+    println!(
+        "merged history from {} into {}",
+        source.display(),
+        target.display()
+    );
+    println!("trades added: {}", report.trades_added);
+    println!("relics added: {}", report.relics_added);
+    println!("balance samples added: {}", report.balances_added);
+    println!(
+        "duplicates skipped: {} events, {} balance samples",
+        report.events_skipped_duplicates, report.balances_skipped_duplicates
+    );
+    if dry_run {
+        println!("dry run: no changes were written");
+    } else if let Some(backup) = backup {
+        println!("backup of the target database: {}", backup.display());
+    }
+    Ok(())
+}
+
+fn backup_database(target: &Path) -> Result<PathBuf, String> {
+    let stamp = ::platform::unix_now().unwrap_or(0);
+    let file_name = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("voidview.sqlite3");
+    let backup = target.with_file_name(format!("{file_name}.bak-{stamp}-{}", std::process::id()));
+    fs::copy(target, &backup)
+        .map_err(|error| format!("could not back up {}: {error}", target.display()))?;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut sidecar_name = target.as_os_str().to_owned();
+        sidecar_name.push(suffix);
+        let sidecar = PathBuf::from(sidecar_name);
+        if sidecar.is_file() {
+            let mut backup_name = backup.as_os_str().to_owned();
+            backup_name.push(suffix);
+            fs::copy(&sidecar, PathBuf::from(backup_name))
+                .map_err(|error| format!("could not back up {}: {error}", sidecar.display()))?;
+        }
+    }
+    Ok(backup)
 }
 
 fn stamp(started: Instant) -> String {

@@ -24,6 +24,7 @@ build-info = { path = "../build-info" }
 clap.workspace = true
 backends = { path = "../backends" }
 corpus = { path = "../corpus", default-features = false }
+local-store = { path = "../local-store" }
 platform = { path = "../platform" }
 runtime = { path = "../runtime" }
 serde.workspace = true
@@ -48,7 +49,6 @@ rustix = { version = "1", default-features = false, features = ["std", "stdio", 
 overlay = { path = "../overlay", default-features = false, features = ["test-support"] }
 runtime = { path = "../runtime", features = ["test-support"] }
 capture = { path = "../capture", features = ["test-support"] }
-local-store = { path = "../local-store" }
 tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

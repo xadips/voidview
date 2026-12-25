@@ -37,6 +37,7 @@ export global DataModel {
     callback remove(string);
     callback record(int, string, string, string, string, string);
     callback export-file(string, bool);
+    callback import-file(string);
 }
 component DataIcon inherits Rectangle {
     in property <string> title;
@@ -192,7 +193,7 @@ export component DataPage inherits Rectangle {
     init => { DataModel.update(); }
     vertical-stretch: 1;
     property <bool> full: DataModel.full;
-    changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.export-path = ""; root.confirm = false; } }
+    changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.export-path = ""; root.import-path = ""; root.import-confirm = false; root.confirm = false; } }
     property <int> recorded: DataModel.recorded;
     changed recorded => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; }
     property <int> tab;
@@ -207,6 +208,9 @@ export component DataPage inherits Rectangle {
     property <string> partner;
     property <string> category;
     property <string> export-path;
+    property <bool> import-open;
+    property <bool> import-confirm;
+    property <string> import-path;
     VerticalLayout {
         x: 0px; y: 0px; width: root.width; height: root.height;
         padding: 8px; spacing: 6px;
@@ -381,7 +385,8 @@ export component DataPage inherits Rectangle {
                 }
                 HorizontalLayout { spacing: 4px;
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; if root.export-open { root.import-open = false; root.import-confirm = false; } } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.import-open ? "Close import" : "Import history"; clicked => { root.import-open = !root.import-open; root.import-confirm = false; if root.import-open { root.export-open = false; } } }
                     Rectangle { horizontal-stretch: 1; }
                 }
                 if root.manual-open: HorizontalLayout {
@@ -405,6 +410,12 @@ export component DataPage inherits Rectangle {
                     LineEdit { text <=> root.export-path; placeholder-text: "New file path · CSV trades or full JSON"; horizontal-stretch: 1; }
                     Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }
                     Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, true); } }
+                }
+                if root.import-open: HorizontalLayout {
+                    spacing: 4px;
+                    LineEdit { text <=> root.import-path; placeholder-text: "Exported history JSON path · trades, relics and balances merge in"; horizontal-stretch: 1; }
+                    Stamp { text: root.import-confirm ? "Confirm import (merge)" : "Import history"; enabled: DataModel.full; clicked => { if root.import-confirm { DataModel.import-file(root.import-path); root.import-confirm = false; root.import-open = false; } else { root.import-confirm = true; } } }
+                    if root.import-confirm: Stamp { text: "Cancel"; clicked => { root.import-confirm = false; } }
                 }
                 if DataModel.feedback != "": Label { text: DataModel.feedback; wrap: true; tint: Tokens.gold; }
             }

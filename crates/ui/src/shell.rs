@@ -286,7 +286,7 @@ impl State {
             if outcome.is_final() {
                 intents.remove(id);
             }
-            if matches!(label, "DATA TRADE" | "DATA RECORD") {
+            if matches!(label, "DATA TRADE" | "DATA RECORD" | "DATA IMPORT") {
                 data::record_outcome(self, label, outcome, &text);
                 continue;
             }

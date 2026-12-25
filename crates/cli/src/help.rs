@@ -40,6 +40,17 @@ saved collection is untouched. Allowed in every access mode: it reads nothing fr
 running game cannot replace the fake rows.
 ";
 
+pub const MERGE_HISTORY: &str = "\
+voidview-cli merge-history --from <other.sqlite3> [--dry-run] [--database <path>]
+
+Merges trade, relic and platinum/balance history from a Voidview database copied from another
+PC (same account) into this profile. Events are deduplicated by their stable key and balance
+samples by timestamp, with this profile's rows winning ties; inventories are not merged, so
+each PC keeps its own latest scan. Close Voidview on both PCs first. A real merge writes a
+timestamped backup of the target database beside it before changing anything; --dry-run only
+prints the counts it would add.
+";
+
 pub const TIMERS: &str = "\
 voidview-cli timers
 

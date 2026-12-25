@@ -149,6 +149,95 @@ fn refresh_inventory_outside_full_mode_fails_and_says_how_to_fix_it() {
     assert!(err.contains("voidview-cli mode full"), "{err}");
 }
 
+#[test]
+fn merge_history_command_merges_a_copied_database_with_backup_and_dry_run() {
+    use local_store::SqliteStore;
+
+    let home = tempfile::tempdir().unwrap();
+    let data_dir = home.path().join("data");
+    fs::create_dir_all(&data_dir).unwrap();
+    let target = data_dir.join("voidview.sqlite3");
+    let source = home.path().join("other-pc.sqlite3");
+    {
+        let mut store = SqliteStore::open(&target).unwrap();
+        store
+            .insert_data_event("trade", "trade:200:1000", b"target-trade")
+            .unwrap();
+    }
+    {
+        let mut store = SqliteStore::open(&source).unwrap();
+        store
+            .insert_data_event("trade", "trade:200:1000", b"duplicate")
+            .unwrap();
+        store
+            .insert_data_event("trade", "trade:100:1000", b"source-trade")
+            .unwrap();
+        store
+            .insert_data_event("relic", "relic:100:1000", b"source-relic")
+            .unwrap();
+    }
+    let has_backup = |dir: &Path| {
+        fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().contains(".bak-"))
+    };
+    let source_arg = source.to_str().unwrap();
+
+    let dry = run(
+        home.path(),
+        &[
+            "--offline",
+            "merge-history",
+            "--from",
+            source_arg,
+            "--dry-run",
+        ],
+        None,
+    );
+    assert!(dry.status.success(), "{dry:?}");
+    let out = stdout(&dry);
+    assert!(out.contains("trades added: 1"), "{out}");
+    assert!(out.contains("relics added: 1"), "{out}");
+    assert!(out.contains("dry run"), "{out}");
+    {
+        let store = SqliteStore::open(&target).unwrap();
+        assert_eq!(store.load_data_events("trade").unwrap().len(), 1);
+    }
+    assert!(!has_backup(&data_dir));
+
+    let merged = run(
+        home.path(),
+        &["--offline", "merge-history", "--from", source_arg],
+        None,
+    );
+    assert!(merged.status.success(), "{merged:?}");
+    let out = stdout(&merged);
+    assert!(out.contains("trades added: 1"), "{out}");
+    assert!(out.contains("backup of the target database:"), "{out}");
+    assert!(has_backup(&data_dir));
+    {
+        let store = SqliteStore::open(&target).unwrap();
+        let trades: Vec<String> = store
+            .load_data_events("trade")
+            .unwrap()
+            .iter()
+            .map(|body| String::from_utf8_lossy(body).into_owned())
+            .collect();
+        assert_eq!(trades.len(), 2);
+        assert!(trades.iter().any(|body| body == "source-trade"));
+        assert_eq!(store.load_data_events("relic").unwrap().len(), 1);
+    }
+
+    let again = run(
+        home.path(),
+        &["--offline", "merge-history", "--from", source_arg],
+        None,
+    );
+    assert!(again.status.success(), "{again:?}");
+    assert!(stdout(&again).contains("trades added: 0"), "{again:?}");
+}
+
 #[cfg(feature = "live-checks")]
 #[test]
 fn the_inventory_check_needs_full_mode_and_writes_no_file_without_it() {

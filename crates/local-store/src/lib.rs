@@ -2,6 +2,8 @@
 
 mod account;
 
+pub use account::{HistoryMergeReport, merge_history};
+
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
