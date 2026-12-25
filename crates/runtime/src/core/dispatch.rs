@@ -313,6 +313,9 @@ impl Core {
             }
             Intent::CollectReport => Outcome::Failed(IntentError::NotImplemented {}),
         };
+        if is_market {
+            self.rescan_changed_stock();
+        }
         self.apply_policy_change(before);
         if !resumed || outcome != Outcome::Accepted {
             self.outcomes.push((id, outcome));
@@ -348,6 +351,20 @@ impl Core {
         );
     }
 
+    /// Reads the inventory again once the market reports that the snapshot no longer matches
+    /// what is held.
+    pub(super) fn rescan_changed_stock(&mut self) {
+        if !self.market.take_stock_changed() || !self.health.game_running {
+            return;
+        }
+        let backends = self.backends.clone();
+        let mut ctx = ctx!(self);
+        if ctx.policy().acquire_inventory {
+            selling::on_game_lost(&mut self.selling);
+            collection::on_stock_changed(&mut self.collection, &backends.inventory, &mut ctx);
+        }
+    }
+
     pub(super) fn observation(&mut self, generation: u64, observation: Observation) {
         if !self.access.monitor_is_live(generation) {
             return;
@@ -379,6 +396,10 @@ impl Core {
             }
             Observation::TradeCompleted(event) => {
                 record_observed_trade(&mut self.data, &backends.inventory, event, &mut ctx);
+                if ctx.policy().acquire_inventory {
+                    selling::on_game_lost(&mut self.selling);
+                }
+                collection::on_stock_changed(&mut self.collection, &backends.inventory, &mut ctx);
             }
             Observation::RelicOpened { at, uptime_ms } => {
                 record_observed_relic(&mut self.data, &backends.inventory, at, uptime_ms, &mut ctx);

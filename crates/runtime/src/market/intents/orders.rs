@@ -381,6 +381,14 @@ pub(super) fn update_order(
         }
         if quantity > entry.quantity {
             if entry.owned.is_none() {
+                let outdated = holdings
+                    .snapshot
+                    .zip(entry.updated_at)
+                    .is_some_and(|(s, updated)| s.observed_at().unix_seconds() <= updated);
+                if outdated {
+                    state.mark_stock_changed();
+                    return refused(super::super::INVENTORY_OUTDATED);
+                }
                 return refused("Ownership cannot be verified");
             }
             let Some(items) = state.shared.items() else {

@@ -237,6 +237,7 @@ impl Core {
                 .push((intent, Outcome::Failed(IntentError::WorkerPanicked)));
         }
         if is_market {
+            self.rescan_changed_stock();
             self.finish_market(
                 outcome_start,
                 intent,

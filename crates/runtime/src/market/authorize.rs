@@ -14,6 +14,8 @@ use crate::collection::CollectionRow;
 pub const NOT_LINKED: &str = "No warframe.market account is linked";
 
 pub const ORDER_NOT_HELD: &str = "That order is not on the currently held list";
+pub const INVENTORY_OUTDATED: &str =
+    "Order changed after the last inventory scan. Scanning again; retry when it finishes";
 
 /// A quantity write was asked for on an order not currently flagged as an overshoot. The only
 /// quantity ever sent is the collection's own count from `OrderStatus::Overshoot { owned }`.

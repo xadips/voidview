@@ -312,6 +312,8 @@ fn on_written(
     result: Result<Result<Account, MarketError>, MarketError>,
 ) {
     let mutation_result = state.shared.take_write_result(intent);
+    let (preserves_stock, closes) = state.writing_stock.remove(&intent).unwrap_or_default();
+    let written_order = order.clone();
     state.release_write(order, intent);
     let outcome = if generation != state.shared.generation() {
         mutation_result.map_or(Outcome::Failed(IntentError::Cancelled), mutation_outcome)
@@ -322,8 +324,33 @@ fn on_written(
         match result {
             Ok(refreshed) => {
                 tracing::info!("market: order write ok");
+                if closes {
+                    state.mark_stock_changed();
+                }
                 match refreshed {
-                    Ok(account) => state.set_account(account, ctx),
+                    Ok(account) => {
+                        let written_order = match written_order.as_deref() {
+                            Some("__create__") => state.created_order(&account),
+                            id => id.map(str::to_owned),
+                        };
+                        if let Some(order_id) = written_order.as_deref() {
+                            if preserves_stock {
+                                if let Account::Orders { ref orders, .. } = account
+                                    && let Some(updated_at) = orders
+                                        .iter()
+                                        .find(|o| o.id == order_id)
+                                        .and_then(|o| o.updated_at)
+                                {
+                                    state
+                                        .local_order_updates
+                                        .insert(order_id.to_owned(), updated_at.unix_seconds());
+                                }
+                            } else {
+                                state.local_order_updates.remove(order_id);
+                            }
+                        }
+                        state.set_account(account, ctx);
+                    }
                     Err(error) => {
                         state.orders = None;
                         state.fetched_at = None;

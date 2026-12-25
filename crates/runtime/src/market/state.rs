@@ -74,6 +74,15 @@ pub struct MarketState {
     pub(super) min_seq: u64,
     /// Orders with a write in flight.
     pub(super) writing: HashMap<String, IntentId>,
+    /// Per in-flight write: whether it only changes listing terms of an order the inventory
+    /// snapshot already covered, and whether it marks a lot sold.
+    pub(super) writing_stock: HashMap<IntentId, (bool, bool)>,
+    /// A lot was marked sold, or an edit needed a newer inventory snapshot, since the core last
+    /// asked.
+    stock_changed: bool,
+    /// Order `(id -> updated_at unix seconds)` written by Voidview itself with a non-sale edit,
+    /// so our own listing updates do not invalidate a live inventory snapshot.
+    pub(super) local_order_updates: HashMap<String, i64>,
     pub(super) presence: PresenceState,
     pub(super) retiring: Vec<Arc<dyn PresenceLink>>,
     pub(super) connecting: HashSet<u64>,
@@ -114,6 +123,9 @@ impl Default for MarketState {
             next_seq: 0,
             min_seq: 0,
             writing: HashMap::new(),
+            writing_stock: HashMap::new(),
+            stock_changed: false,
+            local_order_updates: HashMap::new(),
             presence: PresenceState::default(),
             retiring: Vec::new(),
             connecting: HashSet::new(),
@@ -438,6 +450,8 @@ impl MarketState {
         self.orders = None;
         self.fetched_at = None;
         self.writing.clear();
+        self.writing_stock.clear();
+        self.local_order_updates.clear();
     }
 
     pub(super) fn invalidate_unconfirmed_credential(&mut self) {
@@ -453,7 +467,49 @@ impl MarketState {
             && self.writing.get(&order) == Some(&intent)
         {
             self.writing.remove(&order);
+            self.writing_stock.remove(&intent);
         }
+    }
+
+    /// Whether the verified inventory snapshot already covers this order. An edit may carry that
+    /// coverage forward but never create it: a sale or an outside change stays unverified.
+    pub(super) fn order_covered(&self, order_id: &str) -> bool {
+        let observed = self
+            .inputs
+            .as_ref()
+            .filter(|inputs| inputs.verified)
+            .and_then(|inputs| inputs.observed)
+            .map(SnapshotInstant::unix_seconds);
+        let updated = self
+            .rows
+            .iter()
+            .find(|row| row.order_id == order_id)
+            .and_then(|row| row.updated_at);
+        observed
+            .zip(updated)
+            .is_some_and(|(observed, updated)| observed > updated)
+    }
+
+    /// The order a create added: the only one absent from the previous list. More than one new
+    /// order means something else changed too, so none is trusted.
+    pub(super) fn created_order(&self, account: &Account) -> Option<String> {
+        let Account::Orders { orders, .. } = account else {
+            return None;
+        };
+        let previous = self.orders.as_deref()?;
+        let mut added = orders
+            .iter()
+            .filter(|order| previous.iter().all(|known| known.id != order.id));
+        let created = added.next()?;
+        added.next().is_none().then(|| created.id.clone())
+    }
+
+    pub(super) fn mark_stock_changed(&mut self) {
+        self.stock_changed = true;
+    }
+
+    pub(crate) fn take_stock_changed(&mut self) -> bool {
+        std::mem::take(&mut self.stock_changed)
     }
 
     pub(super) fn is_clearing(&self) -> bool {
@@ -546,13 +602,43 @@ impl MarketState {
         }
         let rows: &[CollectionRow] = if evidence { holdings.rows } else { &[] };
         let snapshot = holdings.snapshot.filter(|_| evidence);
+        if let Some(snap) = snapshot {
+            let observed = snap.observed_at().unix_seconds();
+            self.local_order_updates.retain(|_, ts| *ts >= observed);
+        }
+        let adjusted_orders: Option<Vec<MarketOrder>> = match (&inputs.orders, snapshot) {
+            (Some(orders), Some(snap)) if !self.local_order_updates.is_empty() => {
+                let covered = SnapshotInstant::from_unix_seconds(
+                    snap.observed_at().unix_seconds().saturating_sub(1),
+                )
+                .ok();
+                covered.map(|covered| {
+                    orders
+                        .iter()
+                        .map(|order| {
+                            let mut order = order.clone();
+                            if order.updated_at.is_some_and(|updated| {
+                                updated >= snap.observed_at()
+                                    && self.local_order_updates.get(&order.id)
+                                        == Some(&updated.unix_seconds())
+                            }) {
+                                order.updated_at = Some(covered);
+                            }
+                            order
+                        })
+                        .collect()
+                })
+            }
+            _ => None,
+        };
+        let effective_orders = adjusted_orders.as_deref().or(inputs.orders.as_deref());
         let display_rows: &[CollectionRow] =
             if evidence || can_display_inventory && holdings.snapshot.is_some() {
                 holdings.rows
             } else {
                 &[]
             };
-        self.reconciled = match (&inputs.orders, &inputs.items) {
+        self.reconciled = match (effective_orders, &inputs.items) {
             (Some(orders), Some(items)) => reconcile_orders(orders, items, rows, snapshot).into(),
             _ => Arc::default(),
         };

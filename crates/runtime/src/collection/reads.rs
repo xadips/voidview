@@ -1,9 +1,11 @@
 //! Inventory reads and collection intent handling.
+use std::time::Duration;
+
 use super::{
-    AccessPolicy, AcquisitionStageHealth, Arc, BackendError, BackendHealth, Capability,
-    CatalogLoadSource, CatalogRead, CollectionIntent, CollectionState, Ctx, Event, HashSet,
-    HealthSlice, HealthState, IntentError, IntentId, InventoryBackend, InventoryRead, MasteryFacts,
-    Outcome, RefreshState, SnapshotMeta, core, fake_session, item_data, pricing,
+    AccessPolicy, AcquisitionStageHealth, Arc, BackendError, BackendHealth, CancelToken,
+    Capability, CatalogLoadSource, CatalogRead, CollectionIntent, CollectionState, Ctx, Event,
+    HashSet, HealthSlice, HealthState, IntentError, IntentId, InventoryBackend, InventoryRead,
+    MasteryFacts, Outcome, RefreshState, SnapshotMeta, core, fake_session, item_data, pricing,
 };
 
 pub(crate) fn handle(
@@ -15,7 +17,7 @@ pub(crate) fn handle(
 ) -> Outcome {
     match intent {
         CollectionIntent::RefreshInventory => {
-            match start_inventory_read(state, backend, Some(id), ctx) {
+            match start_inventory_read(state, backend, Some(id), Duration::ZERO, ctx) {
                 Ok(()) => Outcome::Accepted,
                 Err(error) => Outcome::Failed(error),
             }
@@ -42,10 +44,13 @@ pub(crate) fn handle(
     }
 }
 
+const STOCK_SETTLE: Duration = Duration::from_secs(2);
+
 fn start_inventory_read(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
     intent: Option<IntentId>,
+    delay: Duration,
     ctx: &mut Ctx<'_>,
 ) -> Result<(), IntentError> {
     if !ctx.policy().acquire_inventory {
@@ -64,6 +69,9 @@ fn start_inventory_read(
         core::Event::Collection(Event::InventoryPanicked { intent, generation }),
         move |c| {
             let event = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if !delay.is_zero() {
+                    CancelToken::sleep_any(&[c], delay);
+                }
                 backend.acquire_inventory_tracked(c, &|observation| {
                     let _ = commands.send(core::Command::CatalogObservation(observation));
                 })
@@ -91,6 +99,26 @@ pub(crate) fn on_inventory_synced(
     backend: &Arc<dyn InventoryBackend>,
     ctx: &mut Ctx<'_>,
 ) {
+    read_again(state, backend, Duration::ZERO, ctx);
+}
+
+/// A trade completed or a lot was marked sold, so the held counts are out of date. Order times
+/// have whole seconds, and a snapshot must be newer than the order it verifies, so the read
+/// starts a moment later.
+pub(crate) fn on_stock_changed(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
+    read_again(state, backend, STOCK_SETTLE, ctx);
+}
+
+fn read_again(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    delay: Duration,
+    ctx: &mut Ctx<'_>,
+) {
     if !ctx.policy().acquire_inventory {
         return;
     }
@@ -101,8 +129,8 @@ pub(crate) fn on_inventory_synced(
         state.sync_after_stale_read = true;
         return;
     }
-    if let Err(error) = start_inventory_read(state, backend, None, ctx) {
-        tracing::warn!(%error, "inventory read after a logged sync did not start");
+    if let Err(error) = start_inventory_read(state, backend, None, delay, ctx) {
+        tracing::warn!(%error, "automatic inventory read did not start");
     }
 }
 
@@ -470,7 +498,7 @@ fn start_queued_inventory_read(
 ) {
     if std::mem::take(&mut state.sync_after_stale_read)
         && ctx.policy().acquire_inventory
-        && let Err(error) = start_inventory_read(state, backend, None, ctx)
+        && let Err(error) = start_inventory_read(state, backend, None, STOCK_SETTLE, ctx)
     {
         tracing::warn!(%error, "queued inventory read did not start");
     }

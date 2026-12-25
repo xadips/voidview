@@ -634,6 +634,7 @@ fn start_write(
     write: Write,
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
+    let order_id_for_evidence = order_id.clone();
     let guarded = Some(if order_id.is_empty() {
         "__create__".to_owned()
     } else {
@@ -645,6 +646,15 @@ fn start_write(
     let Some(generation) = state.account_generation else {
         return market_failure(MarketError::Unauthorized);
     };
+    let preserves_stock = matches!(
+        write,
+        Write::Price { .. }
+            | Write::Visibility { .. }
+            | Write::Quantity { .. }
+            | Write::Update { .. }
+    ) && state.order_covered(&order_id_for_evidence)
+        || matches!(write, Write::Create { .. } | Write::CreateSet { .. });
+    let closes = matches!(write, Write::Close { .. });
     let order = guarded.clone();
     let outcome = state.spawn(
         backend,
@@ -665,6 +675,7 @@ fn start_write(
     );
     if let (Outcome::Accepted, Some(order_id)) = (&outcome, guarded) {
         state.writing.insert(order_id, id);
+        state.writing_stock.insert(id, (preserves_stock, closes));
     }
     outcome
 }

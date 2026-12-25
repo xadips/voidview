@@ -846,6 +846,194 @@ fn card_projection_and_add_lot_account_for_hidden_reservations() {
 }
 
 #[test]
+fn own_non_sale_order_edits_do_not_invalidate_live_inventory_verification() {
+    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+    let mut order = sell("000000000000000000000001", BRATON_ID, 1);
+    h.load(&[order.clone()]);
+    assert_eq!(h.orders()[0].owned, Some(3));
+    assert!(h.orders()[0].can_add_lot);
+
+    // Server stamps the patched order newer than the live inventory snapshot.
+    order.quantity = 2;
+    order.updated = Some("2026-08-01T10:00:00Z");
+    h.net
+        .script("PATCH /v2/order/000000000000000000000001", ok("{}"));
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order.clone()])));
+    assert_eq!(
+        h.run(MarketIntent::AddOrderLot {
+            order_id: "000000000000000000000001".into(),
+            old_quantity: 1,
+            per_trade: 1,
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].owned, Some(3));
+    assert!(h.orders()[0].can_add_lot);
+
+    // A second add succeeds immediately without an inventory rescan, up to the held count.
+    order.quantity = 3;
+    order.updated = Some("2026-08-01T10:00:05Z");
+    h.net
+        .script("PATCH /v2/order/000000000000000000000001", ok("{}"));
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order.clone()])));
+    assert_eq!(
+        h.run(MarketIntent::AddOrderLot {
+            order_id: "000000000000000000000001".into(),
+            old_quantity: 2,
+            per_trade: 1,
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].owned, Some(3));
+    assert!(!h.orders()[0].can_add_lot);
+
+    // An external change (different newer timestamp on refresh) still requires a fresh scan.
+    order.quantity = 1;
+    order.updated = Some("2026-08-01T10:01:00Z");
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.orders()[0].owned, None);
+    assert!(!h.orders()[0].can_add_lot);
+}
+
+const LOT: &str = "000000000000000000000001";
+const PATCH_LOT: &str = "PATCH /v2/order/000000000000000000000001";
+const CLOSE_LOT: &str = "POST /v2/order/000000000000000000000001/close";
+
+fn script_edit(h: &Harness, route: &str, order: &O) {
+    h.net.script(route, ok("{}"));
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(std::slice::from_ref(order))),
+    );
+}
+
+fn edit_price(h: &mut Harness, order: &mut O, platinum: u32, updated: &'static str) {
+    let old_platinum = order.platinum;
+    order.platinum = platinum;
+    order.updated = Some(updated);
+    script_edit(h, PATCH_LOT, order);
+    assert_eq!(
+        h.run(MarketIntent::SetOrderPrice {
+            order_id: LOT.into(),
+            old_platinum,
+            platinum,
+        }),
+        Outcome::Done
+    );
+}
+
+fn add_lot(h: &mut Harness, old_quantity: u32) -> Outcome {
+    h.run(MarketIntent::AddOrderLot {
+        order_id: LOT.into(),
+        old_quantity,
+        per_trade: 1,
+    })
+}
+
+#[test]
+fn a_price_edit_after_a_sale_does_not_revive_the_old_scan() {
+    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+    let mut order = sell(LOT, BRATON_ID, 2);
+    h.load(&[order.clone()]);
+
+    order.quantity = 1;
+    order.updated = Some("2026-08-01T10:00:00Z");
+    script_edit(&h, CLOSE_LOT, &order);
+    assert_eq!(
+        h.run(MarketIntent::CloseOrderLot {
+            order_id: LOT.into(),
+            old_quantity: 2,
+            per_trade: 1,
+            confirm_last: false,
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].owned, None);
+
+    edit_price(&mut h, &mut order, 15, "2026-08-01T10:00:05Z");
+    assert_eq!(h.orders()[0].owned, None);
+    assert!(!h.orders()[0].can_add_lot);
+    assert!(matches!(add_lot(&mut h, 1), Outcome::Failed(_)));
+}
+
+#[test]
+fn a_price_edit_after_an_outside_change_does_not_revive_the_old_scan() {
+    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+    let mut order = sell(LOT, BRATON_ID, 1);
+    h.load(&[order.clone()]);
+    order.updated = Some("2026-08-01T10:00:00Z");
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order.clone()])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.orders()[0].owned, None);
+
+    edit_price(&mut h, &mut order, 15, "2026-08-01T10:00:05Z");
+    assert_eq!(h.orders()[0].owned, None);
+    assert!(!h.orders()[0].can_add_lot);
+}
+
+#[test]
+fn a_new_listing_can_grow_without_another_scan() {
+    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+    h.load(&[]);
+    let mut order = sell(LOT, BRATON_ID, 1);
+    order.updated = Some("2026-08-01T10:00:00Z");
+    script_edit(&h, "POST /v2/order", &order);
+    assert_eq!(
+        h.run(MarketIntent::CreateOrder {
+            row_id: BRATON_PATH.into(),
+            platinum: 12,
+            quantity: 1,
+            visible: true,
+        }),
+        Outcome::Done
+    );
+    assert_eq!(h.orders()[0].owned, Some(3));
+    assert!(h.orders()[0].can_add_lot);
+
+    order.quantity = 2;
+    order.updated = Some("2026-08-01T10:00:05Z");
+    script_edit(&h, PATCH_LOT, &order);
+    assert_eq!(add_lot(&mut h, 1), Outcome::Done);
+}
+
+#[test]
+fn a_sale_scans_the_inventory_again_while_the_game_runs() {
+    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+    let mut order = sell(LOT, BRATON_ID, 2);
+    h.load(&[order.clone()]);
+    h.observe(Observation::GameProcess { running: true });
+    wait_until("game running", || {
+        h.runtime.snapshot().slices.health.game_running
+    });
+    h.fake.set_game_read(InventoryRead {
+        rows: vec![held(BRATON_PATH, 2, None)],
+        // 2026-08-02, after the sale below.
+        meta: Some(snapshot(SNAPSHOT_TIME + 2 * 86_400)),
+        ..InventoryRead::default()
+    });
+
+    order.quantity = 1;
+    order.updated = Some("2026-08-01T10:00:00Z");
+    script_edit(&h, CLOSE_LOT, &order);
+    assert_eq!(
+        h.run(MarketIntent::CloseOrderLot {
+            order_id: LOT.into(),
+            old_quantity: 2,
+            per_trade: 1,
+            confirm_last: false,
+        }),
+        Outcome::Done
+    );
+    wait_until("the scan after the sale", || h.orders()[0].owned == Some(2));
+    assert!(h.orders()[0].can_add_lot);
+}
+
+#[test]
 fn final_lot_requires_confirmation_and_uncertain_sale_cannot_repeat() {
     let mut h = overselling();
     let intent = |confirm_last| MarketIntent::CloseOrderLot {
