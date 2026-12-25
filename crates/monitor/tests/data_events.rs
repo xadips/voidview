@@ -80,6 +80,26 @@ fn titled_dialog_records_selected_trade_and_preserves_items() {
 }
 
 #[test]
+fn a_trade_flushed_late_is_recorded_at_its_game_time() {
+    // The offer is at uptime 100 s; the game only flushes it 16 s or 300 s later.
+    for read_at in [116, 400] {
+        let (mut world, path) = setup(true);
+        for line in [TITLED_OFFER, SELECT, RESULT, TITLED_SUCCESS] {
+            world.append(&path, line.as_bytes());
+        }
+        let events = world.after(read_at);
+        let trades: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                Observation::TradeCompleted(t) => Some(t.at),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(trades, [common::NOW + 101], "read at {read_at} s");
+    }
+}
+
+#[test]
 fn delayed_merged_network_message_does_not_drop_trade() {
     let (mut world, path) = setup(true);
     let offer = concat!(

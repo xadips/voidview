@@ -70,15 +70,11 @@ impl TradeLog {
         if let Some(pending) = &self.pending
             && pending.parsed.is_some()
             && ((uptime.is_none() && !line.contains("Dialog.lua:"))
-                || (uptime.is_some_and(|at| stale_ms > 10_000 || at < pending.uptime)
+                || (uptime.is_some_and(|at| at < pending.uptime)
                     && line
                         .split_once(char::is_whitespace)
                         .is_some_and(|(_, rest)| rest.trim_start().starts_with("Net ["))))
         {
-            return None;
-        }
-        if stale_ms > 10_000 {
-            self.pending = None;
             return None;
         }
         let timed = uptime.and_then(|_| {
@@ -302,6 +298,27 @@ mod tests {
             log.observe(&format!("2.000 {SUCCESS}"), Some(128_000), 20_000, 100)
                 .is_none()
         );
+    }
+    #[test]
+    fn a_late_flushed_trade_still_records_with_its_game_timestamp() {
+        // Windows can buffer EE.log for minutes during quiet stretches; flush lag must not
+        // discard a completed trade, and the recorded timestamp stays on game time.
+        let mut log = TradeLog::default();
+        log.observe(&format!("1.000 {START}"), Some(1000), 205_000, 305);
+        for line in [
+            "Invented Part",
+            "and will receive from Example the following:",
+            "Platinum x 20",
+            END,
+        ] {
+            log.observe(line, None, 205_000, 305);
+        }
+        let done = log
+            .observe(&format!("6.000 {SUCCESS}"), Some(6000), 200_000, 306)
+            .unwrap();
+        assert_eq!(done.at, 106);
+        assert_eq!(done.offered, [("Invented Part".into(), 1)]);
+        assert_eq!(done.received, [("Platinum".into(), 20)]);
     }
     #[test]
     fn rejects_chat_or_untimed_dialog_lookalikes() {

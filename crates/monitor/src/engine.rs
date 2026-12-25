@@ -700,19 +700,23 @@ fn observe_trade(
     now: Time,
     out: &mut Vec<Observation>,
 ) {
-    let clock_fresh = session
+    // The game buffers EE.log, so a line can arrive arbitrarily late and still be a real trade.
+    // Only a clock ahead of ours is implausible; `before_activation` rejects older history.
+    let clock_plausible = session
         .trade_session_start
         .zip(session.last_uptime_ms)
-        .is_some_and(|(start, up)| start.saturating_add(up / 1000).abs_diff(now.unix_secs) <= 120);
+        .is_some_and(|(start, up)| {
+            start.saturating_add(up / 1000) <= now.unix_secs.saturating_add(120)
+        });
     let before_activation = uptime
         .zip(session.trade_session_start)
         .zip(session.history_since)
         .is_some_and(|((up, start), activation)| start.saturating_add(up / 1000) < activation);
-    if !clock_fresh || before_activation {
+    if !clock_plausible || before_activation {
         session.trade = crate::engine_trade::TradeLog::default();
     }
     if session.history_since.is_some()
-        && clock_fresh
+        && clock_plausible
         && !before_activation
         && let Some(started) = session.trade_session_start
         && let Some(trade) = session.trade.observe(
