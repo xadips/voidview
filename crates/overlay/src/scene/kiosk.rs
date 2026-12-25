@@ -78,8 +78,19 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             PxSize::new(window.size.width, canvas as f32 * sy),
         )
     });
-    let hud = fitted.as_ref().unwrap_or(hud);
-    let mut s = Scene::new(size, *hud, measure);
+    let mut s = Scene::new(size, fitted.unwrap_or(window), measure);
+    grid_chips(&mut s, window, view, frame);
+    fixed_chips(&mut s, view);
+    wrap_opacity(s.list, frame.opacity)
+}
+
+fn grid_chips<M: TextMeasure + ?Sized>(
+    s: &mut Scene<'_, M>,
+    window: HudFrame,
+    view: &KioskView,
+    frame: KioskFrame,
+) {
+    let hud = s.hud;
     let dy = if frame.scroll_dy.is_finite() {
         f64::from(frame.scroll_dy)
     } else {
@@ -146,17 +157,20 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             )
         };
         match (&cell.mastery, live) {
-            (Some(m), true) => mastery_strip(&mut s, at, tile_width, cell, *m),
+            (Some(m), true) => mastery_strip(s, at, tile_width, cell, *m),
             _ => {
                 if let Some(p) = cell.platinum {
-                    price_chip(&mut s, at, &p.to_string());
+                    price_chip(s, at, &p.to_string());
                 }
             }
         }
     }
     s.list.push(DrawOp::PopLayer);
+}
 
-    // The note and the basket do not scroll.
+/// The note and the basket use the fitted HUD and do not scroll.
+fn fixed_chips<M: TextMeasure + ?Sized>(s: &mut Scene<'_, M>, view: &KioskView) {
+    let hud = s.hud;
     if view.mastery == KioskMasteryStatus::Unavailable {
         let text = "MASTERY: NO LIVE INVENTORY";
         let style = s.style(FontRole::Ui, Weight::Bold, NOTE_SIZE, CHIP_INK, 0.0);
@@ -167,7 +181,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
         let metrics = s.measure(text, &style);
         let (pad_x, pad_y) = (s.len(PAD_X), s.len(PAD_Y));
         chip_plate(
-            &mut s,
+            s,
             PxRect::new(
                 anchor.x - pad_x,
                 anchor.y - metrics.height() / 2.0 - pad_y,
@@ -175,7 +189,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
                 metrics.height() + 2.0 * pad_y,
             ),
         );
-        shadowed_text(&mut s, text, &style, anchor, HAlign::Start, VAlign::Centre);
+        shadowed_text(s, text, &style, anchor, HAlign::Start, VAlign::Centre);
     }
     for chip in &view.basket {
         let Some((right, baseline)) = basket_row_pair(1920, 1080, usize::from(chip.index)) else {
@@ -185,7 +199,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             .platinum
             .map_or_else(|| "—".to_owned(), |p| p.to_string());
         pair_chip(
-            &mut s,
+            s,
             hud.x_from_centre(f64::from(right)),
             hud.y(f64::from(baseline)),
             &text,
@@ -196,7 +210,7 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
     if !view.basket.is_empty() {
         let (right, baseline) = total_row_pair(1920, 1080);
         pair_chip(
-            &mut s,
+            s,
             hud.x_from_centre(f64::from(right)),
             hud.y(f64::from(baseline)),
             &view
@@ -206,7 +220,6 @@ pub fn kiosk_scene<M: TextMeasure + ?Sized>(
             Some(TOTAL_SCOPE),
         );
     }
-    wrap_opacity(s.list, frame.opacity)
 }
 
 /// The chips' text over its 1 px shadow.
