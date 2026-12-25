@@ -512,6 +512,34 @@ impl MarketState {
         std::mem::take(&mut self.stock_changed)
     }
 
+    fn adjusted_orders(
+        &mut self,
+        orders: Option<&[MarketOrder]>,
+        snapshot: Option<&local_store::SnapshotMeta>,
+    ) -> Option<Vec<MarketOrder>> {
+        let snap = snapshot?;
+        let observed = snap.observed_at().unix_seconds();
+        self.local_order_updates.retain(|_, ts| *ts >= observed);
+        let orders = orders.filter(|_| !self.local_order_updates.is_empty())?;
+        let covered = SnapshotInstant::from_unix_seconds(observed.saturating_sub(1)).ok()?;
+        Some(
+            orders
+                .iter()
+                .map(|order| {
+                    let mut order = order.clone();
+                    if order.updated_at.is_some_and(|updated| {
+                        updated >= snap.observed_at()
+                            && self.local_order_updates.get(&order.id)
+                                == Some(&updated.unix_seconds())
+                    }) {
+                        order.updated_at = Some(covered);
+                    }
+                    order
+                })
+                .collect(),
+        )
+    }
+
     pub(super) fn is_clearing(&self) -> bool {
         self.clearing == Some(self.shared.generation())
     }
@@ -602,35 +630,7 @@ impl MarketState {
         }
         let rows: &[CollectionRow] = if evidence { holdings.rows } else { &[] };
         let snapshot = holdings.snapshot.filter(|_| evidence);
-        if let Some(snap) = snapshot {
-            let observed = snap.observed_at().unix_seconds();
-            self.local_order_updates.retain(|_, ts| *ts >= observed);
-        }
-        let adjusted_orders: Option<Vec<MarketOrder>> = match (&inputs.orders, snapshot) {
-            (Some(orders), Some(snap)) if !self.local_order_updates.is_empty() => {
-                let covered = SnapshotInstant::from_unix_seconds(
-                    snap.observed_at().unix_seconds().saturating_sub(1),
-                )
-                .ok();
-                covered.map(|covered| {
-                    orders
-                        .iter()
-                        .map(|order| {
-                            let mut order = order.clone();
-                            if order.updated_at.is_some_and(|updated| {
-                                updated >= snap.observed_at()
-                                    && self.local_order_updates.get(&order.id)
-                                        == Some(&updated.unix_seconds())
-                            }) {
-                                order.updated_at = Some(covered);
-                            }
-                            order
-                        })
-                        .collect()
-                })
-            }
-            _ => None,
-        };
+        let adjusted_orders = self.adjusted_orders(inputs.orders.as_deref(), snapshot);
         let effective_orders = adjusted_orders.as_deref().or(inputs.orders.as_deref());
         let display_rows: &[CollectionRow] =
             if evidence || can_display_inventory && holdings.snapshot.is_some() {
