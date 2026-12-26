@@ -1386,3 +1386,81 @@ fn an_import_reports_before_it_is_done_even_when_nothing_was_new() {
         Outcome::Failed(IntentError::Denied(_))
     ));
 }
+
+#[test]
+fn history_preview_is_cancelled_superseded_and_withdrawn_before_confirm() {
+    use runtime::data::{DataIntent, History, HistoryFile, ImportReport, LastImport, MergeCounts};
+    struct HistoryBackend(AtomicUsize);
+    impl InventoryBackend for HistoryBackend {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn preview_history(
+            &self,
+            _: std::path::PathBuf,
+        ) -> Result<(HistoryFile, ImportReport), BackendError> {
+            Ok((
+                HistoryFile::parse(r#"{"trades":[],"relics":[],"balances":[]}"#).unwrap(),
+                ImportReport {
+                    trades: MergeCounts {
+                        added: 1,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ))
+        }
+        fn import_history(&self, _: History) -> Result<ImportReport, BackendError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(ImportReport::default())
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let backend = Arc::new(HistoryBackend(AtomicUsize::new(0)));
+    let runtime = Runtime::start(Backends {
+        inventory: backend.clone(),
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    let first = runtime.dispatch(DataIntent::PreviewHistory("first.json".into()));
+    assert_eq!(probe.finish(first), Outcome::Done);
+    assert_eq!(
+        runtime.snapshot().slices.data.preview.unwrap().intent,
+        first
+    );
+    let second = runtime.dispatch(DataIntent::PreviewHistory("second.json".into()));
+    assert_eq!(probe.finish(second), Outcome::Done);
+    let old = runtime.dispatch(DataIntent::ConfirmHistory(first));
+    assert!(matches!(probe.finish(old), Outcome::Failed(_)));
+    let cancel = runtime.dispatch(DataIntent::CancelPreview(second));
+    assert_eq!(probe.finish(cancel), Outcome::Done);
+    assert!(runtime.snapshot().slices.data.preview.is_none());
+    let cancelled = runtime.dispatch(DataIntent::ConfirmHistory(second));
+    assert!(matches!(probe.finish(cancelled), Outcome::Failed(_)));
+    let third = runtime.dispatch(DataIntent::PreviewHistory("third.json".into()));
+    assert_eq!(probe.finish(third), Outcome::Done);
+    let confirm = runtime.dispatch(DataIntent::ConfirmHistory(third));
+    assert_eq!(probe.finish(confirm), Outcome::Done);
+    assert_eq!(
+        runtime.snapshot().slices.data.last_import,
+        Some(LastImport {
+            intent: confirm,
+            report: ImportReport::default()
+        })
+    );
+    assert_eq!(backend.0.load(Ordering::SeqCst), 1);
+    let fourth = runtime.dispatch(DataIntent::PreviewHistory("fourth.json".into()));
+    assert_eq!(probe.finish(fourth), Outcome::Done);
+    let down = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
+    assert_eq!(probe.finish(down), Outcome::Done);
+    assert!(runtime.snapshot().slices.data.preview.is_none());
+    let denied = runtime.dispatch(DataIntent::ConfirmHistory(fourth));
+    assert!(matches!(
+        probe.finish(denied),
+        Outcome::Failed(IntentError::Denied(_))
+    ));
+}

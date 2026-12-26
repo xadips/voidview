@@ -113,3 +113,19 @@ fn help_usage_lists_every_check_kind() {
     kinds.sort_unstable();
     assert_eq!(listed, kinds);
 }
+
+#[test]
+fn history_picker_result_discards_notes() {
+    let mut recorder = Recorder::for_kind(CheckKind::HistoryPicker);
+    recorder.set_status(0, CheckStatus::Pass);
+    recorder.set_notes(0, "private history fixture");
+    let result = recorder.finish(UNIX_EPOCH, true, report(), DisplayInfo::default());
+    assert_eq!(result.check, "history-picker");
+    assert_eq!(result.checklist[0].status, CheckStatus::Pass);
+    assert!(result.checklist.iter().all(|entry| entry.notes.is_empty()));
+    assert!(
+        !serde_json::to_string(&result)
+            .unwrap()
+            .contains("private history fixture")
+    );
+}

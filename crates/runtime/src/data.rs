@@ -17,6 +17,8 @@ pub struct DataSlice {
     pub error: Option<String>,
     /// What the latest successful import did. Published before that intent is done.
     pub last_import: Option<LastImport>,
+    /// Preview of the selected file. The parsed contents stay private to the runtime.
+    pub preview: Option<LastImport>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -87,6 +89,14 @@ pub enum DataIntent {
     RemoveManual(String),
     /// Merge an exported history into this profile. The result is `DataSlice::last_import`.
     ImportHistory(HistoryFile),
+    PreviewHistory(std::path::PathBuf),
+    ConfirmHistory(IntentId),
+    CancelPreview(IntentId),
+    ExportHistory {
+        path: std::path::PathBuf,
+        json: bool,
+        partners: bool,
+    },
 }
 
 impl std::fmt::Debug for DataIntent {
@@ -96,6 +106,14 @@ impl std::fmt::Debug for DataIntent {
             DataIntent::Record(trade) => f.debug_tuple("Record").field(trade).finish(),
             DataIntent::RemoveManual(_) => f.write_str("RemoveManual"),
             DataIntent::ImportHistory(file) => f.debug_tuple("ImportHistory").field(file).finish(),
+            DataIntent::PreviewHistory(_) => f.write_str("PreviewHistory(<path>)"),
+            DataIntent::ConfirmHistory(id) => f.debug_tuple("ConfirmHistory").field(id).finish(),
+            DataIntent::CancelPreview(id) => f.debug_tuple("CancelPreview").field(id).finish(),
+            DataIntent::ExportHistory { json, partners, .. } => f
+                .debug_struct("ExportHistory")
+                .field("json", json)
+                .field("partners", partners)
+                .finish(),
         }
     }
 }
@@ -134,13 +152,20 @@ pub(crate) struct DataState {
     generation: u64,
     history_write_failed: bool,
     slice: DataSlice,
+    preview_request: Option<IntentId>,
+    preview_file: Option<(IntentId, HistoryFile)>,
 }
 
 #[derive(Debug)]
 pub enum Event {
-    Loaded(u64, Option<IntentId>, Result<DataSlice, BackendError>),
+    Loaded(u64, Option<IntentId>, Box<Result<DataSlice, BackendError>>),
     Written(Option<IntentId>, Result<bool, BackendError>),
     Imported(IntentId, Result<ImportReport, BackendError>),
+    Previewed(
+        IntentId,
+        Result<Box<(HistoryFile, ImportReport)>, BackendError>,
+    ),
+    Exported(IntentId, Result<(), BackendError>),
 }
 
 fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
@@ -150,6 +175,8 @@ fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
 pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
     state.generation = state.generation.wrapping_add(1);
     state.history_write_failed = false;
+    state.preview_request = None;
+    state.preview_file = None;
     state.slice = DataSlice::default();
     publish(state, ctx);
 }
@@ -182,9 +209,9 @@ pub(crate) fn refresh(
         crate::Event::Data(Event::Loaded(
             generation,
             id,
-            Err(BackendError::Refused("history worker failed")),
+            Box::new(Err(BackendError::Refused("history worker failed"))),
         )),
-        move |_| crate::Event::Data(Event::Loaded(generation, id, backend.load_data())),
+        move |_| crate::Event::Data(Event::Loaded(generation, id, Box::new(backend.load_data()))),
     ) {
         Ok(()) => Outcome::Accepted,
         Err(error) => {
@@ -259,24 +286,112 @@ pub(crate) fn handle(
                 backend.remove_manual_trade(trade)
             })
         }
-        DataIntent::ImportHistory(file) => match ctx.spawn(
-            "data-import",
+        DataIntent::PreviewHistory(path) => preview_file(state, backend, id, path, ctx),
+        DataIntent::ConfirmHistory(preview_id) => {
+            if state.preview_request != Some(preview_id) {
+                return Outcome::Failed(IntentError::Cancelled);
+            }
+            let Some((file_id, file)) = state.preview_file.take() else {
+                return Outcome::Failed(IntentError::Cancelled);
+            };
+            if file_id != preview_id {
+                return Outcome::Failed(IntentError::Cancelled);
+            }
+            state.preview_request = None;
+            state.slice.preview = None;
+            publish(state, ctx);
+            import_file(backend, file, id, ctx)
+        }
+        DataIntent::CancelPreview(preview_id) => {
+            if state.preview_request == Some(preview_id) {
+                state.preview_request = None;
+                state.preview_file = None;
+                state.slice.preview = None;
+                publish(state, ctx);
+            }
+            Outcome::Done
+        }
+        DataIntent::ExportHistory {
+            path,
+            json,
+            partners,
+        } => match ctx.spawn(
+            "data-export",
             Capability::ProcessMemory,
             Some(id),
-            crate::Event::Data(Event::Imported(
+            crate::Event::Data(Event::Exported(
                 id,
-                Err(BackendError::Refused("history worker failed")),
+                Err(BackendError::Refused("history export worker failed")),
             )),
-            move |_| {
-                crate::Event::Data(Event::Imported(
+            move |cancel| {
+                crate::Event::Data(Event::Exported(
                     id,
-                    backend.import_history(file.into_history()),
+                    backend.export_history(path, json, partners, cancel),
                 ))
             },
         ) {
             Ok(()) => Outcome::Accepted,
             Err(error) => Outcome::Failed(error),
         },
+        DataIntent::ImportHistory(file) => import_file(backend, file, id, ctx),
+    }
+}
+fn preview_file(
+    state: &mut DataState,
+    backend: Arc<dyn InventoryBackend>,
+    id: IntentId,
+    path: std::path::PathBuf,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    state.preview_request = Some(id);
+    state.preview_file = None;
+    state.slice.preview = None;
+    publish(state, ctx);
+    match ctx.spawn(
+        "data-preview",
+        Capability::ProcessMemory,
+        Some(id),
+        crate::Event::Data(Event::Previewed(
+            id,
+            Err(BackendError::Refused("history preview worker failed")),
+        )),
+        move |_| {
+            crate::Event::Data(Event::Previewed(
+                id,
+                backend.preview_history(path).map(Box::new),
+            ))
+        },
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => {
+            state.preview_request = None;
+            Outcome::Failed(error)
+        }
+    }
+}
+fn import_file(
+    backend: Arc<dyn InventoryBackend>,
+    file: HistoryFile,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match ctx.spawn(
+        "data-import",
+        Capability::ProcessMemory,
+        Some(id),
+        crate::Event::Data(Event::Imported(
+            id,
+            Err(BackendError::Refused("history worker failed")),
+        )),
+        move |_| {
+            crate::Event::Data(Event::Imported(
+                id,
+                backend.import_history(file.into_history()),
+            ))
+        },
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => Outcome::Failed(error),
     }
 }
 fn write(
@@ -340,12 +455,15 @@ pub(crate) fn on_event(
 ) {
     match event {
         Event::Loaded(generation, id, result) => {
+            let result = *result;
             if generation == state.generation && ctx.policy().acquire_inventory {
                 match &result {
                     Ok(slice) => {
                         let last_import = state.slice.last_import;
+                        let preview = state.slice.preview;
                         state.slice = slice.clone();
                         state.slice.last_import = last_import;
+                        state.slice.preview = preview;
                         if state.history_write_failed {
                             state.slice.error = Some(HISTORY_WRITE_FAILED.into());
                         }
@@ -396,6 +514,31 @@ pub(crate) fn on_event(
             }
             Ok(true) => {}
         },
+        Event::Previewed(id, result) => {
+            if state.preview_request != Some(id) || !ctx.policy().acquire_inventory {
+                ctx.complete(id, Outcome::Failed(IntentError::Cancelled));
+                return;
+            }
+            match result {
+                Ok(preview) => {
+                    let (file, report) = *preview;
+                    state.preview_file = Some((id, file));
+                    state.slice.preview = Some(LastImport { intent: id, report });
+                    publish(state, ctx);
+                    ctx.complete(id, Outcome::Done);
+                }
+                Err(error) => {
+                    state.preview_request = None;
+                    ctx.complete(id, Outcome::Failed(error.into()));
+                }
+            }
+        }
+        Event::Exported(id, result) => {
+            ctx.complete(
+                id,
+                result.map_or_else(|error| Outcome::Failed(error.into()), |()| Outcome::Done),
+            );
+        }
         Event::Imported(id, Ok(report)) => {
             if ctx.policy().acquire_inventory {
                 state.slice.last_import = Some(LastImport { intent: id, report });

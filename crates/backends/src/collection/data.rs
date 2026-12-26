@@ -191,6 +191,24 @@ pub(super) fn remove_manual_trade(this: &LiveInventory, id: String) -> Result<bo
         .map_err(|error| BackendError::Store(BackendIssue::with_source(STORE_UNWRITABLE, error)))
 }
 
+pub(super) fn preview_history(
+    this: &LiveInventory,
+    path: PathBuf,
+) -> Result<(runtime::data::HistoryFile, ImportReport), BackendError> {
+    require_private(this)?;
+    let file = super::history_transfer::read(&path)?;
+    let incoming = file.clone().into_history();
+    let report = this
+        .store
+        .call(move |store| {
+            let stored = store.load_history()?;
+            merge::merge(decode(stored), incoming, random_hex).map(|plan| plan.report)
+        })
+        .map_err(store_call_error)?
+        .map_err(|error| BackendError::Store(BackendIssue::with_source(STORE_UNREADABLE, error)))?;
+    Ok((file, report))
+}
+
 pub(super) fn import_history(
     this: &LiveInventory,
     history: History,

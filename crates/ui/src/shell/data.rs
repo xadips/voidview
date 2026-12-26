@@ -2,14 +2,14 @@ mod analytics;
 pub(super) mod art;
 mod intraday;
 mod trade;
+pub(super) mod transfer;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
 use runtime::access::AccessMode;
-use runtime::data::{BalanceSample, DataIntent, DataSlice, HistoryFile, Trade, TradeKind};
+use runtime::data::{BalanceSample, DataIntent, DataSlice, Trade, TradeKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use trade::{display_category, ranked_offer};
@@ -520,79 +520,6 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
         m.set_show_partners(false);
     }
 }
-fn csv_cell(value: &str) -> String {
-    let value = if value
-        .trim_start_matches(' ')
-        .starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-    {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-    format!("\"{}\"", value.replace('"', "\"\""))
-}
-fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(), String> {
-    if path.trim().is_empty() {
-        return Err("Enter a new export file path.".into());
-    }
-    #[cfg(windows)]
-    let mut file = platform::paths::create_private_export(std::path::Path::new(path))
-        .map_err(|e| format!("Could not create private local export: {e}"))?;
-    #[cfg(not(windows))]
-    let mut file = {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        options
-            .open(path)
-            .map_err(|e| format!("Could not create export: {e}"))?
-    };
-    let contents = if json {
-        HistoryFile::from_slice(slice, partners)
-            .to_json()
-            .map_err(|e| format!("Could not write export: {e}"))?
-    } else {
-        let mut csv =
-            String::from("timestamp_utc,kind,item,quantity,platinum,partner,source,category\n");
-        for t in &slice.trades {
-            csv.push_str(&format!(
-                "{},{:?},{},{},{},{},{},{}\n",
-                t.at,
-                t.kind,
-                csv_cell(&t.item),
-                t.quantity,
-                t.platinum,
-                csv_cell(t.partner.as_deref().filter(|_| partners).unwrap_or("")),
-                csv_cell(&t.source),
-                csv_cell(&t.category)
-            ));
-        }
-        csv
-    };
-    file.write_all(contents.as_bytes())
-        .map_err(|e| format!("Could not write export: {e}"))
-}
-
-/// Read an exported history JSON file for merging into this profile.
-fn import(path: &str) -> Result<HistoryFile, String> {
-    use std::io::Read;
-    let read = |e| format!("Could not read import file: {e}");
-    let mut text = String::new();
-    // Limits the read itself: a file can grow after its size was checked.
-    std::fs::File::open(path)
-        .map_err(read)?
-        .take(runtime::data::MAX_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(read)?;
-    if text.len() as u64 > runtime::data::MAX_BYTES {
-        return Err("Import file is too large; nothing was imported.".into());
-    }
-    HistoryFile::parse(&text).map_err(|e| format!("Could not import: {e}. Nothing was imported."))
-}
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_update(move || {
@@ -651,101 +578,15 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                 .set_feedback("Removal submitted.".into());
         }
     });
-    wire_export_import(ui, state);
+    transfer::wire(ui, state);
 }
 
-fn wire_export_import(ui: &MainWindow, state: &Rc<State>) {
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_export_file(move |json| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            // Mode changes are serialized on this UI thread and mark setup pending.
-            // Recheck the live snapshot so a stale UI cache cannot authorize an export.
-            if state.slices.borrow().setup.mode != AccessMode::Full
-                || state.setup_pending.get().is_some()
-            {
-                return;
-            }
-            let current = state.runtime.snapshot();
-            if current.slices.setup.mode != AccessMode::Full {
-                return;
-            }
-            let (name, ext) = if json {
-                ("voidview-history.json", "json")
-            } else {
-                ("voidview-trades.csv", "csv")
-            };
-            let Some(chosen) = rfd::FileDialog::new()
-                .set_file_name(name)
-                .add_filter(ext.to_uppercase(), &[ext])
-                .save_file()
-            else {
-                return;
-            };
-            let message = match export(
-                &current.slices.data,
-                &chosen.to_string_lossy(),
-                json,
-                ui.global::<DataModel>().get_show_partners(),
-            ) {
-                Ok(()) => format!("Export saved to {}.", chosen.display()),
-                Err(e) => e,
-            };
-            ui.global::<DataModel>().set_feedback(message.into());
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_import_file(move || {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            if state.slices.borrow().setup.mode != AccessMode::Full
-                || state.setup_pending.get().is_some()
-            {
-                return;
-            }
-            let current = state.runtime.snapshot();
-            if current.slices.setup.mode != AccessMode::Full {
-                return;
-            }
-            let Some(chosen) = rfd::FileDialog::new()
-                .add_filter("Voidview history JSON", &["json"])
-                .pick_file()
-            else {
-                return;
-            };
-            match import(&chosen.to_string_lossy()) {
-                Ok(file) => {
-                    let id = state.runtime.dispatch(DataIntent::ImportHistory(file));
-                    state.intents.borrow_mut().insert(id, "DATA IMPORT");
-                    ui.global::<DataModel>()
-                        .set_feedback("History import submitted (merging).".into());
-                }
-                Err(message) => ui.global::<DataModel>().set_feedback(message.into()),
-            }
-        }
-    });
-}
 pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outcome, text: &str) {
     if state.slices.borrow().setup.mode != AccessMode::Full {
         return;
     }
     if let Some(ui) = state.ui.upgrade() {
         let data = ui.global::<DataModel>();
-        if label == "DATA IMPORT" {
-            data.set_feedback(
-                match outcome {
-                    runtime::Outcome::Done => "History imported and merged.".into(),
-                    runtime::Outcome::Accepted => "History import started.".into(),
-                    runtime::Outcome::Failed(error) => {
-                        format!("History import failed, {error}")
-                    }
-                }
-                .into(),
-            );
-            return;
-        }
         data.set_feedback(format!("Trade: {text}").into());
         if label == "DATA RECORD" && matches!(outcome, runtime::Outcome::Done) {
             data.set_recorded(data.get_recorded().wrapping_add(1));
@@ -927,39 +768,7 @@ mod tests {
         assert!((chart.points.row_data(0).unwrap().y - 0.9).abs() < 0.0001);
     }
     #[test]
-    fn export_omits_hidden_partners_and_wont_overwrite() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("history.json");
-        let slice = DataSlice {
-            trades: vec![Trade {
-                id: "manual:0123456789abcdef0123456789abcdef".into(),
-                at: 1,
-                kind: TradeKind::Sale,
-                item: "Item".into(),
-                quantity: 1,
-                platinum: 10,
-                partner: Some("Private".into()),
-                source: "manual".into(),
-                category: "Other".into(),
-            }],
-            ..Default::default()
-        };
-        export(&slice, path.to_str().unwrap(), true, false).unwrap();
-        assert!(!std::fs::read_to_string(&path).unwrap().contains("Private"));
-        assert!(export(&slice, path.to_str().unwrap(), true, true).is_err());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-        }
-    }
-    #[test]
-    fn csv_quotes_and_trade_privacy() {
-        assert_eq!(csv_cell("a,\"b"), "\"a,\"\"b\"");
-        assert_eq!(csv_cell(" =cmd"), "\"' =cmd\"");
+    fn trade_privacy() {
         let s = DataSlice {
             trades: vec![Trade {
                 id: "manual:0123456789abcdef0123456789abcdef".into(),
@@ -999,28 +808,5 @@ mod tests {
             Some("Private\u{e000} ")
         );
         assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
-    }
-
-    #[test]
-    fn an_exported_file_imports_and_other_or_oversized_files_do_not() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("history.json");
-        let path = path.to_str().unwrap();
-        let slice = DataSlice {
-            relics: vec![RelicOpening {
-                id: "relic:1699999900:200000".into(),
-                at: 1_700_000_100,
-            }],
-            ..Default::default()
-        };
-        export(&slice, path, true, true).unwrap();
-        assert!(import(path).unwrap().history().relics == slice.relics);
-        std::fs::write(path, "{}").unwrap();
-        assert!(import(path).is_err());
-        std::fs::File::create(path)
-            .unwrap()
-            .set_len(runtime::data::MAX_BYTES + 1)
-            .unwrap();
-        assert!(import(path).unwrap_err().contains("too large"));
     }
 }

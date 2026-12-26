@@ -162,7 +162,7 @@ fn two_computers_end_up_with_the_same_history() {
 
 /// The matching decision for every pair of id classes and partners, seen through its effect.
 #[test]
-fn a_pair_matches_unless_both_were_logged_or_the_partners_differ() {
+fn a_pair_matches_unless_both_have_distinct_permanent_ids_or_partners_differ() {
     let ids = |n: u128| {
         [
             native(n as u64),
@@ -183,6 +183,7 @@ fn a_pair_matches_unless_both_were_logged_or_the_partners_differ() {
                     let report = import(&mut to, trades([trade(&id, partner)])).trades;
                     let same_event = (class == 3) == (stored_class == 3)
                         && !(class == 0 && stored_class == 0)
+                        && !(class == 3 && stored_class == 3)
                         && (stored_partner == partner
                             || stored_partner.is_none()
                             || partner.is_none());
@@ -204,6 +205,29 @@ fn a_pair_matches_unless_both_were_logged_or_the_partners_differ() {
             }
         }
     }
+}
+
+#[test]
+fn independent_manual_ids_stay_distinct_and_legacy_rows_match_on_reimport() {
+    let first = trade(random_id("manual:", 1), None);
+    let second = trade(random_id("manual:", 2), None);
+    let mut a = stored(trades([first.clone()]));
+    let mut b = stored(trades([second.clone()]));
+    assert_eq!(import(&mut b, exported(&a)).trades.added, 1);
+    import(&mut a, exported(&b));
+    assert_eq!(a.trades.len(), 2);
+    assert!(exported(&a) == exported(&b));
+    assert!(!import(&mut a, exported(&b)).changed());
+    let mut legacy = first.clone();
+    legacy.id.clear();
+    assert_eq!(
+        import(&mut a, trades([legacy.clone()]))
+            .trades
+            .already_present,
+        1
+    );
+    assert_eq!(import(&mut a, trades([legacy])).trades.already_present, 1);
+    assert_eq!(a.trades.len(), 2);
 }
 
 #[test]

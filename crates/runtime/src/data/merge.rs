@@ -247,6 +247,7 @@ struct Row<T> {
     key: Option<String>,
     event: T,
     changed: bool,
+    permanent_manual: bool,
 }
 
 fn merge_events<T: Event, E>(
@@ -257,6 +258,7 @@ fn merge_events<T: Event, E>(
     let mut rows = Vec::with_capacity(stored.len() + incoming.len());
     for mut event in stored {
         let key = event.id().to_owned();
+        let permanent_manual = id_kind(&event) == Some(IdKind::Manual);
         let changed = id_kind(&event).is_none();
         if changed {
             assign_id(&mut event, random)?;
@@ -265,6 +267,7 @@ fn merge_events<T: Event, E>(
             key: Some(key),
             event,
             changed,
+            permanent_manual,
         });
     }
     rows.sort_by(|a, b| order(&a.event).cmp(&order(&b.event)));
@@ -292,6 +295,7 @@ fn merge_events<T: Event, E>(
             key: None,
             event,
             changed: true,
+            permanent_manual: false,
         });
     }
     // The store prunes in this order too.
@@ -375,6 +379,8 @@ fn pair<T: Event>(rows: &[Row<T>], incoming: &[T]) -> Vec<Option<usize>> {
                     pairs[place] = candidates.iter().copied().find(|row| {
                         let stored = &rows[*row].event;
                         !taken.contains(row)
+                            && !(rows[*row].permanent_manual
+                                && id_kind(event) == Some(IdKind::Manual))
                             && is_native(stored) == stored_native
                             && partners_match(event.partner(), stored.partner(), same_partner)
                     });

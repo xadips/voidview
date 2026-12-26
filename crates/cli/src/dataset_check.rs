@@ -12,6 +12,8 @@ pub const RELIC_BROWSER_HELP: &str = "On native Hyprland start Warframe in the O
 
 pub const ARBITRATIONS_HELP: &str = "On native Hyprland, build the release CLI and UI, start Warframe in the Orbiter, and run ./target/release/voidview-cli check arbitrations. Open Timers → Arbitrations and compare the current rotation with Orbiter Navigation. Check the countdown through the hour boundary or against the next UTC hour. Check upcoming and past scheduled order, paging and tier filters including Unrated. Mark arbitrations_current and arbitrations_schedule in Live Check. Mark unavailable evidence UNVERIFIED, leave notes blank, close the app and share target/live-checks/arbitrations-<unix>.json.";
 
+pub const HISTORY_PICKER_HELP: &str = "On Windows, Linux Wayland, or Linux X11, build the release CLI and UI with live-checks enabled. Run voidview-cli check history-picker. With Full access open Data and exercise the open and save dialogs, checking parent focus and cancellation. Export CSV and JSON to new files. Select an existing file and confirm it remains unchanged. Open only your own JSON export, inspect the preview and cancel. Then re-import that export and inspect the merge result. Warframe is not required. Mark unavailable evidence UNVERIFIED, leave notes blank and share only the result JSON.";
+
 pub const POLISH_HELP: &str = "On native Hyprland run ./target/release/voidview-cli check desktop-polish. Check Timers and Diagnostics at wide and minimum sizes, minimize and expand groups, and use keyboard navigation. In Settings check grouped controls, the draggable scrollbar, and Auto, Spacious and Compact density across views and after restart. In Arbitrations select S and A together and Unrated. Check public Riven data in Companion. In Settings toggle each overlay feature separately and confirm the selections survive relaunch. Mark unavailable evidence UNVERIFIED and leave notes blank.";
 
 pub const RIVEN_OVERLAY_HELP: &str = "On native Hyprland, with Warframe running, select Overlay or Full access, enable the Riven overlay, and set the game interface to Full. Open a Riven in the cycle screen, select Scan Screen, and compare the displayed roll and available grades. If possible, cycle the Riven and compare both rolls before confirming. Check that leaving the screen and downgrading access clear the overlay. Record each result in LIVE CHECK, mark unavailable evidence UNVERIFIED, and leave notes blank.";
@@ -28,6 +30,7 @@ pub fn run(paths: &Paths, check: Check) -> Result<(), String> {
         Check::RelicBrowser(args) => ("relic-browser", args),
         Check::Arbitrations(args) => ("arbitrations", args),
         Check::DesktopPolish(args) => ("desktop-polish", args),
+        Check::HistoryPicker(args) => ("history-picker", args),
         Check::RivenOverlay(args) => ("riven-overlay", args),
         Check::KdeCapture(args) => ("kde-capture", args),
         Check::WaylandCompositors(args) => ("wayland-compositors", args),

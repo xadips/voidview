@@ -321,6 +321,8 @@ pub enum Check {
     Arbitrations(ResultArgs),
     #[command(after_long_help = crate::dataset_check::POLISH_HELP)]
     DesktopPolish(ResultArgs),
+    #[command(after_long_help = crate::dataset_check::HISTORY_PICKER_HELP)]
+    HistoryPicker(ResultArgs),
     #[command(after_long_help = crate::dataset_check::RIVEN_OVERLAY_HELP)]
     RivenOverlay(ResultArgs),
     #[command(after_long_help = crate::dataset_check::KDE_CAPTURE_HELP)]
@@ -363,6 +365,7 @@ const CHECK_GLOBALS: &[(&str, Global, Global)] = &{
         ("relic-browser", Refused, Refused),
         ("arbitrations", Refused, Refused),
         ("desktop-polish", Refused, Refused),
+        ("history-picker", Refused, Refused),
         ("riven-overlay", Refused, Refused),
         ("kde-capture", Refused, Refused),
         ("wayland-compositors", Refused, Refused),

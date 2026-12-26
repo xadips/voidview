@@ -108,6 +108,7 @@ fn run(
                 | Check::RelicBrowser(_)
                 | Check::Arbitrations(_)
                 | Check::DesktopPolish(_)
+                | Check::HistoryPicker(_)
                 | Check::RivenOverlay(_)
                 | Check::KdeCapture(_)
                 | Check::WaylandCompositors(_)),

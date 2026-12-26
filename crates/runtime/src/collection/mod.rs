@@ -528,6 +528,23 @@ pub trait InventoryBackend: Send + Sync {
     ) -> Result<crate::data::ImportReport, BackendError> {
         Err(BackendError::Refused("this profile cannot import history"))
     }
+    /// Read and preview a history file against the current profile.
+    fn preview_history(
+        &self,
+        _path: std::path::PathBuf,
+    ) -> Result<(crate::data::HistoryFile, crate::data::ImportReport), BackendError> {
+        Err(BackendError::Refused("this profile cannot preview history"))
+    }
+    /// Export the current private history to a new local file.
+    fn export_history(
+        &self,
+        _path: std::path::PathBuf,
+        _json: bool,
+        _partners: bool,
+        _cancel: &crate::CancelToken,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Refused("this profile cannot export history"))
+    }
     /// Read the normalized, last complete Riven observation.
     fn load_saved_rivens(&self) -> Result<Option<crate::rivens::SavedRivens>, BackendError> {
         Ok(None)
