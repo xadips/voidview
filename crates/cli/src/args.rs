@@ -122,19 +122,6 @@ pub enum RuntimeCommand {
     /// Print owned rivens.
     #[command(after_long_help = help::RIVENS)]
     Rivens,
-    /// Merge trade, relic and balance history from another PC's database.
-    #[command(after_long_help = help::MERGE_HISTORY)]
-    MergeHistory {
-        /// Database file copied from the other PC (close Voidview there first).
-        #[arg(long)]
-        from: PathBuf,
-        /// Target database (default: this profile's database).
-        #[arg(long)]
-        database: Option<PathBuf>,
-        /// Print what would be merged without writing anything.
-        #[arg(long)]
-        dry_run: bool,
-    },
     /// Run a live check.
     #[cfg(feature = "live-checks")]
     Check {
@@ -334,6 +321,8 @@ pub enum Check {
     Arbitrations(ResultArgs),
     #[command(after_long_help = crate::dataset_check::POLISH_HELP)]
     DesktopPolish(ResultArgs),
+    #[command(after_long_help = crate::dataset_check::HISTORY_PICKER_HELP)]
+    HistoryPicker(ResultArgs),
     #[command(after_long_help = crate::dataset_check::RIVEN_OVERLAY_HELP)]
     RivenOverlay(ResultArgs),
     #[command(after_long_help = crate::dataset_check::KDE_CAPTURE_HELP)]
@@ -376,6 +365,7 @@ const CHECK_GLOBALS: &[(&str, Global, Global)] = &{
         ("relic-browser", Refused, Refused),
         ("arbitrations", Refused, Refused),
         ("desktop-polish", Refused, Refused),
+        ("history-picker", Refused, Refused),
         ("riven-overlay", Refused, Refused),
         ("kde-capture", Refused, Refused),
         ("wayland-compositors", Refused, Refused),

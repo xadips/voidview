@@ -108,6 +108,7 @@ fn run(
                 | Check::RelicBrowser(_)
                 | Check::Arbitrations(_)
                 | Check::DesktopPolish(_)
+                | Check::HistoryPicker(_)
                 | Check::RivenOverlay(_)
                 | Check::KdeCapture(_)
                 | Check::WaylandCompositors(_)),
@@ -123,11 +124,6 @@ fn run(
             check: Check::InventorySync(ResultArgs { result }),
         } => check::inventory_sync(&paths, offline, result, timeout),
         RuntimeCommand::Rivens => rivens::run(&paths, offline, timeout),
-        RuntimeCommand::MergeHistory {
-            from,
-            database,
-            dry_run,
-        } => commands::merge_history(&paths, &from, database.as_deref(), dry_run),
         #[cfg(feature = "live-checks")]
         RuntimeCommand::Check {
             check: Check::Wayland(ResultArgs { result }),

@@ -2,16 +2,39 @@
 
 use serde::{Deserialize, Serialize};
 
+mod history_file;
+pub mod merge;
+
+pub use history_file::{HistoryFile, HistoryFileError, MAX_BYTES};
+pub use merge::{History, ImportReport, MergeCounts};
+
 #[derive(Clone, Default)]
 pub struct DataSlice {
     pub balances: Vec<BalanceSample>,
-    pub relics: Vec<u64>,
+    pub relics: Vec<RelicOpening>,
     pub trades: Vec<Trade>,
     pub loading: bool,
     pub error: Option<String>,
+    /// What the latest successful import did. Published before that intent is done.
+    pub last_import: Option<LastImport>,
+    /// Preview of the selected file. The parsed contents stay private to the runtime.
+    pub preview: Option<LastImport>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LastImport {
+    pub intent: IntentId,
+    pub report: ImportReport,
+}
+
+/// One relic opened in a mission. The id is its private event key.
+#[derive(Clone, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RelicOpening {
+    pub id: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct BalanceSample {
     pub at: u64,
     pub platinum: Option<u64>,
@@ -21,6 +44,9 @@ pub struct BalanceSample {
     pub aya: Option<u64>,
     pub vitus: Option<u64>,
     pub trades_remaining: Option<u64>,
+    /// Derived from the saved inventory for display; never observed, so never exported.
+    #[serde(skip)]
+    pub estimated: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -32,6 +58,9 @@ pub enum TradeKind {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trade {
+    /// The private event key; empty until the trade is saved. Not part of the saved body.
+    #[serde(skip)]
+    pub id: String,
     pub at: u64,
     pub kind: TradeKind,
     pub item: String,
@@ -42,16 +71,31 @@ pub struct Trade {
     pub category: String,
 }
 
+impl Trade {
+    /// Entered by the player, and so removable.
+    pub fn is_manual(&self) -> bool {
+        self.source.eq_ignore_ascii_case(MANUAL_SOURCE)
+    }
+}
+
+const MANUAL_SOURCE: &str = "manual";
+
 #[derive(Clone)]
 pub enum DataIntent {
     Refresh,
+    /// Save a manual trade. Its id is assigned when it is saved.
     Record(Trade),
-    RemoveManual(Trade),
-    /// Merge an exported history file (trades, relics, balances) into this profile.
-    ImportHistory {
-        trades: Vec<Trade>,
-        relics: Vec<u64>,
-        balances: Vec<BalanceSample>,
+    /// Remove the manual trade with this id.
+    RemoveManual(String),
+    /// Merge an exported history into this profile. The result is `DataSlice::last_import`.
+    ImportHistory(HistoryFile),
+    PreviewHistory(std::path::PathBuf),
+    ConfirmHistory(IntentId),
+    CancelPreview(IntentId),
+    ExportHistory {
+        path: std::path::PathBuf,
+        json: bool,
+        partners: bool,
     },
 }
 
@@ -60,18 +104,23 @@ impl std::fmt::Debug for DataIntent {
         match self {
             DataIntent::Refresh => f.write_str("Refresh"),
             DataIntent::Record(trade) => f.debug_tuple("Record").field(trade).finish(),
-            DataIntent::RemoveManual(trade) => f.debug_tuple("RemoveManual").field(trade).finish(),
-            DataIntent::ImportHistory {
-                trades,
-                relics,
-                balances,
-            } => f
-                .debug_struct("ImportHistory")
-                .field("trades", &trades.len())
-                .field("relics", &relics.len())
-                .field("balances", &balances.len())
+            DataIntent::RemoveManual(_) => f.write_str("RemoveManual"),
+            DataIntent::ImportHistory(file) => f.debug_tuple("ImportHistory").field(file).finish(),
+            DataIntent::PreviewHistory(_) => f.write_str("PreviewHistory(<path>)"),
+            DataIntent::ConfirmHistory(id) => f.debug_tuple("ConfirmHistory").field(id).finish(),
+            DataIntent::CancelPreview(id) => f.debug_tuple("CancelPreview").field(id).finish(),
+            DataIntent::ExportHistory { json, partners, .. } => f
+                .debug_struct("ExportHistory")
+                .field("json", json)
+                .field("partners", partners)
                 .finish(),
         }
+    }
+}
+
+impl std::fmt::Debug for RelicOpening {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RelicOpening(<redacted>)")
     }
 }
 
@@ -89,6 +138,7 @@ impl std::fmt::Debug for DataSlice {
             .field("trades", &self.trades.len())
             .field("loading", &self.loading)
             .field("error", &self.error)
+            .field("last_import", &self.last_import)
             .finish()
     }
 }
@@ -102,12 +152,20 @@ pub(crate) struct DataState {
     generation: u64,
     history_write_failed: bool,
     slice: DataSlice,
+    preview_request: Option<IntentId>,
+    preview_file: Option<(IntentId, HistoryFile)>,
 }
 
 #[derive(Debug)]
 pub enum Event {
-    Loaded(u64, Option<IntentId>, Result<DataSlice, BackendError>),
+    Loaded(u64, Option<IntentId>, Box<Result<DataSlice, BackendError>>),
     Written(Option<IntentId>, Result<bool, BackendError>),
+    Imported(IntentId, Result<ImportReport, BackendError>),
+    Previewed(
+        IntentId,
+        Result<Box<(HistoryFile, ImportReport)>, BackendError>,
+    ),
+    Exported(IntentId, Result<(), BackendError>),
 }
 
 fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
@@ -117,6 +175,8 @@ fn publish(state: &DataState, ctx: &mut Ctx<'_>) {
 pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
     state.generation = state.generation.wrapping_add(1);
     state.history_write_failed = false;
+    state.preview_request = None;
+    state.preview_file = None;
     state.slice = DataSlice::default();
     publish(state, ctx);
 }
@@ -149,9 +209,9 @@ pub(crate) fn refresh(
         crate::Event::Data(Event::Loaded(
             generation,
             id,
-            Err(BackendError::Refused("history worker failed")),
+            Box::new(Err(BackendError::Refused("history worker failed"))),
         )),
-        move |_| crate::Event::Data(Event::Loaded(generation, id, backend.load_data())),
+        move |_| crate::Event::Data(Event::Loaded(generation, id, Box::new(backend.load_data()))),
     ) {
         Ok(()) => Outcome::Accepted,
         Err(error) => {
@@ -167,11 +227,16 @@ pub(crate) fn refresh(
     }
 }
 
+/// From 2000 on, with room for a clock that is wrong but not absurd.
+fn valid_time(at: u64) -> bool {
+    (946_684_800..=20_000_000_000).contains(&at)
+}
+
 fn valid_trade(trade: &Trade) -> bool {
     fn text(s: &str, max: usize) -> bool {
         !s.trim().is_empty() && s.len() <= max && !s.chars().any(char::is_control)
     }
-    (946_684_800..=20_000_000_000).contains(&trade.at)
+    valid_time(trade.at)
         && (1..=1_000_000).contains(&trade.quantity)
         && trade.platinum <= 1_000_000_000
         && match trade.kind {
@@ -207,21 +272,12 @@ pub(crate) fn handle(
                 .partner
                 .map(|s| s.trim().to_owned())
                 .filter(|s| !s.is_empty());
-            trade.source = "manual".into();
-            if !valid_trade(&trade) {
-                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
-                    "invalid trade details",
-                )));
-            }
-            let Ok(key) = serde_json::to_string(&trade).map(|s| format!("manual:{s}")) else {
-                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
-                    "invalid trade details",
-                )));
-            };
-            record_trade(backend, key, trade, Some(id), ctx)
+            trade.source = MANUAL_SOURCE.into();
+            trade.id.clear();
+            record_trade(backend, trade, Some(id), ctx)
         }
         DataIntent::RemoveManual(trade) => {
-            if trade.source != "manual" || !valid_trade(&trade) {
+            if !merge::is_manual_id(&trade) {
                 return Outcome::Failed(IntentError::Backend(BackendError::Refused(
                     "only manual trades can be removed",
                 )));
@@ -230,34 +286,114 @@ pub(crate) fn handle(
                 backend.remove_manual_trade(trade)
             })
         }
-        DataIntent::ImportHistory {
-            trades,
-            relics,
-            balances,
-        } => {
-            const MAX_IMPORT: usize = 10_000;
-            let valid = trades.len() <= MAX_IMPORT
-                && relics.len() <= MAX_IMPORT
-                && balances.len() <= MAX_IMPORT
-                && trades.iter().all(valid_trade)
-                && relics
-                    .iter()
-                    .all(|at| (946_684_800..=20_000_000_000).contains(at))
-                && balances
-                    .iter()
-                    .all(|sample| (946_684_800..=20_000_000_000).contains(&sample.at));
-            if !valid {
-                return Outcome::Failed(IntentError::Backend(BackendError::Refused(
-                    "invalid import file",
-                )));
+        DataIntent::PreviewHistory(path) => preview_file(state, backend, id, path, ctx),
+        DataIntent::ConfirmHistory(preview_id) => {
+            if state.preview_request != Some(preview_id) {
+                return Outcome::Failed(IntentError::Cancelled);
             }
-            write(backend, Some(id), ctx, move |backend| {
-                backend.import_data(trades, relics, balances)
-            })
+            let Some((file_id, file)) = state.preview_file.take() else {
+                return Outcome::Failed(IntentError::Cancelled);
+            };
+            if file_id != preview_id {
+                return Outcome::Failed(IntentError::Cancelled);
+            }
+            state.preview_request = None;
+            state.slice.preview = None;
+            publish(state, ctx);
+            import_file(backend, file, id, ctx)
+        }
+        DataIntent::CancelPreview(preview_id) => {
+            if state.preview_request == Some(preview_id) {
+                state.preview_request = None;
+                state.preview_file = None;
+                state.slice.preview = None;
+                publish(state, ctx);
+            }
+            Outcome::Done
+        }
+        DataIntent::ExportHistory {
+            path,
+            json,
+            partners,
+        } => match ctx.spawn(
+            "data-export",
+            Capability::ProcessMemory,
+            Some(id),
+            crate::Event::Data(Event::Exported(
+                id,
+                Err(BackendError::Refused("history export worker failed")),
+            )),
+            move |cancel| {
+                crate::Event::Data(Event::Exported(
+                    id,
+                    backend.export_history(path, json, partners, cancel),
+                ))
+            },
+        ) {
+            Ok(()) => Outcome::Accepted,
+            Err(error) => Outcome::Failed(error),
+        },
+        DataIntent::ImportHistory(file) => import_file(backend, file, id, ctx),
+    }
+}
+fn preview_file(
+    state: &mut DataState,
+    backend: Arc<dyn InventoryBackend>,
+    id: IntentId,
+    path: std::path::PathBuf,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    state.preview_request = Some(id);
+    state.preview_file = None;
+    state.slice.preview = None;
+    publish(state, ctx);
+    match ctx.spawn(
+        "data-preview",
+        Capability::ProcessMemory,
+        Some(id),
+        crate::Event::Data(Event::Previewed(
+            id,
+            Err(BackendError::Refused("history preview worker failed")),
+        )),
+        move |_| {
+            crate::Event::Data(Event::Previewed(
+                id,
+                backend.preview_history(path).map(Box::new),
+            ))
+        },
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => {
+            state.preview_request = None;
+            Outcome::Failed(error)
         }
     }
 }
-
+fn import_file(
+    backend: Arc<dyn InventoryBackend>,
+    file: HistoryFile,
+    id: IntentId,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match ctx.spawn(
+        "data-import",
+        Capability::ProcessMemory,
+        Some(id),
+        crate::Event::Data(Event::Imported(
+            id,
+            Err(BackendError::Refused("history worker failed")),
+        )),
+        move |_| {
+            crate::Event::Data(Event::Imported(
+                id,
+                backend.import_history(file.into_history()),
+            ))
+        },
+    ) {
+        Ok(()) => Outcome::Accepted,
+        Err(error) => Outcome::Failed(error),
+    }
+}
 fn write(
     backend: Arc<dyn InventoryBackend>,
     id: Option<IntentId>,
@@ -279,46 +415,38 @@ fn write(
     }
 }
 
-/// Record a normalized trade once for a stable, private event key.
+/// Record a normalized trade once: under the event key it carries, or as a new manual entry.
 pub(crate) fn record_trade(
     backend: Arc<dyn InventoryBackend>,
-    key: String,
     trade: Trade,
     id: Option<IntentId>,
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
-    if !ctx.policy().acquire_inventory || !valid_trade(&trade) || key.is_empty() || key.len() > 4096
-    {
+    if !ctx.policy().acquire_inventory || !valid_trade(&trade) {
         return Outcome::Failed(IntentError::Backend(BackendError::Refused(
             "invalid trade details",
         )));
     }
     write(backend, id, ctx, move |backend| {
-        backend.record_data_trade(key, trade)
+        backend.record_data_trade(trade)
     })
 }
 
-/// Record a locally confirmed relic opening once for a stable event key.
+/// Record a locally confirmed relic opening once for its event key.
 pub(crate) fn record_relic(
     backend: Arc<dyn InventoryBackend>,
-    key: String,
-    at: u64,
+    opening: RelicOpening,
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
-    if !ctx.policy().acquire_inventory
-        || !(946_684_800..=20_000_000_000).contains(&at)
-        || key.is_empty()
-        || key.len() > 4096
-    {
+    if !ctx.policy().acquire_inventory || !valid_time(opening.at) {
         return Outcome::Failed(IntentError::Backend(BackendError::Refused(
             "invalid opening",
         )));
     }
     write(backend, None, ctx, move |backend| {
-        backend.record_data_relic(key, at)
+        backend.record_data_relic(opening)
     })
 }
-
 pub(crate) fn on_event(
     state: &mut DataState,
     backend: Arc<dyn InventoryBackend>,
@@ -327,10 +455,15 @@ pub(crate) fn on_event(
 ) {
     match event {
         Event::Loaded(generation, id, result) => {
+            let result = *result;
             if generation == state.generation && ctx.policy().acquire_inventory {
                 match &result {
                     Ok(slice) => {
+                        let last_import = state.slice.last_import;
+                        let preview = state.slice.preview;
                         state.slice = slice.clone();
+                        state.slice.last_import = last_import;
+                        state.slice.preview = preview;
                         if state.history_write_failed {
                             state.slice.error = Some(HISTORY_WRITE_FAILED.into());
                         }
@@ -381,6 +514,40 @@ pub(crate) fn on_event(
             }
             Ok(true) => {}
         },
+        Event::Previewed(id, result) => {
+            if state.preview_request != Some(id) || !ctx.policy().acquire_inventory {
+                ctx.complete(id, Outcome::Failed(IntentError::Cancelled));
+                return;
+            }
+            match result {
+                Ok(preview) => {
+                    let (file, report) = *preview;
+                    state.preview_file = Some((id, file));
+                    state.slice.preview = Some(LastImport { intent: id, report });
+                    publish(state, ctx);
+                    ctx.complete(id, Outcome::Done);
+                }
+                Err(error) => {
+                    state.preview_request = None;
+                    ctx.complete(id, Outcome::Failed(error.into()));
+                }
+            }
+        }
+        Event::Exported(id, result) => {
+            ctx.complete(
+                id,
+                result.map_or_else(|error| Outcome::Failed(error.into()), |()| Outcome::Done),
+            );
+        }
+        Event::Imported(id, Ok(report)) => {
+            if ctx.policy().acquire_inventory {
+                state.slice.last_import = Some(LastImport { intent: id, report });
+                publish(state, ctx);
+                ctx.complete(id, Outcome::Done);
+                let _ = refresh(state, backend, None, ctx);
+            }
+        }
+        Event::Imported(id, Err(error)) => ctx.complete(id, Outcome::Failed(error.into())),
     }
 }
 
@@ -391,6 +558,7 @@ mod tests {
     #[test]
     fn manual_trade_validation_and_debug_are_private() {
         let mut trade = Trade {
+            id: String::new(),
             at: 1_700_000_000,
             kind: TradeKind::Sale,
             item: "Example".into(),

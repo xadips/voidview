@@ -2,6 +2,7 @@ mod analytics;
 pub(super) mod art;
 mod intraday;
 mod trade;
+pub(super) mod transfer;
 use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
@@ -9,7 +10,6 @@ use runtime::access::AccessMode;
 use runtime::data::{BalanceSample, DataIntent, DataSlice, Trade, TradeKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use trade::{display_category, ranked_offer};
@@ -145,7 +145,7 @@ fn daily(slice: &DataSlice, index: usize) -> BTreeMap<u64, u64> {
         }
     } else {
         let times: Vec<_> = if index == 6 {
-            slice.relics.clone()
+            slice.relics.iter().map(|r| r.at).collect()
         } else {
             slice.trades.iter().map(|t| t.at).collect()
         };
@@ -160,7 +160,7 @@ fn observed_days(slice: &DataSlice, cutoff: u64, today: u64) -> (u64, u64) {
         .balances
         .iter()
         .map(|sample| sample.at / 86400)
-        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.relics.iter().map(|relic| relic.at / 86400))
         .chain(slice.trades.iter().map(|trade| trade.at / 86400))
         .filter(|day| *day >= cutoff && *day <= today)
         .min()
@@ -170,7 +170,7 @@ fn observed_days(slice: &DataSlice, cutoff: u64, today: u64) -> (u64, u64) {
         .balances
         .iter()
         .map(|sample| sample.at / 86400)
-        .chain(slice.relics.iter().map(|at| at / 86400))
+        .chain(slice.relics.iter().map(|relic| relic.at / 86400))
         .chain(slice.trades.iter().map(|trade| trade.at / 86400))
         .filter(|day| *day >= first && *day <= today)
         .max()
@@ -419,15 +419,15 @@ fn trade_rows(
             has_image2: false,
             image: Default::default(),
             has_image: false,
-            key: serde_json::to_string(t).unwrap_or_default().into(),
-            manual: t.source.eq_ignore_ascii_case("manual"),
+            key: t.id.as_str().into(),
+            manual: t.is_manual(),
             time: timestamp(t.at).into(),
             kind: format!("{:?}", t.kind).into(),
             quantity: number(i128::from(quantity)).into(),
             category: category.into(),
             source: (if t.source.eq_ignore_ascii_case("EE.log") {
                 "In-game trade"
-            } else if t.source.eq_ignore_ascii_case("manual") {
+            } else if t.is_manual() {
                 "Manual entry"
             } else {
                 &t.source
@@ -520,98 +520,6 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
         m.set_show_partners(false);
     }
 }
-fn csv_cell(value: &str) -> String {
-    let value = if value
-        .trim_start_matches(' ')
-        .starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-    {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-    format!("\"{}\"", value.replace('"', "\"\""))
-}
-fn export(slice: &DataSlice, path: &str, json: bool, partners: bool) -> Result<(), String> {
-    if path.trim().is_empty() {
-        return Err("Enter a new export file path.".into());
-    }
-    #[cfg(windows)]
-    let mut file = platform::paths::create_private_export(std::path::Path::new(path))
-        .map_err(|e| format!("Could not create private local export: {e}"))?;
-    #[cfg(not(windows))]
-    let mut file = {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        options
-            .open(path)
-            .map_err(|e| format!("Could not create export: {e}"))?
-    };
-    let mut slice = slice.clone();
-    if !partners {
-        for trade in &mut slice.trades {
-            trade.partner = None;
-        }
-    }
-    let contents = if json {
-        serde_json::to_string_pretty(&serde_json::json!({"balances": slice.balances, "relics": slice.relics, "trades": slice.trades})).map_err(|e| e.to_string())?
-    } else {
-        let mut csv =
-            String::from("timestamp_utc,kind,item,quantity,platinum,partner,source,category\n");
-        for t in &slice.trades {
-            csv.push_str(&format!(
-                "{},{:?},{},{},{},{},{},{}\n",
-                t.at,
-                t.kind,
-                csv_cell(&t.item),
-                t.quantity,
-                t.platinum,
-                csv_cell(t.partner.as_deref().unwrap_or("")),
-                csv_cell(&t.source),
-                csv_cell(&t.category)
-            ));
-        }
-        csv
-    };
-    file.write_all(contents.as_bytes())
-        .map_err(|e| format!("Could not write export: {e}"))
-}
-#[derive(serde::Deserialize)]
-struct ImportedHistory {
-    #[serde(default)]
-    balances: Vec<BalanceSample>,
-    #[serde(default)]
-    relics: Vec<u64>,
-    #[serde(default)]
-    trades: Vec<Trade>,
-}
-
-/// Read an exported history JSON file for merging into this profile.
-fn import(path: &str) -> Result<DataIntent, String> {
-    if path.trim().is_empty() {
-        return Err("Enter the path to an exported history JSON file.".into());
-    }
-    let text =
-        std::fs::read_to_string(path).map_err(|e| format!("Could not read import file: {e}"))?;
-    let imported: ImportedHistory = serde_json::from_str(&text).map_err(|e| {
-        format!("Could not parse import file (choose a Voidview JSON history export): {e}")
-    })?;
-    if imported.trades.len() > 10_000
-        || imported.relics.len() > 10_000
-        || imported.balances.len() > 10_000
-    {
-        return Err("Import file is too large; nothing was imported.".into());
-    }
-    Ok(DataIntent::ImportHistory {
-        trades: imported.trades,
-        relics: imported.relics,
-        balances: imported.balances,
-    })
-}
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_update(move || {
@@ -648,7 +556,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         }
         let Some((quantity, platinum)) = parsed else { return };
         let trade = Trade {
-            at: now(), kind: match kind { 1 => TradeKind::Purchase, 2 => TradeKind::Exchange, _ => TradeKind::Sale },
+            id: String::new(), at: now(), kind: match kind { 1 => TradeKind::Purchase, 2 => TradeKind::Exchange, _ => TradeKind::Sale },
             item: item.trim().into(), quantity, platinum,
             partner: (!partner.trim().is_empty()).then(|| partner.trim().into()),
             source: "manual".into(),
@@ -663,87 +571,22 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
             && state.slices.borrow().setup.mode == AccessMode::Full
-            && let Ok(trade) = serde_json::from_str::<Trade>(key.as_str())
         {
-            let id = state.runtime.dispatch(DataIntent::RemoveManual(trade));
+            let id = state.runtime.dispatch(DataIntent::RemoveManual(key.into()));
             state.intents.borrow_mut().insert(id, "DATA TRADE");
             ui.global::<DataModel>()
                 .set_feedback("Removal submitted.".into());
         }
     });
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_export_file(move |path, json| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            // Mode changes are serialized on this UI thread and mark setup pending.
-            // Recheck the live snapshot so a stale UI cache cannot authorize an export.
-            if state.slices.borrow().setup.mode != AccessMode::Full
-                || state.setup_pending.get().is_some()
-            {
-                return;
-            }
-            let current = state.runtime.snapshot();
-            if current.slices.setup.mode != AccessMode::Full {
-                return;
-            }
-            let message = match export(
-                &current.slices.data,
-                path.as_str(),
-                json,
-                ui.global::<DataModel>().get_show_partners(),
-            ) {
-                Ok(()) => "Export saved.".into(),
-                Err(e) => e,
-            };
-            ui.global::<DataModel>().set_feedback(message.into());
-        }
-    });
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_import_file(move |path| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            if state.slices.borrow().setup.mode != AccessMode::Full
-                || state.setup_pending.get().is_some()
-            {
-                return;
-            }
-            let current = state.runtime.snapshot();
-            if current.slices.setup.mode != AccessMode::Full {
-                return;
-            }
-            match import(path.as_str()) {
-                Ok(intent) => {
-                    let id = state.runtime.dispatch(intent);
-                    state.intents.borrow_mut().insert(id, "DATA IMPORT");
-                    ui.global::<DataModel>()
-                        .set_feedback("History import submitted (merging).".into());
-                }
-                Err(message) => ui.global::<DataModel>().set_feedback(message.into()),
-            }
-        }
-    });
+    transfer::wire(ui, state);
 }
+
 pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outcome, text: &str) {
     if state.slices.borrow().setup.mode != AccessMode::Full {
         return;
     }
     if let Some(ui) = state.ui.upgrade() {
         let data = ui.global::<DataModel>();
-        if label == "DATA IMPORT" {
-            data.set_feedback(
-                match outcome {
-                    runtime::Outcome::Done => "History imported and merged.".into(),
-                    runtime::Outcome::Accepted => "History import started.".into(),
-                    runtime::Outcome::Failed(error) => {
-                        format!("History import failed, {error}")
-                    }
-                }
-                .into(),
-            );
-            return;
-        }
         data.set_feedback(format!("Trade: {text}").into());
         if label == "DATA RECORD" && matches!(outcome, runtime::Outcome::Done) {
             data.set_recorded(data.get_recorded().wrapping_add(1));
@@ -774,6 +617,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use runtime::data::RelicOpening;
     use slint::Model;
     #[test]
     fn selected_period_uses_observed_extent_totals_and_exact_value() {
@@ -790,7 +634,12 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            relics: vec![86400, 86401, 3 * 86400],
+            relics: [86400, 86401, 3 * 86400]
+                .map(|at| RelicOpening {
+                    id: String::new(),
+                    at,
+                })
+                .into(),
             ..Default::default()
         };
         let balance = chart(&slice, 1, 7, false, 4 * 86400);
@@ -812,6 +661,7 @@ mod tests {
             "\u{e0a8}".repeat(2)
         );
         let trade = Trade {
+            id: "trade:0:1000".into(),
             at: 1,
             kind: TradeKind::Purchase,
             item: format!("{rank3}, {rank0}, {rank0}"),
@@ -848,7 +698,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].quantity, "3");
         assert_eq!(rows[0].amount, "−90");
-        assert_eq!(rows[0].key, serde_json::to_string(&trade).unwrap());
+        assert_eq!(rows[0].key, "trade:0:1000");
         let totals = analytics::project(&slice, false);
         assert_eq!(totals.purchases[0].quantity, "3");
         assert_eq!(totals.expense, "90p");
@@ -918,40 +768,10 @@ mod tests {
         assert!((chart.points.row_data(0).unwrap().y - 0.9).abs() < 0.0001);
     }
     #[test]
-    fn export_omits_hidden_partners_and_wont_overwrite() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("history.json");
-        let slice = DataSlice {
-            trades: vec![Trade {
-                at: 1,
-                kind: TradeKind::Sale,
-                item: "Item".into(),
-                quantity: 1,
-                platinum: 10,
-                partner: Some("Private".into()),
-                source: "manual".into(),
-                category: "Other".into(),
-            }],
-            ..Default::default()
-        };
-        export(&slice, path.to_str().unwrap(), true, false).unwrap();
-        assert!(!std::fs::read_to_string(&path).unwrap().contains("Private"));
-        assert!(export(&slice, path.to_str().unwrap(), true, true).is_err());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-        }
-    }
-    #[test]
-    fn csv_quotes_and_trade_privacy() {
-        assert_eq!(csv_cell("a,\"b"), "\"a,\"\"b\"");
-        assert_eq!(csv_cell(" =cmd"), "\"' =cmd\"");
+    fn trade_privacy() {
         let s = DataSlice {
             trades: vec![Trade {
+                id: "manual:0123456789abcdef0123456789abcdef".into(),
                 at: 0,
                 kind: TradeKind::Sale,
                 item: "Item".into(),
@@ -988,49 +808,5 @@ mod tests {
             Some("Private\u{e000} ")
         );
         assert_eq!(trade_rows(&s, 2, "", false, true).len(), 0);
-    }
-
-    #[test]
-    fn export_json_and_import_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("history.json");
-        let slice = DataSlice {
-            balances: vec![BalanceSample {
-                at: 1_700_000_000,
-                platinum: Some(500),
-                credits: Some(1_000_000),
-                endo: Some(50_000),
-                ducats: Some(300),
-                aya: Some(12),
-                vitus: Some(40),
-                trades_remaining: Some(15),
-            }],
-            relics: vec![1_700_000_100, 1_700_000_200],
-            trades: vec![Trade {
-                at: 1_700_000_300,
-                kind: TradeKind::Sale,
-                item: "Precision Intensify".into(),
-                quantity: 1,
-                platinum: 25,
-                partner: Some("Tenno".into()),
-                source: "EE.log".into(),
-                category: "Mod".into(),
-            }],
-            ..Default::default()
-        };
-        export(&slice, path.to_str().unwrap(), true, true).unwrap();
-        let intent = import(path.to_str().unwrap()).unwrap();
-        match intent {
-            DataIntent::ImportHistory {
-                trades,
-                relics,
-                balances,
-            } => {
-                assert_eq!(trades, slice.trades);
-                assert_eq!(relics, slice.relics);
-                assert_eq!(balances, slice.balances);
-            }
-            _ => panic!("expected ImportHistory"),
-        }
     }
 }

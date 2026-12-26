@@ -49,6 +49,7 @@ slint = { version = "=1.19.0", default-features = false, features = [
     "log",
 ] }
 thumbnails = { path = "../thumbnails" }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 tracing = "0.1"
 warframe-acquisition = { path = "../warframe-acquisition" }
 warframe-status = { path = "../warframe-status" }

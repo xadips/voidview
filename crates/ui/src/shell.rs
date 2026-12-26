@@ -15,6 +15,7 @@ mod live;
 mod market;
 mod market_listings;
 mod mastery_helper;
+mod outcomes;
 mod relic_browser;
 mod relics;
 mod reminders;
@@ -39,7 +40,7 @@ use platform::paths::Paths;
 use runtime::access::{AccessIntent, AccessMode};
 use runtime::collection::CollectionQuery;
 use runtime::selling::SellingQuery;
-use runtime::{IntentId, Outcome, Runtime, SliceId, Slices, Subscription};
+use runtime::{IntentId, Runtime, SliceId, Slices, Subscription};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 #[cfg(feature = "live-checks")]
@@ -124,6 +125,7 @@ struct State {
     arbitrations_timer: slint::Timer,
     collection: RefCell<CollectionView>,
     data_art: RefCell<data::art::Artwork>,
+    data_transfer: data::transfer::TransferState,
     crafting: RefCell<crafting::CraftView>,
     collection_geometry: Cell<(f32, f32, f32)>,
     artwork_timer: slint::Timer,
@@ -257,6 +259,9 @@ impl State {
         }
         reminders::whisper(self, &ui, changes.whisper.as_deref());
         self.absorb_outcomes(&changes.outcomes);
+        if changes.outcomes_missed > 0 {
+            data::transfer::outcomes_missed(self);
+        }
         self.pump_collection(&changes.outcomes, changes.outcomes_missed);
 
         // The graphics API arrives from a draw callback; show it when it first appears.
@@ -267,45 +272,6 @@ impl State {
             dirty.push(SliceId::Health);
         }
         self.refresh(&ui, &dirty);
-    }
-
-    fn absorb_outcomes(&self, outcomes: &[(IntentId, Outcome)]) {
-        let mut intents = self.intents.borrow_mut();
-        for (id, outcome) in outcomes {
-            if self.absorb_market_outcome(*id, outcome) {
-                continue;
-            }
-            let Some(label) = intents.get(id).copied() else {
-                continue;
-            };
-            let text = match outcome {
-                Outcome::Accepted => "started".to_owned(),
-                Outcome::Done => "done".to_owned(),
-                Outcome::Failed(error) => format!("failed, {error}"),
-            };
-            if outcome.is_final() {
-                intents.remove(id);
-            }
-            if matches!(label, "DATA TRADE" | "DATA RECORD" | "DATA IMPORT") {
-                data::record_outcome(self, label, outcome, &text);
-                continue;
-            }
-            *self.last_intent.borrow_mut() = Some(format!("{label}: {text}"));
-            if self.setup_pending.get() == Some(*id) {
-                *self.setup_result.borrow_mut() = if matches!(outcome, Outcome::Accepted) {
-                    format!("{label}: in progress")
-                } else {
-                    format!("{label}: {text}")
-                };
-                if outcome.is_final() {
-                    self.setup_pending.set(None);
-                    if label == "ACCESS MODE" && matches!(outcome, Outcome::Done) {
-                        self.setup_selected
-                            .set(Some(self.slices.borrow().setup.mode));
-                    }
-                }
-            }
-        }
     }
 
     /// Rebuilds pages that read a dirty slice, then refreshes shared status.
@@ -349,6 +315,7 @@ impl State {
             );
         }
         if first || dirty.contains(&SliceId::Data) || dirty.contains(&SliceId::Setup) {
+            data::transfer::refresh(self, ui, &slices);
             data::refresh(ui, &slices, context.now);
             if slices.setup.mode != AccessMode::Full {
                 self.data_art.borrow_mut().clear();
@@ -521,6 +488,7 @@ impl Shell {
             circuit_artwork: RefCell::default(),
             arbitrations: RefCell::new(arbitrations::ArbitrationView::default()),
             arbitrations_timer: slint::Timer::default(),
+            data_transfer: data::transfer::TransferState::default(),
             data_art: RefCell::new(data::art::Artwork::new(
                 artwork_directory.clone(),
                 artwork_wake.clone(),

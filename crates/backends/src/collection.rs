@@ -31,81 +31,18 @@ use runtime::{BackendError, BackendIssue};
 use runtime::{StoreCallError, StoreThread};
 
 mod data;
+mod history_transfer;
 mod public_catalog_load;
 mod public_read;
 mod saved_facts;
 
+use public_catalog_load::HeldCatalog;
 use public_read::{CancellableCatalog, open_catalog, public_read};
 
-/// A source whose client could not be built; every request is unavailable.
-struct Unavailable;
-
-impl CatalogSource for Unavailable {
-    fn fetch(&self) -> Result<Vec<u8>, CatalogFetch> {
-        Err(CatalogFetch::Unavailable)
-    }
-}
-
-impl RelicCatalogSource for Unavailable {
-    fn fetch(&self) -> Result<Vec<u8>, CatalogFetch> {
-        Err(CatalogFetch::Unavailable)
-    }
-}
-
-impl CollectionPriceSource for Unavailable {
-    fn fetch(&self, _date: &str) -> Result<Vec<u8>, PriceFetch> {
-        Err(PriceFetch::Unavailable)
-    }
-}
-
-impl MarketPriceSource for Unavailable {
-    fn lowest_sell(&self, _name: &str) -> PriceLookup {
-        PriceLookup::Unavailable
-    }
-}
-
-fn relic_cache_requires_upgrade(source: Option<&str>, revision: Option<&str>) -> bool {
-    source == Some("DE Public Export")
-        && !revision.is_some_and(|value| value.starts_with("ExportRelicArcane_en.json!"))
-}
-
-struct CancellableRelics<'a> {
-    source: Arc<dyn RelicCatalogSource + Send + Sync>,
-    cancel: &'a CancelToken,
-}
-
-impl RelicCatalogSource for CancellableRelics<'_> {
-    fn snapshot_date(&self) -> Option<&'static str> {
-        self.source.snapshot_date()
-    }
-
-    fn fetch(&self) -> Result<Vec<u8>, CatalogFetch> {
-        let source = Arc::clone(&self.source);
-        public_read(self.cancel, move || source.fetch()).unwrap_or(Err(CatalogFetch::Unavailable))
-    }
-
-    fn open(&self) -> Result<Box<dyn std::io::Read + Send>, CatalogFetch> {
-        let source = Arc::clone(&self.source);
-        let cancel = self.cancel.clone();
-        open_catalog(self.cancel, move || source.open_cancellable(&cancel))
-    }
-}
-
-struct CancellableDump<'a> {
-    source: Arc<dyn CollectionPriceSource + Send + Sync>,
-    cancel: &'a CancelToken,
-}
-
-impl CollectionPriceSource for CancellableDump<'_> {
-    fn fetch(&self, date: &str) -> Result<Vec<u8>, PriceFetch> {
-        let source = Arc::clone(&self.source);
-        let date = date.to_owned();
-        public_read(self.cancel, move || source.fetch(&date))
-            .unwrap_or(Err(PriceFetch::Unavailable))
-    }
-}
-
-use public_catalog_load::HeldCatalog;
+mod catalog_sources;
+use catalog_sources::{
+    CancellableDump, CancellableRelics, Unavailable, relic_cache_requires_upgrade,
+};
 
 pub struct LiveItemData {
     catalog: CatalogCache,
@@ -778,28 +715,40 @@ impl InventoryBackend for LiveInventory {
     fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
         data::load_data(self)
     }
-    fn record_data_trade(
+    fn record_data_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
+        data::record_data_trade(self, trade)
+    }
+    fn record_data_relic(
         &self,
-        key: String,
-        trade: runtime::data::Trade,
+        opening: runtime::data::RelicOpening,
     ) -> Result<bool, BackendError> {
-        data::record_data_trade(self, key, trade)
+        data::record_data_relic(self, opening)
     }
-    fn record_data_relic(&self, key: String, at: u64) -> Result<bool, BackendError> {
-        data::record_data_relic(self, key, at)
+    fn remove_manual_trade(&self, id: String) -> Result<bool, BackendError> {
+        data::remove_manual_trade(self, id)
     }
-    fn remove_manual_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
-        data::remove_manual_trade(self, trade)
-    }
-    fn import_data(
+    fn import_history(
         &self,
-        trades: Vec<runtime::data::Trade>,
-        relics: Vec<u64>,
-        balances: Vec<runtime::data::BalanceSample>,
-    ) -> Result<bool, BackendError> {
-        data::import_data(self, trades, relics, balances)
+        history: runtime::data::History,
+    ) -> Result<runtime::data::ImportReport, BackendError> {
+        data::import_history(self, history)
     }
-
+    fn preview_history(
+        &self,
+        path: PathBuf,
+    ) -> Result<(runtime::data::HistoryFile, runtime::data::ImportReport), BackendError> {
+        data::preview_history(self, path)
+    }
+    fn export_history(
+        &self,
+        path: PathBuf,
+        json: bool,
+        partners: bool,
+        cancel: &CancelToken,
+    ) -> Result<(), BackendError> {
+        let slice = data::load_data(self)?;
+        history_transfer::export(&slice, &path, json, partners, cancel)
+    }
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         let (collection, meta, saved_audit_id) = self
             .store
@@ -1431,6 +1380,7 @@ mod tests {
             ),
             (Some(12), None, None)
         );
+        assert!(data.balances[0].estimated);
     }
 
     #[cfg(windows)]

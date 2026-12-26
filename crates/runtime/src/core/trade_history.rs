@@ -2,7 +2,7 @@
 use crate::data::{Trade, TradeKind};
 use runtime_api::CompletedTrade;
 
-pub(super) fn normalize(event: CompletedTrade) -> Option<(String, Trade)> {
+pub(super) fn normalize(event: CompletedTrade) -> Option<Trade> {
     fn side(items: &[(String, u32)]) -> (u64, Vec<(String, u32)>) {
         let mut platinum = 0u64;
         let mut other = Vec::new();
@@ -83,24 +83,22 @@ pub(super) fn normalize(event: CompletedTrade) -> Option<(String, Trade)> {
     if item.len() > 256 {
         return None;
     }
-    let key = format!(
+    let id = format!(
         "trade:{}:{}",
         event.at.saturating_sub(event.uptime_ms / 1000),
         event.uptime_ms
     );
-    Some((
-        key,
-        Trade {
-            at: event.at,
-            kind,
-            item,
-            quantity,
-            platinum,
-            partner: Some(event.partner),
-            source: "EE.log".into(),
-            category: category.into(),
-        },
-    ))
+    Some(Trade {
+        id,
+        at: event.at,
+        kind,
+        item,
+        quantity,
+        platinum,
+        partner: Some(event.partner),
+        source: "EE.log".into(),
+        category: category.into(),
+    })
 }
 
 #[cfg(test)]
@@ -118,8 +116,7 @@ mod tests {
     #[test]
     fn repeated_items_collapse_only_for_one_sided_cash_trades() {
         let rank = "Arcane Steadfast \u{e0aa}\u{e0aa}";
-        let (_, sale) =
-            normalize(event(vec![(rank, 2), (rank, 3)], vec![("PLATINUM", 50)])).unwrap();
+        let sale = normalize(event(vec![(rank, 2), (rank, 3)], vec![("PLATINUM", 50)])).unwrap();
         assert_eq!(
             (
                 sale.item.as_str(),
@@ -129,26 +126,26 @@ mod tests {
             ),
             (rank, 5, "Arcane", 50)
         );
-        let (_, purchase) = normalize(event(vec![("PLATINUM", 30)], vec![(rank, 1); 8])).unwrap();
+        let purchase = normalize(event(vec![("PLATINUM", 30)], vec![(rank, 1); 8])).unwrap();
         assert_eq!(
             (purchase.item.as_str(), purchase.quantity, purchase.platinum),
             (rank, 8, 30)
         );
         let long_rank = "Arcane Exceptionally Long Synthetic Name For Regression \u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}\u{e0aa}";
         assert!((long_rank.len() + 2) * 6 > 256);
-        let (_, long_purchase) =
+        let long_purchase =
             normalize(event(vec![("PLATINUM", 60)], vec![(long_rank, 1); 6])).unwrap();
         assert_eq!(
             (long_purchase.item.as_str(), long_purchase.quantity),
             (long_rank, 6)
         );
-        let (_, mixed) = normalize(event(
+        let mixed = normalize(event(
             vec![("PLATINUM", 30)],
             vec![(rank, 1), ("Arcane Steadfast \u{e0aa}", 1)],
         ))
         .unwrap();
         assert_eq!((mixed.quantity, mixed.category.as_str()), (1, "Bundle"));
-        let (_, barter) = normalize(event(vec![(rank, 1), (rank, 1)], vec![("Other", 1)])).unwrap();
+        let barter = normalize(event(vec![(rank, 1), (rank, 1)], vec![("Other", 1)])).unwrap();
         assert_eq!((barter.kind, barter.quantity), (TradeKind::Exchange, 1));
         assert!(
             normalize(event(
@@ -160,8 +157,7 @@ mod tests {
     }
     #[test]
     fn cash_flows_and_barter_preserve_both_sides() {
-        let (_, sale) =
-            normalize(event(vec![("Invented Prime", 3)], vec![("PLATINUM", 100)])).unwrap();
+        let sale = normalize(event(vec![("Invented Prime", 3)], vec![("PLATINUM", 100)])).unwrap();
         assert_eq!(
             (
                 sale.kind,
@@ -172,15 +168,14 @@ mod tests {
             ),
             (TradeKind::Sale, 100, "Invented Prime", 3, "Prime")
         );
-        let (_, mixed) = normalize(event(
+        let mixed = normalize(event(
             vec![("Invented A", 1), ("PLATINUM", 20)],
             vec![("Invented B", 1), ("PLATINUM", 50)],
         ))
         .unwrap();
         assert_eq!((mixed.kind, mixed.platinum), (TradeKind::Sale, 30));
         assert!(mixed.item.contains("Invented A") && mixed.item.contains("Invented B"));
-        let (_, barter) =
-            normalize(event(vec![("Invented A", 1)], vec![("Invented B", 1)])).unwrap();
+        let barter = normalize(event(vec![("Invented A", 1)], vec![("Invented B", 1)])).unwrap();
         assert_eq!((barter.kind, barter.platinum), (TradeKind::Exchange, 0));
     }
 }

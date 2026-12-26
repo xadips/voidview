@@ -6,6 +6,7 @@ pub mod app;
 pub mod args;
 pub mod backends;
 mod collection;
+pub mod file_picker;
 #[cfg(windows)]
 pub mod fonts;
 pub mod help;

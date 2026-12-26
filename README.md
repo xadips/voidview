@@ -58,7 +58,15 @@ If rewards do not appear automatically, enable **Relic Overlays** in Settings. W
 
 Open **Market → Buy** to search the public catalogue without signing in. Select an item to compare listings or open **Statistics** for prices and trade volume over 48 hours or 90 days. Copy a seller's whisper and paste it into Warframe chat to contact them. Link your account in **Market → My orders** to manage your own listings.
 
-In Full mode, Voidview records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. Trade partners stay hidden until you choose to show them. Export trades as CSV or all history as JSON to a new local file; hidden partners are omitted. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.
+In Full mode, Voidview records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.
+
+### Transfer history between computers
+
+1. In Full mode, open **Data → Trade history → Export history**. Choose JSON to transfer trades, relic openings and recorded balances. CSV is for spreadsheets and contains only trades. Both formats omit hidden trade partners by default.
+2. Save to a **new file** in a private local folder. Voidview leaves existing files untouched. Copy the JSON file to your other computer.
+3. On the other computer, choose **Data → Trade history → Import history** and select that JSON file. Review the counts, then choose **Confirm merge** or **Cancel**. Voidview makes a local database backup before applying changes. Importing the same export again skips records already present.
+
+On Linux, the file picker uses the desktop's XDG FileChooser portal, with Zenity as a fallback. If the dialog is unavailable, you can enter the file path directly.
 
 On startup, Voidview checks Digital Extremes’ equipment and recipe data after six hours and relic data once it is more than 24 hours old. New Warframes, weapons and relics in supported categories can appear without an app update. To check after a game patch, use **Data freshness → Refresh item data**. The panel shows the source revision, and the last usable catalogue stays available offline. Relic chances and farming locations come from the [official drop tables](https://www.warframe.com/droptables).
 

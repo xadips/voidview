@@ -65,6 +65,9 @@ mod x11_session;
 /// Debug-only process root override used by isolated tests.
 pub const PROC_ROOT_ENV: &str = "VOIDVIEW_PROC_ROOT";
 
+/// Files an import leaves next to the database; they hold the same private data.
+pub use local_store::import_backup_files;
+
 /// OCR model directory override.
 pub use recognize::locations::MODELS_ENV;
 

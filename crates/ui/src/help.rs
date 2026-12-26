@@ -6,7 +6,7 @@ voidview: the Voidview main window.
 
 USAGE
   voidview [--renderer femtovg-wgpu|software] [--fake] [--page <name>]
-  voidview --live-check shell|nav-rail|collection|selling|market|rivens|riven-overlay|desktop|dataset-freshness|collection-progress|foundry|relic-browser|arbitrations|desktop-polish|kde-capture|wayland-compositors [--fake] [--renderer ...] [--result <file>]
+  voidview --live-check shell|nav-rail|collection|selling|market|rivens|riven-overlay|desktop|dataset-freshness|collection-progress|foundry|relic-browser|arbitrations|desktop-polish|history-picker|kde-capture|wayland-compositors [--fake] [--renderer ...] [--result <file>]
 
 OPTIONS
   --renderer <name>   femtovg-wgpu or software. Without it: FemtoVG on wgpu, and the software
@@ -17,7 +17,7 @@ OPTIONS
                       settings (setup remains accepted), diagnostics.
   --live-check <name> Add a LIVE CHECK page and write a result file when the window closes (no
                       personal data; notes are saved as typed except for dataset-freshness,
-                      collection-progress, foundry, relic-browser, arbitrations, desktop-polish,
+                      collection-progress, foundry, relic-browser, arbitrations, desktop-polish, history-picker,
                       kde-capture and wayland-compositors). `shell` adds
                       text-sharpness and reflow tests; `nav-rail` checks the navigation rail;
                       `collection` checks scrolling and cached artwork; `selling` checks owned market listings;

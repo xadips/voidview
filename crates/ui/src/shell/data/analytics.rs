@@ -145,6 +145,7 @@ mod tests {
     #[test]
     fn categories_items_and_partners_sum_both_flows() {
         let trade = |kind, platinum, quantity| Trade {
+            id: String::new(),
             at: 1,
             kind,
             item: "Item".into(),

@@ -7,6 +7,7 @@ export struct DataPoint { x: float, y: float, positive: bool, edge: bool, detail
 export struct DataChart { title: string, value: string, exact-value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, axis-low: string, axis-high: string, axis-start: string, axis-end: string, direction: int }
 export struct DataTrade { item: string, image: image, has-image: bool, image2: image, has-image2: bool, icon: string, time: string, kind: string, quantity: string, category: string, source: string, amount: string, tone: int, partner: string, key: string, manual: bool }
 export struct DataAnalysisRow { icon: string, image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
+export struct DataImportRow { name: string, added: string, updated: string, present: string, not-kept: string }
 export global DataModel {
     in-out property <bool> full;
     in-out property <bool> has-history;
@@ -32,12 +33,24 @@ export global DataModel {
     in-out property <string> query;
     in-out property <bool> show-partners;
     in-out property <string> feedback;
+    in-out property <bool> transfer-busy;
+    in-out property <bool> transfer-manual;
+    in-out property <bool> transfer-manual-available;
+    in-out property <string> transfer-manual-description;
+    in-out property <string> transfer-path;
+    in-out property <[DataImportRow]> transfer-preview-rows;
+    in-out property <bool> transfer-has-preview;
     callback update();
     callback refresh();
     callback remove(string);
     callback record(int, string, string, string, string, string);
-    callback export-file(string, bool);
-    callback import-file(string);
+    callback export-file(bool);
+    callback import-file();
+    callback import-confirm();
+    callback import-cancel();
+    callback transfer-manual-open();
+    callback transfer-manual-submit(string);
+    callback transfer-manual-cancel();
 }
 component DataIcon inherits Rectangle {
     in property <string> title;
@@ -193,7 +206,7 @@ export component DataPage inherits Rectangle {
     init => { DataModel.update(); }
     vertical-stretch: 1;
     property <bool> full: DataModel.full;
-    changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.export-path = ""; root.import-path = ""; root.import-confirm = false; root.confirm = false; } }
+    changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; } }
     property <int> recorded: DataModel.recorded;
     changed recorded => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; }
     property <int> tab;
@@ -207,10 +220,6 @@ export component DataPage inherits Rectangle {
     property <string> platinum: "0";
     property <string> partner;
     property <string> category;
-    property <string> export-path;
-    property <bool> import-open;
-    property <bool> import-confirm;
-    property <string> import-path;
     VerticalLayout {
         x: 0px; y: 0px; width: root.width; height: root.height;
         padding: 8px; spacing: 6px;
@@ -222,7 +231,7 @@ export component DataPage inherits Rectangle {
         if root.tab == 3: MarketTurnover { }
         if root.tab != 3: VerticalLayout {
             vertical-stretch: 1; spacing: 6px;
-            HorizontalLayout {
+            if !DataModel.transfer-has-preview: HorizontalLayout {
                 Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nFull mode records completed trades from the English EE.log while Voidview is open. Whispers and marking an order sold don’t count." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
                 Stamp { text: "Reload history"; enabled: DataModel.full; clicked => { DataModel.update(); DataModel.refresh(); } }
             }
@@ -304,14 +313,14 @@ export component DataPage inherits Rectangle {
             }
             if root.tab == 1 && DataModel.full: VerticalLayout {
                 spacing: 6px;
-                if DataModel.trade-count > 0: HorizontalLayout {
+                if DataModel.trade-count > 0 && !DataModel.transfer-has-preview: HorizontalLayout {
                     spacing: 4px;
                     for name[index] in ["All", "Sales", "Purchases", "Exchanges"]: Stamp { horizontal-stretch: 0; min-width: 0px; text: name; background: DataModel.filter == index ? Tokens.rule-bright : Tokens.raised; clicked => { DataModel.filter = index; DataModel.page = 0; DataModel.update(); } }
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.oldest ? "Oldest first" : "Newest first"; clicked => { DataModel.oldest = !DataModel.oldest; DataModel.update(); } }
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.show-partners ? "Hide partners" : "Show partners"; clicked => { DataModel.show-partners = !DataModel.show-partners; DataModel.query = ""; DataModel.page = 0; DataModel.update(); } }
                     LineEdit { text <=> DataModel.query; placeholder-text: "Search trades"; horizontal-stretch: 1; edited(value) => { DataModel.page = 0; DataModel.update(); } }
                 }
-                if DataModel.trade-count > 0 && !root.compact-trades: HorizontalLayout {
+                if DataModel.trade-count > 0 && !DataModel.transfer-has-preview && !root.compact-trades: HorizontalLayout {
                     padding-left: 8px; padding-right: 18px; spacing: 8px;
                     Label { text: "Item"; horizontal-stretch: 1; tint: Tokens.platinum-dim; }
                     Label { text: "Type"; width: max(90px, root.width * 0.095); tint: Tokens.platinum-dim; }
@@ -323,7 +332,7 @@ export component DataPage inherits Rectangle {
                     Label { text: "Platinum"; width: max(90px, root.width * 0.095); tint: Tokens.platinum-dim; }
                     Rectangle { width: 120px; }
                 }
-                if DataModel.trade-count > 0: KeyboardScroll {
+                if DataModel.trade-count > 0 && !DataModel.transfer-has-preview: KeyboardScroll {
                     label: "Trade history";
                     VerticalLayout {
                         spacing: 4px; padding-right: 10px;
@@ -370,12 +379,12 @@ export component DataPage inherits Rectangle {
                         }
                     }
                 }
-                if DataModel.trade-count > 0: HorizontalLayout {
+                if DataModel.trade-count > 0 && !DataModel.transfer-has-preview: HorizontalLayout {
                     Label { text: DataModel.page-label; horizontal-stretch: 1; }
                     Stamp { text: "‹ Previous"; enabled: DataModel.page > 0; clicked => { DataModel.page -= 1; DataModel.update(); } }
                     Stamp { text: "Next ›"; enabled: DataModel.can-next; clicked => { DataModel.page += 1; DataModel.update(); } }
                 }
-                if DataModel.trade-count == 0: Rectangle {
+                if DataModel.trade-count == 0 && !DataModel.transfer-has-preview: Rectangle {
                     vertical-stretch: 1;
                     VerticalLayout {
                         width: parent.width; height: parent.height; alignment: center; spacing: 8px;
@@ -383,13 +392,14 @@ export component DataPage inherits Rectangle {
                         Label { text: "No trades recorded yet"; font-size: 20px; font-weight: 700; h-align: center; }
                     }
                 }
-                HorizontalLayout { spacing: 4px;
+                if !DataModel.transfer-has-preview: HorizontalLayout { spacing: 4px;
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; if root.export-open { root.import-open = false; root.import-confirm = false; } } }
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.import-open ? "Close import" : "Import history"; clicked => { root.import-open = !root.import-open; root.import-confirm = false; if root.import-open { root.export-open = false; } } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: "Import history"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.import-file(); } }
+                    if DataModel.transfer-manual-available: Stamp { text: "Enter path"; enabled: !DataModel.transfer-busy; clicked => { DataModel.transfer-manual-open(); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                if root.manual-open: HorizontalLayout {
+                if root.manual-open && !DataModel.transfer-has-preview: HorizontalLayout {
                     spacing: 4px;
                     for name[index] in ["Sale", "Purchase", "Exchange"]: Stamp { text: name; background: root.trade-kind == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.trade-kind = index; root.confirm = false; } }
                     LineEdit { text <=> root.item; placeholder-text: "Item"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
@@ -398,25 +408,59 @@ export component DataPage inherits Rectangle {
                     Label { text: "Total plat"; v-align: center; }
                     LineEdit { text <=> root.platinum; accessible-label: "Total platinum"; placeholder-text: "Plat"; width: 65px; edited(value) => { root.confirm = false; } }
                 }
-                if root.manual-open: HorizontalLayout {
+                if root.manual-open && !DataModel.transfer-has-preview: HorizontalLayout {
                     spacing: 4px;
                     LineEdit { text <=> root.category; placeholder-text: "Category"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     LineEdit { text <=> root.partner; placeholder-text: "Partner (optional)"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     Stamp { text: root.confirm ? "Confirm manual trade" : "Add manual trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
                     if root.confirm: Stamp { text: "Cancel"; clicked => { root.confirm = false; } }
                 }
-                if root.export-open: HorizontalLayout {
+                if root.export-open && !DataModel.transfer-has-preview: HorizontalLayout {
                     spacing: 4px;
-                    LineEdit { text <=> root.export-path; placeholder-text: "New file path · CSV trades or full JSON"; horizontal-stretch: 1; }
-                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, false); } }
-                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.full; clicked => { DataModel.export-file(root.export-path, true); } }
+                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(false); } }
+                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(true); } }
+                    Rectangle { horizontal-stretch: 1; }
                 }
-                if root.import-open: HorizontalLayout {
+                if DataModel.transfer-manual: VerticalLayout {
                     spacing: 4px;
-                    LineEdit { text <=> root.import-path; placeholder-text: "Exported history JSON path · trades, relics and balances merge in"; horizontal-stretch: 1; }
-                    Stamp { text: root.import-confirm ? "Confirm import (merge)" : "Import history"; enabled: DataModel.full; clicked => { if root.import-confirm { DataModel.import-file(root.import-path); root.import-confirm = false; root.import-open = false; } else { root.import-confirm = true; } } }
-                    if root.import-confirm: Stamp { text: "Cancel"; clicked => { root.import-confirm = false; } }
+                    Label { text: DataModel.transfer-manual-description + ". Enter a local path. Exports must use a new file."; tint: Tokens.platinum-dim; wrap: true; }
+                    HorizontalLayout { spacing: 4px;
+                        LineEdit { text <=> DataModel.transfer-path; placeholder-text: "File path"; accessible-label: "History file path"; horizontal-stretch: 1; }
+                        Stamp { text: "Continue"; enabled: !DataModel.transfer-busy; clicked => { DataModel.transfer-manual-submit(DataModel.transfer-path); } }
+                        Stamp { text: "Cancel"; clicked => { DataModel.transfer-manual-cancel(); } }
+                    }
                 }
+                if DataModel.transfer-has-preview: Rectangle {
+                    height: 236px; vertical-stretch: 0;
+                    background: Tokens.raised; border-color: Tokens.rule-control; border-width: 1px; border-radius: Tokens.corner-radius;
+                    VerticalLayout {
+                        padding: 14px; spacing: 7px;
+                        Label { text: "Review history import"; font-size: 17px; font-weight: 700; }
+                        Label { text: "A backup is created before merging. Changes to history may alter these counts."; tint: Tokens.platinum-dim; wrap: true; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Label { text: "History"; width: (parent.width - 32px) / 5; tint: Tokens.platinum-dim; }
+                            Label { text: "Added"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Updated"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Already present"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Not kept"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
+                        }
+                        for row in DataModel.transfer-preview-rows: HorizontalLayout {
+                            spacing: 8px;
+                            Label { text: row.name; width: (parent.width - 32px) / 5; }
+                            Label { text: row.added; width: (parent.width - 32px) / 5; h-align: right; }
+                            Label { text: row.updated; width: (parent.width - 32px) / 5; h-align: right; }
+                            Label { text: row.present; width: (parent.width - 32px) / 5; h-align: right; }
+                            Label { text: row.not-kept; width: (parent.width - 32px) / 5; h-align: right; }
+                        }
+                        HorizontalLayout { spacing: 4px;
+                            Stamp { text: "Confirm merge"; enabled: !DataModel.transfer-busy; clicked => { DataModel.import-confirm(); } }
+                            Stamp { text: "Cancel"; enabled: !DataModel.transfer-busy; clicked => { DataModel.import-cancel(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                }
+                if DataModel.transfer-has-preview: Rectangle { vertical-stretch: 1; }
                 if DataModel.feedback != "": Label { text: DataModel.feedback; wrap: true; tint: Tokens.gold; }
             }
         }

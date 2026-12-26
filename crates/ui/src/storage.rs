@@ -138,6 +138,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
                 name.push(suffix);
                 files.push(std::path::PathBuf::from(name));
             }
+            files.extend(backends::import_backup_files(&paths.database()));
             if config_exists {
                 let setup = paths.setup_file();
                 files.push(backends::setup::whisper_notifications_path(&setup));
@@ -283,7 +284,12 @@ mod tests {
         let whispers = backends::setup::whisper_notifications_path(&paths.setup_file());
         fs::write(&whispers, "true").unwrap();
         fs::write(paths.models_dir().join("model"), "model").unwrap();
+        let backups = backends::import_backup_files(&paths.database());
+        for backup in &backups {
+            fs::write(backup, "history").unwrap();
+        }
         clear(&paths, ClearStorage::Data).unwrap();
+        assert!(backups.iter().all(|backup| !backup.exists()));
         assert!(!paths.setup_file().exists());
         assert!(!whispers.exists());
         assert!(!paths.config.join("timer-columns").exists());

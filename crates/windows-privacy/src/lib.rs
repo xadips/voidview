@@ -5,4 +5,4 @@
 #[allow(unsafe_code)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{account_database_is_private, create_private_export};
+pub use windows::{account_database_is_private, create_private_export, validate_export_path};

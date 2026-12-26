@@ -63,9 +63,8 @@ fn record_observed_trade(
     ctx: &mut Ctx<'_>,
 ) {
     if ctx.policy().acquire_inventory {
-        let outcome = super::trade_history::normalize(event).map(|(key, trade)| {
-            crate::data::record_trade(Arc::clone(backend), key, trade, None, ctx)
-        });
+        let outcome = super::trade_history::normalize(event)
+            .map(|trade| crate::data::record_trade(Arc::clone(backend), trade, None, ctx));
         if !matches!(outcome, Some(Outcome::Accepted)) {
             crate::data::report_write_failure(state, ctx);
         }
@@ -80,13 +79,16 @@ fn record_observed_relic(
     ctx: &mut Ctx<'_>,
 ) {
     if ctx.policy().acquire_inventory {
-        let key = format!(
-            "relic:{}:{}",
-            at.saturating_sub(uptime_ms / 1000),
-            uptime_ms
-        );
+        let opening = crate::data::RelicOpening {
+            id: format!(
+                "relic:{}:{}",
+                at.saturating_sub(uptime_ms / 1000),
+                uptime_ms
+            ),
+            at,
+        };
         if !matches!(
-            crate::data::record_relic(Arc::clone(backend), key, at, ctx),
+            crate::data::record_relic(Arc::clone(backend), opening, ctx),
             Outcome::Accepted
         ) {
             crate::data::report_write_failure(state, ctx);

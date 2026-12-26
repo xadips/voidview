@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::renderer::Selection;
 
+mod history_picker;
 mod kde_capture;
 mod wayland;
 
@@ -54,12 +55,13 @@ pub enum CheckKind {
     RelicBrowser,
     Arbitrations,
     DesktopPolish,
+    HistoryPicker,
     KdeCapture,
     WaylandCompositors,
 }
 
 impl CheckKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Shell,
         Self::NavRail,
         Self::Collection,
@@ -74,6 +76,7 @@ impl CheckKind {
         Self::RelicBrowser,
         Self::Arbitrations,
         Self::DesktopPolish,
+        Self::HistoryPicker,
         Self::KdeCapture,
         Self::WaylandCompositors,
     ];
@@ -164,6 +167,7 @@ impl CheckKind {
                 intro: "Follow the desktop polish steps in CLI help. Mark unavailable evidence UNVERIFIED.",
                 checks: &DESKTOP_POLISH_CHECKS,
             },
+            Self::HistoryPicker => history_picker::SPEC,
             Self::KdeCapture => Spec {
                 name: "kde-capture",
                 title: "LIVE CHECK: KDE WINDOW CAPTURE",
@@ -818,6 +822,7 @@ impl Recorder {
                             | CheckKind::RelicBrowser
                             | CheckKind::Arbitrations
                             | CheckKind::DesktopPolish
+                            | CheckKind::HistoryPicker
                             | CheckKind::KdeCapture
                             | CheckKind::WaylandCompositors
                     ) {

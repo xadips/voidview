@@ -330,8 +330,8 @@ pub fn account_database_is_private(path: &Path) -> bool {
     true
 }
 
-/// Create a new export only after its local path and every parent have been checked.
-pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
+/// Reject remote, traversing, namespace and alternate-stream export paths.
+pub fn validate_export_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
     use std::{io, path::Prefix};
     let denied = || {
         io::Error::new(
@@ -361,6 +361,19 @@ pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
     }) {
         return Err(denied());
     }
+    Ok(path)
+}
+
+/// Create a new export only after its local path and every parent have been checked.
+pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::io;
+    let denied = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "export path is not private and local",
+        )
+    };
+    let path = validate_export_path(path)?;
     let parent = path.parent().ok_or_else(denied)?;
     if path.file_name().is_none() {
         return Err(denied());
@@ -397,6 +410,8 @@ pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
             &trusted,
             false,
         ) {
+            drop(file);
+            let _ = std::fs::remove_file(&path);
             return Err(denied());
         }
         Ok(file)
@@ -416,6 +431,11 @@ mod export_tests {
             r"C:\private\..\export.json",
             r"C:\private\export.json:stream",
         ] {
+            assert_eq!(
+                validate_export_path(Path::new(path)).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "{path}"
+            );
             assert_eq!(
                 create_private_export(Path::new(path)).unwrap_err().kind(),
                 std::io::ErrorKind::PermissionDenied,
