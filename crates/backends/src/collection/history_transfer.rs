@@ -10,6 +10,10 @@ fn failure(message: impl Into<String>) -> BackendError {
 }
 
 pub(super) fn read(path: &Path) -> Result<HistoryFile, BackendError> {
+    #[cfg(windows)]
+    let file = platform::paths::open_local_import(path)
+        .map_err(|_| failure("Could not open a local regular import file."))?;
+    #[cfg(not(windows))]
     let file = crate::regular_file::open(path)
         .ok_or_else(|| failure("Could not open a regular import file."))?;
     let mut text = String::new();

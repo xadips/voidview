@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 mod privacy;
 pub use privacy::account_database_is_private;
 #[cfg(windows)]
-pub use privacy::{create_private_export, validate_export_path};
+pub use privacy::{create_private_export, open_local_import, validate_export_path};
 
 pub const APP_ID: &str = "io.github.xadips.voidview";
 pub const APP_DIR: &str = "voidview";

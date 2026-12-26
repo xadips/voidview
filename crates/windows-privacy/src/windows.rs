@@ -364,6 +364,133 @@ pub fn validate_export_path(path: &Path) -> std::io::Result<std::path::PathBuf> 
     Ok(path)
 }
 
+fn has_device_component(path: &Path) -> bool {
+    for component in path.components() {
+        if let Component::Normal(name) = component {
+            let name = name.to_string_lossy();
+            let stem = name
+                .split('.')
+                .next()
+                .unwrap_or("")
+                .trim_end_matches([' ', '.'])
+                .to_ascii_uppercase();
+            if matches!(
+                stem.as_str(),
+                "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+            ) || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+                && matches!(
+                    &stem[3..],
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                ))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn hold_local_ancestors(parent: &Path) -> Option<Vec<Handle>> {
+    let mut ancestors: Vec<_> = parent.ancestors().collect();
+    ancestors.reverse();
+    let mut held = Vec::new();
+    for dir in ancestors {
+        let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+        wide.push(0);
+        // SAFETY: the string is NUL-terminated. Disallowing delete sharing keeps each
+        // checked ancestor in place until the target is opened.
+        let raw = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                null(),
+                OPEN_EXISTING,
+                FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+                null_mut(),
+            )
+        };
+        if raw == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let handle = Handle(raw);
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+        // SAFETY: the handle is live and info is writable.
+        if unsafe { GetFileInformationByHandle(raw, &mut info) } == 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0
+            || !unsafe { is_local_volume(raw, dir.parent().is_none()) }
+        {
+            return None;
+        }
+        held.push(handle);
+    }
+    Some(held)
+}
+
+/// Open a local regular file without following reparse points or visiting network shares.
+pub fn open_local_import(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::{io, os::windows::io::FromRawHandle};
+    use windows_sys::Win32::{
+        Foundation::GENERIC_READ,
+        Storage::FileSystem::{FILE_TYPE_DISK, GetFileType},
+    };
+    let denied = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "import path is not a local regular file",
+        )
+    };
+    let path = validate_export_path(path).map_err(|_| denied())?;
+    if path.file_name().is_none() {
+        return Err(denied());
+    }
+    if has_device_component(&path) {
+        return Err(denied());
+    }
+    let parent = path.parent().ok_or_else(denied)?;
+    let root = parent.ancestors().last().ok_or_else(denied)?;
+    let mut root_wide: Vec<u16> = root.as_os_str().encode_wide().collect();
+    root_wide.push(0);
+    // SAFETY: root_wide is a NUL-terminated drive root.
+    if !matches!(
+        unsafe { GetDriveTypeW(root_wide.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err(denied());
+    }
+    let _held = hold_local_ancestors(parent).ok_or_else(denied)?;
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    wide.push(0);
+    // SAFETY: checked ancestors remain open and the target itself is opened without following reparse points.
+    let raw = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            GENERIC_READ | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ,
+            null(),
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT,
+            null_mut(),
+        )
+    };
+    if raw == INVALID_HANDLE_VALUE {
+        return Err(denied());
+    }
+    // SAFETY: ownership of the live handle is transferred exactly once to File.
+    let file = unsafe { std::fs::File::from_raw_handle(raw.cast()) };
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+    // SAFETY: the handle is live and info is writable.
+    if unsafe { GetFileType(raw) } != FILE_TYPE_DISK
+        || unsafe { GetFileInformationByHandle(raw, &mut info) } == 0
+        || info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) != 0
+        || !unsafe { is_local_volume(raw, false) }
+    {
+        return Err(denied());
+    }
+    Ok(file)
+}
+
 /// Create a new export only after its local path and every parent have been checked.
 pub fn create_private_export(path: &Path) -> std::io::Result<std::fs::File> {
     use std::io;
@@ -442,6 +569,53 @@ mod export_tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn import_rejects_network_namespace_stream_and_device_paths() {
+        for path in [
+            r"\\nonexistent.invalid\share\history.json",
+            r"\\?\C:\history.json",
+            r"\\.\C:\history.json",
+            r"C:\history.json:stream",
+            r"C:\folder\..\history.json",
+            r"C:\folder\NUL.json",
+            r"C:\folder\COM1.txt",
+            r"C:\folder\LPT¹.txt",
+        ] {
+            assert_eq!(
+                open_local_import(Path::new(path)).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn import_accepts_regular_local_file_and_rejects_symlink() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("voidview-import-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("history.json");
+        std::fs::write(&file, b"history").unwrap();
+        let mut contents = String::new();
+        open_local_import(&file)
+            .unwrap()
+            .read_to_string(&mut contents)
+            .unwrap();
+        assert_eq!(contents, "history");
+        let link = dir.join("link.json");
+        if std::os::windows::fs::symlink_file(&file, &link).is_ok() {
+            assert!(open_local_import(&link).is_err());
+            std::fs::remove_file(link).unwrap();
+        }
+        let dir_link = dir.join("redirect");
+        if std::os::windows::fs::symlink_dir(&dir, &dir_link).is_ok() {
+            assert!(open_local_import(&dir_link.join("history.json")).is_err());
+            std::fs::remove_dir(dir_link).unwrap();
+        }
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 
     #[test]

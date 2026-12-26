@@ -60,7 +60,7 @@ fn private_parent(parent: &Path) -> Option<PathBuf> {
 
 #[cfg(windows)]
 pub use windows_privacy::{
-    account_database_is_private, create_private_export, validate_export_path,
+    account_database_is_private, create_private_export, open_local_import, validate_export_path,
 };
 
 #[cfg(not(any(unix, windows)))]
