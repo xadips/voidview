@@ -4,6 +4,8 @@ mod engine_health;
 #[path = "engine_reward.rs"]
 pub(crate) mod engine_reward;
 use engine_reward::{canonical, observe_reward, relevant_reward};
+#[path = "engine_session.rs"]
+mod engine_session;
 #[path = "engine_riven.rs"]
 mod riven;
 #[path = "engine_wine.rs"]
@@ -32,8 +34,8 @@ use crate::discovery::{self, Candidate};
 use crate::kiosk_log::{KioskLogMachine, is_kiosk_line};
 use crate::lines::{
     ATTACH_GRACE_SECS, REWARD_STALE_LIMIT_MS, UptimeTracker, complete_lines,
-    is_authoritative_uptime, is_inventory_sync_line, latest_session_start, leading_uptime_ms,
-    rotation_keep_from, session_start_utc, stale_prefix_end,
+    is_authoritative_uptime, latest_session_start, leading_uptime_ms, rotation_keep_from,
+    session_start_utc, stale_prefix_end,
 };
 use crate::picker_log::{PickerLog, PickerMarker};
 use crate::process::{Detection, GameProcess, ProcessProbe};
@@ -772,9 +774,8 @@ fn read_lines(
             session.last_uptime_ms = uptime;
         }
         observe_trade_header(session, line, uptime);
-        if is_inventory_sync_line(line) {
-            gate.request();
-        }
+        engine_session::account_boundary(session, pending, line, uptime, now, out);
+        crate::lines::record_session_line(line, gate, out);
         let text = String::from_utf8_lossy(line);
         // Align the two streams on common records, retaining EE-only precursors in order.
         let pre_restart = restart_at.is_some_and(|restart| index < restart);

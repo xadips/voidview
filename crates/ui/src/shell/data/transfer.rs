@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use runtime::access::AccessMode;
-use runtime::data::{DataIntent, ImportReport, MergeCounts};
+use runtime::data::{DataIntent, ImportReport, MergeCounts, ProfileMode};
 use runtime::{IntentId, Outcome, SliceId, Slices};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -26,12 +26,17 @@ pub(in crate::shell) struct TransferState {
     preview: Cell<Option<IntentId>>,
     manual: Cell<Option<Action>>,
     picking: Cell<bool>,
+    generation: Cell<u64>,
+    mode: Cell<ProfileMode>,
+    full: Cell<bool>,
 }
 
 fn allowed(state: &State) -> bool {
-    state.setup_pending.get().is_none()
-        && state.slices.borrow().setup.mode == AccessMode::Full
-        && state.runtime.snapshot().slices.setup.mode == AccessMode::Full
+    super::profile_current(state, false)
+}
+
+fn action_allowed(state: &State, action: Action) -> bool {
+    super::profile_current(state, matches!(action, Action::Import))
 }
 
 fn counts(name: &str, value: MergeCounts) -> String {
@@ -81,7 +86,38 @@ fn clear_ui(ui: &MainWindow) {
 }
 
 pub(in crate::shell) fn refresh(state: &State, ui: &MainWindow, slices: &Slices) {
-    if slices.setup.mode != AccessMode::Full {
+    let profile = &slices.data.profile;
+    let full = slices.setup.mode == AccessMode::Full;
+    if state.data_transfer.full.replace(full) != full
+        || state.data_transfer.generation.get() != profile.generation
+        || state.data_transfer.mode.get() != profile.mode
+    {
+        state.data_transfer.generation.set(profile.generation);
+        state.data_transfer.mode.set(profile.mode);
+        let model = ui.global::<DataModel>();
+        model.set_profile_revision(model.get_profile_revision().wrapping_add(1));
+        *state.market.borrow_mut() = Default::default();
+        *state.composer.borrow_mut() = Default::default();
+        *state.public_listings.borrow_mut() = None;
+        ui.set_public_listings_open(false);
+        ui.set_public_listings_price("".into());
+        ui.set_public_listings_quantity("".into());
+        ui.set_market_order_price("".into());
+        ui.set_market_order_quantity("".into());
+        model.set_query("".into());
+        model.set_show_partners(false);
+        model.set_feedback("".into());
+        state.intents.borrow_mut().retain(|_, label| {
+            !matches!(
+                *label,
+                "DATA RECORD"
+                    | "DATA TRADE"
+                    | "DATA PREVIEW"
+                    | "DATA CONFIRM"
+                    | "DATA CANCEL"
+                    | "DATA EXPORT"
+            )
+        });
         state
             .data_transfer
             .serial
@@ -91,6 +127,8 @@ pub(in crate::shell) fn refresh(state: &State, ui: &MainWindow, slices: &Slices)
         state.data_transfer.manual.set(None);
         state.data_transfer.picking.set(false);
         clear_ui(ui);
+    }
+    if !full {
         return;
     }
     if let Some(preview) = slices.data.preview
@@ -109,7 +147,7 @@ fn launch(state: &Rc<State>, action: Action) {
 fn launch_with_picker(state: &Rc<State>, action: Action, picker: &'static dyn Picker) {
     let Some(ui) = state.ui.upgrade() else { return };
     let model = ui.global::<DataModel>();
-    if !allowed(state)
+    if !action_allowed(state, action)
         || state.data_transfer.pending.get().is_some()
         || state.data_transfer.picking.get()
         || state.data_transfer.preview.get().is_some()
@@ -137,11 +175,12 @@ fn launch_with_picker(state: &Rc<State>, action: Action, picker: &'static dyn Pi
     state.data_transfer.picking.set(true);
     model.set_transfer_busy(true);
     let epoch = state.epochs.get().get(SliceId::Setup);
+    let generation = state.slices.borrow().data.profile.generation;
     let weak = Rc::downgrade(state);
     let spawned = slint::spawn_local(async move {
         let selection = picker.pick(ui.window(), request).await;
         let Some(state) = weak.upgrade() else { return };
-        complete_selection(&state, &ui, action, serial, epoch, selection);
+        complete_selection(&state, &ui, action, serial, epoch, generation, selection);
     });
     if spawned.is_err() {
         state.data_transfer.picking.set(false);
@@ -163,6 +202,7 @@ fn complete_selection(
     action: Action,
     serial: u64,
     epoch: u64,
+    generation: u64,
     selection: crate::file_picker::Selection,
 ) {
     if state.data_transfer.serial.get() != serial {
@@ -171,7 +211,10 @@ fn complete_selection(
     state.data_transfer.picking.set(false);
     let model = ui.global::<DataModel>();
     model.set_transfer_busy(false);
-    if !allowed(state) || epoch != state.epochs.get().get(SliceId::Setup) {
+    if !action_allowed(state, action)
+        || generation != state.slices.borrow().data.profile.generation
+        || epoch != state.epochs.get().get(SliceId::Setup)
+    {
         model.set_feedback("Access changed while choosing a file. Try again.".into());
         return;
     }
@@ -249,7 +292,7 @@ fn manual(state: &State, ui: &MainWindow, action: Action, message: &str) {
 }
 
 fn submit(state: &State, ui: &MainWindow, action: Action, mut path: PathBuf) {
-    if !allowed(state) {
+    if !action_allowed(state, action) {
         return;
     }
     if matches!(action, Action::Export { partners: true, .. })
@@ -278,7 +321,7 @@ fn submit(state: &State, ui: &MainWindow, action: Action, mut path: PathBuf) {
             "DATA EXPORT",
         ),
     };
-    let id = state.runtime.dispatch(intent);
+    let id = super::dispatch(state, intent);
     state.data_transfer.pending.set(Some(id));
     state.data_transfer.manual.set(None);
     let model = ui.global::<DataModel>();
@@ -323,7 +366,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
             && let Some(action) = state.data_transfer.manual.get()
-            && allowed(&state)
+            && action_allowed(&state, action)
             && state.data_transfer.pending.get().is_none()
             && !state.data_transfer.picking.get()
         {
@@ -358,12 +401,12 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_import_confirm(move || {
         if let Some(state) = weak.upgrade()
-            && allowed(&state)
+            && super::profile_current(&state, true)
             && state.data_transfer.pending.get().is_none()
             && let Some(preview) = state.data_transfer.preview.take()
             && let Some(ui) = state.ui.upgrade()
         {
-            let id = state.runtime.dispatch(DataIntent::ConfirmHistory(preview));
+            let id = super::dispatch(&state, DataIntent::ConfirmHistory(preview));
             state.data_transfer.pending.set(Some(id));
             state.intents.borrow_mut().insert(id, "DATA CONFIRM");
             let model = ui.global::<DataModel>();
@@ -375,10 +418,11 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_import_cancel(move || {
         if let Some(state) = weak.upgrade()
+            && super::profile_current(&state, true)
             && let Some(preview) = state.data_transfer.preview.take()
             && let Some(ui) = state.ui.upgrade()
         {
-            let id = state.runtime.dispatch(DataIntent::CancelPreview(preview));
+            let id = super::dispatch(&state, DataIntent::CancelPreview(preview));
             state.data_transfer.pending.set(Some(id));
             state.intents.borrow_mut().insert(id, "DATA CANCEL");
             let model = ui.global::<DataModel>();
@@ -567,7 +611,16 @@ mod workflow_tests {
         let serial = shell.state.data_transfer.serial.get().wrapping_add(1);
         shell.state.data_transfer.serial.set(serial);
         let epoch = shell.state.epochs.get().get(SliceId::Setup);
-        complete_selection(&shell.state, &shell.ui, action, serial, epoch, selection);
+        let generation = shell.state.slices.borrow().data.profile.generation;
+        complete_selection(
+            &shell.state,
+            &shell.ui,
+            action,
+            serial,
+            epoch,
+            generation,
+            selection,
+        );
     }
 
     #[test]
@@ -585,6 +638,31 @@ mod workflow_tests {
         shell.ui.show().unwrap();
         wait(&shell, || allowed(&shell.state));
         let model = shell.ui.global::<DataModel>();
+        shell
+            .ui
+            .window()
+            .set_size(slint::LogicalSize::new(900.0, 560.0));
+        shell.pump();
+        let serial = shell.state.data_transfer.serial.get().wrapping_add(1);
+        shell.state.data_transfer.serial.set(serial);
+        let epoch = shell.state.epochs.get().get(SliceId::Setup);
+        complete_selection(
+            &shell.state,
+            &shell.ui,
+            Action::Import,
+            serial,
+            epoch,
+            shell
+                .state
+                .slices
+                .borrow()
+                .data
+                .profile
+                .generation
+                .wrapping_add(1),
+            Ok(Some(PathBuf::from("stale.json"))),
+        );
+        assert!(fixture.previews.lock().unwrap().is_empty());
 
         choose(&shell, Action::Import, &MockPicker(Ok(None)));
         assert!(!model.get_transfer_manual());
@@ -664,8 +742,169 @@ mod workflow_tests {
             Action::Import,
             serial,
             epoch,
+            shell.state.slices.borrow().data.profile.generation,
             Ok(Some(path)),
         );
         assert_eq!(fixture.previews.lock().unwrap().len(), 2);
+
+        // Project a managed offline profile into the headless window and verify its controls.
+        {
+            let mut slices = shell.state.slices.borrow_mut();
+            Arc::make_mut(&mut slices.setup).mode = AccessMode::Full;
+            Arc::make_mut(&mut slices.data).profile = runtime::data::ProfileStatus {
+                generation: 42,
+                mode: ProfileMode::Saved,
+                id: Some(0),
+                available: vec![0, 1],
+                ..Default::default()
+            };
+        }
+        shell.ui.set_page(crate::view::Page::Data.index() as i32);
+        super::refresh(&shell.state, &shell.ui, &shell.state.slices.borrow());
+        super::super::refresh(&shell.ui, &shell.state.slices.borrow(), 0);
+        shell
+            .ui
+            .window()
+            .set_size(slint::LogicalSize::new(900.0, 560.0));
+        assert!(model.get_profile_selectable());
+        assert!(model.get_profile_readable());
+        assert!(!model.get_profile_writable());
+        assert!(model.get_profile_status().contains("read-only"));
+        assert_eq!(model.get_profile_name(), "Legacy data");
+        let snapshot = shell.ui.window().take_snapshot().unwrap();
+        assert_eq!((snapshot.width(), snapshot.height()), (900, 560));
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-output/account-profiles/offline-900x560.png");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut encoder = png::Encoder::new(
+            std::fs::File::create(path).unwrap(),
+            snapshot.width(),
+            snapshot.height(),
+        );
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(snapshot.as_bytes())
+            .unwrap();
+    }
+    #[derive(Clone)]
+    struct ManagedProfiles {
+        current: Arc<std::sync::atomic::AtomicU32>,
+        previews: Arc<AtomicUsize>,
+        bound: Option<u32>,
+    }
+
+    impl InventoryBackend for ManagedProfiles {
+        fn manages_profiles(&self) -> bool {
+            true
+        }
+        fn profile_id(&self) -> Option<u32> {
+            self.bound
+        }
+        fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
+            Ok(vec![0, 1, 2])
+        }
+        fn open_saved_profile(
+            &self,
+            id: u32,
+        ) -> Result<runtime::collection::ProfileBinding, BackendError> {
+            Ok(runtime::collection::ProfileBinding(Arc::new(Self {
+                bound: Some(id),
+                ..self.clone()
+            })))
+        }
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead {
+                profile: Some(self.open_saved_profile(self.current.load(Ordering::SeqCst))?),
+                ..Default::default()
+            })
+        }
+        fn preview_history(&self, _: PathBuf) -> Result<(HistoryFile, ImportReport), BackendError> {
+            self.previews.fetch_add(1, Ordering::SeqCst);
+            Ok((
+                HistoryFile::from_slice(&DataSlice::default(), false),
+                ImportReport::default(),
+            ))
+        }
+    }
+
+    #[test]
+    fn managed_profiles_select_offline_and_reject_stale_picker() {
+        crate::test_support::set_headless_platform(false);
+        let fake = Arc::new(FakeBackend::new().with_setup(PersistedSetup {
+            mode: AccessMode::Full,
+            preferences: Preferences::default(),
+        }));
+        let current = Arc::new(std::sync::atomic::AtomicU32::new(1));
+        let previews = Arc::new(AtomicUsize::new(0));
+        let mut backends = fake.backends();
+        backends.inventory = Arc::new(ManagedProfiles {
+            current: current.clone(),
+            previews: previews.clone(),
+            bound: None,
+        });
+        let runtime = Runtime::start(backends).unwrap();
+        let shell = Shell::new(runtime.clone(), ShellOptions::default()).unwrap();
+        shell
+            .ui
+            .window()
+            .set_size(slint::LogicalSize::new(900.0, 560.0));
+        shell.ui.show().unwrap();
+        shell.ui.set_page(crate::view::Page::Data.index() as i32);
+        let model = shell.ui.global::<DataModel>();
+        wait(&shell, || model.get_profile_selectable());
+        model.invoke_select_profile(0);
+        wait(&shell, || {
+            shell.slices().data.profile.mode == ProfileMode::Saved
+        });
+        assert_eq!(model.get_profile_name(), "Legacy data");
+        assert!(model.get_profile_readable());
+        assert!(!model.get_profile_writable());
+        let image = shell.ui.window().take_snapshot().unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-output/account-profiles/managed-900x560.png");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut encoder = png::Encoder::new(
+            std::fs::File::create(path).unwrap(),
+            image.width(),
+            image.height(),
+        );
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(image.as_bytes())
+            .unwrap();
+        runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
+        wait(&shell, || {
+            shell.slices().data.profile.mode == ProfileMode::Live
+                && shell.slices().data.profile.id == Some(1)
+        });
+        let generation = shell.slices().data.profile.generation;
+        let epoch = shell.state.epochs.get().get(SliceId::Setup);
+        let serial = shell.state.data_transfer.serial.get().wrapping_add(1);
+        shell.state.data_transfer.serial.set(serial);
+        current.store(2, Ordering::SeqCst);
+        runtime.dispatch(runtime::collection::CollectionIntent::RefreshInventory);
+        wait(&shell, || {
+            shell.slices().data.profile.mode == ProfileMode::Live
+                && shell.slices().data.profile.id == Some(2)
+        });
+        complete_selection(
+            &shell.state,
+            &shell.ui,
+            Action::Import,
+            serial,
+            epoch,
+            generation,
+            Ok(Some(PathBuf::from("stale.json"))),
+        );
+        assert_eq!(previews.load(Ordering::SeqCst), 0);
     }
 }

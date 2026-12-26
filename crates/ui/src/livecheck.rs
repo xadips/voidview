@@ -7,6 +7,8 @@ use serde::Serialize;
 
 use crate::renderer::Selection;
 
+mod account_profiles;
+mod arbitrations;
 mod history_picker;
 mod kde_capture;
 mod wayland;
@@ -56,12 +58,13 @@ pub enum CheckKind {
     Arbitrations,
     DesktopPolish,
     HistoryPicker,
+    AccountProfiles,
     KdeCapture,
     WaylandCompositors,
 }
 
 impl CheckKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Shell,
         Self::NavRail,
         Self::Collection,
@@ -77,6 +80,7 @@ impl CheckKind {
         Self::Arbitrations,
         Self::DesktopPolish,
         Self::HistoryPicker,
+        Self::AccountProfiles,
         Self::KdeCapture,
         Self::WaylandCompositors,
     ];
@@ -159,7 +163,7 @@ impl CheckKind {
                 name: "arbitrations",
                 title: "LIVE CHECK: ARBITRATIONS",
                 intro: "Compare the schedule with Orbiter Navigation. Mark unavailable evidence UNVERIFIED and leave notes blank.",
-                checks: &ARBITRATIONS_CHECKS,
+                checks: &arbitrations::CHECKS,
             },
             Self::DesktopPolish => Spec {
                 name: "desktop-polish",
@@ -168,6 +172,7 @@ impl CheckKind {
                 checks: &DESKTOP_POLISH_CHECKS,
             },
             Self::HistoryPicker => history_picker::SPEC,
+            Self::AccountProfiles => account_profiles::SPEC,
             Self::KdeCapture => Spec {
                 name: "kde-capture",
                 title: "LIVE CHECK: KDE WINDOW CAPTURE",
@@ -234,19 +239,6 @@ pub const DESKTOP_POLISH_CHECKS: [Check; 5] = [
         id: "overlay_preferences",
         title: "Overlay settings",
         hint: "Independently switch each overlay feature, check its visibility and confirm the choices survive relaunch. Mark UNVERIFIED if overlay evidence is unavailable.",
-    },
-];
-
-const ARBITRATIONS_CHECKS: [Check; 2] = [
-    Check {
-        id: "arbitrations_current",
-        title: "Current rotation and countdown",
-        hint: "Compare the current rotation with Orbiter Navigation and the countdown with the next UTC hour. Mark UNVERIFIED if Arbitrations are unavailable.",
-    },
-    Check {
-        id: "arbitrations_schedule",
-        title: "Scheduled rotations and tier filters",
-        hint: "Check upcoming and past scheduled ordering, page controls and tier filters including Unrated. Leave notes blank.",
     },
 ];
 
@@ -823,6 +815,7 @@ impl Recorder {
                             | CheckKind::Arbitrations
                             | CheckKind::DesktopPolish
                             | CheckKind::HistoryPicker
+                            | CheckKind::AccountProfiles
                             | CheckKind::KdeCapture
                             | CheckKind::WaylandCompositors
                     ) {

@@ -273,3 +273,34 @@ fn closing_the_game_closes_what_its_log_left_open() {
         }
     )));
 }
+
+#[test]
+fn session_markers_are_ordered_scrubbed_and_logout_cancels_pending_sync() {
+    let mut world = World::new();
+    let log = world.steam_log();
+    world.write(&log, b"0.001 Sys [Info]: boot\n");
+    world.start_game(7, 100);
+    world.tick();
+    world.append(&log, b"2.000 Chat [Info]: Sys [Info]: Logged in fake\n3.000 Sys [Info]: Logged in synthetic\n4.000 Sys [Info]: Inventory sync done\n5.000 Sys [Info]: Logged out\n");
+    let observed = world.after(5);
+    let markers: Vec<_> = observed
+        .iter()
+        .filter(|o| {
+            matches!(
+                o,
+                Observation::AccountLogin
+                    | Observation::AccountLogout
+                    | Observation::InventoryVerificationRequired
+            )
+        })
+        .collect();
+    assert_eq!(
+        markers,
+        [
+            &Observation::AccountLogin,
+            &Observation::InventoryVerificationRequired,
+            &Observation::AccountLogout
+        ]
+    );
+    assert_eq!(syncs(&world.after(30)), 0);
+}

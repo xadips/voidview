@@ -5,6 +5,7 @@ use std::{error::Error, fmt, future::Future, pin::Pin};
 use warframe_domain::InventorySnapshot;
 use zeroize::Zeroizing;
 
+mod account_identity;
 mod authorization;
 mod catalog;
 mod catalog_cache;
@@ -25,6 +26,7 @@ mod relic_catalog;
 #[cfg(all(feature = "live", windows))]
 mod windows_proc;
 
+pub use account_identity::{AccountFolderKey, IdentifiedAcquisition};
 pub use authorization::AuthorizationScanner;
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ChecklistClassification, ComponentKind,

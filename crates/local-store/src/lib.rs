@@ -226,6 +226,17 @@ impl SqliteStore {
         Self::from_connection(Connection::open_in_memory()?, None)
     }
 
+    /// Copy an existing database through a read-only connection before migration or reads.
+    pub fn readonly_copy(path: &Path) -> Result<Self, StoreError> {
+        let source = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut destination = Connection::open_in_memory()?;
+        {
+            let backup = rusqlite::backup::Backup::new(&source, &mut destination)?;
+            backup.run_to_completion(128, std::time::Duration::from_millis(1), None)?;
+        }
+        Self::from_connection(destination, None)
+    }
+
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         Self::from_connection(Connection::open(path)?, Some(path.to_owned()))
     }
@@ -740,6 +751,49 @@ fn corrupt_row(item_id: &str, field: &'static str, detail: impl std::fmt::Displa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readonly_copy_reads_uncheckpointed_wal_without_changing_database_or_wal() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy.sqlite3");
+        let mut writer = SqliteStore::open(&path).unwrap();
+        writer
+            .connection
+            .pragma_update(None, "journal_mode", "WAL")
+            .unwrap();
+        writer
+            .connection
+            .pragma_update(None, "wal_autocheckpoint", 0)
+            .unwrap();
+        let meta = SnapshotMeta::fake("wal fixture").unwrap();
+        writer.replace_collection(&snapshot(7), &meta).unwrap();
+        let wal = directory.path().join("legacy.sqlite3-wal");
+        let before_db = std::fs::read(&path).unwrap();
+        let before_wal = std::fs::read(&wal).unwrap();
+        let mut copy = SqliteStore::readonly_copy(&path).unwrap();
+        assert_eq!(
+            copy.load_collection()
+                .unwrap()
+                .entries()
+                .next()
+                .unwrap()
+                .quantity,
+            7
+        );
+        copy.replace_collection(&snapshot(9), &meta).unwrap();
+        assert_eq!(
+            writer
+                .load_collection()
+                .unwrap()
+                .entries()
+                .next()
+                .unwrap()
+                .quantity,
+            7
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before_db);
+        assert_eq!(std::fs::read(&wal).unwrap(), before_wal);
+    }
 
     fn database_with(sql: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         let directory = tempfile::tempdir().unwrap();

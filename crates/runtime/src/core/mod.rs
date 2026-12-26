@@ -38,6 +38,7 @@ macro_rules! ctx {
 
 mod dispatch;
 mod policy;
+mod profiles;
 mod shutdown;
 mod workers;
 
@@ -63,6 +64,17 @@ pub enum Event {
     Access(access::Event),
     Collection(collection::Event),
     Data(crate::data::Event),
+    ProfileList {
+        generation: u64,
+        sequence: u64,
+        result: Result<Vec<u32>, BackendError>,
+    },
+    ProfileOpened {
+        generation: u64,
+        id: u32,
+        intent: IntentId,
+        result: Box<Result<(collection::ProfileBinding, collection::InventoryRead), BackendError>>,
+    },
     KioskPoller(kiosk_poller::Event),
     Market(market::Event),
     Overlay {
@@ -221,6 +233,12 @@ struct Core {
     hub: Arc<Hub>,
     commands: mpsc::Sender<Command>,
     backends: Backends,
+    profile_root: Option<Arc<dyn collection::InventoryBackend>>,
+    market_profile_auth: Option<u64>,
+    profile_resume: Option<(u32, Option<u64>)>,
+    pending_profile_read: Option<(Event, bool, Option<IntentId>)>,
+    pending_profile_open: Option<(u32, IntentId, u64)>,
+    profile_list_sequence: u64,
     overlay: Option<Arc<dyn OverlayBackend>>,
     overlay_auto: bool,
     overlay_generation: u64,
@@ -288,6 +306,10 @@ impl Core {
         overlay: Option<Arc<dyn OverlayBackend>>,
         overlay_auto: bool,
     ) -> Self {
+        let profile_root = backends
+            .inventory
+            .manages_profiles()
+            .then(|| backends.inventory.clone());
         let (access, access_error) = AccessState::load(&*backends.access);
         let (collection, collection_error) = CollectionState::load(&*backends.inventory);
         let health = HealthSlice {
@@ -308,6 +330,12 @@ impl Core {
             hub,
             commands,
             backends,
+            profile_root,
+            market_profile_auth: None,
+            profile_resume: None,
+            pending_profile_read: None,
+            pending_profile_open: None,
+            profile_list_sequence: 0,
             overlay,
             overlay_auto,
             overlay_generation: 0,
@@ -455,43 +483,197 @@ impl Core {
         }
     }
 
+    fn select_saved_profile(&mut self, id: u32, intent: IntentId) -> Outcome {
+        let Some(root) = self.profile_root.clone() else {
+            return Outcome::Failed(IntentError::Denied("account profiles are unavailable"));
+        };
+        let status = crate::data::profile(&self.data).clone();
+        if !self.access.policy().acquire_inventory
+            || !matches!(
+                status.mode,
+                crate::data::ProfileMode::Waiting | crate::data::ProfileMode::Saved
+            )
+        {
+            return Outcome::Failed(IntentError::Denied("saved profile is unavailable"));
+        }
+        self.profile_boundary(crate::data::ProfileMode::Waiting);
+        let generation = crate::data::profile(&self.data).generation;
+        if self.workers.has_retired(Capability::ProcessMemory) {
+            self.pending_profile_open = Some((id, intent, generation));
+            return Outcome::Accepted;
+        }
+        self.launch_saved_profile(root, id, intent, generation)
+    }
+
+    fn launch_saved_profile(
+        &mut self,
+        root: Arc<dyn collection::InventoryBackend>,
+        id: u32,
+        intent: IntentId,
+        generation: u64,
+    ) -> Outcome {
+        let mut ctx = ctx!(self);
+        let failure = Event::ProfileOpened {
+            generation,
+            id,
+            intent,
+            result: Box::new(Err(BackendError::Refused(
+                "saved profile could not be opened",
+            ))),
+        };
+        match ctx.spawn(
+            "profile-open",
+            Capability::ProcessMemory,
+            Some(intent),
+            failure,
+            move |_| {
+                let result = root.open_saved_profile(id).and_then(|binding| {
+                    if binding.0.profile_id() != Some(id) {
+                        return Err(BackendError::Refused("saved profile is unavailable"));
+                    }
+                    let saved = binding.0.load_saved()?;
+                    Ok((binding, saved))
+                });
+                Event::ProfileOpened {
+                    generation,
+                    id,
+                    intent,
+                    result: Box::new(result),
+                }
+            },
+        ) {
+            Ok(()) => Outcome::Accepted,
+            Err(error) => Outcome::Failed(error),
+        }
+    }
+
+    fn refresh_profiles(&mut self) {
+        let Some(root) = self.profile_root.clone() else {
+            return;
+        };
+        if !self.access.policy().acquire_inventory {
+            return;
+        }
+        let generation = crate::data::profile(&self.data).generation;
+        self.profile_list_sequence = self.profile_list_sequence.wrapping_add(1);
+        let sequence = self.profile_list_sequence;
+        let mut ctx = ctx!(self);
+        let _ = ctx.spawn(
+            "profile-list",
+            Capability::ProcessMemory,
+            None,
+            Event::ProfileList {
+                generation,
+                sequence,
+                result: Err(BackendError::Refused("saved profiles could not be listed")),
+            },
+            move |_| Event::ProfileList {
+                generation,
+                sequence,
+                result: root.profile_ids(),
+            },
+        );
+    }
+
+    fn profile_sync_boundary(&mut self) {
+        let status = crate::data::profile(&self.data);
+        let resume = if status.mode == crate::data::ProfileMode::Live {
+            status.id.map(|id| (id, self.market_profile_auth))
+        } else {
+            self.profile_resume
+        };
+        self.profile_boundary(crate::data::ProfileMode::Verifying);
+        self.profile_resume = resume;
+    }
+
+    fn profile_boundary(&mut self, mode: crate::data::ProfileMode) {
+        let Some(root) = self.profile_root.clone() else {
+            return;
+        };
+        if let Some((_, intent, _)) = self.pending_profile_open.take() {
+            self.outcomes
+                .push((intent, Outcome::Failed(IntentError::Cancelled)));
+        }
+        if let Some((_, _, Some(intent))) = self.pending_profile_read.take() {
+            self.outcomes
+                .push((intent, Outcome::Failed(IntentError::Cancelled)));
+        }
+        self.market.retire_profile_writes();
+        self.workers
+            .cancel_retained(|cap| cap == Capability::ProcessMemory);
+        self.collection.abort_profile_reads();
+        self.collection.rebind(collection::InventoryRead::default());
+        self.backends.inventory = root.clone();
+        self.selling = SellingState::default();
+        self.rivens.withdraw_profile();
+        self.invalidate_overlay_scans();
+        let mut status = crate::data::profile(&self.data).clone();
+        status.generation = status.generation.wrapping_add(1);
+        status.mode = mode;
+        status.market_confirmed = false;
+        self.market_profile_auth = None;
+        self.profile_resume = None;
+        status.id = None;
+        if !self.access.policy().acquire_inventory {
+            status.available.clear();
+        }
+        let mut ctx = ctx!(self);
+        crate::data::withdraw(&mut self.data, &mut ctx);
+        crate::data::set_profile(&mut self.data, status, &mut ctx);
+        collection::publish_profile(&mut self.collection, &mut ctx);
+        self.refresh_profiles();
+    }
+
     fn refresh_stale_items(&mut self) {
         let mut ctx = ctx!(self);
         collection::refresh_stale(&mut self.collection, &self.backends.inventory, &mut ctx);
     }
 
+    fn startup(&mut self) {
+        access::apply_policy_health(&mut self.health, self.access.policy());
+        if self.profile_root.is_some() {
+            let status = crate::data::ProfileStatus {
+                mode: crate::data::ProfileMode::Waiting,
+                ..Default::default()
+            };
+            let mut ctx = ctx!(self);
+            crate::data::set_profile(&mut self.data, status, &mut ctx);
+        }
+        self.publish_all();
+        self.refresh_profiles();
+        {
+            let backends = self.backends.clone();
+            let mut ctx = ctx!(self);
+            access::on_policy(
+                &mut self.access,
+                &backends.monitor,
+                &backends.access,
+                &mut ctx,
+            );
+            if ctx.policy().acquire_inventory && !backends.inventory.manages_profiles() {
+                let _ = crate::data::refresh(
+                    &mut self.data,
+                    backends.inventory.clone(),
+                    None,
+                    &mut ctx,
+                );
+            }
+            collection::on_start(&mut self.collection, &backends.inventory, &mut ctx);
+            rivens::on_start(&mut self.rivens, &backends.inventory, &mut ctx);
+            worldstate::on_start(&mut self.worldstate, &backends.worldstate, &mut ctx);
+            arbitrations::on_start(&backends.arbitrations, &mut ctx);
+        }
+        self.refresh_portal_status();
+        self.refresh_derived();
+        if self.overlay_auto && self.access.policy().show_overlays {
+            let _ = self.start_overlay(None, false);
+        }
+    }
+
     fn run(mut self, commands: &mpsc::Receiver<Command>, closed: &Mutex<Option<IntentError>>) {
         RUNTIME_THREAD.set(true);
         let startup = panic::catch_unwind(AssertUnwindSafe(|| {
-            access::apply_policy_health(&mut self.health, self.access.policy());
-            self.publish_all();
-            {
-                let backends = self.backends.clone();
-                let mut ctx = ctx!(self);
-                access::on_policy(
-                    &mut self.access,
-                    &backends.monitor,
-                    &backends.access,
-                    &mut ctx,
-                );
-                if ctx.policy().acquire_inventory {
-                    let _ = crate::data::refresh(
-                        &mut self.data,
-                        backends.inventory.clone(),
-                        None,
-                        &mut ctx,
-                    );
-                }
-                collection::on_start(&mut self.collection, &backends.inventory, &mut ctx);
-                rivens::on_start(&mut self.rivens, &backends.inventory, &mut ctx);
-                worldstate::on_start(&mut self.worldstate, &backends.worldstate, &mut ctx);
-                arbitrations::on_start(&backends.arbitrations, &mut ctx);
-            }
-            self.refresh_portal_status();
-            self.refresh_derived();
-            if self.overlay_auto && self.access.policy().show_overlays {
-                let _ = self.start_overlay(None, false);
-            }
+            self.startup();
         }));
         let mut failure = startup.is_err();
         let mut current = None;

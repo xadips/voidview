@@ -109,6 +109,7 @@ fn run(
                 | Check::Arbitrations(_)
                 | Check::DesktopPolish(_)
                 | Check::HistoryPicker(_)
+                | Check::AccountProfiles(_)
                 | Check::RivenOverlay(_)
                 | Check::KdeCapture(_)
                 | Check::WaylandCompositors(_)),

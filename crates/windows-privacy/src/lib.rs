@@ -6,5 +6,6 @@
 mod windows;
 #[cfg(windows)]
 pub use windows::{
-    account_database_is_private, create_private_export, open_local_import, validate_export_path,
+    LocalDirectoryGuard, account_database_is_private, create_private_export, hold_local_directory,
+    open_local_import, validate_export_path,
 };

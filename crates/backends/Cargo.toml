@@ -17,6 +17,8 @@ live-checks = []
 [dependencies]
 atomicwrites = "0.4"
 getrandom = "0.4"
+ring = "0.17"
+zeroize.workspace = true
 local-store = { path = "../local-store" }
 lzma-rs = "0.3"
 httpdate = "1.0.3"
@@ -57,7 +59,6 @@ placement = { path = "../placement", default-features = false }
 
 [dev-dependencies]
 mockito = { version = "1.7.2", default-features = false }
-zeroize.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 runtime = { path = "../runtime", features = ["test-support"] }
 warframe-acquisition = { path = "../warframe-acquisition", features = ["test-fixtures"] }

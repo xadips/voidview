@@ -654,6 +654,24 @@ fn start_write(
             | Write::Update { .. }
     ) && state.order_covered(&order_id_for_evidence)
         || matches!(write, Write::Create { .. } | Write::CreateSet { .. });
+    let ownership_dependent = match &write {
+        Write::Quantity { .. } | Write::Create { .. } | Write::CreateSet { .. } => true,
+        Write::Update {
+            order_id, quantity, ..
+        } => state
+            .rows
+            .iter()
+            .find(|row| row.order_id == *order_id)
+            .is_none_or(|row| {
+                let is_set = state
+                    .shared
+                    .items()
+                    .is_some_and(|items| items.set_slug(&row.item_id).is_some());
+                !is_set || *quantity > row.quantity
+            }),
+        _ => false,
+    };
+    let profile_cancel = ownership_dependent.then(|| state.profile_writes.clone());
     let closes = matches!(write, Write::Close { .. });
     let order = guarded.clone();
     let outcome = state.spawn(
@@ -666,11 +684,17 @@ fn start_write(
             generation: Some(generation),
             ..PanicDetails::default()
         },
-        move |work| Finished::Written {
-            intent: id,
-            generation: work.generation,
-            order,
-            result: work.write(id, write),
+        move |work| {
+            let work = match profile_cancel {
+                Some(cancel) => work.with_secondary_cancel(&cancel),
+                None => work,
+            };
+            Finished::Written {
+                intent: id,
+                generation: work.generation,
+                order,
+                result: work.write(id, write),
+            }
         },
     );
     if let (Outcome::Accepted, Some(order_id)) = (&outcome, guarded) {

@@ -1,6 +1,7 @@
 //! Construct runtime backends with one request pacer shared by market and item data. Debug-only
 //! `VOIDVIEW_PROC_ROOT` and `VOIDVIEW_HOME` overrides isolate tests from the user's game and logs.
 
+pub mod account_profiles;
 pub mod arbitrations;
 pub mod collection;
 mod crafting;
@@ -363,6 +364,9 @@ fn ee_cfg_resolver(config: monitor::Config) -> impl Fn() -> Option<PathBuf> + Se
 
 pub fn build(paths: &Paths, options: &Options) -> Result<Backends, BuildError> {
     let data = std::fs::canonicalize(&paths.data).map_err(BuildError::StorageLease)?;
+    #[cfg(windows)]
+    let _local_data =
+        platform::paths::hold_local_directory(&data).map_err(BuildError::StorageLease)?;
     let config = std::fs::canonicalize(&paths.config).map_err(BuildError::StorageLease)?;
     let mut leases = vec![storage_lease::runtime(&data).map_err(BuildError::StorageLease)?];
     if config != data {
@@ -392,9 +396,8 @@ pub fn build(paths: &Paths, options: &Options) -> Result<Backends, BuildError> {
     } else {
         LiveRivenData::new(rivens_dir)
     };
-    let inventory = LiveInventory::open(&paths.database(), items)
+    let inventory = LiveInventory::managed(&data, items, leases)
         .map_err(BuildError::Store)?
-        .with_storage_leases(leases)
         .with_rivens(rivens)
         .with_proc_root(proc_root);
     let setup = SetupFile::new(paths.setup_file()).with_proc_root(proc_root);

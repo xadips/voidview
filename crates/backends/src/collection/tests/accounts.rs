@@ -1,0 +1,161 @@
+use super::*;
+
+#[test]
+fn verified_accounts_bind_separate_stores_and_restore_offline() {
+    let root = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let selector = Arc::new(Mutex::new("00112233445566778899aabb".to_owned()));
+    let chosen = Arc::clone(&selector);
+    let spy = Arc::<Spy>::default();
+    let transport_spy = Arc::clone(&spy);
+    let items = LiveItemData::new(root.path().join("catalog"), root.path().join("prices"))
+        .with_sources(
+            Scripted {
+                catalog: Mutex::new(vec![Ok(TEST_CATALOG.to_vec())]),
+                requests: Arc::default(),
+            },
+            Relics(Ok(RELICS.to_vec())),
+            Dumps(Vec::new()),
+            Market(PriceLookup::Unavailable),
+        );
+    let lease = crate::storage_lease::exclusive(root.path()).unwrap();
+    let backend = LiveInventory::managed(root.path(), items, vec![lease])
+        .unwrap()
+        .with_game(
+            Box::new(move || {
+                let id = chosen.lock().unwrap().clone();
+                let candidate =
+                    format!("noise?accountId={id}&nonce=123456789012345678&platform=synthetic ");
+                Box::new(Game {
+                    process: Some(GameProcess::new(7)),
+                    memory: candidate.repeat(3).into_bytes(),
+                })
+            }),
+            Box::new(move || {
+                Ok(Box::new(Transport(
+                    Arc::clone(&transport_spy),
+                    Ok(INVENTORY.to_vec()),
+                )))
+            }),
+        );
+    assert!(backend.load_saved().unwrap().rows.is_empty());
+    assert!(!root.path().join("voidview.sqlite3").exists());
+    assert!(!root.path().join("account-seed-v1").exists());
+    let mut read_a = backend
+        .acquire_inventory_tracked(&CancelToken::new(), &|_| {})
+        .unwrap();
+    let a = read_a.profile.take().unwrap().0;
+    assert_eq!(a.profile_id(), Some(1));
+    assert!(a.load_saved().unwrap().rows.is_empty());
+    a.save_accepted_inventory(
+        read_a.pending_snapshot.unwrap(),
+        read_a.meta.unwrap(),
+        read_a.facts,
+        1,
+    )
+    .unwrap();
+    *selector.lock().unwrap() = "ffeeddccbbaa998877665544".into();
+    let mut read_b = backend
+        .acquire_inventory_tracked(&CancelToken::new(), &|_| {})
+        .unwrap();
+    let b = read_b.profile.take().unwrap().0;
+    assert_eq!(b.profile_id(), Some(2));
+    assert!(b.load_saved().unwrap().rows.is_empty());
+    assert!(!a.load_saved().unwrap().rows.is_empty());
+    let stale_trade = runtime::data::Trade {
+        id: "trade:1000:1".into(),
+        at: 1001,
+        kind: runtime::data::TradeKind::Sale,
+        item: "Fixture".into(),
+        quantity: 1,
+        platinum: 10,
+        partner: None,
+        source: "EE.log".into(),
+        category: "Mod".into(),
+    };
+    assert!(a.record_data_trade(stale_trade).unwrap());
+    assert_eq!(a.load_data().unwrap().trades.len(), 1);
+    assert!(b.load_data().unwrap().trades.is_empty());
+    b.save_accepted_inventory(
+        read_b.pending_snapshot.unwrap(),
+        read_b.meta.unwrap(),
+        read_b.facts,
+        1,
+    )
+    .unwrap();
+    *selector.lock().unwrap() = "00112233445566778899aabb".into();
+    let again = backend
+        .acquire_inventory_tracked(&CancelToken::new(), &|_| {})
+        .unwrap();
+    assert_eq!(again.profile.unwrap().0.profile_id(), Some(1));
+    assert_eq!(backend.profile_ids().unwrap(), vec![1, 2]);
+    assert!(
+        !backend
+            .open_saved_profile(1)
+            .unwrap()
+            .0
+            .load_saved()
+            .unwrap()
+            .rows
+            .is_empty()
+    );
+    assert!(crate::storage_lease::exclusive(root.path()).is_err());
+    drop(backend);
+    assert!(crate::storage_lease::exclusive(root.path()).is_err());
+    drop((a, b));
+    let lease = crate::storage_lease::exclusive(root.path()).unwrap();
+    let offline_items =
+        LiveItemData::offline(root.path().join("catalog"), root.path().join("prices"));
+    let reopened = LiveInventory::managed(root.path(), offline_items, vec![lease]).unwrap();
+    assert_eq!(reopened.profile_ids().unwrap(), vec![1, 2]);
+    let restored_a = reopened.open_saved_profile(1).unwrap().0;
+    let restored_b = reopened.open_saved_profile(2).unwrap().0;
+    assert!(!restored_a.load_saved().unwrap().rows.is_empty());
+    assert_eq!(restored_a.load_data().unwrap().trades.len(), 1);
+    assert!(restored_b.load_data().unwrap().trades.is_empty());
+    assert!(
+        reopened
+            .acquire_inventory_tracked(&CancelToken::new(), &|_| {})
+            .is_err()
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn managed_backend_accepts_a_canonical_local_directory() {
+    let root = tempfile::tempdir_in(std::env::var_os("LOCALAPPDATA").unwrap()).unwrap();
+    let path = std::fs::canonicalize(root.path()).unwrap();
+    let lease = crate::storage_lease::exclusive(&path).unwrap();
+    let items = LiveItemData::offline(path.join("catalog"), path.join("prices"));
+    let backend = LiveInventory::managed(&path, items, vec![lease]).unwrap();
+    assert!(backend.profile_ids().unwrap().is_empty());
+    assert!(backend.open_saved_profile(0).is_err());
+    drop(backend);
+    let _lease = crate::storage_lease::exclusive(&path).unwrap();
+    crate::account_profiles::clear_under_lease(&path, None).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn profile_list_does_not_follow_legacy_symlink() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    symlink(
+        "/nonexistent/remote-legacy",
+        root.path().join("voidview.sqlite3"),
+    )
+    .unwrap();
+    let lease = crate::storage_lease::exclusive(root.path()).unwrap();
+    let backend = LiveInventory::managed(
+        root.path(),
+        LiveItemData::offline(root.path().join("c"), root.path().join("p")),
+        vec![lease],
+    )
+    .unwrap();
+    assert!(backend.profile_ids().unwrap().is_empty());
+}

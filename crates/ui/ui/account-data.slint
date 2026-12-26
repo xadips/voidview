@@ -1,6 +1,6 @@
 import { KeyboardScroll, Label, Stamp } from "components.slint";
 import { Tokens } from "tokens.slint";
-import { LineEdit } from "std-widgets.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
 import { MarketTurnover, TurnoverModel } from "market-turnover.slint";
 
 export struct DataPoint { x: float, y: float, positive: bool, edge: bool, detail: string }
@@ -10,6 +10,19 @@ export struct DataAnalysisRow { icon: string, image: image, has-image: bool, nam
 export struct DataImportRow { name: string, added: string, updated: string, present: string, not-kept: string, evicted: string }
 export global DataModel {
     in-out property <bool> full;
+    in-out property <bool> profile-writable;
+    in-out property <bool> profile-readable;
+    in-out property <bool> profile-selectable;
+    in-out property <string> profile-status;
+    in-out property <string> profile-name;
+    in-out property <[string]> profiles;
+    in-out property <int> profile-index: -1;
+    in-out property <int> profile-revision;
+    callback select-profile(int);
+    callback clear-profile();
+    callback confirm-market-profile();
+    in-out property <bool> market-profile-needs-confirmation;
+    in-out property <bool> profile-clear-available;
     in-out property <bool> has-history;
     in-out property <string> status;
     in-out property <[DataChart]> charts;
@@ -207,12 +220,15 @@ export component DataPage inherits Rectangle {
     vertical-stretch: 1;
     property <bool> full: DataModel.full;
     changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; } }
+    property <int> profile-revision: DataModel.profile-revision;
+    changed profile-revision => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; root.manual-open = false; root.export-open = false; root.clear-confirm = false; }
     property <int> recorded: DataModel.recorded;
     changed recorded => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; }
     property <int> tab;
     property <bool> compact-trades: root.width < (DataModel.show-partners ? 1350px : 1150px);
     property <int> trade-kind;
     property <bool> confirm;
+    property <bool> clear-confirm;
     property <bool> manual-open;
     property <bool> export-open;
     property <string> item;
@@ -228,12 +244,25 @@ export component DataPage inherits Rectangle {
             for title[index] in ["Overview", "Trade history", "Analytics", "Top market items"]: Stamp { text: title; background: root.tab == index ? Tokens.rule-bright : Tokens.raised; clicked => { root.tab = index; if index == 0 { DataModel.update(); } if index == 3 { TurnoverModel.load(); } } }
             Rectangle { horizontal-stretch: 1; }
         }
+        if DataModel.full: HorizontalLayout {
+            spacing: 6px;
+            Label { text: DataModel.profile-status; tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
+            if root.clear-confirm: Stamp { text: "Cancel"; clicked => { root.clear-confirm = false; } }
+            if DataModel.profile-clear-available: Stamp { text: root.clear-confirm ? "Confirm clear and quit" : "Clear profile"; accessible-label: self.text; clicked => { if root.clear-confirm { DataModel.clear-profile(); } else { root.clear-confirm = true; } } }
+            if DataModel.profile-selectable: ComboBox { model: DataModel.profiles; current-index: DataModel.profile-index; accessible-label: "Saved account profile"; selected(_) => { DataModel.select-profile(self.current-index); } }
+        }
+        if root.clear-confirm: Label { text: "Clear " + DataModel.profile-name + " including its history and backups? Voidview will close."; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text; }
+        if DataModel.market-profile-needs-confirmation: HorizontalLayout {
+            spacing: 6px;
+            Label { text: "Confirm the linked market account belongs to this game account before using inventory for market actions."; wrap: true; horizontal-stretch: 1; }
+            Stamp { text: "Confirm accounts match"; accessible-label: "Confirm linked market account matches this game account"; clicked => { DataModel.confirm-market-profile(); } }
+        }
         if root.tab == 3: MarketTurnover { }
         if root.tab != 3: VerticalLayout {
             vertical-stretch: 1; spacing: 6px;
             if !DataModel.transfer-has-preview: HorizontalLayout {
                 Label { text: DataModel.status + (root.tab == 1 && DataModel.full ? "\nFull mode records completed trades from the English EE.log while Voidview is open. Whispers and marking an order sold don’t count." : ""); tint: Tokens.platinum-dim; horizontal-stretch: 1; wrap: true; }
-                Stamp { text: "Reload history"; enabled: DataModel.full; clicked => { DataModel.update(); DataModel.refresh(); } }
+                Stamp { text: "Reload history"; enabled: DataModel.profile-readable; clicked => { DataModel.update(); DataModel.refresh(); } }
             }
             if !DataModel.full: Rectangle {
                 vertical-stretch: 1;
@@ -372,7 +401,7 @@ export component DataPage inherits Rectangle {
                                     HorizontalLayout { spacing: 4px; alignment: start; Label { text: trade.amount; horizontal-stretch: 0; tint: trade.tone > 0 ? #57ae89 : trade.tone < 0 ? #cf716d : Tokens.platinum-dim; } if trade.tone != 0: Image { source: @image-url("../../overlay/assets/platinum.svg"); width: 16px; height: 16px; } }
                                 }
                                 HorizontalLayout { width: 120px; spacing: 2px; cross-axis-self-alignment: center;
-                                    if trade.manual: Stamp { min-width: 0px; text: trade-row.confirming ? "Confirm" : "Remove"; clicked => { if trade-row.confirming { DataModel.remove(trade.key); trade-row.confirming = false; } else { trade-row.confirming = true; } } }
+                                    if trade.manual && DataModel.profile-writable: Stamp { min-width: 0px; text: trade-row.confirming ? "Confirm" : "Remove"; clicked => { if trade-row.confirming { DataModel.remove(trade.key); trade-row.confirming = false; } else { trade-row.confirming = true; } } }
                                     if trade.manual && trade-row.confirming: Stamp { min-width: 0px; text: "Cancel"; clicked => { trade-row.confirming = false; } }
                                 }
                             }
@@ -393,9 +422,9 @@ export component DataPage inherits Rectangle {
                     }
                 }
                 if !DataModel.transfer-has-preview: HorizontalLayout { spacing: 4px;
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; enabled: DataModel.profile-writable; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; } }
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: "Import history"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.import-file(); } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: "Import history"; enabled: DataModel.profile-writable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.import-file(); } }
                     if DataModel.transfer-manual-available: Stamp { text: "Enter path"; enabled: !DataModel.transfer-busy; clicked => { DataModel.transfer-manual-open(); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
@@ -417,8 +446,8 @@ export component DataPage inherits Rectangle {
                 }
                 if root.export-open && !DataModel.transfer-has-preview: HorizontalLayout {
                     spacing: 4px;
-                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(false); } }
-                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.full && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(true); } }
+                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.profile-readable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(false); } }
+                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.profile-readable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(true); } }
                     Rectangle { horizontal-stretch: 1; }
                 }
                 if DataModel.transfer-manual: VerticalLayout {

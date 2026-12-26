@@ -214,9 +214,21 @@ pub struct CatalogRead {
     pub coverage: Option<String>,
 }
 
+/// A profile-specific backend. Its identity and stored data are kept out of debug output.
+#[derive(Clone)]
+pub struct ProfileBinding(pub Arc<dyn InventoryBackend>);
+
+impl std::fmt::Debug for ProfileBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProfileBinding([redacted])")
+    }
+}
+
 /// A collection as a backend reports it: the saved one at startup, or a read from the game.
 #[derive(Clone, Debug, Default)]
 pub struct InventoryRead {
+    /// Account-specific storage accompanying a verified inventory acquisition.
+    pub profile: Option<ProfileBinding>,
     pub rows: Vec<CollectionRow>,
     /// When and from what the snapshot was taken; `None` for a store that holds no snapshot.
     pub meta: Option<SnapshotMeta>,
@@ -270,6 +282,7 @@ impl InventoryRead {
             account_save_failed: false,
             saved_audit_id: None,
             pending_snapshot: Some(result.snapshot().clone()),
+            profile: None,
         }
     }
 }
@@ -500,6 +513,22 @@ pub enum Event {
 }
 
 pub trait InventoryBackend: Send + Sync {
+    /// Whether this backend separates account data into profiles.
+    fn manages_profiles(&self) -> bool {
+        false
+    }
+    /// A locally assigned alias for the bound profile, if any.
+    fn profile_id(&self) -> Option<u32> {
+        None
+    }
+    /// Locally assigned aliases. Zero identifies the unscoped legacy store.
+    fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
+        Ok(Vec::new())
+    }
+    /// Open an existing profile for read-only access.
+    fn open_saved_profile(&self, _id: u32) -> Result<ProfileBinding, BackendError> {
+        Err(BackendError::Refused("saved profiles are unavailable"))
+    }
     /// The saved collection, read at startup.
     fn load_saved(&self) -> Result<InventoryRead, BackendError>;
     fn load_saved_facts(&self) -> Result<Option<(i64, MasteryFacts)>, BackendError> {
@@ -604,7 +633,8 @@ pub use state::CollectionState;
 pub(crate) use item_data::{on_catalog_observation, refresh_stale};
 use reads::apply_read;
 pub(crate) use reads::{
-    handle, on_event, on_game_process, on_inventory_synced, on_policy, on_start, on_stock_changed,
+    handle, on_event, on_game_process, on_inventory_synced, on_policy, on_profile, on_start,
+    on_stock_changed, publish_profile,
 };
 
 #[cfg(test)]

@@ -28,6 +28,20 @@ pub struct Stored {
 }
 
 impl Stored {
+    /// Legacy keys in the same order that `merge` replaces them.
+    pub fn legacy_keys(&self) -> impl Iterator<Item = (&'static [u8], &str)> {
+        self.trades
+            .iter()
+            .filter(|row| id_kind(*row).is_none())
+            .map(|row| (b"trade".as_slice(), row.id.as_str()))
+            .chain(
+                self.relics
+                    .iter()
+                    .filter(|row| id_kind(*row).is_none())
+                    .map(|row| (b"relic".as_slice(), row.id.as_str())),
+            )
+    }
+
     /// Whether an older version left keys that [`merge`] has to replace.
     pub fn has_old_keys(&self) -> bool {
         self.trades.iter().any(|trade| id_kind(trade).is_none())

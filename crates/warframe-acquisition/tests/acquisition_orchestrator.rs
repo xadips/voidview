@@ -144,3 +144,129 @@ fn rivens_ride_along_with_the_snapshot_and_stay_out_of_the_failure_reports() {
         "a result's Debug carries no fingerprint"
     );
 }
+
+fn account_memory(account: &str, nonce: &str) -> Vec<u8> {
+    let candidate = format!("noise?accountId={account}&nonce={nonce}&platform=synthetic ");
+    candidate.repeat(3).into_bytes()
+}
+
+fn identified(
+    memory: Vec<u8>,
+    body: Result<Vec<u8>, AcquisitionError>,
+    seed: &zeroize::Zeroizing<[u8; 32]>,
+) -> Result<warframe_acquisition::IdentifiedAcquisition, warframe_acquisition::AcquisitionFailure> {
+    InventoryAcquirer::new(
+        Discovery(Ok(Some(GameProcess::new(7)))),
+        Memory(memory),
+        Transport {
+            calls: Cell::new(0),
+            body,
+        },
+    )
+    .acquire_identified(&catalog(), seed)
+}
+
+#[test]
+fn verified_account_identity_is_stable_across_switches_and_nonce_rotation() {
+    let seed = zeroize::Zeroizing::new([42; 32]);
+    let a = "00112233445566778899aabb";
+    let b = "ffeeddccbbaa998877665544";
+    let result_a = identified(
+        account_memory(a, "123456789012345678"),
+        Ok(inventory()),
+        &seed,
+    )
+    .unwrap();
+    let debug = format!("{result_a:?}");
+    let (_, first_a) = result_a.into_parts();
+    let (_, account_b) = identified(
+        account_memory(b, "123456789012345678"),
+        Ok(inventory()),
+        &seed,
+    )
+    .unwrap()
+    .into_parts();
+    let (_, second_a) = identified(
+        account_memory("00112233445566778899AABB", "876543210987654321"),
+        Ok(inventory()),
+        &seed,
+    )
+    .unwrap()
+    .into_parts();
+    assert_eq!(first_a, second_a);
+    assert_ne!(first_a, account_b);
+    let folder = first_a.folder_component();
+    assert_eq!(folder.len(), 64);
+    assert!(
+        folder
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    );
+    assert!(!debug.contains(a));
+    assert!(!debug.contains(&folder));
+    assert!(!format!("{first_a:?}").contains(&folder));
+    let other_seed = zeroize::Zeroizing::new([43; 32]);
+    let (_, other_install) = identified(
+        account_memory(a, "123456789012345678"),
+        Ok(inventory()),
+        &other_seed,
+    )
+    .unwrap()
+    .into_parts();
+    assert_ne!(first_a, other_install);
+}
+
+#[test]
+fn no_identity_is_returned_when_inventory_or_authorization_fails() {
+    let seed = zeroize::Zeroizing::new([42; 32]);
+    let memory = account_memory("00112233445566778899aabb", "123456789012345678");
+    assert!(
+        identified(
+            memory.clone(),
+            Err(AcquisitionError::InventoryRequestFailed),
+            &seed
+        )
+        .is_err()
+    );
+    assert!(identified(memory.clone(), Ok(b"not json".to_vec()), &seed).is_err());
+    let ambiguous = [
+        memory,
+        account_memory("ffeeddccbbaa998877665544", "876543210987654321"),
+    ]
+    .concat();
+    let error = identified(ambiguous, Ok(inventory()), &seed).unwrap_err();
+    assert_eq!(error.error(), AcquisitionError::AuthorizationAmbiguous);
+}
+
+#[test]
+fn cancelled_transport_cannot_return_an_identified_result() {
+    struct Cancelled;
+    impl warframe_acquisition::InventoryCancellation for Cancelled {
+        fn is_cancelled(&self) -> bool {
+            true
+        }
+        fn cancelled(
+            &self,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+    struct CancelledTransport;
+    impl InventoryTransport for CancelledTransport {
+        fn fetch(&self, auth: &InventoryAuthorization) -> Result<Vec<u8>, AcquisitionError> {
+            self.fetch_cancellable(auth, &Cancelled)
+        }
+    }
+    let acquirer = InventoryAcquirer::new(
+        Discovery(Ok(Some(GameProcess::new(7)))),
+        Memory(account_memory(
+            "00112233445566778899aabb",
+            "123456789012345678",
+        )),
+        CancelledTransport,
+    );
+    let error = acquirer
+        .acquire_identified(&catalog(), &zeroize::Zeroizing::new([42; 32]))
+        .unwrap_err();
+    assert_eq!(error.error(), AcquisitionError::InventoryRequestFailed);
+}

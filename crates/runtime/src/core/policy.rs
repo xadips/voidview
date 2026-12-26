@@ -13,6 +13,13 @@ impl Core {
     pub(super) fn apply_policy_change(&mut self, before: AccessPolicy) {
         let after = self.access.policy();
         if after != before {
+            if self.profile_root.is_some() && before.acquire_inventory != after.acquire_inventory {
+                self.profile_boundary(if after.acquire_inventory && self.health.game_running {
+                    crate::data::ProfileMode::Verifying
+                } else {
+                    crate::data::ProfileMode::Waiting
+                });
+            }
             if before.acquire_inventory && !after.acquire_inventory && after.show_overlays {
                 self.overlay_restart = self.overlay_ready || !self.overlay_pending.is_empty();
                 self.reset_overlay();
@@ -69,7 +76,7 @@ impl Core {
         let policy = self.access.policy();
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
-        if policy.acquire_inventory {
+        if policy.acquire_inventory && self.profile_root.is_none() {
             let _ =
                 crate::data::refresh(&mut self.data, backends.inventory.clone(), None, &mut ctx);
         }
@@ -80,6 +87,12 @@ impl Core {
             &mut ctx,
         );
         collection::on_policy(&mut self.collection, &backends.inventory, policy, &mut ctx);
+        if policy.acquire_inventory
+            && backends.inventory.manages_profiles()
+            && ctx.health.game_running
+        {
+            collection::on_inventory_synced(&mut self.collection, &backends.inventory, &mut ctx);
+        }
         reward_session::on_policy(&mut self.reward_session, policy, &mut ctx);
         kiosk_poller::on_policy(&mut self.kiosk_poller, policy, &mut ctx);
         slices::on_policy(&mut self.cache, policy);

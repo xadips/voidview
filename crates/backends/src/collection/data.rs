@@ -19,13 +19,54 @@ fn require_private(this: &LiveInventory) -> Result<(), BackendError> {
 
 pub(super) fn load_data(this: &LiveInventory) -> Result<DataSlice, BackendError> {
     require_private(this)?;
+    let saved_copy = this.saved_copy.clone();
     this.store
-        .call(|store| {
+        .call(move |store| {
             let mut history = decode(store.load_history()?);
             if history.has_old_keys() {
                 // Once per database: older versions put the trade, partner included, in the key.
                 store.update_history(|stored| {
-                    let plan = merge::merge(decode(stored), History::default(), random_hex)?;
+                    let decoded = decode(stored);
+                    let used: std::collections::HashSet<String> = decoded
+                        .trades
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .chain(decoded.relics.iter().map(|r| r.id.clone()))
+                        .collect();
+                    let mut identities = decoded
+                        .legacy_keys()
+                        .map(|(kind, id)| (kind, id.as_bytes().to_vec()))
+                        .collect::<Vec<_>>()
+                        .into_iter();
+                    let mut next = || {
+                        let Some(key) = &saved_copy else {
+                            return random_hex();
+                        };
+                        let (kind, identity) = identities.next().ok_or(StoreError::Rejected(
+                            "legacy history identity is unavailable",
+                        ))?;
+                        for counter in 0u64.. {
+                            let mut context = ring::hmac::Context::with_key(key);
+                            context.update(b"voidview legacy event id v2\0");
+                            context.update(kind);
+                            context.update(&identity);
+                            context.update(&counter.to_be_bytes());
+                            let digest = context.sign();
+                            let mut bytes = [0; 16];
+                            bytes.copy_from_slice(&digest.as_ref()[..16]);
+                            let id = format!("{:032x}", u128::from_be_bytes(bytes));
+                            if ["manual:", "import:", "import-relic:"]
+                                .iter()
+                                .all(|prefix| !used.contains(&format!("{prefix}{id}")))
+                            {
+                                return Ok(id);
+                            }
+                        }
+                        Err(StoreError::Rejected(
+                            "legacy history identity is unavailable",
+                        ))
+                    };
+                    let plan = merge::merge(decoded, History::default(), &mut next)?;
                     Ok((encode(plan)?, ()))
                 })?;
                 history = decode(store.load_history()?);

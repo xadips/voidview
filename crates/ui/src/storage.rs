@@ -10,6 +10,7 @@ pub(crate) const MARKET_FAVORITES_FILE: &str = "market-favorites.json";
 pub enum ClearStorage {
     Data,
     Cache,
+    Profile(u32),
 }
 
 #[cfg(windows)]
@@ -120,6 +121,9 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
     let _lease =
         backends::exclusive_storage_lease(&paths.data).map_err(|error| at(&paths.data, error))?;
     match selection {
+        ClearStorage::Profile(id) => {
+            backends::account_profiles::clear_under_lease(&paths.data, Some(id))?;
+        }
         ClearStorage::Data => {
             let config_exists = checked_directory(&paths.config)?;
             let _config_lease = if config_exists
@@ -159,6 +163,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
             for file in &files {
                 regular_file(file)?;
             }
+            backends::account_profiles::clear_under_lease(&paths.data, None)?;
             for file in &files {
                 remove_file(file)?;
             }
@@ -263,6 +268,18 @@ mod tests {
         assert!(paths.models_dir().join("model").is_file());
         assert!(paths.state.join("log").is_file());
         clear(&paths, ClearStorage::Cache).unwrap();
+    }
+
+    #[test]
+    fn clear_legacy_profile_preserves_settings_and_other_data() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = Paths::under(temp.path().canonicalize().unwrap());
+        paths.ensure().unwrap();
+        fs::write(paths.database(), "legacy").unwrap();
+        fs::write(paths.setup_file(), "settings").unwrap();
+        clear(&paths, ClearStorage::Profile(0)).unwrap();
+        assert!(!paths.database().exists());
+        assert!(paths.setup_file().is_file());
     }
 
     #[test]

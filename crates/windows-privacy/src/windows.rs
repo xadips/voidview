@@ -364,6 +364,50 @@ pub fn validate_export_path(path: &Path) -> std::io::Result<std::path::PathBuf> 
     Ok(path)
 }
 
+/// Validate an already absolute storage directory, including canonical local drive paths.
+/// Unlike export paths, Windows canonicalization normally yields a verbatim drive prefix.
+fn validate_storage_directory(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    use std::{io, path::Prefix};
+    let denied = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "profile directory is not local",
+        )
+    };
+    if !path.is_absolute()
+        || path.as_os_str().encode_wide().any(|c| c == 0)
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
+        return Err(denied());
+    }
+    let mut components = path.components();
+    let Some(Component::Prefix(prefix)) = components.next() else {
+        return Err(denied());
+    };
+    if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+        || !matches!(components.next(), Some(Component::RootDir))
+    {
+        return Err(denied());
+    }
+    if components.any(|part| match part {
+        Component::Normal(name) => {
+            let wide: Vec<u16> = name.encode_wide().collect();
+            wide.is_empty()
+                || wide
+                    .iter()
+                    .any(|c| *c < 32 || matches!(*c, 34 | 42 | 47 | 58 | 60 | 62 | 63 | 124))
+                || matches!(wide.last(), Some(32 | 46))
+        }
+        _ => true,
+    }) || has_device_component(path)
+    {
+        return Err(denied());
+    }
+    Ok(path.to_owned())
+}
+
 fn has_device_component(path: &Path) -> bool {
     for component in path.components() {
         if let Component::Normal(name) = component {
@@ -390,7 +434,8 @@ fn has_device_component(path: &Path) -> bool {
     false
 }
 
-fn hold_local_ancestors(parent: &Path) -> Option<Vec<Handle>> {
+fn hold_local_ancestors(parent: &Path) -> Option<Vec<std::os::windows::io::OwnedHandle>> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
     let mut ancestors: Vec<_> = parent.ancestors().collect();
     ancestors.reverse();
     let mut held = Vec::new();
@@ -413,7 +458,8 @@ fn hold_local_ancestors(parent: &Path) -> Option<Vec<Handle>> {
         if raw == INVALID_HANDLE_VALUE {
             return None;
         }
-        let handle = Handle(raw);
+        // SAFETY: raw is a valid, newly created handle and ownership transfers once.
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
         // SAFETY: the handle is live and info is writable.
         if unsafe { GetFileInformationByHandle(raw, &mut info) } == 0
@@ -426,6 +472,38 @@ fn hold_local_ancestors(parent: &Path) -> Option<Vec<Handle>> {
         held.push(handle);
     }
     Some(held)
+}
+
+/// Keeps the checked local directory and its ancestors open against replacement.
+pub struct LocalDirectoryGuard {
+    _handles: Vec<std::os::windows::io::OwnedHandle>,
+}
+
+/// Check a local directory before accessing profile data and hold its ancestors open.
+pub fn hold_local_directory(path: &Path) -> std::io::Result<LocalDirectoryGuard> {
+    let denied = || {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "profile directory is not local",
+        )
+    };
+    if !path.is_absolute() {
+        return Err(denied());
+    }
+    let path = validate_storage_directory(path).map_err(|_| denied())?;
+    let root = path.ancestors().last().ok_or_else(denied)?;
+    let mut wide: Vec<u16> = root.as_os_str().encode_wide().collect();
+    wide.push(0);
+    // SAFETY: wide contains a NUL-terminated drive root.
+    if !matches!(
+        unsafe { GetDriveTypeW(wide.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err(denied());
+    }
+    Ok(LocalDirectoryGuard {
+        _handles: hold_local_ancestors(&path).ok_or_else(denied)?,
+    })
 }
 
 /// Open a local regular file without following reparse points or visiting network shares.
@@ -572,6 +650,52 @@ mod export_tests {
     }
 
     #[test]
+    fn storage_validator_accepts_only_local_drive_spellings() {
+        for path in [r"C:\profile", r"\\?\C:\profile"] {
+            assert!(
+                validate_storage_directory(Path::new(path)).is_ok(),
+                "{path}"
+            );
+        }
+        for path in [
+            r"\\server\share",
+            r"\\?\UNC\server\share",
+            r"\\.\C:\profile",
+            r"\\?\C:\foo\..\profile",
+            r"\\?\C:\profile:stream",
+            r"\\?\C:\NUL",
+            r"\\?\C:\profile.",
+            r"C:relative",
+        ] {
+            assert!(
+                validate_storage_directory(Path::new(path)).is_err(),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn profile_root_rejects_unsafe_paths_without_access() {
+        for path in [
+            r"\\nonexistent.invalid\share",
+            r"\\?\UNC\server\share",
+            r"\\.\C:\profile",
+            r"\\?\C:\a\..\profile",
+            r"\\?\C:\profile:stream",
+            r"\\?\C:\NUL",
+            r"C:\a\..\profile",
+            r"C:\profile:stream",
+            r"C:\NUL",
+            r"relative",
+        ] {
+            assert_eq!(
+                hold_local_directory(Path::new(path)).err().unwrap().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+        }
+    }
+
+    #[test]
     fn import_rejects_network_namespace_stream_and_device_paths() {
         for path in [
             r"\\nonexistent.invalid\share\history.json",
@@ -589,6 +713,26 @@ mod export_tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn profile_root_accepts_local_directory_and_rejects_directory_links() {
+        let dir =
+            std::env::temp_dir().join(format!("voidview-profile-guard-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let guard = hold_local_directory(&dir).unwrap();
+        drop(guard);
+        let canonical = std::fs::canonicalize(&dir).unwrap();
+        assert!(
+            matches!(canonical.components().next(), Some(Component::Prefix(prefix)) if matches!(prefix.kind(), std::path::Prefix::VerbatimDisk(_)))
+        );
+        drop(hold_local_directory(&canonical).unwrap());
+        let link = dir.with_extension("link");
+        if std::os::windows::fs::symlink_dir(&dir, &link).is_ok() {
+            assert!(hold_local_directory(&link).is_err());
+            std::fs::remove_dir(link).unwrap();
+        }
+        std::fs::remove_dir(dir).unwrap();
     }
 
     #[test]

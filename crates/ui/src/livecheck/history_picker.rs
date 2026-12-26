@@ -3,7 +3,7 @@ use super::{Check, Spec};
 pub(super) const SPEC: Spec = Spec {
     name: "history-picker",
     title: "LIVE CHECK: HISTORY PICKER",
-    intro: "Follow the CLI help for this check. Use only your own export and leave notes blank.",
+    intro: "Follow the CLI help. Export requires a saved or live profile; import requires a live verified account. Use only your own export and leave notes blank.",
     checks: &CHECKS,
 };
 

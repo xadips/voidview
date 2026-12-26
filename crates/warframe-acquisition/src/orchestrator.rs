@@ -1,6 +1,7 @@
 use crate::{
-    AcquisitionDiagnostic, AcquisitionError, AcquisitionHealth, AcquisitionResult,
-    AuthorizationScanner, CatalogIndex, InventoryJsonDecoder, InventoryTransport, MemoryReader,
+    AccountFolderKey, AcquisitionDiagnostic, AcquisitionError, AcquisitionHealth,
+    AcquisitionResult, AuthorizationScanner, CatalogIndex, IdentifiedAcquisition,
+    InventoryAuthorization, InventoryJsonDecoder, InventoryTransport, MemoryReader,
     ProcessDiscovery, StageHealth,
 };
 
@@ -27,6 +28,26 @@ where
     }
 
     pub fn acquire(&self, catalog: &CatalogIndex) -> Result<AcquisitionResult, AcquisitionFailure> {
+        self.acquire_verified(catalog).map(|(result, _)| result)
+    }
+
+    /// Derives a private account folder identity only after a successful inventory decode.
+    pub fn acquire_identified(
+        &self,
+        catalog: &CatalogIndex,
+        installation_key: &zeroize::Zeroizing<[u8; 32]>,
+    ) -> Result<IdentifiedAcquisition, AcquisitionFailure> {
+        self.acquire_verified(catalog)
+            .map(|(result, authorization)| {
+                let key = AccountFolderKey::derive(installation_key, &authorization);
+                IdentifiedAcquisition::new(result, key)
+            })
+    }
+
+    fn acquire_verified(
+        &self,
+        catalog: &CatalogIndex,
+    ) -> Result<(AcquisitionResult, InventoryAuthorization), AcquisitionFailure> {
         let process = self
             .discovery
             .discover()
@@ -57,7 +78,12 @@ where
             snapshot.entries().len()
         );
         AcquisitionResult::new(snapshot, AcquisitionHealth::successful())
-            .map(|result| result.with_mastery_facts(facts).with_riven_holdings(rivens))
+            .map(|result| {
+                (
+                    result.with_mastery_facts(facts).with_riven_holdings(rivens),
+                    authorization,
+                )
+            })
             .map_err(AcquisitionFailure::from_error)
     }
 

@@ -344,6 +344,11 @@ pub(crate) struct RivensState {
 }
 
 impl RivensState {
+    pub(crate) fn withdraw_profile(&mut self) {
+        self.derived = Derived::default();
+        self.dirty = true;
+    }
+
     /// The slice to publish at startup, recorded so the first change is compared against it.
     pub(crate) fn initial_slice(&mut self) -> Arc<RivensSlice> {
         let slice = self.build(false);

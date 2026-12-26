@@ -58,7 +58,19 @@ If rewards do not appear automatically, enable **Relic Overlays** in Settings. W
 
 Open **Market → Buy** to search the public catalogue without signing in. Select an item to compare listings or open **Statistics** for prices and trade volume over 48 hours or 90 days. Copy a seller's whisper and paste it into Warframe chat to contact them. Link your account in **Market → My orders** to manage your own listings.
 
-In Full mode, Voidview records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.
+In Full mode, once Voidview verifies your inventory, it records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.
+
+### Switch Warframe accounts
+
+In **Full** mode, sign in to Warframe and open **Data**. After a successful inventory read, Voidview shows a local label such as **Account 1**. When you change accounts, wait for the new label before editing history. If the label does not change, use **Data freshness → Refresh inventory**. Events observed while Voidview cannot verify the account may be missing from history.
+
+Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Your warframe.market login is separate. Check the linked market account before confirming that it belongs with the current game profile.
+
+With Warframe closed, you can select a saved profile in **Data** to view or export its history in Full mode. History from earlier versions appears under **Legacy data**. To move it, export JSON, sign in to the intended Warframe account, check the active label and follow the import steps below. Only import a file if its history belongs to that account.
+
+Account numbers are local to your data folder. Voidview derives private folder names from the verified account ID and a random local key. For a full backup, close Voidview and keep the entire data folder together, including `account-seed-v1` and `accounts`. Keep that backup private. Without the matching key, Voidview cannot link existing folders to future logins.
+
+To delete one profile, check its label in **Data**, choose **Clear profile** and confirm. This also removes that profile’s import backups. **Settings → Clear data** removes every profile, including legacy history, and resets your settings.
 
 ### Transfer history between computers
 

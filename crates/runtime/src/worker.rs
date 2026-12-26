@@ -88,6 +88,12 @@ impl Workers {
         Some((entry.retired, entry.intent))
     }
 
+    pub(crate) fn has_retired(&self, capability: Capability) -> bool {
+        self.live
+            .values()
+            .any(|entry| entry.retired && entry.capability == capability)
+    }
+
     /// Cancel prohibited work while retaining each handle when a retirement worker cannot start.
     pub(crate) fn cancel_retained(&mut self, mut matches: impl FnMut(Capability) -> bool) {
         for entry in self

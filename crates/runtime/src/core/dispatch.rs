@@ -62,7 +62,12 @@ fn record_observed_trade(
     event: runtime_api::CompletedTrade,
     ctx: &mut Ctx<'_>,
 ) {
-    if ctx.policy().acquire_inventory {
+    if ctx.policy().acquire_inventory
+        && matches!(
+            crate::data::profile(state).mode,
+            crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
+        )
+    {
         let outcome = super::trade_history::normalize(event)
             .map(|trade| crate::data::record_trade(Arc::clone(backend), trade, None, ctx));
         if !matches!(outcome, Some(Outcome::Accepted)) {
@@ -78,7 +83,12 @@ fn record_observed_relic(
     uptime_ms: u64,
     ctx: &mut Ctx<'_>,
 ) {
-    if ctx.policy().acquire_inventory {
+    if ctx.policy().acquire_inventory
+        && matches!(
+            crate::data::profile(state).mode,
+            crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
+        )
+    {
         let opening = crate::data::RelicOpening {
             id: format!(
                 "relic:{}:{}",
@@ -215,6 +225,20 @@ impl Core {
             self.overlay_intent(id, overlay);
             return;
         }
+        if self.profile_intent(id, &intent) {
+            return;
+        }
+        let profile_refresh = matches!(
+            &intent,
+            Intent::Collection(collection::CollectionIntent::RefreshInventory)
+        ) && self.profile_root.is_some();
+        if matches!(
+            &intent,
+            Intent::Collection(collection::CollectionIntent::RefreshInventory)
+        ) && self.profile_root.is_some()
+        {
+            self.profile_boundary(crate::data::ProfileMode::Verifying);
+        }
         self.invalidate_for_intent(&intent);
         let before = self.access.policy();
         let is_market = matches!(&intent, Intent::Market(_));
@@ -231,9 +255,40 @@ impl Core {
             market::retry_retirement(&mut self.market);
         }
         let outcome_start = self.outcomes.len();
+        let outcome = self.dispatch_action(id, intent, before);
+        if profile_refresh && matches!(outcome, Outcome::Failed(_)) {
+            self.profile_boundary(crate::data::ProfileMode::Waiting);
+        }
+        if is_market {
+            self.rescan_changed_stock();
+        }
+        self.apply_policy_change(before);
+        if !resumed || outcome != Outcome::Accepted {
+            self.outcomes.push((id, outcome));
+        }
+        if is_market {
+            self.finish_market(
+                outcome_start,
+                Some(id),
+                retirement_revision,
+                waits_for_retirement,
+                false,
+            );
+        }
+    }
+
+    fn dispatch_action(
+        &mut self,
+        id: IntentId,
+        intent: Intent,
+        before: crate::AccessPolicy,
+    ) -> Outcome {
+        if let Intent::Data(i) = intent {
+            return self.data_action(id, i);
+        }
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
-        let outcome = match intent {
+        match intent {
             Intent::Access(i) => {
                 let recheck = matches!(i, access::AccessIntent::RecheckMemoryAccess);
                 let retry_cleanup = self.access.suspended()
@@ -292,7 +347,14 @@ impl Core {
                 &mut ctx,
             ),
             Intent::Market(i) => {
-                let holdings = market_holdings(&self.collection, &self.selling);
+                let mut holdings = market_holdings(&self.collection, &self.selling);
+                if self.profile_root.is_some()
+                    && (self.market_profile_auth.is_none()
+                        || self.market_profile_auth != self.market.confirmed_account_generation()
+                        || crate::data::profile(&self.data).mode != crate::data::ProfileMode::Live)
+                {
+                    holdings.verified = false;
+                }
                 market::handle(
                     &mut self.market,
                     &backends.market,
@@ -310,26 +372,45 @@ impl Core {
                 worldstate::handle(&mut self.worldstate, &backends.worldstate, id, i, &mut ctx)
             }
             Intent::Overlay(_) => unreachable!("handled above"),
-            Intent::Data(i) => {
-                crate::data::handle(&mut self.data, backends.inventory.clone(), id, i, &mut ctx)
-            }
+            Intent::Data(_) => unreachable!("handled above"),
             Intent::CollectReport => Outcome::Failed(IntentError::NotImplemented {}),
+        }
+    }
+
+    fn data_action(&mut self, id: IntentId, i: crate::data::DataIntent) -> Outcome {
+        let backends = self.backends.clone();
+        let mut ctx = ctx!(self);
+
+        let status = crate::data::profile(&self.data).clone();
+        let action = match i {
+            crate::data::DataIntent::Scoped { generation, action }
+                if generation == status.generation =>
+            {
+                Some(*action)
+            }
+            other if status.mode == crate::data::ProfileMode::Unmanaged => Some(other),
+            _ => None,
         };
-        if is_market {
-            self.rescan_changed_stock();
-        }
-        self.apply_policy_change(before);
-        if !resumed || outcome != Outcome::Accepted {
-            self.outcomes.push((id, outcome));
-        }
-        if is_market {
-            self.finish_market(
-                outcome_start,
-                Some(id),
-                retirement_revision,
-                waits_for_retirement,
-                false,
-            );
+        match action {
+            Some(action)
+                if status.mode == crate::data::ProfileMode::Unmanaged
+                    || status.mode == crate::data::ProfileMode::Live
+                    || (status.mode == crate::data::ProfileMode::Saved
+                        && matches!(
+                            action,
+                            crate::data::DataIntent::Refresh
+                                | crate::data::DataIntent::ExportHistory { .. }
+                        )) =>
+            {
+                crate::data::handle(
+                    &mut self.data,
+                    backends.inventory.clone(),
+                    id,
+                    action,
+                    &mut ctx,
+                )
+            }
+            _ => Outcome::Failed(IntentError::Denied("account profile is not available")),
         }
     }
 
@@ -356,7 +437,13 @@ impl Core {
     /// Reads the inventory again once the market reports that the snapshot no longer matches
     /// what is held.
     pub(super) fn rescan_changed_stock(&mut self) {
-        if !self.market.take_stock_changed() || !self.health.game_running {
+        if !self.market.take_stock_changed()
+            || !self.health.game_running
+            || !matches!(
+                crate::data::profile(&self.data).mode,
+                crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
+            )
+        {
             return;
         }
         let backends = self.backends.clone();
@@ -371,15 +458,28 @@ impl Core {
         if !self.access.monitor_is_live(generation) {
             return;
         }
+        self.profile_observation(&observation);
         if matches!(
             &observation,
             Observation::GameProcess { running: false } | Observation::GameReplaced
         ) {
             self.invalidate_overlay_scans();
         }
+        self.handle_observation(observation);
+    }
+
+    fn handle_observation(&mut self, observation: Observation) {
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
         match observation {
+            Observation::AccountLogin => {
+                collection::on_inventory_synced(
+                    &mut self.collection,
+                    &backends.inventory,
+                    &mut ctx,
+                );
+            }
+            Observation::AccountLogout | Observation::InventoryVerificationRequired => {}
             Observation::GameProcess { running } => {
                 if !running {
                     inventory_lost(&mut self.selling, &mut self.collection);
@@ -401,7 +501,16 @@ impl Core {
                 if ctx.policy().acquire_inventory {
                     selling::on_game_lost(&mut self.selling);
                 }
-                collection::on_stock_changed(&mut self.collection, &backends.inventory, &mut ctx);
+                if matches!(
+                    crate::data::profile(&self.data).mode,
+                    crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
+                ) {
+                    collection::on_stock_changed(
+                        &mut self.collection,
+                        &backends.inventory,
+                        &mut ctx,
+                    );
+                }
             }
             Observation::RelicOpened { at, uptime_ms } => {
                 record_observed_relic(&mut self.data, &backends.inventory, at, uptime_ms, &mut ctx);

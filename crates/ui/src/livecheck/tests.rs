@@ -33,6 +33,19 @@ fn collection_progress_result_discards_notes() {
 }
 
 #[test]
+fn account_profiles_result_discards_notes() {
+    let mut recorder = Recorder::for_kind(CheckKind::AccountProfiles);
+    recorder.set_notes(0, "private fixture");
+    let result = recorder.finish(UNIX_EPOCH, false, report(), DisplayInfo::default());
+    assert!(result.checklist.iter().all(|entry| entry.notes.is_empty()));
+    assert!(
+        !serde_json::to_string(&result)
+            .unwrap()
+            .contains("private fixture")
+    );
+}
+
+#[test]
 fn result_file_has_answers_and_no_personal_data() {
     let mut recorder = Recorder::new();
     recorder.set_status(0, CheckStatus::Pass);

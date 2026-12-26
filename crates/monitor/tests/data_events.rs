@@ -432,3 +432,43 @@ fn header_arriving_after_early_uptime_is_ignored() {
             .any(|e| matches!(e, Observation::TradeCompleted(_)))
     );
 }
+
+#[test]
+fn account_change_discards_partial_trade_before_delayed_success() {
+    let (mut world, path) = setup(true);
+    world.append(&path, OFFER.as_bytes());
+    world.after(1);
+    world.append(
+        &path,
+        b"100.500 Sys [Info]: Logged out\n100.600 Sys [Info]: Logged in synthetic\n",
+    );
+    world.append(&path, SUCCESS.as_bytes());
+    let events = world.after(1);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Observation::TradeCompleted(_)))
+    );
+}
+
+#[test]
+fn completed_trade_before_logout_in_one_batch_is_preserved_in_order() {
+    let (mut world, path) = setup(true);
+    world.append(&path, OFFER.as_bytes());
+    world.append(&path, SUCCESS.as_bytes());
+    world.append(&path, b"102.000 Sys [Info]: Logged out\n");
+    let events = world.after(1);
+    let relevant: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Observation::TradeCompleted(_) | Observation::AccountLogout
+            )
+        })
+        .collect();
+    assert!(matches!(
+        relevant.as_slice(),
+        [Observation::TradeCompleted(_), Observation::AccountLogout]
+    ));
+}

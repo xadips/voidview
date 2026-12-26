@@ -216,6 +216,104 @@ fn identical_manual_trades_are_removed_one_at_a_time_and_logged_ones_never() {
 }
 
 #[test]
+fn saved_legacy_history_ids_are_stable_without_modifying_the_source() {
+    let profile = profile();
+    let entered = manual();
+    let old = format!("manual:{}", serde_json::to_string(&entered).unwrap());
+    profile.insert_old_rows(&[(&old, &entered)], &[]);
+    let original = std::fs::read(&profile.database).unwrap();
+    let restore = || {
+        let store = SqliteStore::readonly_copy(&profile.database).unwrap();
+        let mut saved = LiveInventory::with_store(store, items(profile.directory.path())).unwrap();
+        saved.saved_copy = Some(ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]));
+        load_data(&saved).unwrap().trades
+    };
+    let first = restore();
+    assert_eq!(first, restore());
+    assert_eq!(first.len(), 1);
+    assert!(!first[0].id.contains("Ana"));
+    assert_eq!(std::fs::read(&profile.database).unwrap(), original);
+}
+
+#[test]
+fn legacy_exports_from_distinct_installations_do_not_collide() {
+    let one = profile();
+    let two = profile();
+    let first_trade = manual();
+    let mut second_trade = manual();
+    second_trade.item = "Another fixture".into();
+    let old_one = format!("manual:{}", serde_json::to_string(&first_trade).unwrap());
+    let old_two = format!("manual:{}", serde_json::to_string(&second_trade).unwrap());
+    one.insert_old_rows(&[(&old_one, &first_trade)], &[]);
+    two.insert_old_rows(&[(&old_two, &second_trade)], &[]);
+
+    let read = |profile: &Profile| {
+        let lease = crate::storage_lease::exclusive(profile.directory.path()).unwrap();
+        let backend = LiveInventory::managed(
+            profile.directory.path(),
+            items(profile.directory.path()),
+            vec![lease],
+        )
+        .unwrap();
+        backend
+            .open_saved_profile(0)
+            .unwrap()
+            .0
+            .load_data()
+            .unwrap()
+    };
+    let first = read(&one);
+    let second = read(&two);
+    assert_eq!(first.trades, read(&one).trades);
+    assert_ne!(first.trades[0].id, second.trades[0].id);
+    assert!(!first.trades[0].id.contains("Ana"));
+    let target = profile();
+    for slice in [&first, &second] {
+        let json = HistoryFile::from_slice(slice, true).to_json().unwrap();
+        let file = HistoryFile::parse(&json).unwrap();
+        import_history(&target.inventory, file.into_history()).unwrap();
+    }
+    let trades = target.data().trades;
+    assert_eq!(trades.len(), 2);
+    assert!(trades.iter().any(|trade| trade.item == first_trade.item));
+    assert!(trades.iter().any(|trade| trade.item == second_trade.item));
+}
+
+#[test]
+fn replacing_legacy_source_in_same_installation_keeps_distinct_stable_ids() {
+    let one = profile();
+    let two = profile();
+    let first = manual();
+    let mut second = manual();
+    second.item = "Other fixture".into();
+    let key_one = format!("manual:{}", serde_json::to_string(&first).unwrap());
+    let key_two = format!("manual:{}", serde_json::to_string(&second).unwrap());
+    one.insert_old_rows(&[(&key_one, &first)], &[]);
+    two.insert_old_rows(&[(&key_two, &second)], &[]);
+    let restore = |profile: &Profile| {
+        let store = SqliteStore::readonly_copy(&profile.database).unwrap();
+        let mut saved = LiveInventory::with_store(store, items(profile.directory.path())).unwrap();
+        saved.saved_copy = Some(ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]));
+        load_data(&saved).unwrap()
+    };
+    let first_read = restore(&one);
+    let second_read = restore(&two);
+    assert_eq!(first_read.trades, restore(&one).trades);
+    assert_eq!(second_read.trades, restore(&two).trades);
+    assert_ne!(first_read.trades[0].id, second_read.trades[0].id);
+    let destination = profile();
+    for slice in [&first_read, &second_read] {
+        let json = HistoryFile::from_slice(slice, true).to_json().unwrap();
+        import_history(
+            &destination.inventory,
+            HistoryFile::parse(&json).unwrap().into_history(),
+        )
+        .unwrap();
+    }
+    assert_eq!(destination.data().trades.len(), 2);
+}
+
+#[test]
 fn old_keys_get_permanent_ids_and_give_way_to_the_real_event() {
     let profile = profile();
     let mut anonymous = logged(1, None);

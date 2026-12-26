@@ -142,9 +142,26 @@ pub(crate) fn on_start(
     ctx: &mut Ctx<'_>,
 ) {
     state.policy = Some(ctx.policy());
+    if !backend.manages_profiles() || backend.profile_id().is_some() {
+        load_saved_rivens(state, backend, ctx);
+        load_saved_facts(state, backend, ctx);
+    }
+    item_data::load_caches(state, backend, ctx);
+    state.publish(ctx);
+}
+
+pub(crate) fn publish_profile(state: &mut CollectionState, ctx: &mut Ctx<'_>) {
+    state.publish(ctx);
+}
+
+/// Load account-scoped evidence after binding without reloading public datasets.
+pub(crate) fn on_profile(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    ctx: &mut Ctx<'_>,
+) {
     load_saved_rivens(state, backend, ctx);
     load_saved_facts(state, backend, ctx);
-    item_data::load_caches(state, backend, ctx);
     state.publish(ctx);
 }
 

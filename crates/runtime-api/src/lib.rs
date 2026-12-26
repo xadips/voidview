@@ -318,6 +318,12 @@ pub enum Observation {
     },
     /// A different game instance replaced the old one between process polls.
     GameReplaced,
+    /// A strictly parsed session login signal; carries no identity.
+    AccountLogin,
+    /// A strictly parsed session logout signal; carries no identity.
+    AccountLogout,
+    /// A sync marker was observed before the coalesced refresh is ready.
+    InventoryVerificationRequired,
     /// The game logged a complete inventory sync; in Full mode the inventory is read again.
     InventorySynced,
     /// A trade confirmed by the game.

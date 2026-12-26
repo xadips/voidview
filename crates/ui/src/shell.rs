@@ -321,6 +321,9 @@ impl State {
                 self.data_art.borrow_mut().clear();
             }
             self.invalidate_artwork();
+        } else if dirty.contains(&SliceId::Market) {
+            // Market linking changes whether the profile confirmation is available.
+            data::refresh(ui, &slices, context.now);
         }
         self.refresh_collection(ui, &slices, &context);
         self.refresh_mastery_helper_page(ui, &slices, context.now);

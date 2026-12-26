@@ -253,6 +253,11 @@ impl RequestControl for Admission<'_> {
         let admitted = if self.authenticated {
             let _held = lock(&self.work.shared.credential);
             !self.work.cancel.is_cancelled()
+                && !self
+                    .work
+                    .secondary_cancel
+                    .as_ref()
+                    .is_some_and(CancelToken::is_cancelled)
                 && self.work.generation == self.work.shared.generation()
         } else {
             true
@@ -629,6 +634,58 @@ mod tests {
         assert_eq!(cancelled.as_mut().poll(&mut context), Poll::Ready(()));
         assert!(!control.admit());
         assert!(!control.sleep(Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn profile_retirement_rejects_a_held_write_before_admission() {
+        use std::sync::atomic::AtomicUsize;
+        let mut state = super::super::MarketState::default();
+        let backend: Arc<dyn MarketBackend> = Arc::new(FakeBackend::new());
+        let work = state
+            .work(&backend)
+            .with_secondary_cancel(&state.profile_writes);
+        let mutations = Arc::new(AtomicUsize::new(0));
+        let count = mutations.clone();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            ready_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            let control = Admission {
+                work: &work,
+                authenticated: true,
+                admitted: None,
+            };
+            if control.admit() {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        ready_rx.recv().unwrap();
+        state.retire_profile_writes();
+        release_tx.send(()).unwrap();
+        worker.join().unwrap();
+        assert_eq!(mutations.load(Ordering::SeqCst), 0);
+        let next = state
+            .work(&backend)
+            .with_secondary_cancel(&state.profile_writes);
+        assert!(
+            Admission {
+                work: &next,
+                authenticated: true,
+                admitted: None
+            }
+            .admit()
+        );
+        let independent = state.work(&backend);
+        state.retire_profile_writes();
+        assert!(
+            Admission {
+                work: &independent,
+                authenticated: true,
+                admitted: None
+            }
+            .admit()
+        );
     }
 
     #[test]

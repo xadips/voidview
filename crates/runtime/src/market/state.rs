@@ -74,6 +74,7 @@ pub struct MarketState {
     pub(super) min_seq: u64,
     /// Orders with a write in flight.
     pub(super) writing: HashMap<String, IntentId>,
+    pub(super) profile_writes: CancelToken,
     /// Per in-flight write: whether it only changes listing terms of an order the inventory
     /// snapshot already covered, and whether it marks a lot sold.
     pub(super) writing_stock: HashMap<IntentId, (bool, bool)>,
@@ -123,6 +124,7 @@ impl Default for MarketState {
             next_seq: 0,
             min_seq: 0,
             writing: HashMap::new(),
+            profile_writes: CancelToken::new(),
             writing_stock: HashMap::new(),
             stock_changed: false,
             local_order_updates: HashMap::new(),
@@ -319,8 +321,20 @@ impl MarketState {
         });
     }
 
+    /// Stop ownership-dependent writes that have not yet passed request admission.
+    pub(crate) fn retire_profile_writes(&mut self) {
+        self.profile_writes.cancel();
+        self.profile_writes = CancelToken::new();
+    }
+
     pub(crate) fn shutdown_write_results(&self) -> Vec<(IntentId, Outcome)> {
         self.shared.shutdown_write_results()
+    }
+
+    pub(crate) fn confirmed_account_generation(&self) -> Option<u64> {
+        let generation = self.account_generation?;
+        (self.link == LinkState::Linked && generation == self.shared.generation())
+            .then_some(generation)
     }
 
     pub(crate) fn slice(&self, backend: &dyn MarketBackend) -> MarketSlice {

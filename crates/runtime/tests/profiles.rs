@@ -1,0 +1,326 @@
+//! Account isolation with synthetic aliases and an in-memory acquisition backend.
+use crate::{session::Session, setup::setup, wait::wait_until};
+use runtime::access::AccessMode;
+use runtime::collection::{CollectionIntent, InventoryBackend, InventoryRead, ProfileBinding};
+use runtime::data::{DataIntent, ProfileMode};
+use runtime::fake::FakeBackend;
+use runtime::{BackendError, CancelToken, Intent, Outcome};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
+
+struct Profiles {
+    current: Arc<AtomicU32>,
+    bound: Option<u32>,
+    block: Option<Arc<Block>>,
+}
+#[derive(Default)]
+struct Block {
+    entered: std::sync::atomic::AtomicBool,
+    release: std::sync::atomic::AtomicBool,
+}
+impl Drop for Block {
+    fn drop(&mut self) {
+        self.release.store(true, Ordering::SeqCst);
+    }
+}
+impl InventoryBackend for Profiles {
+    fn manages_profiles(&self) -> bool {
+        true
+    }
+    fn profile_id(&self) -> Option<u32> {
+        self.bound
+    }
+    fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
+        Ok(vec![1, 2])
+    }
+    fn open_saved_profile(&self, id: u32) -> Result<ProfileBinding, BackendError> {
+        if id > 2 {
+            return Err(BackendError::Refused("unknown profile"));
+        }
+        Ok(ProfileBinding(Arc::new(Self {
+            current: self.current.clone(),
+            bound: Some(id),
+            block: self.block.clone(),
+        })))
+    }
+    fn record_data_trade(&self, _: runtime::data::Trade) -> Result<bool, BackendError> {
+        if let Some(block) = &self.block {
+            block.entered.store(true, Ordering::SeqCst);
+            while !block.release.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        Ok(true)
+    }
+    fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+        Ok(InventoryRead::default())
+    }
+    fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+        let id = self.current.load(Ordering::SeqCst);
+        if id == 0 {
+            return Err(BackendError::Refused("unreadable"));
+        }
+        Ok(InventoryRead {
+            profile: Some(self.open_saved_profile(id)?),
+            ..InventoryRead::default()
+        })
+    }
+}
+
+#[test]
+fn switches_live_profiles_and_rejects_stale_or_unowned_actions() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(1));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Profiles {
+        current: current.clone(),
+        bound: None,
+        block: None,
+    });
+    let mut session: Session = Session::new(fake, backends);
+    wait_until("profile list", || {
+        session.snapshot().slices.data.profile.available == vec![1, 2]
+    });
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    let first = session.snapshot().slices.data.profile.clone();
+    assert_eq!((first.mode, first.id), (ProfileMode::Live, Some(1)));
+    current.store(2, Ordering::SeqCst);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    let second = session.snapshot().slices.data.profile.clone();
+    assert_eq!((second.mode, second.id), (ProfileMode::Live, Some(2)));
+    assert_ne!(first.generation, second.generation);
+    let id = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation: first.generation,
+        action: Box::new(DataIntent::Refresh),
+    }));
+    assert!(matches!(session.finish(id), Outcome::Failed(_)));
+    current.store(1, Ordering::SeqCst);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(1));
+    current.store(0, Ordering::SeqCst);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert!(matches!(session.finish(id), Outcome::Failed(_)));
+    let status = session.snapshot().slices.data.profile.clone();
+    assert_eq!((status.mode, status.id), (ProfileMode::Waiting, None));
+    let id = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation: status.generation,
+        action: Box::new(DataIntent::Refresh),
+    }));
+    assert!(matches!(session.finish(id), Outcome::Failed(_)));
+}
+
+#[test]
+fn login_sync_logout_and_saved_selection_use_ordered_observations() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(1));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Profiles {
+        current: current.clone(),
+        bound: None,
+        block: None,
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::AccountLogin));
+    wait_until("live account", || {
+        session.snapshot().slices.data.profile.id == Some(1)
+    });
+    current.store(2, Ordering::SeqCst);
+    assert!(sink.send(runtime::Observation::InventoryVerificationRequired));
+    assert!(sink.send(runtime::Observation::InventorySynced));
+    wait_until("switched account", || {
+        session.snapshot().slices.data.profile.id == Some(2)
+    });
+    assert!(sink.send(runtime::Observation::AccountLogout));
+    wait_until("logout", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Waiting
+    });
+    assert!(sink.send(runtime::Observation::TradeCompleted(
+        runtime_api::CompletedTrade {
+            at: 1_700_000_000,
+            uptime_ms: 10,
+            partner: "synthetic".into(),
+            offered: vec![],
+            received: vec![],
+        }
+    )));
+    session.settle();
+    assert_eq!(
+        session.snapshot().slices.data.profile.mode,
+        ProfileMode::Waiting
+    );
+    assert_eq!(
+        session.snapshot().slices.collection.inventory,
+        runtime::collection::RefreshState::Idle
+    );
+    let generation = session.snapshot().slices.data.profile.generation;
+    let id = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::SelectProfile(1)),
+    }));
+    assert_eq!(session.finish(id), Outcome::Done);
+    assert_eq!(
+        session.snapshot().slices.data.profile.mode,
+        ProfileMode::Saved
+    );
+    let generation = session.snapshot().slices.data.profile.generation;
+    let id = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::RemoveManual("synthetic".into())),
+    }));
+    assert!(matches!(session.finish(id), Outcome::Failed(_)));
+}
+
+#[test]
+fn activation_waits_for_old_profile_write_without_blocking_core() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(1));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Profiles {
+        current: current.clone(),
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let mut session: Session = Session::new(fake, backends);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    let generation = session.snapshot().slices.data.profile.generation;
+    let trade = runtime::data::Trade {
+        id: String::new(),
+        at: 1_700_000_000,
+        kind: runtime::data::TradeKind::Sale,
+        item: "synthetic".into(),
+        quantity: 1,
+        platinum: 10,
+        partner: None,
+        source: "manual".into(),
+        category: "test".into(),
+    };
+    let old_write = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::Record(trade)),
+    }));
+    wait_until("old write entered", || block.entered.load(Ordering::SeqCst));
+    current.store(2, Ordering::SeqCst);
+    let switch = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    wait_until("withdraw old profile", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Verifying
+    });
+    session.settle();
+    assert_eq!(session.snapshot().slices.data.profile.id, None);
+    block.release.store(true, Ordering::SeqCst);
+    assert_eq!(session.finish(switch), Outcome::Done);
+    assert!(matches!(session.finish(old_write), Outcome::Failed(_)));
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+}
+
+fn held_trade() -> runtime::data::Trade {
+    runtime::data::Trade {
+        id: String::new(),
+        at: 1_700_000_000,
+        kind: runtime::data::TradeKind::Sale,
+        item: "synthetic".into(),
+        quantity: 1,
+        platinum: 10,
+        partner: None,
+        source: "manual".into(),
+        category: "test".into(),
+    }
+}
+
+#[test]
+fn saved_selection_waits_for_retired_write() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(1));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Profiles {
+        current,
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    let generation = session.snapshot().slices.data.profile.generation;
+    let write = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::Record(held_trade())),
+    }));
+    wait_until("old write entered", || block.entered.load(Ordering::SeqCst));
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::AccountLogout));
+    wait_until("logout", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Waiting
+    });
+    let generation = session.snapshot().slices.data.profile.generation;
+    let open = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::SelectProfile(2)),
+    }));
+    session.settle();
+    assert_eq!(
+        session.snapshot().slices.data.profile.mode,
+        ProfileMode::Waiting
+    );
+    block.release.store(true, Ordering::SeqCst);
+    assert_eq!(session.finish(open), Outcome::Done);
+    assert!(matches!(session.finish(write), Outcome::Failed(_)));
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+    assert_eq!(
+        session.snapshot().slices.data.profile.mode,
+        ProfileMode::Saved
+    );
+}
+
+#[test]
+fn unexpected_new_alias_withdraws_old_before_waiting_for_write() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(1));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Profiles {
+        current: current.clone(),
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert_eq!(session.finish(id), Outcome::Done);
+    let generation = session.snapshot().slices.data.profile.generation;
+    let write = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::Record(held_trade())),
+    }));
+    wait_until("old write entered", || block.entered.load(Ordering::SeqCst));
+    current.store(2, Ordering::SeqCst);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    assert!(
+        fake.monitor_sinks()
+            .pop()
+            .unwrap()
+            .send(runtime::Observation::InventorySynced)
+    );
+    wait_until("new alias withdraws old", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Verifying
+    });
+    assert_eq!(session.snapshot().slices.data.profile.id, None);
+    let stale = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::Refresh),
+    }));
+    assert!(matches!(session.finish(stale), Outcome::Failed(_)));
+    block.release.store(true, Ordering::SeqCst);
+    wait_until("new alias activates", || {
+        session.snapshot().slices.data.profile.id == Some(2)
+    });
+    assert!(matches!(session.finish(write), Outcome::Failed(_)));
+}

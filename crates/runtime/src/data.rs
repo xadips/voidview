@@ -8,8 +8,30 @@ pub mod merge;
 pub use history_file::{HistoryFile, HistoryFileError, MAX_BYTES};
 pub use merge::{History, ImportReport, MergeCounts};
 
+/// Identifies how the current account data is owned.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ProfileMode {
+    #[default]
+    Unmanaged,
+    Waiting,
+    Verifying,
+    Live,
+    Saved,
+}
+
+/// Public account status. IDs are local aliases and contain no account identifier.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ProfileStatus {
+    pub generation: u64,
+    pub market_confirmed: bool,
+    pub mode: ProfileMode,
+    pub id: Option<u32>,
+    pub available: Vec<u32>,
+}
+
 #[derive(Clone, Default)]
 pub struct DataSlice {
+    pub profile: ProfileStatus,
     pub balances: Vec<BalanceSample>,
     pub relics: Vec<RelicOpening>,
     pub trades: Vec<Trade>,
@@ -82,6 +104,15 @@ const MANUAL_SOURCE: &str = "manual";
 
 #[derive(Clone)]
 pub enum DataIntent {
+    /// Open a previously saved profile without accepting new account observations.
+    SelectProfile(u32),
+    /// Confirm the market account corresponds to this live profile.
+    ConfirmMarketProfile,
+    /// Bind an action to the account generation displayed to the user.
+    Scoped {
+        generation: u64,
+        action: Box<DataIntent>,
+    },
     Refresh,
     /// Save a manual trade. Its id is assigned when it is saved.
     Record(Trade),
@@ -102,6 +133,13 @@ pub enum DataIntent {
 impl std::fmt::Debug for DataIntent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            DataIntent::ConfirmMarketProfile => f.write_str("ConfirmMarketProfile"),
+            DataIntent::SelectProfile(id) => f.debug_tuple("SelectProfile").field(id).finish(),
+            DataIntent::Scoped { generation, action } => f
+                .debug_struct("Scoped")
+                .field("generation", generation)
+                .field("action", action)
+                .finish(),
             DataIntent::Refresh => f.write_str("Refresh"),
             DataIntent::Record(trade) => f.debug_tuple("Record").field(trade).finish(),
             DataIntent::RemoveManual(_) => f.write_str("RemoveManual"),
@@ -177,7 +215,23 @@ pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
     state.history_write_failed = false;
     state.preview_request = None;
     state.preview_file = None;
+    let profile = state.slice.profile.clone();
     state.slice = DataSlice::default();
+    state.slice.profile = profile;
+    publish(state, ctx);
+}
+
+pub(crate) fn profile(state: &DataState) -> &ProfileStatus {
+    &state.slice.profile
+}
+
+pub(crate) fn set_profile(state: &mut DataState, profile: ProfileStatus, ctx: &mut Ctx<'_>) {
+    state.slice.profile = profile;
+    publish(state, ctx);
+}
+
+pub(crate) fn profile_error(state: &mut DataState, message: &'static str, ctx: &mut Ctx<'_>) {
+    state.slice.error = Some(message.into());
     publish(state, ctx);
 }
 
@@ -260,6 +314,11 @@ pub(crate) fn handle(
         return Outcome::Failed(IntentError::Denied("account history requires Full access"));
     }
     match intent {
+        DataIntent::SelectProfile(_)
+        | DataIntent::ConfirmMarketProfile
+        | DataIntent::Scoped { .. } => {
+            Outcome::Failed(IntentError::Denied("account profiles are unavailable"))
+        }
         DataIntent::Refresh => {
             state.history_write_failed = false;
             state.slice.error = None;
@@ -459,9 +518,11 @@ pub(crate) fn on_event(
             if generation == state.generation && ctx.policy().acquire_inventory {
                 match &result {
                     Ok(slice) => {
+                        let profile = state.slice.profile.clone();
                         let last_import = state.slice.last_import;
                         let preview = state.slice.preview;
                         state.slice = slice.clone();
+                        state.slice.profile = profile;
                         state.slice.last_import = last_import;
                         state.slice.preview = preview;
                         if state.history_write_failed {

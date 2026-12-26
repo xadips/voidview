@@ -323,6 +323,8 @@ pub enum Check {
     DesktopPolish(ResultArgs),
     #[command(after_long_help = crate::dataset_check::HISTORY_PICKER_HELP)]
     HistoryPicker(ResultArgs),
+    #[command(after_long_help = crate::dataset_check::ACCOUNT_PROFILES_HELP)]
+    AccountProfiles(ResultArgs),
     #[command(after_long_help = crate::dataset_check::RIVEN_OVERLAY_HELP)]
     RivenOverlay(ResultArgs),
     #[command(after_long_help = crate::dataset_check::KDE_CAPTURE_HELP)]
@@ -366,6 +368,7 @@ const CHECK_GLOBALS: &[(&str, Global, Global)] = &{
         ("arbitrations", Refused, Refused),
         ("desktop-polish", Refused, Refused),
         ("history-picker", Refused, Refused),
+        ("account-profiles", Refused, Refused),
         ("riven-overlay", Refused, Refused),
         ("kde-capture", Refused, Refused),
         ("wayland-compositors", Refused, Refused),

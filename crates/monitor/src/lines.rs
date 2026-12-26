@@ -26,6 +26,38 @@ pub fn contains_inventory_sync_trigger(bytes: &[u8]) -> bool {
         .any(is_inventory_sync_line)
 }
 
+/// Parse only engine session markers, returning no identity or line contents.
+pub(crate) fn session_boundary(line: &[u8]) -> Option<runtime_api::Observation> {
+    let at = line.iter().position(|byte| byte.is_ascii_whitespace())?;
+    leading_uptime_ms(line)?;
+    let component = line[at..].trim_ascii_start();
+    if component.starts_with(b"Sys [Info]: Logged in ") {
+        Some(runtime_api::Observation::AccountLogin)
+    } else if component.starts_with(b"Sys [Info]: Logged out") {
+        Some(runtime_api::Observation::AccountLogout)
+    } else {
+        None
+    }
+}
+
+/// Enqueue identity-free boundaries before the corresponding coalesced refresh.
+pub(crate) fn record_session_line(
+    line: &[u8],
+    gate: &mut crate::engine::RefreshGate,
+    out: &mut Vec<runtime_api::Observation>,
+) {
+    if let Some(boundary) = session_boundary(line) {
+        if matches!(boundary, runtime_api::Observation::AccountLogout) {
+            gate.cancel();
+        }
+        out.push(boundary);
+    }
+    if is_inventory_sync_line(line) {
+        out.push(runtime_api::Observation::InventoryVerificationRequired);
+        gate.request();
+    }
+}
+
 /// Whether one line (without its newline) reports an inventory sync.
 pub fn is_inventory_sync_line(line: &[u8]) -> bool {
     line.windows(INVENTORY_SYNC_MARKER.len())

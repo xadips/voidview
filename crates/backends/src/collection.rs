@@ -32,8 +32,10 @@ use runtime::{StoreCallError, StoreThread};
 
 mod data;
 mod history_transfer;
+mod profiles;
 mod public_catalog_load;
 mod public_read;
+use profiles::ManagedProfiles;
 mod saved_facts;
 
 use public_catalog_load::HeldCatalog;
@@ -485,8 +487,10 @@ impl<T: ProcessDiscovery + MemoryReader> GameAccess for T {}
 
 /// Builds a fresh process accessor for each read, so nothing (open files, a ranked process) is
 /// carried over from one read to the next.
+#[cfg(test)]
 type AccessFactory = Box<dyn Fn() -> Box<dyn GameAccess> + Send + Sync>;
 
+#[cfg(test)]
 type TransportFactory = Box<
     dyn Fn() -> Result<Box<dyn InventoryTransport + Send + Sync>, AcquisitionError> + Send + Sync,
 >;
@@ -577,13 +581,20 @@ fn store_call_error(error: StoreCallError) -> BackendError {
 /// so `load_catalog` returns `None`. Acquisition saves the snapshot before returning and checks
 /// cancellation between stages. An in-flight request runs to completion or timeout.
 pub struct LiveInventory {
-    store: StoreThread<SqliteStore>,
+    store: Arc<StoreThread<SqliteStore>>,
     account_database: Option<PathBuf>,
-    items: LiveItemData,
-    rivens: Option<LiveRivenData>,
-    access: AccessFactory,
-    transport: TransportFactory,
-    storage_leases: Vec<std::fs::File>,
+    items: Arc<LiveItemData>,
+    rivens: Option<Arc<LiveRivenData>>,
+    access: Arc<dyn Fn() -> Box<dyn GameAccess> + Send + Sync>,
+    transport: Arc<
+        dyn Fn() -> Result<Box<dyn InventoryTransport + Send + Sync>, AcquisitionError>
+            + Send
+            + Sync,
+    >,
+    storage_leases: Arc<Vec<std::fs::File>>,
+    profiles: Option<Arc<ManagedProfiles>>,
+    profile_id: Option<u32>,
+    saved_copy: Option<ring::hmac::Key>,
 }
 
 impl LiveInventory {
@@ -608,27 +619,23 @@ impl LiveInventory {
             ))
         })?;
         Ok(Self {
-            store,
+            store: Arc::new(store),
             account_database,
-            items,
+            items: Arc::new(items),
             rivens: None,
-            access: Box::new(platform_access),
-            transport: Box::new(platform_transport),
-            storage_leases: Vec::new(),
+            access: Arc::new(platform_access),
+            transport: Arc::new(platform_transport),
+            storage_leases: Arc::new(Vec::new()),
+            profiles: None,
+            profile_id: None,
+            saved_copy: None,
         })
-    }
-
-    /// Keep the profile lease alive until this backend and its store thread are dropped.
-    #[must_use]
-    pub(crate) fn with_storage_leases(mut self, leases: Vec<std::fs::File>) -> Self {
-        self.storage_leases = leases;
-        self
     }
 
     /// Serves riven grading data (DE's export and the community sheet) as well.
     #[must_use]
     pub fn with_rivens(mut self, rivens: LiveRivenData) -> Self {
-        self.rivens = Some(rivens);
+        self.rivens = Some(Arc::new(rivens));
         self
     }
 
@@ -640,7 +647,7 @@ impl LiveInventory {
         {
             let root = root.into();
             Self {
-                access: Box::new(move || Box::new(LinuxProc::at(root.clone()))),
+                access: Arc::new(move || Box::new(LinuxProc::at(root.clone()))),
                 ..self
             }
         }
@@ -655,8 +662,8 @@ impl LiveInventory {
     /// running game or the network.
     #[cfg(test)]
     fn with_game(mut self, access: AccessFactory, transport: TransportFactory) -> Self {
-        self.access = access;
-        self.transport = transport;
+        self.access = Arc::from(access);
+        self.transport = Arc::from(transport);
         self
     }
 
@@ -667,18 +674,30 @@ impl LiveInventory {
             Ok(())
         }
     }
-
-    fn account_storage_is_private(&self) -> bool {
-        self.account_database
-            .as_deref()
-            .is_none_or(platform::paths::account_database_is_private)
-    }
 }
 
 impl InventoryBackend for LiveInventory {
+    fn manages_profiles(&self) -> bool {
+        self.profiles.is_some()
+    }
+    fn profile_id(&self) -> Option<u32> {
+        self.profile_id
+    }
+    fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
+        self.managed_profile_ids()
+    }
+    fn open_saved_profile(
+        &self,
+        id: u32,
+    ) -> Result<runtime::collection::ProfileBinding, BackendError> {
+        self.managed_open_saved_profile(id)
+    }
     fn load_saved_facts(
         &self,
     ) -> Result<Option<(i64, warframe_acquisition::MasteryFacts)>, BackendError> {
+        if self.profiles.is_some() && self.profile_id.is_none() {
+            return Ok(None);
+        }
         if !self.account_storage_is_private() {
             return Err(BackendError::Store(
                 "private account evidence is unavailable".into(),
@@ -692,6 +711,9 @@ impl InventoryBackend for LiveInventory {
         Ok(data.and_then(saved_facts::decode))
     }
     fn load_saved_rivens(&self) -> Result<Option<runtime::rivens::SavedRivens>, BackendError> {
+        if self.profiles.is_some() && self.profile_id.is_none() {
+            return Ok(None);
+        }
         if !self.account_storage_is_private() {
             return Err(BackendError::Store("saved Rivens are unavailable".into()));
         }
@@ -713,6 +735,9 @@ impl InventoryBackend for LiveInventory {
         data::save_rivens(self, snapshot)
     }
     fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+        if self.profiles.is_some() && self.profile_id.is_none() {
+            return Ok(Default::default());
+        }
         data::load_data(self)
     }
     fn record_data_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
@@ -768,14 +793,21 @@ impl InventoryBackend for LiveInventory {
     fn acquire_inventory(&self, cancel: &CancelToken) -> Result<InventoryRead, BackendError> {
         let mut read = self.acquire_inventory_tracked(cancel, &|_| {})?;
         Self::check(cancel)?;
+        if self.manages_profiles() {
+            return Ok(read);
+        }
         if let (Some(snapshot), Some(meta)) = (read.pending_snapshot.take(), read.meta.clone()) {
             let revision = SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .ok()
                 .and_then(|duration| u64::try_from(duration.as_nanos()).ok())
                 .unwrap_or_default();
+            let target: &dyn InventoryBackend = read
+                .profile
+                .as_ref()
+                .map_or(self as &dyn InventoryBackend, |binding| binding.0.as_ref());
             read.account_save_failed =
-                !self.save_accepted_inventory(snapshot, meta, read.facts.clone(), revision)?;
+                !target.save_accepted_inventory(snapshot, meta, read.facts.clone(), revision)?;
         }
         Ok(read)
     }
@@ -787,6 +819,9 @@ impl InventoryBackend for LiveInventory {
         facts: Option<warframe_acquisition::MasteryFacts>,
         revision: u64,
     ) -> Result<bool, BackendError> {
+        if self.profiles.is_some() && self.profile_id.is_none() {
+            return Err(BackendError::Refused("account profile is unavailable"));
+        }
         data::save_accepted_inventory(self, snapshot, meta, facts, revision)
     }
 
@@ -815,11 +850,29 @@ impl InventoryBackend for LiveInventory {
 
         let transport = (self.transport)().map_err(AcquisitionFailure::from_error)?;
         let game = (self.access)();
-        let result =
-            InventoryAcquirer::new(&*game, &*game, BoxedTransport(transport, cancel.clone()))
-                .acquire(&index);
-        Self::check(cancel)?;
-        let result = result.map_err(BackendError::from)?;
+        let acquirer =
+            InventoryAcquirer::new(&*game, &*game, BoxedTransport(transport, cancel.clone()));
+        let (result, profile) = if let Some(managed) = &self.profiles {
+            let mut guard = managed.manager.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.is_none() {
+                *guard = Some(
+                    crate::account_profiles::ProfileManager::open_with_lease(&managed.root, None)
+                        .map_err(|e| BackendError::Store(e.to_string().into()))?,
+                );
+            }
+            let acquired = guard.as_mut().unwrap().acquire(&acquirer, &index);
+            Self::check(cancel)?;
+            let (result, id, path) = acquired.map_err(|error| match error {
+                crate::account_profiles::ProfileError::Acquisition(failure) => {
+                    BackendError::from(failure)
+                }
+                other => BackendError::Store(other.to_string().into()),
+            })?;
+            Self::check(cancel)?;
+            (result, Some(self.bound(id, &path, None)?))
+        } else {
+            (acquirer.acquire(&index).map_err(BackendError::from)?, None)
+        };
         Self::check(cancel)?;
 
         let meta = SnapshotMeta::new(observed_at, "unknown".into(), "warframe-memory".into())
@@ -828,20 +881,24 @@ impl InventoryBackend for LiveInventory {
             })?;
         let mut read = InventoryRead::from_acquisition(&result, meta, Some(catalog));
         read.catalog_reused = reused;
+        read.profile = profile;
         Ok(read)
     }
 
     fn item_data(&self) -> Option<&dyn ItemData> {
-        Some(&self.items)
+        Some(self.items.as_ref())
     }
 
     fn riven_data(&self) -> Option<&dyn RivenData> {
-        self.rivens.as_ref().map(|rivens| rivens as &dyn RivenData)
+        self.rivens
+            .as_ref()
+            .map(|rivens| rivens.as_ref() as &dyn RivenData)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    mod accounts;
     mod reuse;
     use std::io::{self, Read};
     use std::sync::mpsc;
@@ -1389,15 +1446,10 @@ mod tests {
         let paths = platform::paths::Paths::resolve_with(None).unwrap();
         let dir = tempfile::tempdir_in(paths.data.parent().unwrap()).unwrap();
         let database = dir.path().join("voidview.sqlite3");
-        let LiveInventory {
-            items,
-            access,
-            transport,
-            ..
-        } = working(dir.path(), &Arc::default());
-        let inventory = LiveInventory::open(&database, items)
-            .unwrap()
-            .with_game(access, transport);
+        let mut inventory = working(dir.path(), &Arc::default());
+        inventory.store =
+            Arc::new(StoreThread::spawn(SqliteStore::open(&database).unwrap()).unwrap());
+        inventory.account_database = Some(database.clone());
         let read = inventory.acquire_inventory(&CancelToken::new()).unwrap();
         assert!(!read.account_save_failed);
         let facts = read.facts.unwrap();

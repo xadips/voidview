@@ -83,6 +83,40 @@ impl CollectionState {
         (state, error)
     }
 
+    pub(crate) fn abort_profile_reads(&mut self) {
+        self.invalidate_inventory_reads();
+        self.reading_generation = None;
+        self.sync_after_stale_read = false;
+        self.inventory = RefreshState::Idle;
+    }
+
+    pub(crate) fn resume_profile_read(&mut self) -> u64 {
+        self.inventory = RefreshState::Running;
+        self.reading_generation = Some(self.inventory_generation);
+        self.inventory_generation
+    }
+
+    /// Rebind while preserving the generation of the acquisition currently being accepted.
+    pub(crate) fn rebind(&mut self, saved: InventoryRead) {
+        let mut next = Self {
+            read: saved.meta.is_some(),
+            snapshot: saved.meta,
+            saved_audit_id: saved.saved_audit_id,
+            ..Self::default()
+        };
+        next.inventory_generation = self.inventory_generation;
+        next.reading_generation = self.reading_generation;
+        next.inventory = self.inventory;
+        next.policy = self.policy;
+        next.query = self.query.clone();
+        next.catalog = self.catalog.take();
+        next.items = std::mem::take(&mut self.items);
+        next.set_raw(saved.rows);
+        next.describe();
+        next.refresh_view();
+        *self = next;
+    }
+
     pub(crate) fn slice(&self) -> CollectionSlice {
         let ordered = self.ordered.as_deref().unwrap_or_default();
         let rows = if self.query.catalogue {

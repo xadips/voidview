@@ -48,6 +48,36 @@ fn relic(id: impl Into<String>, at: u64) -> RelicOpening {
     RelicOpening { id: id.into(), at }
 }
 
+#[test]
+fn legacy_keys_follow_merge_assignment_order() {
+    let stored = Stored {
+        trades: vec![
+            trade("old-trade-a", None),
+            trade(native(1), None),
+            trade("old-trade-b", None),
+        ],
+        relics: vec![relic("old-relic", AT), relic("relic:1:2", AT)],
+        ..Default::default()
+    };
+    assert_eq!(
+        stored.legacy_keys().collect::<Vec<_>>(),
+        vec![
+            (b"trade".as_slice(), "old-trade-a"),
+            (b"trade".as_slice(), "old-trade-b"),
+            (b"relic".as_slice(), "old-relic")
+        ]
+    );
+    let mut count = 0;
+    let plan = merge(stored, History::default(), || {
+        count += 1;
+        Ok::<_, Infallible>(format!("{count:032x}"))
+    })
+    .unwrap();
+    assert_eq!(count, 3);
+    assert_eq!(plan.trades.len(), 2);
+    assert_eq!(plan.relics.len(), 1);
+}
+
 fn balance(at: u64, platinum: Option<u64>, credits: Option<u64>) -> BalanceSample {
     BalanceSample {
         at,

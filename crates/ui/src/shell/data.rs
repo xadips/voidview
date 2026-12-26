@@ -7,7 +7,7 @@ use super::{About, State, ViewContext};
 use crate::{DataChart, DataModel, DataPoint, DataTrade, MainWindow};
 use runtime::Slices;
 use runtime::access::AccessMode;
-use runtime::data::{BalanceSample, DataIntent, DataSlice, Trade, TradeKind};
+use runtime::data::{BalanceSample, DataIntent, DataSlice, ProfileMode, Trade, TradeKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -453,12 +453,95 @@ fn trade_rows(
         })
         .collect()
 }
+fn profile_current(state: &State, write: bool) -> bool {
+    let displayed = state.slices.borrow();
+    let current = state.runtime.snapshot();
+    let profile = &displayed.data.profile;
+    displayed.setup.mode == AccessMode::Full
+        && current.slices.setup.mode == AccessMode::Full
+        && state.setup_pending.get().is_none()
+        && *profile == current.slices.data.profile
+        && match profile.mode {
+            ProfileMode::Unmanaged | ProfileMode::Live => true,
+            ProfileMode::Saved => !write,
+            ProfileMode::Waiting | ProfileMode::Verifying => false,
+        }
+}
+
+fn dispatch(state: &State, action: DataIntent) -> runtime::IntentId {
+    let profile = state.slices.borrow().data.profile.clone();
+    let action = if profile.mode == ProfileMode::Unmanaged {
+        action
+    } else {
+        DataIntent::Scoped {
+            generation: profile.generation,
+            action: Box::new(action),
+        }
+    };
+    state.runtime.dispatch(action)
+}
+
 pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     let m = ui.global::<DataModel>();
     let full = slices.setup.mode == AccessMode::Full;
     m.set_full(full);
+    let profile = &slices.data.profile;
+    let readable = full
+        && matches!(
+            profile.mode,
+            ProfileMode::Unmanaged | ProfileMode::Live | ProfileMode::Saved
+        );
+    m.set_profile_readable(readable);
+    m.set_profile_writable(
+        full && matches!(profile.mode, ProfileMode::Unmanaged | ProfileMode::Live),
+    );
+    m.set_market_profile_needs_confirmation(
+        full && profile.mode == ProfileMode::Live
+            && !profile.market_confirmed
+            && slices.market.link == runtime::market::LinkState::Linked,
+    );
+    m.set_profile_clear_available(
+        full && profile.id.is_some()
+            && matches!(profile.mode, ProfileMode::Live | ProfileMode::Saved),
+    );
+    m.set_profile_selectable(
+        full && matches!(profile.mode, ProfileMode::Waiting | ProfileMode::Saved)
+            && !profile.available.is_empty(),
+    );
+    let alias = |id| {
+        if id == 0 {
+            "Legacy data".to_owned()
+        } else {
+            format!("Account {id}")
+        }
+    };
+    let label = profile
+        .id
+        .map(alias)
+        .unwrap_or_else(|| "No account selected".into());
+    m.set_profile_name(label.clone().into());
+    m.set_profile_status(match profile.mode {
+        ProfileMode::Unmanaged => "Account history".to_owned(),
+        ProfileMode::Waiting => "Waiting for a verified game account. Saved profiles are read-only.".to_owned(),
+        ProfileMode::Verifying => "Verifying game account…".to_owned(),
+        ProfileMode::Live => format!("{label} · Connected"),
+        ProfileMode::Saved => format!("{label} · Offline, read-only. Export JSON to review and import into a connected account."),
+    }.into());
+    m.set_profiles(model(
+        profile
+            .available
+            .iter()
+            .map(|id| alias(*id).into())
+            .collect(),
+    ));
+    m.set_profile_index(
+        profile
+            .id
+            .and_then(|id| profile.available.iter().position(|v| *v == id))
+            .map_or(-1, |i| i as i32),
+    );
     let empty = DataSlice::default();
-    let slice = if full { &*slices.data } else { &empty };
+    let slice = if readable { &*slices.data } else { &empty };
     m.set_has_history(
         !slice.balances.is_empty() || !slice.trades.is_empty() || !slice.relics.is_empty(),
     );
@@ -469,9 +552,9 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     } else if let Some(error) = &slice.error {
         format!("Account history: {error}")
     } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
-        "All game accounts in this Voidview profile · UTC".into()
+        "Account history · UTC".into()
     } else {
-        "All game accounts in this Voidview profile · UTC · gaps mean no data".into()
+        "Account history · UTC · gaps mean no data".into()
     };
     m.set_status(status.into());
     m.set_charts(if full {
@@ -522,6 +605,52 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
 }
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_confirm_market_profile(move || {
+        if let Some(state) = weak.upgrade()
+            && profile_current(&state, true)
+            && state.slices.borrow().data.profile.mode == ProfileMode::Live
+            && state.slices.borrow().market.link == runtime::market::LinkState::Linked
+        {
+            dispatch(&state, DataIntent::ConfirmMarketProfile);
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_clear_profile(move || {
+        if let Some(state) = weak.upgrade()
+            && state.allow_storage_clear
+            && profile_current(&state, false)
+            && let Some(id) = state.slices.borrow().data.profile.id
+        {
+            state
+                .clear_storage
+                .set(Some(crate::storage::ClearStorage::Profile(id)));
+            if let Some(ui) = state.ui.upgrade() {
+                super::clear_market_credentials(&ui);
+                let _ = ui.hide();
+            }
+            let _ = slint::quit_event_loop();
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_select_profile(move |index| {
+        if let Some(state) = weak.upgrade() {
+            let profile = state.slices.borrow().data.profile.clone();
+            let snapshot = state.runtime.snapshot();
+            if state.setup_pending.get().is_none()
+                && state.slices.borrow().setup.mode == AccessMode::Full
+                && snapshot.slices.setup.mode == AccessMode::Full
+                && profile == snapshot.slices.data.profile
+                && matches!(profile.mode, ProfileMode::Waiting | ProfileMode::Saved)
+                && let Some(id) = usize::try_from(index)
+                    .ok()
+                    .and_then(|i| profile.available.get(i))
+                    .copied()
+            {
+                dispatch(&state, DataIntent::SelectProfile(id));
+            }
+        }
+    });
+    let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_update(move || {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
@@ -533,16 +662,16 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_refresh(move || {
         if let Some(state) = weak.upgrade()
-            && state.slices.borrow().setup.mode == AccessMode::Full
+            && profile_current(&state, false)
         {
-            state.runtime.dispatch(DataIntent::Refresh);
+            dispatch(&state, DataIntent::Refresh);
         }
     });
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_record(move |kind, item, quantity, platinum, partner, category| {
         let Some(state) = weak.upgrade() else { return };
         let Some(ui) = state.ui.upgrade() else { return };
-        if state.slices.borrow().setup.mode != AccessMode::Full { return; }
+        if !profile_current(&state, true) { return; }
         let parsed = quantity.as_str().parse::<u32>().ok().filter(|v| *v > 0)
             .zip(platinum.as_str().parse::<u64>().ok());
         let invalid_names = item.trim().is_empty() || item.trim().len() > 256
@@ -562,7 +691,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             source: "manual".into(),
             category: if category.trim().is_empty() { "Other".into() } else { category.trim().into() },
         };
-        let id = state.runtime.dispatch(DataIntent::Record(trade));
+        let id = dispatch(&state, DataIntent::Record(trade));
         state.intents.borrow_mut().insert(id, "DATA RECORD");
         ui.global::<DataModel>().set_feedback("Trade submitted for recording.".into());
     });
@@ -570,9 +699,9 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     ui.global::<DataModel>().on_remove(move |key| {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
-            && state.slices.borrow().setup.mode == AccessMode::Full
+            && profile_current(&state, true)
         {
-            let id = state.runtime.dispatch(DataIntent::RemoveManual(key.into()));
+            let id = dispatch(&state, DataIntent::RemoveManual(key.into()));
             state.intents.borrow_mut().insert(id, "DATA TRADE");
             ui.global::<DataModel>()
                 .set_feedback("Removal submitted.".into());
@@ -582,7 +711,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
 }
 
 pub(super) fn record_outcome(state: &State, label: &str, outcome: &runtime::Outcome, text: &str) {
-    if state.slices.borrow().setup.mode != AccessMode::Full {
+    if !profile_current(state, true) {
         return;
     }
     if let Some(ui) = state.ui.upgrade() {

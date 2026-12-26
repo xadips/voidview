@@ -141,22 +141,132 @@ impl Core {
         };
         if retired {
             self.finish_retired_worker(&result, intent);
+            if !self.workers.has_retired(Capability::ProcessMemory)
+                && let Some((event, panicked, intent)) = self.pending_profile_read.take()
+            {
+                self.apply_worker_event(event, panicked, intent, true);
+            }
+            if !self.workers.has_retired(Capability::ProcessMemory)
+                && let Some((profile, intent, generation)) = self.pending_profile_open.take()
+                && let Some(root) = self.profile_root.clone()
+            {
+                let outcome = self.launch_saved_profile(root, profile, intent, generation);
+                if outcome != Outcome::Accepted {
+                    self.outcomes.push((intent, outcome));
+                }
+            }
             return;
         }
         let (event, panicked) = match result {
             Ok(event) => (event, false),
             Err(event) => (event, true),
         };
+        self.apply_worker_event(event, panicked, intent, false);
+    }
+
+    fn apply_worker_event(
+        &mut self,
+        mut event: Event,
+        panicked: bool,
+        intent: Option<IntentId>,
+        resumed: bool,
+    ) {
+        if !resumed
+            && self.profile_root.is_some()
+            && let Event::Collection(collection::Event::InventoryRefreshed {
+                generation,
+                result,
+                ..
+            }) = &mut event
+            && self.collection.inventory_generation_is_current(*generation)
+            && let Ok(read) = result.as_ref()
+            && let Some(id) = read
+                .profile
+                .as_ref()
+                .and_then(|binding| binding.0.profile_id())
+            && id != 0
+            && matches!(
+                crate::data::profile(&self.data).mode,
+                crate::data::ProfileMode::Live | crate::data::ProfileMode::Saved
+            )
+            && crate::data::profile(&self.data).id != Some(id)
+        {
+            self.profile_boundary(crate::data::ProfileMode::Verifying);
+            *generation = self.collection.resume_profile_read();
+        }
+        let needs_activation = self.profile_root.is_some()
+            && matches!(
+                &event,
+                Event::Collection(collection::Event::InventoryRefreshed { generation, result, .. })
+                    if self.collection.inventory_generation_is_current(*generation)
+                        && result.as_ref().as_ref().is_ok_and(|read| read.profile.as_ref().and_then(|binding| binding.0.profile_id()).is_some_and(|id| id != 0 && (crate::data::profile(&self.data).mode != crate::data::ProfileMode::Live || crate::data::profile(&self.data).id != Some(id))))
+            );
+        if needs_activation && !resumed {
+            self.workers
+                .cancel_retained(|cap| cap == Capability::ProcessMemory);
+            if self.workers.has_retired(Capability::ProcessMemory) {
+                if let Some((_, _, Some(old))) =
+                    self.pending_profile_read.replace((event, panicked, intent))
+                {
+                    self.outcomes
+                        .push((old, Outcome::Failed(IntentError::Cancelled)));
+                }
+                return;
+            }
+        }
+        let (had_live_profile, failed_profile_read) = self.prepare_profile_event(&mut event);
         if matches!(&event, Event::Overlay { generation, .. } if *generation == self.overlay_generation)
         {
             self.invalidate_overlay_scans();
         }
+        let Some(event) = self.handle_profile_result(event) else {
+            return;
+        };
         let is_market = matches!(&event, Event::Market(_));
         let retirement_revision = self.market.retirement_revision();
         let waits_for_retirement =
             matches!(&event, Event::Market(event) if market::event_waits_for_retirement(event));
         let is_write = matches!(&event, Event::Market(event) if market::event_is_write(event));
         let outcome_start = self.outcomes.len();
+        let apply_policy = self.dispatch_worker_event(event);
+        if failed_profile_read && had_live_profile && self.profile_root.is_some() {
+            self.profile_boundary(crate::data::ProfileMode::Waiting);
+        }
+        if apply_policy {
+            self.apply_policy();
+        }
+        if panicked
+            && let Some(intent) = intent
+            && !self.outcomes.iter().any(|(id, _)| *id == intent)
+        {
+            self.outcomes
+                .push((intent, Outcome::Failed(IntentError::WorkerPanicked)));
+        }
+        if is_market
+            && self.market_profile_auth.is_some()
+            && self.market_profile_auth != self.market.confirmed_account_generation()
+        {
+            self.market.retire_profile_writes();
+            self.market_profile_auth = None;
+            self.profile_resume = None;
+            let mut status = crate::data::profile(&self.data).clone();
+            status.market_confirmed = false;
+            let mut ctx = ctx!(self);
+            crate::data::set_profile(&mut self.data, status, &mut ctx);
+        }
+        if is_market {
+            self.rescan_changed_stock();
+            self.finish_market(
+                outcome_start,
+                intent,
+                retirement_revision,
+                waits_for_retirement,
+                is_write,
+            );
+        }
+    }
+
+    fn dispatch_worker_event(&mut self, event: Event) -> bool {
         let mut ctx = ctx!(self);
         let mut apply_policy = false;
         match event {
@@ -181,6 +291,9 @@ impl Core {
                 if enabled != was_enabled {
                     self.whisper_enabled_since = enabled.then(std::time::Instant::now);
                 }
+            }
+            Event::ProfileOpened { .. } | Event::ProfileList { .. } => {
+                unreachable!("handled above")
             }
             Event::Data(e) => {
                 crate::data::on_event(&mut self.data, self.backends.inventory.clone(), e, &mut ctx)
@@ -226,26 +339,7 @@ impl Core {
             Event::Worldstate(e) => worldstate::on_event(&mut self.worldstate, e, &mut ctx),
             Event::Arbitrations(_) => {}
         }
-        if apply_policy {
-            self.apply_policy();
-        }
-        if panicked
-            && let Some(intent) = intent
-            && !self.outcomes.iter().any(|(id, _)| *id == intent)
-        {
-            self.outcomes
-                .push((intent, Outcome::Failed(IntentError::WorkerPanicked)));
-        }
-        if is_market {
-            self.rescan_changed_stock();
-            self.finish_market(
-                outcome_start,
-                intent,
-                retirement_revision,
-                waits_for_retirement,
-                is_write,
-            );
-        }
+        apply_policy
     }
 
     fn finish_retired_worker(&mut self, result: &Result<Event, Event>, intent: Option<IntentId>) {
