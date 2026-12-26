@@ -498,7 +498,6 @@ fn displaced_stored_rows_are_counted_separately() {
             .map(|n| relic(format!("relic:1:{n}"), AT + n))
             .collect(),
         balances: (0..limit).map(|n| balance(AT + n, Some(n), None)).collect(),
-        ..History::default()
     });
     // Equal timestamps are distinct stored balance rows and consume separate capacity.
     existing.balances[1].1.at = existing.balances[0].1.at;
@@ -512,7 +511,6 @@ fn displaced_stored_rows_are_counted_separately() {
             balance(AT + limit + 1, Some(1), None),
             balance(AT + limit + 2, Some(2), None),
         ],
-        ..History::default()
     };
     let plan = merge(existing, incoming, random).unwrap();
     assert_eq!(plan.report.trades.evicted, 2);
