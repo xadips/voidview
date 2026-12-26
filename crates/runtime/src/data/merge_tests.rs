@@ -122,6 +122,7 @@ fn counts(added: usize, already_present: usize, updated: usize) -> MergeCounts {
         already_present,
         updated,
         not_kept: 0,
+        evicted: 0,
     }
 }
 
@@ -462,7 +463,13 @@ fn a_full_history_refuses_older_rows_and_takes_newer_ones() {
     let to = stored(rows(10..10 + limit - 1));
     for (incoming, expected) in [
         (rows(8..10), not_kept(1, 1)),
-        (rows(10 + limit..13 + limit), not_kept(3, 0)),
+        (
+            rows(10 + limit..13 + limit),
+            MergeCounts {
+                evicted: 2,
+                ..not_kept(3, 0)
+            },
+        ),
     ] {
         let plan = merge(to.clone(), incoming, random).unwrap();
         assert_eq!(plan.report.relics, expected);
@@ -475,4 +482,42 @@ fn a_full_history_refuses_older_rows_and_takes_newer_ones() {
     assert_eq!(report.relics, not_kept(0, 10));
     assert_eq!(report.balances, not_kept(0, 10));
     assert!(!report.changed());
+}
+
+#[test]
+fn displaced_stored_rows_are_counted_separately() {
+    let limit = MAX_ROWS as u64;
+    let make_trade = |n: u64| {
+        let mut row = trade(native(n), None);
+        row.at = AT + n;
+        row
+    };
+    let mut existing = stored(History {
+        trades: (0..limit).map(make_trade).collect(),
+        relics: (0..limit)
+            .map(|n| relic(format!("relic:1:{n}"), AT + n))
+            .collect(),
+        balances: (0..limit).map(|n| balance(AT + n, Some(n), None)).collect(),
+        ..History::default()
+    });
+    // Equal timestamps are distinct stored balance rows and consume separate capacity.
+    existing.balances[1].1.at = existing.balances[0].1.at;
+    let incoming = History {
+        trades: vec![make_trade(limit + 1), make_trade(limit + 2)],
+        relics: vec![
+            relic("relic:2:1", AT + limit + 1),
+            relic("relic:2:2", AT + limit + 2),
+        ],
+        balances: vec![
+            balance(AT + limit + 1, Some(1), None),
+            balance(AT + limit + 2, Some(2), None),
+        ],
+        ..History::default()
+    };
+    let plan = merge(existing, incoming, random).unwrap();
+    assert_eq!(plan.report.trades.evicted, 2);
+    assert_eq!(plan.report.relics.evicted, 2);
+    assert_eq!(plan.report.balances.evicted, 2);
+    assert_eq!(plan.report.relics.not_kept, 0);
+    assert_eq!(plan.report.balances.not_kept, 0);
 }

@@ -36,8 +36,8 @@ fn allowed(state: &State) -> bool {
 
 fn counts(name: &str, value: MergeCounts) -> String {
     format!(
-        "{name}: {} added, {} updated, {} already present, {} not kept",
-        value.added, value.updated, value.already_present, value.not_kept
+        "{name}: {} added, {} updated, {} already present, {} not kept, {} existing removed",
+        value.added, value.updated, value.already_present, value.not_kept, value.evicted
     )
 }
 
@@ -64,6 +64,7 @@ fn preview_rows(value: ImportReport) -> ModelRc<DataImportRow> {
             updated: counts.updated.to_string().into(),
             present: counts.already_present.to_string().into(),
             not_kept: counts.not_kept.to_string().into(),
+            evicted: counts.evicted.to_string().into(),
         })
         .collect::<Vec<_>>(),
     ))
@@ -445,11 +446,14 @@ mod tests {
                 updated: 1,
                 already_present: 3,
                 not_kept: 4,
+                evicted: 5,
             },
             ..Default::default()
         };
         let rendered = report(value);
-        assert!(rendered.contains("Trades: 2 added, 1 updated, 3 already present, 4 not kept"));
+        assert!(rendered.contains(
+            "Trades: 2 added, 1 updated, 3 already present, 4 not kept, 5 existing removed"
+        ));
         assert!(rendered.contains("Relics: 0 added, 0 updated, 0 already present, 0 not kept"));
         assert!(rendered.contains("Balances: 0 added, 0 updated, 0 already present, 0 not kept"));
     }

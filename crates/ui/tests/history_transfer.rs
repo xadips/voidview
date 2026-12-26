@@ -34,6 +34,7 @@ fn import_preview_buttons_fit_at_minimum_size() {
                 updated: "10000".into(),
                 present: "10000".into(),
                 not_kept: "10000".into(),
+                evicted: "10000".into(),
             })
             .collect::<Vec<_>>(),
     )));
@@ -41,6 +42,7 @@ fn import_preview_buttons_fit_at_minimum_size() {
     assert_eq!(rows.row_count(), 3);
     assert_eq!(rows.row_data(0).unwrap().name, "Trades");
     assert_eq!(rows.row_data(2).unwrap().not_kept, "10000");
+    assert_eq!(rows.row_data(2).unwrap().evicted, "10000");
     model.set_transfer_has_preview(true);
     let image = ui.window().take_snapshot().unwrap();
     for label in ["Confirm merge", "Cancel"] {

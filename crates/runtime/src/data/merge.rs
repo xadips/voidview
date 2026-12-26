@@ -44,6 +44,8 @@ pub struct MergeCounts {
     pub updated: usize,
     /// Older than everything a full list keeps.
     pub not_kept: usize,
+    /// Existing stored rows removed to make room for incoming rows.
+    pub evicted: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -302,6 +304,9 @@ fn merge_events<T: Event, E>(
     rows.sort_by(|a, b| (b.event.facts().0, b.event.id()).cmp(&(a.event.facts().0, a.event.id())));
     let mut changes = Vec::new();
     for (place, row) in rows.into_iter().enumerate() {
+        if row.key.is_some() && place >= MAX_ROWS {
+            counts.evicted += 1;
+        }
         if row.key.is_none() {
             if place >= MAX_ROWS {
                 counts.not_kept += 1;
@@ -423,6 +428,7 @@ fn merge_balances(
     stored: Vec<(i64, BalanceSample)>,
     mut incoming: Vec<BalanceSample>,
 ) -> (Vec<BalanceChange>, MergeCounts) {
+    let stored_count = stored.len();
     let mut times: Vec<u64> = stored.iter().map(|(_, sample)| sample.at).collect();
     let mut rows: BTreeMap<u64, (i64, BalanceSample)> = stored
         .into_iter()
@@ -473,6 +479,9 @@ fn merge_balances(
             });
         }
     }
+    counts.evicted = stored_count
+        .saturating_add(counts.added)
+        .saturating_sub(MAX_ROWS);
     (changes, counts)
 }
 

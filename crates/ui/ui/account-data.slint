@@ -7,7 +7,7 @@ export struct DataPoint { x: float, y: float, positive: bool, edge: bool, detail
 export struct DataChart { title: string, value: string, exact-value: string, change: string, points: [DataPoint], path: string, bars: bool, zero: float, span: string, axis-low: string, axis-high: string, axis-start: string, axis-end: string, direction: int }
 export struct DataTrade { item: string, image: image, has-image: bool, image2: image, has-image2: bool, icon: string, time: string, kind: string, quantity: string, category: string, source: string, amount: string, tone: int, partner: string, key: string, manual: bool }
 export struct DataAnalysisRow { icon: string, image: image, has-image: bool, name: string, quantity: string, income: string, expense: string, net: string, share: float }
-export struct DataImportRow { name: string, added: string, updated: string, present: string, not-kept: string }
+export struct DataImportRow { name: string, added: string, updated: string, present: string, not-kept: string, evicted: string }
 export global DataModel {
     in-out property <bool> full;
     in-out property <bool> has-history;
@@ -436,22 +436,24 @@ export component DataPage inherits Rectangle {
                     VerticalLayout {
                         padding: 14px; spacing: 7px;
                         Label { text: "Review history import"; font-size: 17px; font-weight: 700; }
-                        Label { text: "A backup is created before merging. Changes to history may alter these counts."; tint: Tokens.platinum-dim; wrap: true; }
+                        Label { text: "Removed counts existing rows displaced by the 10,000-row limit. A backup is created before merging. Counts may change."; tint: Tokens.platinum-dim; wrap: true; }
                         HorizontalLayout {
                             spacing: 8px;
-                            Label { text: "History"; width: (parent.width - 32px) / 5; tint: Tokens.platinum-dim; }
-                            Label { text: "Added"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
-                            Label { text: "Updated"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
-                            Label { text: "Already present"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
-                            Label { text: "Not kept"; width: (parent.width - 32px) / 5; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "History"; width: (parent.width - 40px) / 6; tint: Tokens.platinum-dim; }
+                            Label { text: "Added"; width: (parent.width - 40px) / 6; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Updated"; width: (parent.width - 40px) / 6; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Already present"; width: (parent.width - 40px) / 6; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Not kept"; width: (parent.width - 40px) / 6; h-align: right; tint: Tokens.platinum-dim; }
+                            Label { text: "Removed"; width: (parent.width - 40px) / 6; h-align: right; tint: Tokens.platinum-dim; }
                         }
                         for row in DataModel.transfer-preview-rows: HorizontalLayout {
                             spacing: 8px;
-                            Label { text: row.name; width: (parent.width - 32px) / 5; }
-                            Label { text: row.added; width: (parent.width - 32px) / 5; h-align: right; }
-                            Label { text: row.updated; width: (parent.width - 32px) / 5; h-align: right; }
-                            Label { text: row.present; width: (parent.width - 32px) / 5; h-align: right; }
-                            Label { text: row.not-kept; width: (parent.width - 32px) / 5; h-align: right; }
+                            Label { text: row.name; width: (parent.width - 40px) / 6; }
+                            Label { text: row.added; width: (parent.width - 40px) / 6; h-align: right; }
+                            Label { text: row.updated; width: (parent.width - 40px) / 6; h-align: right; }
+                            Label { text: row.present; width: (parent.width - 40px) / 6; h-align: right; }
+                            Label { text: row.not-kept; width: (parent.width - 40px) / 6; h-align: right; }
+                            Label { text: row.evicted; width: (parent.width - 40px) / 6; h-align: right; }
                         }
                         HorizontalLayout { spacing: 4px;
                             Stamp { text: "Confirm merge"; enabled: !DataModel.transfer-busy; clicked => { DataModel.import-confirm(); } }
