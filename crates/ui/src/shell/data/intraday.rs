@@ -52,7 +52,7 @@ fn observed_bounds(slice: &DataSlice, start: u64, now: u64, bucket: u64) -> (u64
         .balances
         .iter()
         .map(|sample| sample.at)
-        .chain(slice.relics.iter().copied())
+        .chain(slice.relics.iter().map(|relic| relic.at))
         .chain(slice.trades.iter().map(|trade| trade.at))
         .filter(|at| *at >= start && *at <= now)
         .max()
@@ -67,7 +67,7 @@ fn observed_bounds(slice: &DataSlice, start: u64, now: u64, bucket: u64) -> (u64
             slice
                 .relics
                 .iter()
-                .copied()
+                .map(|relic| relic.at)
                 .chain(slice.trades.iter().map(|trade| trade.at))
                 .filter(|at| *at >= start && *at <= now)
                 .map(|at| (at / bucket * bucket).max(start)),
@@ -125,7 +125,7 @@ pub(super) fn chart(
         }
     } else {
         let times: Vec<_> = if index == 6 {
-            slice.relics.clone()
+            slice.relics.iter().map(|relic| relic.at).collect()
         } else {
             slice.trades.iter().map(|t| t.at).collect()
         };
@@ -207,8 +207,18 @@ pub(super) fn chart(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use runtime::data::BalanceSample;
+    use runtime::data::{BalanceSample, RelicOpening};
     use slint::Model;
+
+    fn opened<const N: usize>(times: [u64; N]) -> Vec<RelicOpening> {
+        times
+            .map(|at| RelicOpening {
+                id: String::new(),
+                at,
+            })
+            .into()
+    }
+
     #[test]
     fn partial_buckets_and_sparse_changes_are_honest() {
         let slice = DataSlice {
@@ -229,7 +239,7 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            relics: vec![101, 3599, 3700],
+            relics: opened([101, 3599, 3700]),
             ..Default::default()
         };
         let changes = chart(&slice, 0, 1, true, 3600);
@@ -284,7 +294,7 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            relics: vec![3500, 3550],
+            relics: opened([3500, 3550]),
             ..Default::default()
         };
         let balance = chart(&slice, 0, 1, false, 3600);

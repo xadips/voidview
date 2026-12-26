@@ -1163,7 +1163,7 @@ fn automatic_history_failures_are_visible_until_refresh_and_duplicates_are_silen
         fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
             Err(BackendError::Refused("fixture"))
         }
-        fn record_data_relic(&self, _: String, _: u64) -> Result<bool, BackendError> {
+        fn record_data_relic(&self, _: runtime::data::RelicOpening) -> Result<bool, BackendError> {
             match self.0.load(Ordering::SeqCst) {
                 0 => Err(BackendError::Refused("private fixture detail")),
                 1 => Ok(false),
@@ -1298,11 +1298,7 @@ fn saved_manual_trade_is_reloaded_after_done() {
                 ..Default::default()
             })
         }
-        fn record_data_trade(
-            &self,
-            _: String,
-            trade: runtime::data::Trade,
-        ) -> Result<bool, BackendError> {
+        fn record_data_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
             self.0.lock().unwrap().push(trade);
             Ok(true)
         }
@@ -1316,6 +1312,7 @@ fn saved_manual_trade_is_reloaded_after_done() {
     .unwrap();
     let mut probe = Probe::new(&runtime);
     let id = runtime.dispatch(runtime::data::DataIntent::Record(runtime::data::Trade {
+        id: "chosen by the caller".into(),
         at: 1_700_000_000,
         kind: runtime::data::TradeKind::Sale,
         item: "Example".into(),
@@ -1329,4 +1326,63 @@ fn saved_manual_trade_is_reloaded_after_done() {
     wait_until("saved trade reloaded", || {
         runtime.snapshot().slices.data.trades.len() == 1
     });
+    assert_eq!(runtime.snapshot().slices.data.trades[0].id, "");
+    let automatic = runtime.dispatch(runtime::data::DataIntent::RemoveManual("trade:1:2".into()));
+    assert!(matches!(probe.finish(automatic), Outcome::Failed(_)));
+}
+
+#[test]
+fn an_import_reports_before_it_is_done_even_when_nothing_was_new() {
+    use runtime::data::{DataIntent, HistoryFile, ImportReport, LastImport, MergeCounts};
+    struct History(Mutex<Vec<Result<ImportReport, BackendError>>>);
+    impl InventoryBackend for History {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+            Err(BackendError::Refused("fixture"))
+        }
+        fn import_history(&self, _: runtime::data::History) -> Result<ImportReport, BackendError> {
+            self.0.lock().unwrap().pop().unwrap()
+        }
+    }
+    let added = ImportReport {
+        trades: MergeCounts {
+            added: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let runtime = Runtime::start(Backends {
+        inventory: Arc::new(History(Mutex::new(vec![
+            Err(BackendError::Refused("fixture")),
+            Ok(ImportReport::default()),
+            Ok(added),
+        ]))),
+        ..fake.backends()
+    })
+    .unwrap();
+    let mut probe = Probe::new(&runtime);
+    let file = HistoryFile::parse(r#"{"trades":[],"relics":[],"balances":[]}"#).unwrap();
+    let last_import = || runtime.snapshot().slices.data.last_import;
+    for report in [added, ImportReport::default()] {
+        let intent = runtime.dispatch(DataIntent::ImportHistory(file.clone()));
+        assert_eq!(probe.finish(intent), Outcome::Done);
+        assert_eq!(last_import(), Some(LastImport { intent, report }));
+    }
+    let kept = last_import();
+    let failed = runtime.dispatch(DataIntent::ImportHistory(file.clone()));
+    assert!(matches!(probe.finish(failed), Outcome::Failed(_)));
+    let reload = runtime.dispatch(DataIntent::Refresh);
+    assert_eq!(probe.finish(reload), Outcome::Done);
+    assert_eq!(last_import(), kept, "a reload keeps the report");
+    let down = runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
+    assert_eq!(probe.finish(down), Outcome::Done);
+    assert_eq!(last_import(), None);
+    let denied = runtime.dispatch(DataIntent::ImportHistory(file));
+    assert!(matches!(
+        probe.finish(denied),
+        Outcome::Failed(IntentError::Denied(_))
+    ));
 }

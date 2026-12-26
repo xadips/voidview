@@ -16,6 +16,7 @@ live-checks = []
 
 [dependencies]
 atomicwrites = "0.4"
+getrandom = "0.4"
 local-store = { path = "../local-store" }
 lzma-rs = "0.3"
 httpdate = "1.0.3"

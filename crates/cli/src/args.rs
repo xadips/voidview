@@ -122,19 +122,6 @@ pub enum RuntimeCommand {
     /// Print owned rivens.
     #[command(after_long_help = help::RIVENS)]
     Rivens,
-    /// Merge trade, relic and balance history from another PC's database.
-    #[command(after_long_help = help::MERGE_HISTORY)]
-    MergeHistory {
-        /// Database file copied from the other PC (close Voidview there first).
-        #[arg(long)]
-        from: PathBuf,
-        /// Target database (default: this profile's database).
-        #[arg(long)]
-        database: Option<PathBuf>,
-        /// Print what would be merged without writing anything.
-        #[arg(long)]
-        dry_run: bool,
-    },
     /// Run a live check.
     #[cfg(feature = "live-checks")]
     Check {

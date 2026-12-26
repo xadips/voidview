@@ -778,28 +778,24 @@ impl InventoryBackend for LiveInventory {
     fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
         data::load_data(self)
     }
-    fn record_data_trade(
+    fn record_data_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
+        data::record_data_trade(self, trade)
+    }
+    fn record_data_relic(
         &self,
-        key: String,
-        trade: runtime::data::Trade,
+        opening: runtime::data::RelicOpening,
     ) -> Result<bool, BackendError> {
-        data::record_data_trade(self, key, trade)
+        data::record_data_relic(self, opening)
     }
-    fn record_data_relic(&self, key: String, at: u64) -> Result<bool, BackendError> {
-        data::record_data_relic(self, key, at)
+    fn remove_manual_trade(&self, id: String) -> Result<bool, BackendError> {
+        data::remove_manual_trade(self, id)
     }
-    fn remove_manual_trade(&self, trade: runtime::data::Trade) -> Result<bool, BackendError> {
-        data::remove_manual_trade(self, trade)
-    }
-    fn import_data(
+    fn import_history(
         &self,
-        trades: Vec<runtime::data::Trade>,
-        relics: Vec<u64>,
-        balances: Vec<runtime::data::BalanceSample>,
-    ) -> Result<bool, BackendError> {
-        data::import_data(self, trades, relics, balances)
+        history: runtime::data::History,
+    ) -> Result<runtime::data::ImportReport, BackendError> {
+        data::import_history(self, history)
     }
-
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         let (collection, meta, saved_audit_id) = self
             .store
@@ -1431,6 +1427,7 @@ mod tests {
             ),
             (Some(12), None, None)
         );
+        assert!(data.balances[0].estimated);
     }
 
     #[cfg(windows)]

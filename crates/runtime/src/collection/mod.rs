@@ -509,28 +509,24 @@ pub trait InventoryBackend: Send + Sync {
     fn load_data(&self) -> Result<crate::data::DataSlice, BackendError> {
         Ok(crate::data::DataSlice::default())
     }
-    fn record_data_trade(
+    /// Save a trade under its id, or as a new manual entry when it has none. False when the
+    /// history already had it.
+    fn record_data_trade(&self, _trade: crate::data::Trade) -> Result<bool, BackendError> {
+        Ok(false)
+    }
+    fn record_data_relic(&self, _opening: crate::data::RelicOpening) -> Result<bool, BackendError> {
+        Ok(false)
+    }
+    /// Remove the manual trade with this id.
+    fn remove_manual_trade(&self, _id: String) -> Result<bool, BackendError> {
+        Ok(false)
+    }
+    /// Merge another PC's history into the saved one: all of it or, on any error, none of it.
+    fn import_history(
         &self,
-        _key: String,
-        _trade: crate::data::Trade,
-    ) -> Result<bool, BackendError> {
-        Ok(false)
-    }
-    fn record_data_relic(&self, _key: String, _at: u64) -> Result<bool, BackendError> {
-        Ok(false)
-    }
-    fn remove_manual_trade(&self, _trade: crate::data::Trade) -> Result<bool, BackendError> {
-        Ok(false)
-    }
-    /// Merge an exported history (trades, relics, balances) into the saved profile.
-    /// A true result means the merge ran, even if every entry was already present.
-    fn import_data(
-        &self,
-        _trades: Vec<crate::data::Trade>,
-        _relics: Vec<u64>,
-        _balances: Vec<crate::data::BalanceSample>,
-    ) -> Result<bool, BackendError> {
-        Ok(false)
+        _history: crate::data::History,
+    ) -> Result<crate::data::ImportReport, BackendError> {
+        Err(BackendError::Refused("this profile cannot import history"))
     }
     /// Read the normalized, last complete Riven observation.
     fn load_saved_rivens(&self) -> Result<Option<crate::rivens::SavedRivens>, BackendError> {

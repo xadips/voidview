@@ -1,8 +1,12 @@
 #![forbid(unsafe_code)]
 
 mod account;
+mod history;
 
-pub use account::{HistoryMergeReport, merge_history};
+pub use history::{
+    BalanceChange, EventChange, HISTORY_LIMIT, HistoryChanges, StoredBalance, StoredEvent,
+    StoredHistory, import_backup_files,
+};
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -150,6 +154,11 @@ pub enum StoreError {
     },
     #[error("stored integer is outside the domain range: {0}")]
     IntegerOutOfRange(i64),
+    #[error("the database could not be backed up: {0}")]
+    Backup(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// A planned change was abandoned by the caller.
+    #[error("history was not changed: {0}")]
+    Rejected(&'static str),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
