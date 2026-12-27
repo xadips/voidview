@@ -573,7 +573,7 @@ impl State {
     }
 
     fn change_variant(&self, ui: &MainWindow, rank: Option<u32>, subtype: Option<usize>) {
-        let (option, key) = {
+        let (option, key, committed) = {
             let inspection = self.public_listings.borrow();
             let Some(inspection) = inspection.as_ref() else {
                 return;
@@ -587,8 +587,12 @@ impl State {
                 .map(String::as_str)
                 .or(inspection.key.subtype.as_deref());
             let key = key_for(&option, rank, subtype);
-            (option, key)
+            let committed = ui.get_public_listings_item_text() == inspection.name;
+            (option, key, committed)
         };
+        if committed {
+            ui.set_public_listings_item_text(option.name.as_str().into());
+        }
         self.composer.borrow_mut().filled_for = None;
         self.retarget(ui, &option, key);
     }

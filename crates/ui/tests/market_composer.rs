@@ -438,8 +438,19 @@ fn selecting_another_item_or_variant_retargets_the_open_book() {
         "10p / unit"
     );
 
+    // Changing rank must not commit an unfinished item search.
+    retype(ui, "Order item", "other");
+    let unfinished = ui.get_public_listings_item_text();
     ui.set_public_listings_rank_index(5);
     ui.invoke_public_listings_rank_chosen(5);
+    assert_eq!(ui.get_public_listings_item_text(), unfinished);
+    assert!(!ui.get_public_listings_can_post());
+    click(ui, "Order item");
+    press(ui, Key::End);
+    for _ in 0..40 {
+        press(ui, Key::Backspace);
+    }
+    type_text(ui, "Creeping Bullseye");
     assert_eq!(ui.get_public_listings_variant(), "Rank 5");
     wait(&world.shell, || {
         book_arrived(&world)
