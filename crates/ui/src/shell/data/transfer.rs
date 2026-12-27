@@ -750,7 +750,6 @@ mod workflow_tests {
                 mode: ProfileMode::Saved,
                 id: Some(0),
                 available: vec![0, 1],
-                ..Default::default()
             };
         }
         shell.ui.set_page(crate::view::Page::Data.index() as i32);
