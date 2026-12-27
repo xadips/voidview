@@ -222,9 +222,9 @@ LIVE CHECK: selling (native, signed out and online)
   run ./target/release/voidview --live-check selling, open Market → Inventory and refresh the item list. Start
   Warframe in the Orbiter, confirm Full access in SETTINGS, return to Market → Inventory and refresh inventory.
   Mark `selling_signed_out` after checking availability. Turn on Duplicates only and choose Highest
-  platinum. Find an item with spare and fully equipped copies at different ranks, such as Arcane
-  Velocity or Primed Continuity. Check that the spare rank appears with its own estimate in Any
-  state and that the Equipped filter shows the equipped rank with its own estimate. Try rank and
+  platinum. Find a mod with one rank 0 copy and one equipped ranked copy. Check that the rank 0 copy appears
+  with its own estimate and the ranked singleton does not. Check Equipped with a rank that has two
+  equipped copies. Try rank and
   minimum platinum independently, check active selections and use Clear filters.
   Mark `selling_duplicates_ranks`. Open Sets, then Details on a tracked set to read its explanation, then
   mark `selling_tracked_set`. At minimum window size use Tab and Space or Enter to operate Duplicates

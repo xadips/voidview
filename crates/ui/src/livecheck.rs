@@ -392,7 +392,7 @@ pub const SELLING_CHECKS: [Check; 4] = [
     Check {
         id: "selling_duplicates_ranks",
         title: "Duplicates and rank estimates",
-        hint: "Use Duplicates only and Highest platinum. Find an item with two copies at one rank and a single copy at another rank. Confirm only the duplicated rank appears at its own estimate. Check Equipped when a duplicated rank has equipped copies. Try rank and minimum platinum filters, then clear the filters. Mark UNVERIFIED without suitable copies.",
+        hint: "Use Duplicates only and Highest platinum. Find a mod with one rank 0 copy and one equipped ranked copy. Confirm the rank 0 copy appears at its own estimate and the ranked singleton does not. Check Equipped when a rank has two equipped copies. Try rank and minimum platinum filters, then clear the filters. Mark UNVERIFIED without suitable copies.",
     },
     Check {
         id: "selling_tracked_set",

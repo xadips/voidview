@@ -1,5 +1,5 @@
 //! Read-only selling candidates from current inventory evidence and public market identities.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use warframe_acquisition::{CatalogIndex, CraftCatalog, PriceTable};
@@ -748,6 +748,20 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
     if (inputs.verified || inputs.saved_at.is_some())
         && let Some(items) = &state.items
     {
+        // A ranked copy can make the rank-zero copy spare, even when equipped.
+        let ranked_mods: HashSet<_> = state
+            .query
+            .duplicates_only
+            .then_some(inputs.rows.as_ref())
+            .unwrap_or_default()
+            .iter()
+            .filter(|row| {
+                row.category == Some(Category::Mod)
+                    && row.quantity > 0
+                    && row.rank.is_some_and(|rank| rank > 0)
+            })
+            .map(CollectionRow::catalog_path)
+            .collect();
         // What can actually change hands, before applying the filters.
         let offered: Arc<[CollectionRow]> = inputs
             .rows
@@ -772,7 +786,12 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             })
             .collect();
         for (row, listing) in inputs.rows.iter().zip(&listings) {
-            if row.quantity == 0 || (state.query.duplicates_only && row.quantity < 2) {
+            let spare_unranked_mod = row.category == Some(Category::Mod)
+                && row.rank.unwrap_or(0) == 0
+                && ranked_mods.contains(row.catalog_path());
+            if row.quantity == 0
+                || (state.query.duplicates_only && row.quantity < 2 && !spare_unranked_mod)
+            {
                 continue;
             }
             let Some(listing) = listing else {
@@ -1063,6 +1082,72 @@ mod tests {
         assert!(!derive(&mut state, &rows, None, Some(&price), true).inventory_verified);
         on_inventory_result(&mut state, true);
         assert!(derive(&mut state, &rows, None, Some(&price), true).inventory_verified);
+    }
+    #[test]
+    fn rank_zero_singleton_is_spare_only_with_same_ranked_mod() {
+        let unranked = mod_row(None, Some(0));
+        let ranked = mod_row(Some(3), Some(1));
+        let mut other = mod_row(Some(3), Some(0));
+        other.id = "/Lotus/Upgrades/Mods/Other#3".into();
+        let mut state = SellingState {
+            status: Listings::Available,
+            items: Some(items()),
+            ..Default::default()
+        };
+        state.query.duplicates_only = true;
+        let rows: Arc<[CollectionRow]> = vec![unranked.clone(), ranked.clone()].into();
+        let result = derive(&mut state, &rows, None, Some(&prices()), true);
+        assert_eq!(result.rows.len(), 1);
+        assert_eq!(
+            (result.rows[0].listing_rank, result.rows[0].item.quantity),
+            (Some(0), 1)
+        );
+        state.query.equipped = Equipped::Unequipped;
+        assert_eq!(
+            derive(&mut state, &rows, None, Some(&prices()), true)
+                .rows
+                .len(),
+            1
+        );
+        state.query.rank = Some(3);
+        assert!(
+            derive(&mut state, &rows, None, Some(&prices()), true)
+                .rows
+                .is_empty()
+        );
+        state.query.rank = Some(0);
+        state.query.min_platinum = 13;
+        assert!(
+            derive(&mut state, &rows, None, Some(&prices()), true)
+                .rows
+                .is_empty()
+        );
+        state.query.min_platinum = 0;
+        state.query.equipped = Equipped::Equipped;
+        assert!(
+            derive(&mut state, &rows, None, Some(&prices()), true)
+                .rows
+                .is_empty()
+        );
+        state.query.equipped = Equipped::Any;
+        state.query.rank = None;
+        let mut arcane_zero = unranked.clone();
+        arcane_zero.category = Some(Category::Arcane);
+        let mut arcane_ranked = mod_row(Some(3), Some(1));
+        arcane_ranked.category = Some(Category::Arcane);
+        let arcane_rows: Arc<[CollectionRow]> = vec![arcane_zero, arcane_ranked].into();
+        assert!(
+            derive(&mut state, &arcane_rows, None, Some(&prices()), true)
+                .rows
+                .is_empty()
+        );
+        for rows in [vec![unranked.clone()], vec![ranked], vec![unranked, other]] {
+            assert!(
+                derive(&mut state, &rows.into(), None, Some(&prices()), true)
+                    .rows
+                    .is_empty()
+            );
+        }
     }
     #[test]
     fn duplicates_keep_partial_and_unknown_equipment_evidence() {
