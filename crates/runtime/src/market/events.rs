@@ -288,7 +288,10 @@ fn on_read(
     let outcome = if ticket.generation != state.shared.generation() {
         Outcome::Failed(IntentError::Cancelled)
     } else if ticket.seq < state.min_seq {
-        // A newer read or a write has already updated the list.
+        // Retry identity recovery if its result was superseded before it could be applied.
+        if recover_identity && state.identity.is_none() {
+            state.identity_recovery_attempted = false;
+        }
         Outcome::Done
     } else {
         state.min_seq = ticket.seq;

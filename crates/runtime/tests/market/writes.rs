@@ -1252,18 +1252,32 @@ fn manual_price_edit_checks_the_current_order_and_patches_only_the_price() {
 
 #[test]
 fn verified_managed_profile_can_sell_without_manual_association() {
-    let mut h = world()
-        .managed()
-        .rows(vec![held(BRATON_PATH, 3, None)])
-        .build();
-    h.load(&[]);
+    let mut unranked = held(MOD_PATH, 1, None);
+    unranked.equipped = Some(0);
+    let mut maxed = held(MOD_PATH, 1, Some(5));
+    maxed.equipped = Some(1);
+    let mut h = world().managed().rows(vec![unranked, maxed]).build();
+    let mut other_order = sell("000000000000000000000002", MOD_ID, 1);
+    other_order.rank = Some(5);
+    other_order.updated = Some("2026-08-01T10:00:00Z");
+    h.load(&[other_order]);
     assert_eq!(
         h.runtime.snapshot().slices.data.profile.mode,
         runtime::data::ProfileMode::Live
     );
     write_ok(&h, "POST /v2/order");
-    assert_eq!(h.run(sell_form(BRATON_PATH)), Outcome::Done);
-    assert_eq!(h.net.count("POST /v2/order"), 1);
+    assert_eq!(
+        h.run(MarketIntent::CreateOrder {
+            row_id: MOD_PATH.into(),
+            platinum: 25,
+            quantity: 1,
+            visible: true
+        }),
+        Outcome::Done
+    );
+    let body: serde_json::Value = serde_json::from_str(&h.net.bodies("POST /v2/order")[0]).unwrap();
+    assert_eq!(body["rank"], 0);
+    assert_eq!(body["quantity"], 1);
 }
 
 #[test]
@@ -1364,4 +1378,23 @@ fn displayed_account_action_is_cancelled_after_profile_switch() {
     let current = sell_form(BRATON_PATH).for_displayed_account(&h.runtime.snapshot().slices);
     assert_eq!(h.run(current), Outcome::Done);
     assert_eq!(h.net.count("POST /v2/order"), 1);
+}
+
+#[test]
+fn profile_switch_cancels_inventory_write_before_network_admission() {
+    let mut h = world()
+        .managed()
+        .rows(vec![held(BRATON_PATH, 3, None)])
+        .build();
+    h.load(&[]);
+    let (entered, waiting) = mpsc::channel();
+    let (release, blocked) = mpsc::channel();
+    *lock(&h.net.admission_gate) = Some((entered, blocked));
+    let write = h.runtime.dispatch(sell_form(BRATON_PATH));
+    waiting.recv_timeout(WAIT).unwrap();
+    h.current_profile.store(2, Ordering::SeqCst);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    release.send(()).unwrap();
+    assert!(matches!(h.probe.finish(write), Outcome::Failed(_)));
+    assert_eq!(h.net.count("POST /v2/order"), 0);
 }
