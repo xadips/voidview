@@ -483,13 +483,26 @@ fn validate_canonical_table(
     connection: &Connection,
     table: &'static str,
 ) -> Result<(), StoreError> {
+    validate_canonical_table_version(connection, table, SCHEMA_VERSION)
+}
+
+fn validate_canonical_table_version(
+    connection: &Connection,
+    table: &'static str,
+    version: i64,
+) -> Result<(), StoreError> {
     let actual: Option<String> = connection.query_row(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
         [table],
         |row| row.get(0),
     )?;
     let expected = canonical_table_definition(table)?;
-    if normalize_sql(actual.as_deref().unwrap_or_default()) != normalize_sql(expected) {
+    let expected = if table == "inventory" && version == PREVIOUS_SCHEMA_VERSION {
+        expected.replace(",\n    tradable_copies INTEGER CHECK (tradable_copies IS NULL OR tradable_copies >= 0)", "")
+    } else {
+        expected.to_owned()
+    };
+    if normalize_sql(actual.as_deref().unwrap_or_default()) != normalize_sql(&expected) {
         return Err(StoreError::Schema(format!(
             "table {table} does not match the canonical schema constraint definition \
              (including NOT NULL, PK, CHECK, and AUTOINCREMENT requirements)"
@@ -774,6 +787,16 @@ fn corrupt_row(item_id: &str, field: &'static str, detail: impl std::fmt::Displa
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snapshot_probe_rejects_inventory_without_constraints() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("broken.sqlite3");
+        drop(super::SqliteStore::open(&path).unwrap());
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch("CREATE TABLE replacement AS SELECT * FROM inventory; DROP TABLE inventory; ALTER TABLE replacement RENAME TO inventory;").unwrap();
+        assert!(super::SqliteStore::probe_snapshot_order(&path).is_err());
+    }
+
     #[test]
     fn snapshot_probe_rejects_missing_inventory() {
         let dir = tempfile::tempdir().unwrap();
@@ -1074,6 +1097,7 @@ mod tests {
              PRAGMA user_version = {PREVIOUS_SCHEMA_VERSION};"
         ));
 
+        assert!(SqliteStore::probe_snapshot_order(&path).is_ok());
         let store = SqliteStore::open(&path).unwrap();
         let collection = store.load_collection().unwrap();
         let entry = collection.entries().next().unwrap();

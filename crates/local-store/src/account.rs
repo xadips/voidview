@@ -242,12 +242,8 @@ impl SqliteStore {
         if version != super::SCHEMA_VERSION && version != super::PREVIOUS_SCHEMA_VERSION {
             return Err(StoreError::UnsupportedSchemaVersion(version));
         }
-        let columns = if version == super::SCHEMA_VERSION {
-            "item_id, name, category, quantity, mastered, image_name, rank, max_rank, equipped, tradable_copies"
-        } else {
-            "item_id, name, category, quantity, mastered, image_name, rank, max_rank, equipped"
-        };
-        connection.prepare(&format!("SELECT {columns} FROM inventory LIMIT 0"))?;
+        super::validate_canonical_table_version(&connection, "inventory", version)?;
+        super::validate_canonical_table_version(&connection, "snapshot_audit", version)?;
         let store = Self {
             connection,
             database_path: None,
