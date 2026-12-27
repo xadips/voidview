@@ -230,11 +230,19 @@ impl SqliteStore {
     pub fn readonly_copy(path: &Path) -> Result<Self, StoreError> {
         let source = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         source.busy_timeout(std::time::Duration::from_millis(2))?;
+        source.execute_batch("BEGIN")?;
+        source.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
         let mut destination = Connection::open_in_memory()?;
         {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             let backup = rusqlite::backup::Backup::new(&source, &mut destination)?;
             let mut stalled = 0;
             loop {
+                if std::time::Instant::now() >= deadline {
+                    return Err(StoreError::Backup(Box::new(std::io::Error::other(
+                        "database backup timed out",
+                    ))));
+                }
                 match backup.step(128)? {
                     rusqlite::backup::StepResult::Done => break,
                     rusqlite::backup::StepResult::More => stalled = 0,
@@ -766,6 +774,16 @@ fn corrupt_row(item_id: &str, field: &'static str, detail: impl std::fmt::Displa
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snapshot_probe_rejects_missing_inventory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("broken.sqlite3");
+        drop(super::SqliteStore::open(&path).unwrap());
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch("DROP TABLE inventory").unwrap();
+        assert!(super::SqliteStore::probe_snapshot_order(&path).is_err());
+    }
+
     #[test]
     fn locked_snapshot_reads_and_backup_return_promptly() {
         let dir = tempfile::tempdir().unwrap();
