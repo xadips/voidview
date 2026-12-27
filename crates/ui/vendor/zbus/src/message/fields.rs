@@ -293,7 +293,7 @@ impl QuickFields {
 #[cfg(test)]
 mod unknown_field_tests {
     use super::Fields;
-    use zvariant::{serialized::Context, to_bytes, Endian, Value};
+    use zvariant::{Endian, Value, serialized::Context, to_bytes};
 
     #[test]
     fn ignores_unknown_nonzero_codes_and_rejects_zero() {

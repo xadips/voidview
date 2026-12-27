@@ -13,6 +13,7 @@ mod field_code;
 pub(crate) use field_code::FieldCode;
 
 mod fields;
+pub(crate) mod fields_wire;
 pub(crate) use fields::Fields;
 use fields::QuickFields;
 
@@ -138,8 +139,7 @@ impl Message {
         }
 
         let (primary_header, fields_len) = PrimaryHeader::read_from_data(&bytes)?;
-        let fields_bytes = bytes.slice(PRIMARY_HEADER_SIZE..);
-        let (fields, _) = fields_bytes.deserialize()?;
+        let fields = fields_wire::read_fields(&bytes[PRIMARY_HEADER_SIZE..], endian)?;
         let header = Header::new(primary_header.clone(), fields);
 
         let header_len = MIN_MESSAGE_SIZE + fields_len as usize;

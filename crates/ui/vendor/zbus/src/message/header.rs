@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn unknown_flag_bits_are_ignored() {
         use super::Flags;
-        use zvariant::{serialized::Context, to_bytes, Endian};
+        use zvariant::{Endian, serialized::Context, to_bytes};
 
         for endian in [Endian::Little, Endian::Big] {
             let header = PrimaryHeader::new(Type::MethodCall, 0);

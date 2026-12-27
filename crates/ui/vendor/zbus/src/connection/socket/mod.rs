@@ -192,10 +192,10 @@ pub trait ReadHalf: std::fmt::Debug + Send + Sync + 'static {
         if !already_received_fds.is_empty() {
             use crate::message::header::PRIMARY_HEADER_SIZE;
 
-            let ctxt = Context::new_dbus(endian, PRIMARY_HEADER_SIZE);
-            let encoded_fields =
-                serialized::Data::new(&bytes[PRIMARY_HEADER_SIZE..header_len], ctxt);
-            let fields: crate::message::Fields<'_> = encoded_fields.deserialize()?.0;
+            let fields = crate::message::fields_wire::read_fields(
+                &bytes[PRIMARY_HEADER_SIZE..header_len],
+                endian,
+            )?;
             let num_required_fds = match fields.unix_fds {
                 Some(num_fds) => num_fds as usize,
                 _ => 0,
@@ -204,7 +204,7 @@ pub trait ReadHalf: std::fmt::Debug + Send + Sync + 'static {
                 .checked_sub(fds.len())
                 .ok_or_else(|| crate::Error::ExcessData)?;
             // If we had previously received FDs, `num_pending` has to be > 0
-            if num_pending == 0 {
+            if num_pending == 0 || num_pending > already_received_fds.len() {
                 return Err(crate::Error::MissingParameter("Missing file descriptors"));
             }
             // All previously received FDs must go first in the list.

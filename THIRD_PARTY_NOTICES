@@ -5,8 +5,9 @@ license files next to them.
 zbus 5.19.0 (https://crates.io/crates/zbus/5.19.0)
   Vendored at crates/ui/vendor/zbus from upstream revision
   7518d73db4dbf830ec1c9c43865bf8aeae9a8ffd under the MIT license.
-  Includes a local backport for RUSTSEC-2026-0724 to ignore unknown D-Bus
-  header fields and flag bits in the version required by the UI dependencies.
+  Includes a local backport for RUSTSEC-2026-0724 that ignores unknown
+  D-Bus header fields and flag bits. The header parser follows zbus 6.9.0
+  (2eba27486ae18c0ad6eee2966994d9d1e6148bcf), also licensed under MIT.
 
     Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 
