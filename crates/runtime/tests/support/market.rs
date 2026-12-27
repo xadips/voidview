@@ -615,11 +615,21 @@ fn snapshot(seconds: i64) -> SnapshotMeta {
 struct ManagedInventory {
     read: InventoryRead,
     id: u32,
+    pair_calls: Arc<AtomicUsize>,
+    current: Arc<AtomicUsize>,
 }
 
 impl runtime::collection::InventoryBackend for ManagedInventory {
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         Ok(self.read.clone())
+    }
+    fn market_pair_key(&self, identity: &str) -> Option<[u8; 32]> {
+        self.pair_calls.fetch_add(1, Ordering::SeqCst);
+        let mut key = [self.id as u8; 32];
+        for (i, byte) in identity.bytes().enumerate() {
+            key[i % 32] ^= byte;
+        }
+        Some(key)
     }
     fn manages_profiles(&self) -> bool {
         true
@@ -631,7 +641,9 @@ impl runtime::collection::InventoryBackend for ManagedInventory {
         let mut read = self.read.clone();
         read.profile = Some(runtime::collection::ProfileBinding(Arc::new(Self {
             read: self.read.clone(),
-            id: self.id,
+            id: self.current.load(Ordering::SeqCst) as u32,
+            pair_calls: self.pair_calls.clone(),
+            current: self.current.clone(),
         })));
         Ok(read)
     }
@@ -723,8 +735,15 @@ impl Builder {
         }
         let fake = Arc::new(fake);
         let mut backends = fake.backends();
+        let pair_calls = Arc::new(AtomicUsize::new(0));
+        let current_profile = Arc::new(AtomicUsize::new(1));
         if self.managed {
-            backends.inventory = Arc::new(ManagedInventory { read: saved, id: 1 });
+            backends.inventory = Arc::new(ManagedInventory {
+                read: saved,
+                id: 1,
+                pair_calls: pair_calls.clone(),
+                current: current_profile.clone(),
+            });
         }
         if direct_store {
             backends.market = Arc::new(DirectMarket {
@@ -743,6 +762,8 @@ impl Builder {
             net,
             keyring,
             presence,
+            pair_calls,
+            current_profile,
         }
     }
 }
@@ -754,6 +775,8 @@ struct Harness {
     net: Arc<Scripted>,
     keyring: Arc<MemoryKeyring>,
     presence: Arc<FakePresence>,
+    pair_calls: Arc<AtomicUsize>,
+    current_profile: Arc<AtomicUsize>,
 }
 
 impl Harness {

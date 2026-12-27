@@ -1265,3 +1265,37 @@ fn verified_managed_profile_can_sell_without_manual_association() {
     assert_eq!(h.run(sell_form(BRATON_PATH)), Outcome::Done);
     assert_eq!(h.net.count("POST /v2/order"), 1);
 }
+
+#[test]
+fn managed_live_profile_pairs_automatically_once_per_identity_change() {
+    let mut h = world()
+        .managed()
+        .unlinked()
+        .rows(vec![held(BRATON_PATH, 3, None)])
+        .build();
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    for (number, identity) in [(1, "first"), (2, "first"), (3, "second")] {
+        h.net.script(
+            "POST /v1/auth/signin",
+            ok_with(
+                &format!(r#"{{"payload":{{"user":{{"id":"{identity}"}}}}}}"#),
+                "JWT linked",
+            ),
+        );
+        h.script_account(&[]);
+        assert_eq!(h.run(sign_in_intent()), Outcome::Done);
+        assert_eq!(h.pair_calls.load(Ordering::SeqCst), number);
+        h.script_account(&[]);
+        assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+        assert_eq!(h.pair_calls.load(Ordering::SeqCst), number);
+    }
+    h.current_profile.store(2, Ordering::SeqCst);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.runtime.snapshot().slices.data.profile.id, Some(2));
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 4);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 5);
+    h.current_profile.store(1, Ordering::SeqCst);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 6);
+}
