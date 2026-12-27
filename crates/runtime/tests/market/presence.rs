@@ -373,7 +373,7 @@ fn a_connection_without_a_token_leaves_presence_off() {
     });
 
     // The failing keyring fell back to an empty session, so there is no token to connect with.
-    assert_eq!(outcome, market_error(MarketError::Unauthorized));
+    assert_eq!(outcome, Outcome::Failed(IntentError::Cancelled));
     assert_eq!(h.presence.connects(), 0);
     assert_eq!(h.market().presence.wanted, None);
 }

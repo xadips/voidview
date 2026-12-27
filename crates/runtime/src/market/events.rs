@@ -78,6 +78,7 @@ pub(crate) fn on_event(state: &mut MarketState, event: Event, ctx: &mut Ctx<'_>)
             committed,
         } => on_watched(state, ctx, epoch, link_id, committed),
     }
+    state.apply_missing_credential();
 }
 
 fn on_presence_retired(state: &mut MarketState, failed: Vec<Arc<dyn PresenceLink>>) {
@@ -200,6 +201,15 @@ fn on_status(
     generation: u64,
     result: Result<bool, MarketError>,
 ) {
+    let generation = if matches!(result, Ok(false)) {
+        state.shared.missing_epoch(generation).unwrap_or(generation)
+    } else {
+        generation
+    };
+    if matches!(result, Ok(false)) && generation == state.shared.generation() {
+        state.account_generation = Some(generation);
+        state.identity_recovery_attempted = false;
+    }
     let outcome = match result {
         _ if generation != state.shared.generation() => Outcome::Failed(IntentError::Cancelled),
         Ok(true) => {
@@ -285,16 +295,26 @@ fn on_read(
     recover_identity: bool,
     result: Result<Account, MarketError>,
 ) {
+    let mut ticket = ticket;
+    let mut observed_loss = false;
+    if matches!(result, Ok(Account::Unlinked))
+        && let Some(generation) = state.shared.missing_epoch(ticket.generation)
+    {
+        ticket.generation = generation;
+        observed_loss = true;
+        state.account_generation = Some(generation);
+        state.identity_recovery_attempted = false;
+    }
     let outcome = if ticket.generation != state.shared.generation() {
         Outcome::Failed(IntentError::Cancelled)
-    } else if ticket.seq < state.min_seq {
+    } else if ticket.seq < state.min_seq && !observed_loss {
         // Retry identity recovery if its result was superseded before it could be applied.
         if recover_identity && state.identity.is_none() {
             state.identity_recovery_attempted = false;
         }
         Outcome::Done
     } else {
-        state.min_seq = ticket.seq;
+        state.min_seq = state.min_seq.max(ticket.seq);
         match result {
             Ok(account) => {
                 state.set_account(account, ctx);

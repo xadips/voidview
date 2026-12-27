@@ -334,6 +334,16 @@ impl MarketState {
         .flatten()
     }
 
+    pub(crate) fn apply_missing_credential(&mut self) {
+        if let Some(generation) = self.account_generation
+            && let Some(next) = self.shared.missing_epoch(generation)
+        {
+            self.clear_account();
+            self.account_generation = Some(next);
+            self.identity_recovery_attempted = false;
+        }
+    }
+
     pub(crate) fn credential_generation_matches(&self, generation: u64) -> bool {
         generation == self.shared.generation()
             && self

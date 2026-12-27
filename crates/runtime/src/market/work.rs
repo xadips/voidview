@@ -37,6 +37,8 @@ pub(crate) enum PresenceConnect {
 #[derive(Default)]
 pub(crate) struct Shared {
     generation: AtomicU64,
+    credential_present: AtomicBool,
+    missing_generation: AtomicU64,
     presence_epoch: AtomicU64,
     presence_link: Mutex<Option<Arc<dyn PresenceLink>>>,
     /// Admitted write results survive shutdown even if their later refresh is cancelled.
@@ -52,6 +54,12 @@ pub(crate) struct Shared {
 impl Shared {
     pub(crate) fn generation(&self) -> u64 {
         self.generation.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn missing_epoch(&self, generation: u64) -> Option<u64> {
+        let next = generation.wrapping_add(1);
+        (self.missing_generation.load(Ordering::SeqCst) == next && self.generation() == next)
+            .then_some(next)
     }
 
     /// Forgets the credential: reads that began before this are superseded.
@@ -355,10 +363,25 @@ impl Work {
         if self.shared.generation() != self.generation {
             return Err(MarketError::CredentialUnavailable);
         }
-        self.backend
+        let secret = self
+            .backend
             .secrets()
             .load()
-            .map_err(|_| MarketError::CredentialUnavailable)
+            .map_err(|_| MarketError::CredentialUnavailable)?;
+        if secret.is_some() {
+            self.shared.credential_present.store(true, Ordering::SeqCst);
+        } else if self.shared.credential_present.swap(false, Ordering::SeqCst) {
+            let next = self.generation.wrapping_add(1);
+            if self
+                .shared
+                .generation
+                .compare_exchange(self.generation, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                self.shared.missing_generation.store(next, Ordering::SeqCst);
+            }
+        }
+        Ok(secret)
     }
 
     /// Keeps a renewed token. Skipped, not failed, when the credential has been forgotten since:
@@ -394,6 +417,7 @@ impl Work {
             .secrets()
             .store(&Secret::new(token.expose()))
             .map_err(|_| MarketError::CredentialUnavailable)?;
+        self.shared.credential_present.store(true, Ordering::SeqCst);
         self.panic_linked.store(true, Ordering::SeqCst);
         Ok(Self {
             generation: advanced,
@@ -410,7 +434,11 @@ impl Work {
         self.backend
             .secrets()
             .clear()
-            .map_err(|_| Failure::Market(MarketError::CredentialUnavailable))
+            .map_err(|_| Failure::Market(MarketError::CredentialUnavailable))?;
+        self.shared
+            .credential_present
+            .store(false, Ordering::SeqCst);
+        Ok(())
     }
 
     /// The item table, fetched on first use. Concurrent first uses wait for one fetch.

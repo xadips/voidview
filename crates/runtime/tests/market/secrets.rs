@@ -754,3 +754,31 @@ fn sign_out_before_mutation_admission_prevents_the_old_account_send() {
     );
     assert_eq!(h.net.count("DELETE /v2/order/000000000000000000000001"), 0);
 }
+
+#[test]
+fn disappearing_credential_retires_inflight_restored_identity_refresh() {
+    for disappearance_read in [false, true] {
+        let mut h = world().managed().recover_identity().build();
+        assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
+        let release = h.net.script_held(
+            "GET /v2/me",
+            ok_with(r#"{"data":{"id":"fixture"}}"#, "JWT renewed"),
+        );
+        let refresh = h.runtime.dispatch(MarketIntent::RefreshOrders);
+        h.net.wait_for("GET /v2/me", 1);
+        *lock(&h.keyring.held) = None;
+        let loss = if disappearance_read {
+            MarketIntent::RefreshOrders
+        } else {
+            MarketIntent::RefreshStatus
+        };
+        assert_eq!(h.run(loss), Outcome::Done);
+        release.send(()).unwrap();
+        assert_eq!(
+            h.probe.finish(refresh),
+            Outcome::Failed(IntentError::Cancelled)
+        );
+        assert!(lock(&h.keyring.held).is_none());
+        assert_eq!(h.market().link, LinkState::Unlinked);
+    }
+}
