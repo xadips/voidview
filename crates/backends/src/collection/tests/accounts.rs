@@ -122,7 +122,10 @@ fn verified_accounts_bind_separate_stores_and_restore_offline() {
         LiveItemData::offline(root.path().join("catalog"), root.path().join("prices"));
     let reopened = LiveInventory::managed(root.path(), offline_items, vec![lease]).unwrap();
     assert_eq!(reopened.profile_ids().unwrap(), vec![1, 2]);
-    assert_eq!(reopened.latest_saved_profile().unwrap(), Some(1));
+    assert_eq!(
+        reopened.latest_saved_profile(&CancelToken::new()).unwrap(),
+        Some(1)
+    );
     let restored_a = reopened.open_saved_profile(1).unwrap().0;
     let restored_b = reopened.open_saved_profile(2).unwrap().0;
     assert!(!restored_a.load_saved().unwrap().rows.is_empty());
@@ -223,7 +226,10 @@ fn latest_saved_profile_restores_legacy_without_modifying_database() {
         vec![lease],
     )
     .unwrap();
-    assert_eq!(backend.latest_saved_profile().unwrap(), Some(0));
+    assert_eq!(
+        backend.latest_saved_profile(&CancelToken::new()).unwrap(),
+        Some(0)
+    );
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert!(!root.path().join("account-seed-v1").exists());
 }

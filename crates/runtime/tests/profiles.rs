@@ -337,7 +337,7 @@ impl InventoryBackend for AutoProfiles {
     fn profile_id(&self) -> Option<u32> {
         self.bound
     }
-    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+    fn latest_saved_profile(&self, _: &CancelToken) -> Result<Option<u32>, BackendError> {
         if let Some(block) = &self.block {
             block.entered.store(true, Ordering::SeqCst);
             while !block.release.load(Ordering::SeqCst) {
@@ -391,6 +391,7 @@ fn auto_restores_at_start_and_exit_and_preserves_failed_refresh() {
         block: None,
     });
     let mut session: Session = Session::new(fake.clone(), backends);
+    stopped(&fake);
     wait_until("saved at startup", || {
         session.snapshot().slices.data.profile.mode == ProfileMode::Saved
     });
@@ -437,6 +438,7 @@ fn login_retires_delayed_automatic_open() {
         block: Some(block.clone()),
     });
     let session: Session = Session::new(fake.clone(), backends);
+    stopped(&fake);
     wait_until("auto open entered", || block.entered.load(Ordering::SeqCst));
     wait_until("monitor", || !fake.monitor_sinks().is_empty());
     let sink = fake.monitor_sinks().pop().unwrap();
@@ -461,7 +463,8 @@ fn explicit_selection_supersedes_delayed_automatic_open() {
         bound: None,
         block: Some(block.clone()),
     });
-    let mut session: Session = Session::new(fake, backends);
+    let mut session: Session = Session::new(fake.clone(), backends);
+    stopped(&fake);
     wait_until("auto open entered", || block.entered.load(Ordering::SeqCst));
     let generation = session.snapshot().slices.data.profile.generation;
     let select = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
@@ -485,7 +488,8 @@ fn full_reenable_restores_saved_profile() {
         bound: None,
         block: None,
     });
-    let mut session: Session = Session::new(fake, backends);
+    let mut session: Session = Session::new(fake.clone(), backends);
+    stopped(&fake);
     wait_until("saved startup", || {
         session.snapshot().slices.data.profile.mode == ProfileMode::Saved
     });
@@ -505,6 +509,7 @@ fn full_reenable_restores_saved_profile() {
             AccessMode::Full,
         ));
     assert_eq!(session.finish(up), Outcome::Done);
+    stopped(&fake);
     wait_until("saved on Full reenable", || {
         session.snapshot().slices.data.profile.mode == ProfileMode::Saved
     });
@@ -512,4 +517,64 @@ fn full_reenable_restores_saved_profile() {
         session.snapshot().slices.collection.rows[0].id,
         "synthetic-item"
     );
+}
+
+fn stopped(fake: &FakeBackend) {
+    wait_until("monitor for presence", || !fake.monitor_sinks().is_empty());
+    assert!(
+        fake.monitor_sinks()
+            .pop()
+            .unwrap()
+            .send(runtime::Observation::GameProcess { running: false })
+    );
+}
+
+#[test]
+fn first_running_observation_never_opens_saved_profile() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: Arc::new(AtomicU32::new(0)),
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    session.settle();
+    assert!(!block.entered.load(Ordering::SeqCst));
+    assert!(session.snapshot().slices.collection.rows.is_empty());
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    assert!(
+        fake.monitor_sinks()
+            .pop()
+            .unwrap()
+            .send(runtime::Observation::GameProcess { running: true })
+    );
+    wait_until("running observed", || {
+        session.snapshot().slices.health.game_running
+    });
+    session.settle();
+    assert!(!block.entered.load(Ordering::SeqCst));
+    assert!(session.snapshot().slices.collection.rows.is_empty());
+}
+
+#[test]
+fn initial_stopped_observation_preserves_explicit_selection() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: Arc::new(AtomicU32::new(0)),
+        bound: None,
+        block: None,
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    let generation = session.snapshot().slices.data.profile.generation;
+    let select = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::SelectProfile(2)),
+    }));
+    stopped(&fake);
+    assert_eq!(session.finish(select), Outcome::Done);
+    session.settle();
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
 }

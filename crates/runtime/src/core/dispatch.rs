@@ -486,6 +486,10 @@ impl Core {
         if !self.access.monitor_is_live(generation) {
             return;
         }
+        let initial_stopped = self.profile_root.is_some()
+            && crate::data::profile(&self.data).mode != crate::data::ProfileMode::Live
+            && !self.health.game_presence_observed
+            && matches!(observation, Observation::GameProcess { running: false });
         self.profile_observation(&observation);
         if matches!(
             &observation,
@@ -494,13 +498,13 @@ impl Core {
             self.invalidate_overlay_scans();
         }
         let stopped = matches!(observation, Observation::GameProcess { running: false });
-        self.handle_observation(observation);
+        self.handle_observation(observation, initial_stopped);
         if stopped {
             self.restore_latest_profile();
         }
     }
 
-    fn handle_observation(&mut self, observation: Observation) {
+    fn handle_observation(&mut self, observation: Observation, initial_stopped: bool) {
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
         match observation {
@@ -513,7 +517,7 @@ impl Core {
             }
             Observation::AccountLogout | Observation::InventoryVerificationRequired => {}
             Observation::GameProcess { running } => {
-                if !running {
+                if !running && !initial_stopped {
                     inventory_lost(&mut self.selling, &mut self.collection);
                     self.collection.on_game_lost(&mut ctx);
                 }

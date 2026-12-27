@@ -229,6 +229,26 @@ impl SqliteStore {
         }))
     }
 
+    /// Probe saved snapshot metadata without migrating or copying the database.
+    pub fn probe_snapshot_order(
+        path: &std::path::Path,
+    ) -> Result<Option<(SnapshotMeta, Option<i64>)>, StoreError> {
+        let connection = rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        connection.busy_timeout(std::time::Duration::from_millis(100))?;
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version != super::SCHEMA_VERSION && version != super::PREVIOUS_SCHEMA_VERSION {
+            return Err(StoreError::UnsupportedSchemaVersion(version));
+        }
+        let store = Self {
+            connection,
+            database_path: None,
+        };
+        store.latest_snapshot_order()
+    }
+
     /// Read the snapshot timestamp and optional persisted ordering revision together.
     pub fn latest_snapshot_order(&self) -> Result<Option<(SnapshotMeta, Option<i64>)>, StoreError> {
         let transaction = self.connection.unchecked_transaction()?;

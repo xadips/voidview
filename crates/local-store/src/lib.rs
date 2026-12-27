@@ -229,10 +229,26 @@ impl SqliteStore {
     /// Copy an existing database through a read-only connection before migration or reads.
     pub fn readonly_copy(path: &Path) -> Result<Self, StoreError> {
         let source = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        source.busy_timeout(std::time::Duration::from_millis(2))?;
         let mut destination = Connection::open_in_memory()?;
         {
             let backup = rusqlite::backup::Backup::new(&source, &mut destination)?;
-            backup.run_to_completion(128, std::time::Duration::from_millis(1), None)?;
+            let mut stalled = 0;
+            loop {
+                match backup.step(128)? {
+                    rusqlite::backup::StepResult::Done => break,
+                    rusqlite::backup::StepResult::More => stalled = 0,
+                    _ => {
+                        stalled += 1;
+                        if stalled >= 50 {
+                            return Err(StoreError::Backup(Box::new(std::io::Error::other(
+                                "database backup timed out",
+                            ))));
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                }
+            }
         }
         Self::from_connection(destination, None)
     }
@@ -750,6 +766,19 @@ fn corrupt_row(item_id: &str, field: &'static str, detail: impl std::fmt::Displa
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn locked_snapshot_reads_and_backup_return_promptly() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("locked.sqlite3");
+        drop(super::SqliteStore::open(&path).unwrap());
+        let lock = rusqlite::Connection::open(&path).unwrap();
+        lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let start = std::time::Instant::now();
+        assert!(super::SqliteStore::probe_snapshot_order(&path).is_err());
+        assert!(super::SqliteStore::readonly_copy(&path).is_err());
+        assert!(start.elapsed() < std::time::Duration::from_secs(3));
+    }
+
     use super::*;
 
     #[test]

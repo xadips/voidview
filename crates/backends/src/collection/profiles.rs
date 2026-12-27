@@ -111,7 +111,10 @@ impl LiveInventory {
         }
         Ok(ids)
     }
-    pub(super) fn managed_latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+    pub(super) fn managed_latest_saved_profile(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Option<u32>, BackendError> {
         let managed = self
             .profiles
             .as_ref()
@@ -123,6 +126,9 @@ impl LiveInventory {
             .map_err(|_| BackendError::Store("account storage is unavailable".into()))?;
         let mut newest = None;
         for (id, folder) in paths {
+            if cancel.is_cancelled() {
+                return Ok(None);
+            }
             #[cfg(windows)]
             let _profile_dir = platform::paths::hold_local_directory(&folder)
                 .map_err(|_| BackendError::Store("account storage is unavailable".into()))?;
@@ -135,6 +141,9 @@ impl LiveInventory {
         }
         if let Some((_, _, id)) = newest {
             return Ok(Some(id));
+        }
+        if cancel.is_cancelled() {
+            return Ok(None);
         }
         Ok(saved_snapshot_order(&managed.root.join("voidview.sqlite3")).map(|_| 0))
     }
@@ -194,7 +203,6 @@ fn saved_snapshot_order(path: &Path) -> Option<(SnapshotInstant, Option<i64>)> {
     {
         return None;
     }
-    let store = SqliteStore::readonly_copy(path).ok()?;
-    let (meta, revision) = store.latest_snapshot_order().ok()??;
+    let (meta, revision) = SqliteStore::probe_snapshot_order(path).ok()??;
     Some((meta.observed_at(), revision))
 }

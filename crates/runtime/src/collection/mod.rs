@@ -530,7 +530,7 @@ pub trait InventoryBackend: Send + Sync {
         Ok(Vec::new())
     }
     /// Latest persisted snapshot for read-only offline use; use legacy only if no managed snapshot exists.
-    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+    fn latest_saved_profile(&self, _cancel: &CancelToken) -> Result<Option<u32>, BackendError> {
         Ok(None)
     }
     /// Open an existing profile for read-only access.

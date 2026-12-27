@@ -68,3 +68,12 @@ impl CollectionPriceSource for CancellableDump<'_> {
             .unwrap_or(Err(PriceFetch::Unavailable))
     }
 }
+
+pub(super) fn item_attempt_name(kind: runtime::collection::ItemKind) -> &'static str {
+    match kind {
+        runtime::collection::ItemKind::Catalog => "catalog",
+        runtime::collection::ItemKind::Relics => "relics",
+        runtime::collection::ItemKind::Recipes => "recipes",
+        runtime::collection::ItemKind::Prices => "prices",
+    }
+}

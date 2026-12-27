@@ -152,6 +152,7 @@ impl Core {
             {
                 let outcome = self.launch_saved_profile(root, profile, intent, generation);
                 if outcome != Outcome::Accepted {
+                    self.manual_profile_open = false;
                     self.outcomes.push((intent, outcome));
                 }
             }

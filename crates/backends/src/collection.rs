@@ -42,6 +42,7 @@ use public_catalog_load::HeldCatalog;
 use public_read::{CancellableCatalog, open_catalog, public_read};
 
 mod catalog_sources;
+use catalog_sources::item_attempt_name;
 use catalog_sources::{
     CancellableDump, CancellableRelics, Unavailable, relic_cache_requires_upgrade,
 };
@@ -297,15 +298,6 @@ impl LiveItemData {
 
 fn catalog_error(error: CatalogCacheError) -> BackendError {
     BackendError::Catalog(BackendIssue::with_source(error.to_string(), error))
-}
-
-fn item_attempt_name(kind: runtime::collection::ItemKind) -> &'static str {
-    match kind {
-        runtime::collection::ItemKind::Catalog => "catalog",
-        runtime::collection::ItemKind::Relics => "relics",
-        runtime::collection::ItemKind::Recipes => "recipes",
-        runtime::collection::ItemKind::Prices => "prices",
-    }
 }
 
 impl ItemData for LiveItemData {
@@ -689,8 +681,8 @@ impl InventoryBackend for LiveInventory {
     fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
         self.managed_profile_ids()
     }
-    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
-        self.managed_latest_saved_profile()
+    fn latest_saved_profile(&self, cancel: &CancelToken) -> Result<Option<u32>, BackendError> {
+        self.managed_latest_saved_profile(cancel)
     }
     fn open_saved_profile(
         &self,

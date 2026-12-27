@@ -248,6 +248,7 @@ struct Core {
     profile_list_sequence: u64,
     pending_auto_profile: Option<u64>,
     auto_profile_requested: Option<u64>,
+    manual_profile_open: bool,
     overlay: Option<Arc<dyn OverlayBackend>>,
     overlay_auto: bool,
     overlay_generation: u64,
@@ -347,6 +348,7 @@ impl Core {
             profile_list_sequence: 0,
             pending_auto_profile: None,
             auto_profile_requested: None,
+            manual_profile_open: false,
             overlay,
             overlay_auto,
             overlay_generation: 0,
@@ -509,11 +511,16 @@ impl Core {
         }
         self.profile_boundary(crate::data::ProfileMode::Waiting);
         let generation = crate::data::profile(&self.data).generation;
+        self.manual_profile_open = true;
         if self.workers.has_retired(Capability::ProcessMemory) {
             self.pending_profile_open = Some((id, intent, generation));
             return Outcome::Accepted;
         }
-        self.launch_saved_profile(root, id, intent, generation)
+        let outcome = self.launch_saved_profile(root, id, intent, generation);
+        if outcome != Outcome::Accepted {
+            self.manual_profile_open = false;
+        }
+        outcome
     }
 
     fn launch_saved_profile(
@@ -590,6 +597,7 @@ impl Core {
         let Some(root) = self.profile_root.clone() else {
             return;
         };
+        self.manual_profile_open = false;
         self.pending_auto_profile = None;
         self.auto_profile_requested = None;
         if let Some((_, intent, _)) = self.pending_profile_open.take() {

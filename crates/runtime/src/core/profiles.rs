@@ -10,6 +10,8 @@ impl Core {
         if self.profile_root.is_none()
             || !self.access.policy().acquire_inventory
             || self.health.game_running
+            || !self.health.game_presence_observed
+            || self.manual_profile_open
             || crate::data::profile(&self.data).mode != crate::data::ProfileMode::Waiting
         {
             return;
@@ -41,18 +43,30 @@ impl Core {
                     "saved profile could not be opened",
                 ))),
             },
-            move |_| {
-                let result = root.latest_saved_profile().and_then(|id| {
-                    id.map(|id| {
-                        let binding = root.open_saved_profile(id)?;
-                        if binding.0.profile_id() != Some(id) {
-                            return Err(BackendError::Refused("saved profile is unavailable"));
-                        }
-                        let saved = binding.0.load_saved()?;
-                        Ok((id, binding, saved))
-                    })
-                    .transpose()
-                });
+            move |cancel| {
+                let check = || {
+                    if cancel.is_cancelled() {
+                        Err(BackendError::Refused("saved profile cancelled"))
+                    } else {
+                        Ok(())
+                    }
+                };
+                let result = check()
+                    .and_then(|()| root.latest_saved_profile(cancel))
+                    .and_then(|id| {
+                        id.map(|id| {
+                            check()?;
+                            let binding = root.open_saved_profile(id)?;
+                            check()?;
+                            if binding.0.profile_id() != Some(id) {
+                                return Err(BackendError::Refused("saved profile is unavailable"));
+                            }
+                            let saved = binding.0.load_saved()?;
+                            check()?;
+                            Ok((id, binding, saved))
+                        })
+                        .transpose()
+                    });
                 Event::AutoProfileOpened {
                     generation,
                     result: Box::new(result),
@@ -121,9 +135,12 @@ impl Core {
                     self.profile_boundary(crate::data::ProfileMode::Verifying)
                 }
                 Observation::GameProcess { running: false }
-                    if !self.health.game_running
+                    if (!self.health.game_presence_observed
                         && crate::data::profile(&self.data).mode
-                            == crate::data::ProfileMode::Saved => {}
+                            != crate::data::ProfileMode::Live)
+                        || (!self.health.game_running
+                            && crate::data::profile(&self.data).mode
+                                == crate::data::ProfileMode::Saved) => {}
                 Observation::AccountLogout
                 | Observation::GameProcess { running: false }
                 | Observation::GameReplaced => {
@@ -261,6 +278,7 @@ impl Core {
                     && status.mode == crate::data::ProfileMode::Waiting
                     && self.access.policy().acquire_inventory
                     && !self.health.game_running
+                    && self.health.game_presence_observed
                 {
                     match *result {
                         Ok(Some((id, binding, saved))) => {
@@ -285,6 +303,7 @@ impl Core {
                 intent,
                 result,
             } => {
+                self.manual_profile_open = false;
                 let status = crate::data::profile(&self.data).clone();
                 let outcome = if generation != status.generation
                     || status.mode != crate::data::ProfileMode::Waiting
