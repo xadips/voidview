@@ -382,7 +382,7 @@ enum Finished {
     /// first read of the account found.
     Linked {
         intent: IntentId,
-        result: Result<(u64, Result<Account, MarketError>), Failure>,
+        result: Result<work::LinkedAccount, Failure>,
         initial_generation: u64,
         attempted_generation: Arc<AtomicU64>,
     },
@@ -429,6 +429,10 @@ enum PanicScope {
 }
 
 pub trait MarketBackend: Send + Sync {
+    /// Whether a restored credential should recover its account identity once.
+    fn recover_account_identity(&self) -> bool {
+        false
+    }
     fn secrets(&self) -> &dyn SecretStore;
     /// Why the token falls back to the session, when it does.
     fn secrets_note(&self) -> Option<String>;

@@ -6,6 +6,27 @@ use crate::{
 };
 
 impl Core {
+    pub(super) fn update_market_pair(&mut self) {
+        let status = crate::data::profile(&self.data);
+        let (account_generation, identity_revision) = self.market.identity_stamp();
+        let stamp = (status.mode == crate::data::ProfileMode::Live
+            && self.market.account_identity().is_some())
+        .then_some((status.generation, account_generation, identity_revision));
+        if stamp == self.market_pair_stamp {
+            return;
+        }
+        let pair = stamp
+            .and_then(|_| self.market.account_identity())
+            .and_then(|identity| self.backends.inventory.market_pair_key(identity));
+        if let (Some(previous), Some(next)) = (self.market_pair, pair)
+            && previous != next
+        {
+            self.market.retire_profile_writes();
+        }
+        self.market_pair = pair;
+        self.market_pair_stamp = stamp;
+    }
+
     pub(super) fn profile_intent(&mut self, id: IntentId, intent: &Intent) -> bool {
         if matches!(
             &intent,
@@ -17,6 +38,10 @@ impl Core {
         ) && self.profile_root.is_some()
         {
             self.market.retire_profile_writes();
+            if matches!(intent, Intent::Market(market::MarketIntent::SignOut)) {
+                self.market_pair = None;
+                self.market_pair_stamp = None;
+            }
         }
         if let Intent::Data(crate::data::DataIntent::Scoped { generation, action }) = &intent
             && let crate::data::DataIntent::SelectProfile(profile_id) = &**action
@@ -34,7 +59,9 @@ impl Core {
     pub(super) fn profile_observation(&mut self, observation: &Observation) {
         if self.profile_root.is_some() && self.access.policy().acquire_inventory {
             match observation {
-                Observation::InventoryVerificationRequired => self.profile_sync_boundary(),
+                Observation::InventoryVerificationRequired => {
+                    self.profile_boundary(crate::data::ProfileMode::Verifying)
+                }
                 Observation::AccountLogin | Observation::GameProcess { running: true } => {
                     self.profile_boundary(crate::data::ProfileMode::Verifying)
                 }

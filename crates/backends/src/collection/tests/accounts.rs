@@ -159,3 +159,30 @@ fn profile_list_does_not_follow_legacy_symlink() {
     .unwrap();
     assert!(backend.profile_ids().unwrap().is_empty());
 }
+
+#[test]
+fn market_pair_key_is_stable_and_requires_a_live_managed_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let make = || {
+        let items = LiveItemData::offline(dir.path().join("catalog"), dir.path().join("prices"));
+        LiveInventory::managed(dir.path(), items, Vec::new()).unwrap()
+    };
+    let mut inventory = make();
+    assert_eq!(inventory.market_pair_key("id:market-a"), None);
+    inventory.profile_id = Some(1);
+    let version = dir.path().join("accounts/v1");
+    inventory.account_database = Some(version.join("a".repeat(64)).join("voidview.sqlite3"));
+    let first = inventory.market_pair_key("id:market-a").unwrap();
+    let mut reopened = make();
+    reopened.profile_id = Some(1);
+    reopened.account_database = inventory.account_database.clone();
+    assert_eq!(reopened.market_pair_key("id:market-a"), Some(first));
+    assert_ne!(reopened.market_pair_key("id:market-b"), Some(first));
+    reopened.account_database = Some(version.join("b".repeat(64)).join("voidview.sqlite3"));
+    assert_ne!(reopened.market_pair_key("id:market-a"), Some(first));
+    reopened.saved_copy = Some(ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"saved"));
+    assert_eq!(reopened.market_pair_key("id:market-a"), None);
+    reopened.saved_copy = None;
+    reopened.account_database = Some(dir.path().join("voidview.sqlite3"));
+    assert_eq!(reopened.market_pair_key("id:market-a"), None);
+}

@@ -308,6 +308,8 @@ fn refresh_orders(
     let Some(generation) = state.account_generation else {
         return market_failure(MarketError::Unauthorized);
     };
+    let recover_identity = backend.recover_account_identity() && !state.identity_recovery_attempted;
+    state.identity_recovery_attempted = true;
     let ticket = state.ticket(generation);
     state.spawn(
         backend,
@@ -325,7 +327,7 @@ fn refresh_orders(
                 generation: work.generation,
                 ..ticket
             },
-            result: work.read(),
+            result: work.read(recover_identity),
         },
     )
 }
@@ -533,21 +535,19 @@ fn available_stock(
                 available = available.saturating_sub(order.quantity.checked_mul(member.quantity)?);
             }
         } else if order.item_id == item_id {
-            if order.row_id.as_deref().is_some_and(|id| id != row_id) {
+            if !order.comparison_supported {
+                return None;
+            }
+            if order.row_id.as_deref()? != row_id {
                 continue;
             }
-            if !order.comparison_supported
-                || order
-                    .updated_at
-                    .is_none_or(|updated| observed_at <= updated)
+            if order
+                .updated_at
+                .is_none_or(|updated| observed_at <= updated)
             {
                 return None;
             }
-            match order.row_id.as_deref() {
-                Some(id) if id == row_id => available = available.saturating_sub(order.quantity),
-                Some(_) => {}
-                None => return None,
-            }
+            available = available.saturating_sub(order.quantity);
         }
     }
     Some(available)

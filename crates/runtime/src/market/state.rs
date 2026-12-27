@@ -60,6 +60,9 @@ pub struct MarketState {
     pub(super) shared: Arc<Shared>,
     /// The account whose credential the core has confirmed; reservations are not approvals.
     pub(super) account_generation: Option<u64>,
+    pub(super) identity: Option<crate::Secret>,
+    pub(super) identity_recovery_attempted: bool,
+    pub(super) identity_revision: u64,
     pub(super) link: LinkState,
     pub(super) signed_out: bool,
     pub(super) clear_failed: bool,
@@ -115,6 +118,9 @@ impl Default for MarketState {
         Self {
             shared: Arc::default(),
             account_generation: Some(0),
+            identity: None,
+            identity_recovery_attempted: false,
+            identity_revision: 0,
             link: LinkState::Unlinked,
             signed_out: false,
             clear_failed: false,
@@ -321,6 +327,17 @@ impl MarketState {
         });
     }
 
+    pub(crate) fn account_identity(&self) -> Option<&str> {
+        (self.link == LinkState::Linked
+            && self.account_generation == Some(self.shared.generation()))
+        .then(|| self.identity.as_ref().map(|identity| identity.expose()))
+        .flatten()
+    }
+
+    pub(crate) fn identity_stamp(&self) -> (Option<u64>, u64) {
+        (self.account_generation, self.identity_revision)
+    }
+
     /// Stop ownership-dependent writes that have not yet passed request admission.
     pub(crate) fn retire_profile_writes(&mut self) {
         self.profile_writes.cancel();
@@ -455,6 +472,7 @@ impl MarketState {
     pub(super) fn clear_account(&mut self) {
         self.release_presence();
         self.link = LinkState::Unlinked;
+        self.identity = None;
         self.orders = None;
         self.fetched_at = None;
         self.writing.clear();
@@ -572,7 +590,12 @@ impl MarketState {
                 orders,
                 fetched_at,
                 kept,
+                identity,
             } => {
+                if identity.is_some() && self.identity != identity {
+                    self.identity = identity;
+                    self.identity_revision = self.identity_revision.wrapping_add(1);
+                }
                 self.link = LinkState::Linked;
                 self.orders = Some(orders.into());
                 self.fetched_at = Some(fetched_at);

@@ -517,6 +517,10 @@ pub trait InventoryBackend: Send + Sync {
     fn manages_profiles(&self) -> bool {
         false
     }
+    /// Derive an opaque pairing key for the verified profile and market identity.
+    fn market_pair_key(&self, _market_identity: &str) -> Option<[u8; 32]> {
+        None
+    }
     /// A locally assigned alias for the bound profile, if any.
     fn profile_id(&self) -> Option<u32> {
         None

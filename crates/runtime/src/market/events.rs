@@ -232,7 +232,7 @@ fn on_linked(
     state: &mut MarketState,
     ctx: &mut Ctx<'_>,
     intent: IntentId,
-    result: Result<(u64, Result<Account, MarketError>), Failure>,
+    result: Result<super::work::LinkedAccount, Failure>,
     initial_generation: u64,
     attempted_generation: Arc<AtomicU64>,
 ) {
@@ -251,10 +251,10 @@ fn on_linked(
             tracing::warn!("market: link failed: {error}");
             market_failure(error)
         }
-        Ok((generation, _)) if generation != state.shared.generation() => {
+        Ok((generation, _, _)) if generation != state.shared.generation() => {
             Outcome::Failed(IntentError::Cancelled)
         }
-        Ok((generation, fetched)) => {
+        Ok((generation, identity, fetched)) => {
             tracing::info!("market: sign in ok");
             // A new credential may be another account: nothing the old one held applies,
             // including the presence connection it authenticated.
@@ -262,6 +262,8 @@ fn on_linked(
             state.signed_out = false;
             state.clear_account();
             state.account_generation = Some(generation);
+            state.identity = identity;
+            state.identity_recovery_attempted = true;
             state.link = LinkState::Linked;
             state.min_seq = state.next_seq;
             match fetched {

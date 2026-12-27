@@ -7,6 +7,32 @@ pub(super) struct ManagedProfiles {
 }
 
 impl LiveInventory {
+    pub(super) fn derive_market_pair_key(&self, market_identity: &str) -> Option<[u8; 32]> {
+        let profiles = self.profiles.as_ref()?;
+        self.profile_id?;
+        if self.saved_copy.is_some() {
+            return None;
+        }
+        let database = self.account_database.as_ref()?;
+        let folder = database.parent()?;
+        if folder.parent()? != profiles.root.join("accounts").join("v1") {
+            return None;
+        }
+        let digest = folder.file_name()?.to_str()?;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return None;
+        }
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, digest.as_bytes());
+        let mut context = ring::hmac::Context::with_key(&key);
+        context.update(b"voidview market account pair v1\0");
+        context.update(market_identity.as_bytes());
+        context.sign().as_ref().try_into().ok()
+    }
+
     pub(crate) fn managed(
         root: &Path,
         items: LiveItemData,

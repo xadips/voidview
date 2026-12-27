@@ -680,6 +680,9 @@ impl InventoryBackend for LiveInventory {
     fn manages_profiles(&self) -> bool {
         self.profiles.is_some()
     }
+    fn market_pair_key(&self, market_identity: &str) -> Option<[u8; 32]> {
+        self.derive_market_pair_key(market_identity)
+    }
     fn profile_id(&self) -> Option<u32> {
         self.profile_id
     }
@@ -895,7 +898,6 @@ impl InventoryBackend for LiveInventory {
             .map(|rivens| rivens.as_ref() as &dyn RivenData)
     }
 }
-
 #[cfg(test)]
 mod tests {
     mod accounts;

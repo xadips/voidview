@@ -234,6 +234,8 @@ struct Core {
     commands: mpsc::Sender<Command>,
     backends: Backends,
     profile_root: Option<Arc<dyn collection::InventoryBackend>>,
+    market_pair: Option<[u8; 32]>,
+    market_pair_stamp: Option<(u64, Option<u64>, u64)>,
     pending_profile_read: Option<(Event, bool, Option<IntentId>)>,
     pending_profile_open: Option<(u32, IntentId, u64)>,
     profile_list_sequence: u64,
@@ -329,6 +331,8 @@ impl Core {
             commands,
             backends,
             profile_root,
+            market_pair: None,
+            market_pair_stamp: None,
             pending_profile_read: None,
             pending_profile_open: None,
             profile_list_sequence: 0,
@@ -571,10 +575,6 @@ impl Core {
         );
     }
 
-    fn profile_sync_boundary(&mut self) {
-        self.profile_boundary(crate::data::ProfileMode::Verifying);
-    }
-
     fn profile_boundary(&mut self, mode: crate::data::ProfileMode) {
         let Some(root) = self.profile_root.clone() else {
             return;
@@ -588,6 +588,8 @@ impl Core {
                 .push((intent, Outcome::Failed(IntentError::Cancelled)));
         }
         self.market.retire_profile_writes();
+        self.market_pair = None;
+        self.market_pair_stamp = None;
         self.workers
             .cancel_retained(|cap| cap == Capability::ProcessMemory);
         self.collection.abort_profile_reads();

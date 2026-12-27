@@ -206,6 +206,10 @@ impl LiveMarket {
 }
 
 impl MarketBackend for LiveMarket {
+    fn recover_account_identity(&self) -> bool {
+        self.credential_lease.is_some()
+    }
+
     fn load_public_set(&self, slug: &str) -> Option<Vec<u8>> {
         if !safe_slug(slug) {
             return None;

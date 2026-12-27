@@ -127,6 +127,8 @@ impl From<MarketError> for Failure {
     }
 }
 
+pub(crate) type LinkedAccount = (u64, Option<Secret>, Result<Account, MarketError>);
+
 /// What the account holds, as a read found it.
 #[derive(Debug)]
 pub(crate) enum Account {
@@ -139,6 +141,7 @@ pub(crate) enum Account {
         fetched_at: u64,
         /// Whether the renewed token reached the secret store.
         kept: bool,
+        identity: Option<Secret>,
     },
 }
 
@@ -454,6 +457,7 @@ impl Work {
                     orders,
                     fetched_at: platform::unix_now().unwrap_or(0),
                     kept,
+                    identity: token.account_identity().map(Secret::new),
                 })
             }
             Err(MarketError::Unauthorized) => Ok(Account::NeedsRelink),
@@ -463,22 +467,40 @@ impl Work {
 
     /// An unlinked session asks for nothing: a request for an account with no token spends a slot
     /// to be told 401.
-    pub(crate) fn read(&self) -> Result<Account, MarketError> {
+    pub(crate) fn read(&self, recover_identity: bool) -> Result<Account, MarketError> {
         match self.token()? {
             None => Ok(Account::Unlinked),
-            Some(token) => self.account(&token, true),
+            Some(token) => {
+                let mut kept = true;
+                let token = if recover_identity {
+                    match warframe_market::verify_token(&self.transport(), &token) {
+                        Ok(verified) => {
+                            if verified.expose() != token.expose() {
+                                kept = self.keep(&verified).is_ok();
+                            }
+                            verified
+                        }
+                        Err(MarketError::Unauthorized) => return Ok(Account::NeedsRelink),
+                        Err(_) => token,
+                    }
+                } else {
+                    token
+                };
+                self.account(&token, kept)
+            }
         }
     }
 
     /// Keeps `token` as the credential, then reads the account with it. The outer error is a
     /// failure to link; the inner one a failure to read afterwards, which leaves the account
     /// linked.
-    pub(crate) fn link(
-        self,
-        token: &MarketToken,
-    ) -> Result<(u64, Result<Account, MarketError>), Failure> {
+    pub(crate) fn link(self, token: &MarketToken) -> Result<LinkedAccount, Failure> {
         let work = self.replace(token)?;
-        Ok((work.generation, work.account(token, true)))
+        Ok((
+            work.generation,
+            token.account_identity().map(Secret::new),
+            work.account(token, true),
+        ))
     }
 
     /// Performs one write, then reads the account again so the list reflects it. The outer error

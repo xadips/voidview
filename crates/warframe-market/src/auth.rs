@@ -11,12 +11,25 @@ use crate::{API_V1, API_V2, MarketError, MarketRequest, MarketResponse, MarketTr
 ///
 /// `Debug` is written by hand. A derived one would put the token in the first log line that
 /// renders any struct holding it, and that edit looks harmless in review.
-#[derive(Clone, Eq, PartialEq)]
-pub struct MarketToken(secret::Secret);
+#[derive(Clone)]
+pub struct MarketToken {
+    token: secret::Secret,
+    identity: Option<secret::Secret>,
+}
+
+impl PartialEq for MarketToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.token == other.token
+    }
+}
+impl Eq for MarketToken {}
 
 impl MarketToken {
     pub fn new(value: String) -> Self {
-        Self(secret::Secret::new(value))
+        Self {
+            token: secret::Secret::new(value),
+            identity: None,
+        }
     }
 
     /// The token itself, for the one caller that has to put it on a request.
@@ -24,11 +37,16 @@ impl MarketToken {
     /// Named `expose` rather than `as_str` so that reaching for it reads as a decision at every
     /// call site.
     pub fn expose(&self) -> &str {
-        self.0.expose()
+        self.token.expose()
+    }
+
+    /// Server-supplied, domain-prefixed account identity, when available.
+    pub fn account_identity(&self) -> Option<&str> {
+        self.identity.as_ref().map(secret::Secret::expose)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.expose().trim().is_empty()
+        self.token.expose().trim().is_empty()
     }
 }
 
@@ -83,7 +101,11 @@ pub fn sign_in(
         body: Some(body),
     })?;
     match response.status {
-        200..=299 => token_from(&response).ok_or(MarketError::Malformed),
+        200..=299 => {
+            let mut token = token_from(&response).ok_or(MarketError::Malformed)?;
+            token.identity = account_identity(&response, false);
+            Ok(token)
+        }
         // The route answering 404 or 410 means the route is gone, which the interface must not
         // present as a wrong password: the paste-token path still works, and a player told their
         // password failed will go and change a password that was never the problem.
@@ -111,7 +133,13 @@ pub fn verify_token(
         body: None,
     })?;
     match response.status {
-        200..=299 => Ok(renewed_token(&response, token)),
+        200..=299 => {
+            let mut verified = renewed_token(&response, token);
+            if let Some(identity) = account_identity(&response, true) {
+                verified.identity = Some(identity);
+            }
+            Ok(verified)
+        }
         401 | 403 => Err(MarketError::Unauthorized),
         429 => Err(MarketError::RateLimited),
         _ => Err(MarketError::Unreachable),
@@ -124,7 +152,13 @@ pub fn verify_token(
 /// reaches the roughly sixty-day expiry. Missing the renewal would expire an account that was in
 /// daily use, which reads as the feature randomly logging itself out.
 pub fn renewed_token(response: &MarketResponse, current: &MarketToken) -> MarketToken {
-    token_from(response).unwrap_or_else(|| current.clone())
+    match token_from(response) {
+        Some(mut renewed) => {
+            renewed.identity = current.identity.clone();
+            renewed
+        }
+        None => current.clone(),
+    }
 }
 
 /// The token out of an `Authorization` header, whichever scheme labels it.
@@ -139,4 +173,30 @@ fn token_from(response: &MarketResponse) -> Option<MarketToken> {
         .unwrap_or(header)
         .trim();
     (!value.is_empty()).then(|| MarketToken::new(value.to_owned()))
+}
+
+// Only the account routes provide identity; never infer it from credentials or token contents.
+fn account_identity(response: &MarketResponse, v2: bool) -> Option<secret::Secret> {
+    let body: serde_json::Value = serde_json::from_slice(&response.body).ok()?;
+    let account = if v2 {
+        body.get("data")?
+    } else {
+        body.get("payload")?.get("user")?
+    };
+    let nested = if v2 { account.get("user") } else { None };
+    let field = |key| {
+        [Some(account), nested]
+            .into_iter()
+            .flatten()
+            .filter_map(|value| value.get(key).and_then(serde_json::Value::as_str))
+            .map(str::trim)
+            .find(|value| !value.is_empty())
+    };
+    field("id")
+        .map(|value| format!("id:{value}"))
+        .or_else(|| {
+            field(if v2 { "ingameName" } else { "ingame_name" })
+                .map(|value| format!("name:{value}"))
+        })
+        .map(secret::Secret::new)
 }

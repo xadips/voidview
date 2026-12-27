@@ -179,3 +179,79 @@ fn request_and_response_secrets_clone_into_zeroizing_storage() {
     assert_body(&request_copy.body);
     assert_authorization(&response_copy.authorization);
 }
+
+#[test]
+fn account_identity_comes_from_successful_account_responses() {
+    let signin = FakeTransport::new(vec![ok_with_token(
+        r#"{"payload":{"user":{"id":"  stable-id  ","ingame_name":"name"}}}"#,
+        FAKE_TOKEN,
+    )]);
+    let first = sign_in(&signin, "email", "password").unwrap();
+    assert_eq!(first.account_identity(), Some("id:stable-id"));
+    assert_eq!(first, MarketToken::new(FAKE_TOKEN.into()));
+    assert!(!format!("{first:?}").contains("stable-id"));
+
+    let other = FakeTransport::new(vec![ok_with_token(
+        r#"{"payload":{"user":{"id":" ","ingame_name":" other "}}}"#,
+        FAKE_TOKEN,
+    )]);
+    let second = sign_in(&other, "email", "password").unwrap();
+    assert_eq!(second.account_identity(), Some("name:other"));
+    assert_eq!(first.account_identity(), Some("id:stable-id"));
+
+    let verified = FakeTransport::new(vec![ok_with_token(
+        r#"{"data":{"ingameName":"fallback","user":{"id":" nested-id "}}}"#,
+        "renewed",
+    )]);
+    let verified = verify_token(&verified, &second).unwrap();
+    assert_eq!(verified.expose(), "renewed");
+    assert_eq!(verified.account_identity(), Some("id:nested-id"));
+
+    let direct = FakeTransport::new(vec![ok(
+        r#"{"data":{"id":"direct","user":{"id":"nested"}}}"#,
+    )]);
+    assert_eq!(
+        verify_token(&direct, &verified).unwrap().account_identity(),
+        Some("id:direct")
+    );
+    let fallback = FakeTransport::new(vec![ok(r#"{"data":{"user":{"ingameName":"player"}}}"#)]);
+    assert_eq!(
+        verify_token(&fallback, &verified)
+            .unwrap()
+            .account_identity(),
+        Some("name:player")
+    );
+}
+
+#[test]
+fn identity_survives_ordinary_renewals_and_missing_identity_is_allowed() {
+    let signin = FakeTransport::new(vec![ok_with_token(
+        r#"{"payload":{"user":{"id":"account"}}}"#,
+        FAKE_TOKEN,
+    )]);
+    let token = sign_in(&signin, "email", "password").unwrap();
+    let renewed = warframe_market::renewed_token(&ok_with_token("{}", "next").unwrap(), &token);
+    assert_eq!(renewed.account_identity(), Some("id:account"));
+    assert_eq!(renewed.expose(), "next");
+    assert_eq!(
+        warframe_market::renewed_token(&ok("{}").unwrap(), &token).account_identity(),
+        Some("id:account")
+    );
+    let no_identity = FakeTransport::new(vec![ok_with_token(
+        r#"{"payload":{"user":{"id":" ","ingame_name":""}}}"#,
+        FAKE_TOKEN,
+    )]);
+    assert_eq!(
+        sign_in(&no_identity, "email", "password")
+            .unwrap()
+            .account_identity(),
+        None
+    );
+    let no_identity = FakeTransport::new(vec![ok("not json")]);
+    assert_eq!(
+        verify_token(&no_identity, &MarketToken::new(FAKE_TOKEN.into()))
+            .unwrap()
+            .account_identity(),
+        None
+    );
+}

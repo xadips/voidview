@@ -618,12 +618,21 @@ struct ManagedInventory {
 }
 
 impl runtime::collection::InventoryBackend for ManagedInventory {
-    fn load_saved(&self) -> Result<InventoryRead, BackendError> { Ok(self.read.clone()) }
-    fn manages_profiles(&self) -> bool { true }
-    fn profile_id(&self) -> Option<u32> { Some(self.id) }
+    fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+        Ok(self.read.clone())
+    }
+    fn manages_profiles(&self) -> bool {
+        true
+    }
+    fn profile_id(&self) -> Option<u32> {
+        Some(self.id)
+    }
     fn acquire_inventory(&self, _: &runtime::CancelToken) -> Result<InventoryRead, BackendError> {
         let mut read = self.read.clone();
-        read.profile = Some(runtime::collection::ProfileBinding(Arc::new(Self { read: self.read.clone(), id: self.id })));
+        read.profile = Some(runtime::collection::ProfileBinding(Arc::new(Self {
+            read: self.read.clone(),
+            id: self.id,
+        })));
         Ok(read)
     }
 }
