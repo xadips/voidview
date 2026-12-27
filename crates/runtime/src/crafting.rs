@@ -94,6 +94,7 @@ pub fn catalogue_query_with_holdings(
                     ChecklistGroup::Companions
                 }
                 None if metadata.category() == Some(Category::Frame) => ChecklistGroup::Warframes,
+                None if metadata.category() == Some(Category::Vehicle) => ChecklistGroup::Vehicles,
                 None if metadata.category() == Some(Category::Weapon) => {
                     ChecklistGroup::OtherWeapons
                 }
@@ -805,6 +806,90 @@ mod tests {
         assert_eq!(
             catalogue_query(Some(&catalog), Some(&recipes), &query).total_entries,
             1
+        );
+    }
+
+    #[test]
+    fn foundry_vehicles_include_craftable_parts_and_inventory_evidence() {
+        use crate::collection::{
+            ChecklistGroup, ChecklistOwnership, CollectionQuery, MasteryFilter, Ownership,
+        };
+        const DECK: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardInfestedB/HoverboardInfestedBDeck";
+        const ENGINE: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusAEngine";
+        const MISSING: &str = "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/NoRecipe";
+        let catalog = CatalogIndex::from_wfcd_json(&serde_json::to_vec(&serde_json::json!([
+            {"uniqueName":DECK,"name":"Feverspine","type":"K-Drive Component","category":"Misc","masterable":true},
+            {"uniqueName":ENGINE,"name":"Arc Twelve","type":"K-Drive Component","category":"Misc","masterable":false},
+            {"uniqueName":MISSING,"name":"Missing","type":"K-Drive Component","category":"Misc","masterable":false}
+        ])).unwrap()).unwrap();
+        let recipes = CraftCatalog::from_export(&serde_json::to_vec(&serde_json::json!({"ExportRecipes":[
+            {"uniqueName":"/Lotus/Recipes/DeckBP","resultType":DECK,"num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Items/Resource","ItemCount":2,"ProductCategory":"MiscItems"}]},
+            {"uniqueName":"/Lotus/Recipes/EngineBP","resultType":ENGINE,"num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[]}
+        ]})).unwrap()).unwrap();
+        let (snapshot, facts) = InventoryJsonDecoder::default().decode_with_facts(&serde_json::to_vec(&serde_json::json!({
+            "LastInventorySync":1,"MiscItems":[{"ItemType":ENGINE,"ItemCount":1},{"ItemType":"/Lotus/Items/Resource","ItemCount":5}],
+            "Recipes":[{"ItemType":"/Lotus/Recipes/DeckBP","ItemCount":1}],"PendingRecipes":[]
+        })).unwrap()).unwrap();
+        let holdings = MasteryHelperHoldings {
+            rows: snapshot
+                .entries()
+                .iter()
+                .map(CollectionRow::from)
+                .collect::<Vec<_>>()
+                .into(),
+            facts: Arc::new(facts),
+        };
+        let mut query = CollectionQuery {
+            checklist_group: Some(ChecklistGroup::Vehicles),
+            page: 99,
+            ..Default::default()
+        };
+        let selected =
+            catalogue_query_with_holdings(Some(&catalog), Some(&recipes), &query, Some(&holdings));
+        assert_eq!((selected.total_entries, selected.matching()), (2, 2));
+        assert_eq!(
+            selected.rows()[0].checklist_ownership,
+            ChecklistOwnership::Owned
+        );
+        assert_eq!(selected.rows()[0].id, ENGINE);
+        assert!(
+            selected
+                .rows()
+                .iter()
+                .all(|row| row.checklist_group == ChecklistGroup::Vehicles)
+        );
+        query.search = " FEVERSPINE ".into();
+        let selected =
+            catalogue_query_with_holdings(Some(&catalog), Some(&recipes), &query, Some(&holdings));
+        assert_eq!(
+            (
+                selected.matching(),
+                selected.query().page,
+                selected.page_rows()[0].id.as_str()
+            ),
+            (1, 1, DECK)
+        );
+        let branch = Projector::new(&recipes, Some(&catalog), Some(&holdings)).summary(DECK);
+        assert_eq!(branch[0].blueprint.held, Some(1));
+        assert_eq!(
+            (
+                branch[0].ingredients[0].item.required,
+                branch[0].ingredients[0].item.held
+            ),
+            (2, Some(5))
+        );
+        query.search.clear();
+        query.ownership = Ownership::Owned;
+        let owned =
+            catalogue_query_with_holdings(Some(&catalog), Some(&recipes), &query, Some(&holdings));
+        assert_eq!(owned.matching(), 1);
+        assert_eq!(owned.rows()[0].id, ENGINE);
+        query.ownership = Ownership::All;
+        query.mastery = MasteryFilter::Mastered;
+        assert_eq!(
+            catalogue_query_with_holdings(Some(&catalog), Some(&recipes), &query, Some(&holdings))
+                .matching(),
+            0
         );
     }
 
