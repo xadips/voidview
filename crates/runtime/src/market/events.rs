@@ -51,8 +51,9 @@ pub(crate) fn on_event(state: &mut MarketState, event: Event, ctx: &mut Ctx<'_>)
         Finished::Read {
             intent,
             ticket,
+            recover_identity,
             result,
-        } => on_read(state, ctx, intent, ticket, result),
+        } => on_read(state, ctx, intent, ticket, recover_identity, result),
         Finished::Written {
             intent,
             generation,
@@ -281,6 +282,7 @@ fn on_read(
     ctx: &mut Ctx<'_>,
     intent: IntentId,
     ticket: Ticket,
+    recover_identity: bool,
     result: Result<Account, MarketError>,
 ) {
     let outcome = if ticket.generation != state.shared.generation() {
@@ -296,6 +298,9 @@ fn on_read(
                 Outcome::Done
             }
             Err(error) => {
+                if recover_identity && state.identity.is_none() {
+                    state.identity_recovery_attempted = false;
+                }
                 tracing::warn!("market: order refresh failed: {error}");
                 MarketState::record_failure(error, ctx);
                 market_failure(error)

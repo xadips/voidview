@@ -1299,3 +1299,51 @@ fn managed_live_profile_pairs_automatically_once_per_identity_change() {
     assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
     assert_eq!(h.pair_calls.load(Ordering::SeqCst), 6);
 }
+
+#[test]
+fn restored_credential_recovers_identity_once_before_order_refresh() {
+    let mut h = world()
+        .managed()
+        .recover_identity()
+        .rows(vec![held(BRATON_PATH, 3, None)])
+        .build();
+    h.net.script(
+        "GET /v2/me",
+        ok_with(r#"{"data":{"id":"restored"}}"#, "JWT renewed"),
+    );
+    h.load(&[]);
+    assert_eq!(h.net.count("GET /v2/me"), 1);
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 1);
+    h.script_account(&[]);
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+    assert_eq!(h.net.count("GET /v2/me"), 1);
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn restored_identity_refusal_falls_back_to_orders_and_transient_failures_retry() {
+    let mut h = world().managed().recover_identity().build();
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    h.net.script("GET /v2/me", status(401));
+    h.script_account(&[]);
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+    assert_eq!(h.net.count("GET /v2/orders/my"), 1);
+    assert_eq!(h.market().link, LinkState::Linked);
+
+    let mut h = world().managed().recover_identity().build();
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    h.net.script("GET /v2/me", Err(MarketError::Unreachable));
+    h.net.script("GET /v2/items", Err(MarketError::Unreachable));
+    assert!(matches!(
+        h.run(MarketIntent::RefreshOrders),
+        Outcome::Failed(_)
+    ));
+    h.net.script(
+        "GET /v2/me",
+        ok_with(r#"{"data":{"id":"retry"}}"#, "JWT renewed"),
+    );
+    h.script_account(&[]);
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+    assert_eq!(h.net.count("GET /v2/me"), 2);
+    assert_eq!(h.pair_calls.load(Ordering::SeqCst), 1);
+}

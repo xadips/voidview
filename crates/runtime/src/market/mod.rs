@@ -389,6 +389,7 @@ enum Finished {
     Read {
         intent: IntentId,
         ticket: Ticket,
+        recover_identity: bool,
         result: Result<Account, MarketError>,
     },
     /// The outer error means the write did not happen; the inner one that the list could not be

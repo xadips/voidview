@@ -444,12 +444,16 @@ impl PresenceConnector for FakePresence {
 }
 
 struct DirectMarket {
+    recover_identity: bool,
     keyring: Keyring,
     net: Net,
     presence: Arc<FakePresence>,
 }
 
 impl MarketBackend for DirectMarket {
+    fn recover_account_identity(&self) -> bool {
+        self.recover_identity
+    }
     fn secrets(&self) -> &dyn SecretStore {
         &self.keyring
     }
@@ -657,6 +661,7 @@ struct Builder {
     catalog: Option<Arc<warframe_acquisition::CatalogIndex>>,
     facts: Option<warframe_acquisition::MasteryFacts>,
     managed: bool,
+    recover_identity: bool,
 }
 
 fn world() -> Builder {
@@ -668,10 +673,16 @@ fn world() -> Builder {
         catalog: None,
         facts: None,
         managed: false,
+        recover_identity: false,
     }
 }
 
 impl Builder {
+    fn recover_identity(mut self) -> Self {
+        self.recover_identity = true;
+        self
+    }
+
     fn managed(mut self) -> Self {
         self.managed = true;
         self
@@ -745,8 +756,9 @@ impl Builder {
                 current: current_profile.clone(),
             });
         }
-        if direct_store {
+        if direct_store || self.recover_identity {
             backends.market = Arc::new(DirectMarket {
+                recover_identity: self.recover_identity,
                 keyring: Keyring(Arc::clone(&keyring)),
                 net: Net(Arc::clone(&net)),
                 presence: Arc::clone(&presence),

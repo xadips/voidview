@@ -142,6 +142,7 @@ pub(crate) enum Account {
         /// Whether the renewed token reached the secret store.
         kept: bool,
         identity: Option<Secret>,
+        retry_identity: bool,
     },
 }
 
@@ -458,6 +459,7 @@ impl Work {
                     fetched_at: platform::unix_now().unwrap_or(0),
                     kept,
                     identity: token.account_identity().map(Secret::new),
+                    retry_identity: false,
                 })
             }
             Err(MarketError::Unauthorized) => Ok(Account::NeedsRelink),
@@ -472,6 +474,7 @@ impl Work {
             None => Ok(Account::Unlinked),
             Some(token) => {
                 let mut kept = true;
+                let mut retry_identity = false;
                 let token = if recover_identity {
                     match warframe_market::verify_token(&self.transport(), &token) {
                         Ok(verified) => {
@@ -480,13 +483,24 @@ impl Work {
                             }
                             verified
                         }
-                        Err(MarketError::Unauthorized) => return Ok(Account::NeedsRelink),
-                        Err(_) => token,
+                        Err(MarketError::Unauthorized) => token,
+                        Err(_) => {
+                            retry_identity = true;
+                            token
+                        }
                     }
                 } else {
                     token
                 };
-                self.account(&token, kept)
+                let mut account = self.account(&token, kept)?;
+                if let Account::Orders {
+                    retry_identity: retry,
+                    ..
+                } = &mut account
+                {
+                    *retry = retry_identity;
+                }
+                Ok(account)
             }
         }
     }

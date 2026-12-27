@@ -323,6 +323,7 @@ fn refresh_orders(
         },
         move |work| Finished::Read {
             intent: id,
+            recover_identity,
             ticket: Ticket {
                 generation: work.generation,
                 ..ticket

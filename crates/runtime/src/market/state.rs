@@ -470,6 +470,7 @@ impl MarketState {
 
     /// Forgets everything the old credential's account held.
     pub(super) fn clear_account(&mut self) {
+        self.retire_profile_writes();
         self.release_presence();
         self.link = LinkState::Unlinked;
         self.identity = None;
@@ -591,7 +592,11 @@ impl MarketState {
                 fetched_at,
                 kept,
                 identity,
+                retry_identity,
             } => {
+                if retry_identity && self.identity.is_none() {
+                    self.identity_recovery_attempted = false;
+                }
                 if identity.is_some() && self.identity != identity {
                     self.identity = identity;
                     self.identity_revision = self.identity_revision.wrapping_add(1);
