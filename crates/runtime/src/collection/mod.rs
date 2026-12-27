@@ -529,6 +529,10 @@ pub trait InventoryBackend: Send + Sync {
     fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
         Ok(Vec::new())
     }
+    /// Latest persisted snapshot for read-only offline use; use legacy only if no managed snapshot exists.
+    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+        Ok(None)
+    }
     /// Open an existing profile for read-only access.
     fn open_saved_profile(&self, _id: u32) -> Result<ProfileBinding, BackendError> {
         Err(BackendError::Refused("saved profiles are unavailable"))
