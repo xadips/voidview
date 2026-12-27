@@ -23,7 +23,6 @@ pub enum ProfileMode {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProfileStatus {
     pub generation: u64,
-    pub market_confirmed: bool,
     pub mode: ProfileMode,
     pub id: Option<u32>,
     pub available: Vec<u32>,
@@ -106,8 +105,6 @@ const MANUAL_SOURCE: &str = "manual";
 pub enum DataIntent {
     /// Open a previously saved profile without accepting new account observations.
     SelectProfile(u32),
-    /// Confirm the market account corresponds to this live profile.
-    ConfirmMarketProfile,
     /// Bind an action to the account generation displayed to the user.
     Scoped {
         generation: u64,
@@ -133,7 +130,6 @@ pub enum DataIntent {
 impl std::fmt::Debug for DataIntent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DataIntent::ConfirmMarketProfile => f.write_str("ConfirmMarketProfile"),
             DataIntent::SelectProfile(id) => f.debug_tuple("SelectProfile").field(id).finish(),
             DataIntent::Scoped { generation, action } => f
                 .debug_struct("Scoped")
@@ -314,9 +310,7 @@ pub(crate) fn handle(
         return Outcome::Failed(IntentError::Denied("account history requires Full access"));
     }
     match intent {
-        DataIntent::SelectProfile(_)
-        | DataIntent::ConfirmMarketProfile
-        | DataIntent::Scoped { .. } => {
+        DataIntent::SelectProfile(_) | DataIntent::Scoped { .. } => {
             Outcome::Failed(IntentError::Denied("account profiles are unavailable"))
         }
         DataIntent::Refresh => {

@@ -612,6 +612,22 @@ fn snapshot(seconds: i64) -> SnapshotMeta {
     .expect("snapshot meta")
 }
 
+struct ManagedInventory {
+    read: InventoryRead,
+    id: u32,
+}
+
+impl runtime::collection::InventoryBackend for ManagedInventory {
+    fn load_saved(&self) -> Result<InventoryRead, BackendError> { Ok(self.read.clone()) }
+    fn manages_profiles(&self) -> bool { true }
+    fn profile_id(&self) -> Option<u32> { Some(self.id) }
+    fn acquire_inventory(&self, _: &runtime::CancelToken) -> Result<InventoryRead, BackendError> {
+        let mut read = self.read.clone();
+        read.profile = Some(runtime::collection::ProfileBinding(Arc::new(Self { read: self.read.clone(), id: self.id })));
+        Ok(read)
+    }
+}
+
 struct Builder {
     mode: AccessMode,
     rows: Vec<CollectionRow>,
@@ -619,6 +635,7 @@ struct Builder {
     token: Option<&'static str>,
     catalog: Option<Arc<warframe_acquisition::CatalogIndex>>,
     facts: Option<warframe_acquisition::MasteryFacts>,
+    managed: bool,
 }
 
 fn world() -> Builder {
@@ -629,10 +646,16 @@ fn world() -> Builder {
         token: Some("fake-token"),
         catalog: None,
         facts: None,
+        managed: false,
     }
 }
 
 impl Builder {
+    fn managed(mut self) -> Self {
+        self.managed = true;
+        self
+    }
+
     fn mode(mut self, mode: AccessMode) -> Self {
         self.mode = mode;
         self
@@ -684,13 +707,16 @@ impl Builder {
             .with_keyring(Box::new(Keyring(Arc::clone(&keyring))))
             .with_market_transport(Net(Arc::clone(&net)))
             .with_presence(Arc::clone(&presence) as Arc<dyn PresenceConnector>);
-        fake.set_game_read(saved);
+        fake.set_game_read(saved.clone());
         fake.set_saved_facts(self.facts.map(|facts| (17, facts)));
         if let Some(catalog) = self.catalog {
             fake = fake.with_catalog(catalog);
         }
         let fake = Arc::new(fake);
         let mut backends = fake.backends();
+        if self.managed {
+            backends.inventory = Arc::new(ManagedInventory { read: saved, id: 1 });
+        }
         if direct_store {
             backends.market = Arc::new(DirectMarket {
                 keyring: Keyring(Arc::clone(&keyring)),

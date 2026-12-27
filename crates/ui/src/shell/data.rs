@@ -495,11 +495,6 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_profile_writable(
         full && matches!(profile.mode, ProfileMode::Unmanaged | ProfileMode::Live),
     );
-    m.set_market_profile_needs_confirmation(
-        full && profile.mode == ProfileMode::Live
-            && !profile.market_confirmed
-            && slices.market.link == runtime::market::LinkState::Linked,
-    );
     m.set_profile_clear_available(
         full && profile.id.is_some()
             && matches!(profile.mode, ProfileMode::Live | ProfileMode::Saved),
@@ -604,16 +599,6 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     }
 }
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_confirm_market_profile(move || {
-        if let Some(state) = weak.upgrade()
-            && profile_current(&state, true)
-            && state.slices.borrow().data.profile.mode == ProfileMode::Live
-            && state.slices.borrow().market.link == runtime::market::LinkState::Linked
-        {
-            dispatch(&state, DataIntent::ConfirmMarketProfile);
-        }
-    });
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_clear_profile(move || {
         if let Some(state) = weak.upgrade()

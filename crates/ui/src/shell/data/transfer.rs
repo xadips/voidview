@@ -886,6 +886,11 @@ mod workflow_tests {
             shell.slices().data.profile.mode == ProfileMode::Live
                 && shell.slices().data.profile.id == Some(1)
         });
+        shell.ui.set_public_listings_open(true);
+        shell.ui.set_public_listings_price("25".into());
+        shell.ui.set_public_listings_quantity("2".into());
+        shell.ui.set_market_order_price("30".into());
+        shell.ui.set_market_order_quantity("3".into());
         let generation = shell.slices().data.profile.generation;
         let epoch = shell.state.epochs.get().get(SliceId::Setup);
         let serial = shell.state.data_transfer.serial.get().wrapping_add(1);
@@ -896,6 +901,11 @@ mod workflow_tests {
             shell.slices().data.profile.mode == ProfileMode::Live
                 && shell.slices().data.profile.id == Some(2)
         });
+        assert!(!shell.ui.get_public_listings_open());
+        assert!(shell.ui.get_public_listings_price().is_empty());
+        assert!(shell.ui.get_public_listings_quantity().is_empty());
+        assert!(shell.ui.get_market_order_price().is_empty());
+        assert!(shell.ui.get_market_order_quantity().is_empty());
         complete_selection(
             &shell.state,
             &shell.ui,

@@ -331,12 +331,6 @@ impl MarketState {
         self.shared.shutdown_write_results()
     }
 
-    pub(crate) fn confirmed_account_generation(&self) -> Option<u64> {
-        let generation = self.account_generation?;
-        (self.link == LinkState::Linked && generation == self.shared.generation())
-            .then_some(generation)
-    }
-
     pub(crate) fn slice(&self, backend: &dyn MarketBackend) -> MarketSlice {
         let slice = self.build(backend);
         *self.published.borrow_mut() = Some(slice.clone());

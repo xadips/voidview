@@ -533,6 +533,9 @@ fn available_stock(
                 available = available.saturating_sub(order.quantity.checked_mul(member.quantity)?);
             }
         } else if order.item_id == item_id {
+            if order.row_id.as_deref().is_some_and(|id| id != row_id) {
+                continue;
+            }
             if !order.comparison_supported
                 || order
                     .updated_at
@@ -845,6 +848,48 @@ mod stock_tests {
             ..order
         };
         assert!(set_stock("set", &set, &rows, &[unknown], &items, &sets, Some(2)).is_none());
+    }
+
+    #[test]
+    fn newer_distinct_variant_does_not_block_stock_but_unknown_or_matching_does() {
+        let items = MarketItems::from_response(br#"{"data":[{"id":"mod","gameRef":"/Lotus/Mod","maxRank":3,"i18n":{"en":{"name":"Mod"}}}]}"#).unwrap();
+        let rows = vec![CollectionRow {
+            id: "/Lotus/Mod".into(),
+            quantity: 3,
+            ..Default::default()
+        }];
+        let mut order = OrderRow {
+            order_id: "1".into(),
+            item_id: "mod".into(),
+            row_id: Some("/Lotus/Mod#3".into()),
+            quantity: 1,
+            updated_at: Some(3),
+            comparison_supported: true,
+            side: OrderSide::Sell,
+            ..Default::default()
+        };
+        let sets = Default::default();
+        let stock = |order: &OrderRow| {
+            available_stock(
+                "/Lotus/Mod",
+                "mod",
+                None,
+                StockEvidence {
+                    rows: &rows,
+                    orders: std::slice::from_ref(order),
+                    items: &items,
+                    sets: &sets,
+                    observed_at: Some(2),
+                },
+            )
+        };
+        assert_eq!(stock(&order), Some(3));
+        order.row_id = None;
+        assert_eq!(stock(&order), None);
+        order.row_id = Some("/Lotus/Mod".into());
+        assert_eq!(stock(&order), None);
+        order.updated_at = Some(1);
+        assert_eq!(stock(&order), Some(2));
     }
 
     #[test]

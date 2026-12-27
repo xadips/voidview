@@ -7,28 +7,6 @@ use crate::{
 
 impl Core {
     pub(super) fn profile_intent(&mut self, id: IntentId, intent: &Intent) -> bool {
-        if let Intent::Data(crate::data::DataIntent::Scoped { generation, action }) = &intent
-            && matches!(&**action, crate::data::DataIntent::ConfirmMarketProfile)
-        {
-            let mut status = crate::data::profile(&self.data).clone();
-            let auth = self.market.confirmed_account_generation();
-            let outcome = if *generation == status.generation
-                && status.mode == crate::data::ProfileMode::Live
-                && auth.is_some()
-            {
-                self.market_profile_auth = auth;
-                status.market_confirmed = true;
-                let mut ctx = ctx!(self);
-                crate::data::set_profile(&mut self.data, status, &mut ctx);
-                Outcome::Done
-            } else {
-                Outcome::Failed(IntentError::Denied(
-                    "a verified profile and linked market account are required",
-                ))
-            };
-            self.outcomes.push((id, outcome));
-            return true;
-        }
         if matches!(
             &intent,
             Intent::Market(
@@ -39,12 +17,6 @@ impl Core {
         ) && self.profile_root.is_some()
         {
             self.market.retire_profile_writes();
-            self.market_profile_auth = None;
-            self.profile_resume = None;
-            let mut status = crate::data::profile(&self.data).clone();
-            status.market_confirmed = false;
-            let mut ctx = ctx!(self);
-            crate::data::set_profile(&mut self.data, status, &mut ctx);
         }
         if let Intent::Data(crate::data::DataIntent::Scoped { generation, action }) = &intent
             && let crate::data::DataIntent::SelectProfile(profile_id) = &**action
@@ -104,22 +76,12 @@ impl Core {
                         crate::data::ProfileMode::Live | crate::data::ProfileMode::Saved
                     ) {
                         status.generation = status.generation.wrapping_add(1);
-                        status.market_confirmed = false;
-                        self.market_profile_auth = None;
                         self.invalidate_overlay_scans();
                     }
                 }
                 self.backends.inventory = backend.clone();
                 status.mode = crate::data::ProfileMode::Live;
                 status.id = Some(id);
-                if let Some((previous, auth)) = self.profile_resume.take()
-                    && previous == id
-                    && auth.is_some()
-                    && auth == self.market.confirmed_account_generation()
-                {
-                    self.market_profile_auth = auth;
-                    status.market_confirmed = true;
-                }
                 let mut ctx = ctx!(self);
                 if !same_live {
                     collection::on_profile(&mut self.collection, &backend, &mut ctx);
@@ -146,11 +108,9 @@ impl Core {
             _ => false,
         };
         if self.profile_root.is_some() && failed_profile_read {
-            self.profile_resume = None;
             let mut status = crate::data::profile(&self.data).clone();
             status.mode = crate::data::ProfileMode::Waiting;
             status.id = None;
-            status.market_confirmed = false;
             let mut ctx = ctx!(self);
             crate::data::set_profile(&mut self.data, status, &mut ctx);
         }

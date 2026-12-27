@@ -20,8 +20,6 @@ export global DataModel {
     in-out property <int> profile-revision;
     callback select-profile(int);
     callback clear-profile();
-    callback confirm-market-profile();
-    in-out property <bool> market-profile-needs-confirmation;
     in-out property <bool> profile-clear-available;
     in-out property <bool> has-history;
     in-out property <string> status;
@@ -252,11 +250,6 @@ export component DataPage inherits Rectangle {
             if DataModel.profile-selectable: ComboBox { model: DataModel.profiles; current-index: DataModel.profile-index; accessible-label: "Saved account profile"; selected(_) => { DataModel.select-profile(self.current-index); } }
         }
         if root.clear-confirm: Label { text: "Clear " + DataModel.profile-name + " including its history and backups? Voidview will close."; tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text; }
-        if DataModel.market-profile-needs-confirmation: HorizontalLayout {
-            spacing: 6px;
-            Label { text: "Confirm the linked market account belongs to this game account before using inventory for market actions."; wrap: true; horizontal-stretch: 1; }
-            Stamp { text: "Confirm accounts match"; accessible-label: "Confirm linked market account matches this game account"; clicked => { DataModel.confirm-market-profile(); } }
-        }
         if root.tab == 3: MarketTurnover { }
         if root.tab != 3: VerticalLayout {
             vertical-stretch: 1; spacing: 6px;

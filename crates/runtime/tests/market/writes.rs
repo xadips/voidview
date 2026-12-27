@@ -1249,3 +1249,19 @@ fn manual_price_edit_checks_the_current_order_and_patches_only_the_price() {
         assert!(!row.visible);
     }
 }
+
+#[test]
+fn verified_managed_profile_can_sell_without_manual_association() {
+    let mut h = world()
+        .managed()
+        .rows(vec![held(BRATON_PATH, 3, None)])
+        .build();
+    h.load(&[]);
+    assert_eq!(
+        h.runtime.snapshot().slices.data.profile.mode,
+        runtime::data::ProfileMode::Live
+    );
+    write_ok(&h, "POST /v2/order");
+    assert_eq!(h.run(sell_form(BRATON_PATH)), Outcome::Done);
+    assert_eq!(h.net.count("POST /v2/order"), 1);
+}

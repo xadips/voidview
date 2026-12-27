@@ -234,8 +234,6 @@ struct Core {
     commands: mpsc::Sender<Command>,
     backends: Backends,
     profile_root: Option<Arc<dyn collection::InventoryBackend>>,
-    market_profile_auth: Option<u64>,
-    profile_resume: Option<(u32, Option<u64>)>,
     pending_profile_read: Option<(Event, bool, Option<IntentId>)>,
     pending_profile_open: Option<(u32, IntentId, u64)>,
     profile_list_sequence: u64,
@@ -331,8 +329,6 @@ impl Core {
             commands,
             backends,
             profile_root,
-            market_profile_auth: None,
-            profile_resume: None,
             pending_profile_read: None,
             pending_profile_open: None,
             profile_list_sequence: 0,
@@ -576,14 +572,7 @@ impl Core {
     }
 
     fn profile_sync_boundary(&mut self) {
-        let status = crate::data::profile(&self.data);
-        let resume = if status.mode == crate::data::ProfileMode::Live {
-            status.id.map(|id| (id, self.market_profile_auth))
-        } else {
-            self.profile_resume
-        };
         self.profile_boundary(crate::data::ProfileMode::Verifying);
-        self.profile_resume = resume;
     }
 
     fn profile_boundary(&mut self, mode: crate::data::ProfileMode) {
@@ -610,9 +599,6 @@ impl Core {
         let mut status = crate::data::profile(&self.data).clone();
         status.generation = status.generation.wrapping_add(1);
         status.mode = mode;
-        status.market_confirmed = false;
-        self.market_profile_auth = None;
-        self.profile_resume = None;
         status.id = None;
         if !self.access.policy().acquire_inventory {
             status.available.clear();

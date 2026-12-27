@@ -242,18 +242,6 @@ impl Core {
             self.outcomes
                 .push((intent, Outcome::Failed(IntentError::WorkerPanicked)));
         }
-        if is_market
-            && self.market_profile_auth.is_some()
-            && self.market_profile_auth != self.market.confirmed_account_generation()
-        {
-            self.market.retire_profile_writes();
-            self.market_profile_auth = None;
-            self.profile_resume = None;
-            let mut status = crate::data::profile(&self.data).clone();
-            status.market_confirmed = false;
-            let mut ctx = ctx!(self);
-            crate::data::set_profile(&mut self.data, status, &mut ctx);
-        }
         if is_market {
             self.rescan_changed_stock();
             self.finish_market(

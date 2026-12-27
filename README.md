@@ -64,7 +64,7 @@ In Full mode, once Voidview verifies your inventory, it records completed in-gam
 
 In **Full** mode, sign in to Warframe and open **Data**. After a successful inventory read, Voidview shows a local label such as **Account 1**. When you change accounts, wait for the new label before editing history. If the label does not change, use **Data freshness → Refresh inventory**. Events observed while Voidview cannot verify the account may be missing from history.
 
-Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Your warframe.market login is separate. Check the linked market account before confirming that it belongs with the current game profile.
+Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Switching Warframe accounts leaves your warframe.market login unchanged. Once Voidview verifies the new inventory, you can list items on the linked market account without a separate confirmation.
 
 With Warframe closed, you can select a saved profile in **Data** to view or export its history in Full mode. History from earlier versions appears under **Legacy data**. To move it, export JSON, sign in to the intended Warframe account, check the active label and follow the import steps below. Only import a file if its history belongs to that account.
 

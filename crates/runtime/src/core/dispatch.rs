@@ -349,9 +349,7 @@ impl Core {
             Intent::Market(i) => {
                 let mut holdings = market_holdings(&self.collection, &self.selling);
                 if self.profile_root.is_some()
-                    && (self.market_profile_auth.is_none()
-                        || self.market_profile_auth != self.market.confirmed_account_generation()
-                        || crate::data::profile(&self.data).mode != crate::data::ProfileMode::Live)
+                    && crate::data::profile(&self.data).mode != crate::data::ProfileMode::Live
                 {
                     holdings.verified = false;
                 }
