@@ -1,133 +1,83 @@
-//! How many copies of a row can be listed, and the reason when the answer is none.
+//! Advisory inventory context for an explicit market listing.
 
-use runtime::market::LinkState;
+use runtime::mastery_prices::BookKey;
 use runtime::selling::SetEvidence;
 
 use super::{InventoryState, inventory_inputs};
-use crate::selling::inventory::Stock;
 
-/// The lot size and either the listable units (whole lots, at least one) or why there are none.
-pub(super) fn evaluate(
+pub(super) fn hint(
     slices: &runtime::Slices,
     inventory: &InventoryState,
-    row_id: &str,
-) -> (u32, Result<u32, String>) {
-    let Some(row) = slices.selling.rows.iter().find(|row| row.item.id == row_id) else {
-        return (
-            1,
-            Err("This device's collection does not hold that item.".into()),
-        );
-    };
-    let lot = row.listing_per_trade.unwrap_or(1).max(1);
-    if row.set != SetEvidence::None
-        && row.listing_subtype.is_some()
-        && !row.item.id.ends_with("#set")
-    {
-        return (
-            lot,
-            Err("You can compare offers for this exact set variant here. List it on warframe.market.".into()),
-        );
+    key: &BookKey,
+    quantity: u32,
+) -> String {
+    let selling = &slices.selling;
+    if !selling.inventory_verified && selling.inventory_saved_at.is_none() {
+        return String::new();
     }
-    if !slices.selling.inventory_verified {
-        return (
-            lot,
-            Err("Stock is not verified: refresh the inventory first.".into()),
-        );
-    }
-    if slices.market.link != LinkState::Linked {
-        return (
-            lot,
-            Err("Link a warframe.market account to list this item.".into()),
-        );
-    }
-    let spare = match row.set {
-        SetEvidence::Complete(_) => match crate::selling::inventory::set_limit(
-            &slices.selling,
-            &slices.market,
-            slices
-                .collection
-                .mastery_helper_holdings
-                .as_ref()
-                .map(|holdings| holdings.rows.as_ref()),
-            &inventory.evidence,
-            inventory.crafting,
-            row_id,
-        )
-        .unwrap_or(0)
-        {
-            0 => Err(
-                "No complete set can be listed: its parts are listed, reserved or unverified."
-                    .to_owned(),
-            ),
-            n => Ok(n),
-        },
-        SetEvidence::None if slices.market.listable.iter().any(|id| id == row_id) => {
-            spare_copies(slices, inventory, row_id)
-        }
-        SetEvidence::None => Err(
-            "warframe.market does not take this exact copy (its rank or variant), so it cannot be \
-             listed from here."
-                .to_owned(),
-        ),
-        _ => Err("This set is not complete, so it cannot be listed.".to_owned()),
-    };
-    let allowed = spare.and_then(|spare| match spare / lot * lot {
-        0 => Err(format!(
-            "This item trades in lots of {lot} and only {spare} {} spare.",
-            if spare == 1 { "copy is" } else { "copies are" }
-        )),
-        units => Ok(units),
+    // Multiple rows for one key cannot safely be combined: their stock may overlap.
+    let mut matching = selling.rows.iter().filter(|row| {
+        !row.listing_id.is_empty()
+            && row.listing_id == key.item_id
+            && row.listing_rank == key.rank
+            && row.listing_subtype.as_deref() == key.subtype.as_deref()
+            && row.listing_per_trade == key.per_trade
     });
-    (lot, allowed)
-}
-
-fn spare_copies(
-    slices: &runtime::Slices,
-    inventory: &InventoryState,
-    row_id: &str,
-) -> Result<u32, String> {
+    let Some(row) = matching.next() else {
+        return String::new();
+    };
+    if matching.next().is_some() {
+        return String::new();
+    }
+    if !matches!(row.set, SetEvidence::None | SetEvidence::Complete(_)) {
+        return "Set stock unknown".into();
+    }
+    if !selling.inventory_verified {
+        let count = if row.set == SetEvidence::None {
+            match row.item.equipped {
+                Some(equipped) => {
+                    format!("{} unequipped", row.item.quantity.saturating_sub(equipped))
+                }
+                None => format!("{} owned", row.item.quantity),
+            }
+        } else {
+            format!("{} owned", row.item.quantity)
+        };
+        return format!("Last scan · {count}. May be outdated.");
+    }
     let inputs = inventory_inputs(slices, inventory, platform::unix_now().unwrap_or_default());
-    let filters = crate::selling::inventory::Filters {
-        crafting: inventory.crafting,
-        ..Default::default()
-    };
-    let (entries, _, _) = crate::selling::inventory::build(inputs, filters);
-    let Some(entry) = entries.iter().find(|entry| entry.row.item.id == row_id) else {
-        return Err("No copy of this item is held.".into());
-    };
-    explain_stock(entry.stock, entry.row.item.quantity)
-}
-
-/// The spare copies a stock leaves, or the specific reason there are none.
-fn explain_stock(stock: Stock, held: u32) -> Result<u32, String> {
-    if let Some(remainder) = stock.remainder() {
-        if let Ok(spare @ 1..) = u32::try_from(remainder) {
-            return Ok(spare);
-        }
-        let count = |n: Option<u64>| n.unwrap_or(0);
-        return Err(format!(
-            "Nothing left to list: of {held} held, {} are equipped, {} are in sell orders and {} \
-             are reserved for crafting.",
-            u64::from(held.saturating_sub(stock.eligible.unwrap_or(held))),
-            count(
-                stock
-                    .commitments
-                    .zip(stock.set_commitments)
-                    .map(|(a, b)| a + b)
-            ),
-            u64::from(stock.reserved.unwrap_or(0)),
-        ));
-    }
-    Err(if stock.eligible.is_none() {
-        "Equipped copies are unknown for this item, so spare copies cannot be verified."
-    } else if stock.commitments.is_none() {
-        "Account orders have not been read: refresh them to verify what is already listed."
-    } else if stock.set_commitments.is_none() {
-        "Set orders that use this item are unverified: refresh account orders."
+    let spare = if matches!(row.set, SetEvidence::Complete(_)) {
+        crate::selling::inventory::set_limit(
+            inputs.slice,
+            inputs.market,
+            inputs.holdings,
+            inputs.evidence,
+            inventory.crafting,
+            &row.item.id,
+        )
+        .map(i64::from)
     } else {
-        "The crafting reserve for this item is unknown: turn the reserve off or select recipes."
+        let filters = crate::selling::inventory::Filters {
+            crafting: inventory.crafting,
+            ..Default::default()
+        };
+        let (entries, _, _) = crate::selling::inventory::build(inputs, filters);
+        entries
+            .iter()
+            .find(|entry| entry.row.item.id == row.item.id)
+            .and_then(|entry| entry.stock.remainder())
+    };
+    match spare {
+        Some(spare) => {
+            let spare = spare.max(0) as u64;
+            if u64::from(quantity) > spare {
+                format!("{spare} spare · quantity exceeds stock")
+            } else {
+                format!("{spare} spare after reserves")
+            }
+        }
+        None => format!("{} owned · spare unknown", row.item.quantity),
     }
-    .to_owned())
 }
 
 #[cfg(test)]
@@ -137,52 +87,117 @@ mod tests {
     use runtime::selling::SellingRow;
     use std::sync::Arc;
 
+    fn key(rank: Option<u32>) -> BookKey {
+        BookKey {
+            item_id: "item".into(),
+            rank,
+            subtype: None,
+            per_trade: None,
+        }
+    }
+
+    fn row(rank: Option<u32>, quantity: u32, equipped: Option<u32>) -> SellingRow {
+        SellingRow {
+            item: CollectionRow {
+                id: format!("item#{rank:?}"),
+                quantity,
+                equipped,
+                ..Default::default()
+            },
+            listing_id: "item".into(),
+            listing_rank: rank,
+            ..Default::default()
+        }
+    }
+
     #[test]
-    fn typed_sets_explain_the_quote_only_boundary() {
+    fn saved_hint_is_exact_variant_and_caveated() {
         let mut slices = runtime::Slices::default();
-        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
-            item: CollectionRow {
-                id: "test-set".into(),
-                quantity: 1,
-                ..Default::default()
-            },
-            set: SetEvidence::Complete(1),
-            listing_subtype: Some("blueprint".into()),
-            ..Default::default()
-        }]);
-        let inventory = InventoryState::load(None);
-        let (_, reason) = evaluate(&slices, &inventory, "test-set");
-        let reason = reason.unwrap_err();
-        assert!(reason.contains("compare offers"));
-        assert!(reason.contains("List it on warframe.market"));
-        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
-            item: CollectionRow {
-                id: "part".into(),
-                quantity: 1,
-                ..Default::default()
-            },
-            ..Default::default()
-        }]);
-        let (_, reason) = evaluate(&slices, &inventory, "part");
-        assert!(reason.unwrap_err().contains("Stock is not verified"));
-        Arc::make_mut(&mut slices.selling).inventory_verified = true;
-        Arc::make_mut(&mut slices.selling).rows = Arc::from([SellingRow {
-            item: CollectionRow {
-                id: "parent#set".into(),
-                quantity: 1,
-                ..Default::default()
-            },
-            set: SetEvidence::Complete(1),
-            listing_subtype: Some("blueprint".into()),
-            ..Default::default()
-        }]);
+        let selling = Arc::make_mut(&mut slices.selling);
+        selling.inventory_saved_at = Some(1);
+        selling.rows = Arc::from([row(Some(0), 3, Some(1)), row(Some(5), 9, None)]);
+        let inventory = InventoryState::default();
+        assert_eq!(
+            hint(&slices, &inventory, &key(Some(0)), 4),
+            "Last scan · 2 unequipped. May be outdated."
+        );
+        assert_eq!(
+            hint(&slices, &inventory, &key(Some(5)), 1),
+            "Last scan · 9 owned. May be outdated."
+        );
+        assert_eq!(hint(&slices, &inventory, &key(None), 1), "");
+    }
+
+    #[test]
+    fn unknown_and_absent_inventory_do_not_claim_spare() {
+        let mut slices = runtime::Slices::default();
+        let inventory = InventoryState::default();
+        assert_eq!(hint(&slices, &inventory, &key(None), 1), "");
+        let selling = Arc::make_mut(&mut slices.selling);
+        selling.inventory_verified = true;
+        selling.rows = Arc::from([row(None, 3, None)]);
+        assert_eq!(
+            hint(&slices, &inventory, &key(None), 4),
+            "3 owned · spare unknown"
+        );
+    }
+
+    #[test]
+    fn live_spare_warns_when_quantity_exceeds_reconciled_stock() {
+        let mut slices = runtime::Slices::default();
+        let selling = Arc::make_mut(&mut slices.selling);
+        selling.inventory_verified = true;
+        let mut set = row(None, 5, None);
+        set.set = SetEvidence::Complete(5);
+        selling.rows = Arc::from([set.clone()]);
         let market = Arc::make_mut(&mut slices.market);
-        market.link = LinkState::Linked;
+        market.link = runtime::market::LinkState::Linked;
         market.listable_sets = Arc::from([runtime::market::ListableSet {
-            row_id: "parent#set".into(),
-            quantity: 1,
+            row_id: set.item.id,
+            quantity: 2,
             components: vec![],
         }]);
-        assert_eq!(evaluate(&slices, &inventory, "parent#set").1, Ok(1));
+        let inventory = InventoryState::default();
+        assert_eq!(
+            hint(&slices, &inventory, &key(None), 2),
+            "2 spare after reserves"
+        );
+        assert_eq!(
+            hint(&slices, &inventory, &key(None), 3),
+            "2 spare · quantity exceeds stock"
+        );
+    }
+
+    #[test]
+    fn unresolved_set_evidence_does_not_claim_zero_owned() {
+        for evidence in [
+            SetEvidence::Pending,
+            SetEvidence::Unavailable,
+            SetEvidence::Incomplete,
+            SetEvidence::Insufficient,
+        ] {
+            for verified in [false, true] {
+                let mut slices = runtime::Slices::default();
+                let selling = Arc::make_mut(&mut slices.selling);
+                selling.inventory_verified = verified;
+                selling.inventory_saved_at = Some(1);
+                let mut set = row(None, 0, None);
+                set.set = evidence;
+                selling.rows = Arc::from([set]);
+                assert_eq!(
+                    hint(&slices, &InventoryState::default(), &key(None), 1),
+                    "Set stock unknown"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ambiguous_rows_are_not_pooled() {
+        let mut slices = runtime::Slices::default();
+        let selling = Arc::make_mut(&mut slices.selling);
+        selling.inventory_saved_at = Some(1);
+        selling.rows = Arc::from([row(None, 3, None), row(None, 4, None)]);
+        assert_eq!(hint(&slices, &InventoryState::default(), &key(None), 1), "");
     }
 }

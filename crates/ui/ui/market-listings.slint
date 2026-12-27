@@ -570,16 +570,16 @@ export component MarketListingsPanel inherits Rectangle {
                                     accessible-role: none;
                                 }
                             }
-                            if root.order-message != "": Label {
-                                text: root.order-message;
-                                tint: Tokens.platinum-dim;
+                            if root.order-result != "": Label {
+                                text: root.order-result;
+                                tint: Tokens.gold;
                                 wrap: true;
                                 accessible-role: text;
                                 accessible-label: self.text;
                             }
-                            if root.order-result != "": Label {
-                                text: root.order-result;
-                                tint: Tokens.gold;
+                            if root.order-message != "": Label {
+                                text: root.order-message;
+                                tint: Tokens.platinum-dim;
                                 wrap: true;
                                 accessible-role: text;
                                 accessible-label: self.text;

@@ -3,9 +3,8 @@
 
 use std::rc::Rc;
 
-use runtime::access::AccessMode;
 use runtime::market::{
-    BuyOrderRequest, LinkState, MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MarketIntent,
+    LinkState, MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, ManualOrderRequest, MarketIntent,
     MarketItemOption, NOT_LINKED,
 };
 use runtime::mastery_prices::BookKey;
@@ -14,7 +13,7 @@ use slint::{Model, ModelRc, SharedString, VecModel};
 
 use super::{Inspection, key_for};
 use crate::shell::State;
-use crate::shell::selling::{PublishIssue, check_publish, market_failure_text, publish_intent};
+use crate::shell::selling::market_failure_text;
 use crate::{MainWindow, PriceLine};
 
 const SUGGESTIONS: usize = 100;
@@ -56,8 +55,7 @@ enum Plan {
         item: MarketItemOption,
     },
     Sell {
-        row_id: String,
-        limit: (u32, u32),
+        item: MarketItemOption,
     },
 }
 
@@ -323,37 +321,21 @@ impl State {
                 buy: original.side == runtime::market::OrderSide::Buy,
             });
         }
-        let key = &inspection.key;
-        if composer.buy {
-            return composer
-                .option
-                .clone()
-                .map(|item| Plan::Buy { item })
-                .ok_or_else(|| "Choose an item from the suggestions.".to_owned());
+        if !composer.buy && self.sell_needs_reconciliation() {
+            return Err("Refresh account orders before posting another order.".into());
         }
-        if slices.setup.mode != AccessMode::Full {
-            return Err("Want to Sell needs Full access to verify what you own.".into());
-        }
-        if !slices.selling.inventory_verified {
-            return Err(
-                "Want to Sell needs a fresh inventory read: refresh inventory first.".into(),
-            );
-        }
-        let row = slices
-            .selling
-            .rows
-            .iter()
-            .find(|row| {
-                !row.listing_id.is_empty()
-                    && row.listing_id == key.item_id
-                    && row.listing_rank == key.rank
-                    && row.listing_subtype == key.subtype
+        let item = composer
+            .option
+            .clone()
+            .filter(|item| {
+                key_for(item, inspection.key.rank, inspection.key.subtype.as_deref())
+                    == inspection.key
             })
-            .ok_or_else(|| "This device's collection does not hold that item.".to_owned())?;
-        let limit = self.sell_limit(slices, &row.item.id)?;
-        Ok(Plan::Sell {
-            row_id: row.item.id.clone(),
-            limit,
+            .ok_or_else(|| "Choose an item from the suggestions.".to_owned())?;
+        Ok(if composer.buy {
+            Plan::Buy { item }
+        } else {
+            Plan::Sell { item }
         })
     }
 
@@ -500,31 +482,22 @@ impl State {
                     Ok(_) => (true, String::new()),
                     Err(reason) => (false, reason),
                 },
-                (Plan::Sell { limit, .. }, _, _) => match check_publish(*limit, price, quantity) {
-                    Ok(_) => (true, String::new()),
-                    Err(issue @ PublishIssue::Adjusted(_)) => (true, issue.message()),
-                    Err(PublishIssue::Invalid) => (
-                        false,
-                        entry_hint(
-                            &ui.get_public_listings_price(),
-                            &ui.get_public_listings_quantity(),
-                        ),
-                    ),
-                    Err(issue) => (false, issue.message()),
-                },
-                (Plan::Buy { item }, Some(_), Some(quantity))
-                    if !quantity.is_multiple_of(item.per_trade.unwrap_or(1)) =>
+                (Plan::Buy { item } | Plan::Sell { item }, Some(_), Some(quantity))
+                    if !quantity.is_multiple_of(item.per_trade.unwrap_or(1).max(1)) =>
                 {
                     (
                         false,
                         format!(
                             "Quantity must be a multiple of {}.",
-                            item.per_trade.unwrap_or(1)
+                            item.per_trade.unwrap_or(1).max(1)
                         ),
                     )
                 }
+                (Plan::Sell { .. }, Some(_), Some(quantity)) => {
+                    (true, self.sell_hint(slices, &inspection.key, quantity))
+                }
                 (Plan::Buy { .. }, Some(_), Some(_)) => (true, String::new()),
-                (Plan::Buy { .. }, _, _) => (
+                (Plan::Buy { .. } | Plan::Sell { .. }, _, _) => (
                     false,
                     entry_hint(
                         &ui.get_public_listings_price(),
@@ -641,42 +614,32 @@ impl State {
                         quantity.unwrap_or(1),
                     ))
                 }
-                Plan::Sell { row_id, limit } => match check_publish(*limit, price, quantity) {
-                    Ok((platinum, quantity)) => Ok((
-                        publish_intent(&slices, row_id.clone(), platinum, quantity, visible),
-                        platinum,
-                        quantity,
-                    )),
-                    Err(issue) => {
-                        if let PublishIssue::Adjusted(rounded) = &issue {
-                            ui.set_public_listings_quantity(rounded.to_string().into());
-                        }
-                        Err(issue.message())
-                    }
-                },
-                Plan::Buy { item } => {
+                Plan::Buy { item } | Plan::Sell { item } => {
                     let (Some(platinum), Some(quantity)) = (price, quantity) else {
-                        return Err(PublishIssue::Invalid.message());
-                    };
-                    if !quantity.is_multiple_of(item.per_trade.unwrap_or(1)) {
-                        return Err(format!(
-                            "Quantity must be a multiple of {}.",
-                            item.per_trade.unwrap_or(1)
+                        return Err(entry_hint(
+                            &ui.get_public_listings_price(),
+                            &ui.get_public_listings_quantity(),
                         ));
+                    };
+                    let lot = item.per_trade.unwrap_or(1).max(1);
+                    if !quantity.is_multiple_of(lot) {
+                        return Err(format!("Quantity must be a multiple of {lot}."));
                     }
-                    Ok((
-                        MarketIntent::CreateBuyOrder(BuyOrderRequest {
-                            item_id: key.item_id.clone(),
-                            rank: key.rank,
-                            subtype: key.subtype.clone(),
-                            per_trade: item.per_trade,
-                            platinum,
-                            quantity,
-                            visible,
-                        }),
+                    let request = ManualOrderRequest {
+                        item_id: key.item_id.clone(),
+                        rank: key.rank,
+                        subtype: key.subtype.clone(),
+                        per_trade: key.per_trade,
                         platinum,
                         quantity,
-                    ))
+                        visible,
+                    };
+                    let intent = if composer.buy {
+                        MarketIntent::CreateBuyOrder(request)
+                    } else {
+                        MarketIntent::CreateManualSellOrder(request)
+                    };
+                    Ok((intent, platinum, quantity))
                 }
             })
             .map(|(intent, platinum, quantity)| {

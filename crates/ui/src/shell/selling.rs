@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use runtime::collection::CollectionIntent;
 use runtime::market::{LinkState, MarketError, MarketIntent};
+use runtime::mastery_prices::BookKey;
 use runtime::selling::{Equipped, SellingIntent, SellingQuery};
 use runtime::{BackendError, IntentError, IntentId, Outcome, Slices};
 use slint::Model;
@@ -391,93 +392,18 @@ fn inventory_inputs<'a>(
         now,
     }
 }
-/// Why a sell's price and quantity cannot be published as typed.
-pub(super) enum PublishIssue {
-    Invalid,
-    Limit { allowed: u32, lot: u32 },
-    Adjusted(u32),
-}
-
-impl PublishIssue {
-    pub(super) fn message(&self) -> String {
-        match self {
-            Self::Invalid => "Enter a positive price and quantity within market limits.".into(),
-            Self::Limit { allowed, lot } => {
-                format!("Up to {allowed} verified units can be listed in lots of {lot}.")
-            }
-            Self::Adjusted(rounded) => {
-                format!("Adjusted to {rounded} units. Review the lot and publish again.")
-            }
-        }
-    }
-}
-
-/// Applies the lot rounding and the holding limit to a typed price and quantity. The order
-/// composer publishes through this one check.
-pub(super) fn check_publish(
-    (lot, allowed): (u32, u32),
-    price: Option<u32>,
-    quantity: Option<u32>,
-) -> Result<(u32, u32), PublishIssue> {
-    let (Some(platinum), Some(quantity)) = (price, quantity) else {
-        return Err(PublishIssue::Invalid);
-    };
-    let rounded = quantity / lot * lot;
-    if rounded == 0 || rounded > allowed {
-        return Err(PublishIssue::Limit { allowed, lot });
-    }
-    if rounded != quantity {
-        return Err(PublishIssue::Adjusted(rounded));
-    }
-    Ok((platinum, rounded))
-}
-
-/// The authorized create for a collection row: a set from its components, anything else as one
-/// listing. The runtime re-checks all of it.
-pub(super) fn publish_intent(
-    slices: &runtime::Slices,
-    row_id: String,
-    platinum: u32,
-    quantity: u32,
-    visible: bool,
-) -> MarketIntent {
-    if slices
-        .market
-        .listable_sets
-        .iter()
-        .any(|set| set.row_id == row_id)
-    {
-        MarketIntent::CreateSetOrder {
-            row_id,
-            platinum,
-            quantity,
-            visible,
-        }
-    } else {
-        MarketIntent::CreateOrder {
-            row_id,
-            platinum,
-            quantity,
-            visible,
-        }
-    }
-}
-
 impl State {
-    /// The lot size and holding limit for a row, or why a publish is refused right now.
-    pub(super) fn sell_limit(
+    pub(super) fn sell_hint(
         &self,
         slices: &runtime::Slices,
-        row_id: &str,
-    ) -> Result<(u32, u32), String> {
-        let inventory = self.inventory.borrow();
-        if inventory.needs_reconciliation {
-            return Err("Refresh account orders before posting another order.".into());
-        }
-        match limit::evaluate(slices, &inventory, row_id) {
-            (lot, Ok(allowed)) => Ok((lot, allowed)),
-            (_, Err(reason)) => Err(reason),
-        }
+        key: &BookKey,
+        quantity: u32,
+    ) -> String {
+        limit::hint(slices, &self.inventory.borrow(), key, quantity)
+    }
+
+    pub(super) fn sell_needs_reconciliation(&self) -> bool {
+        self.inventory.borrow().needs_reconciliation
     }
 
     /// After a publish whose outcome is unknown, no further order is created until the account's

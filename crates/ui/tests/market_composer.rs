@@ -398,8 +398,19 @@ fn selecting_another_item_or_variant_retargets_the_open_book() {
                 .row_data(0)
                 .is_some_and(|row| row.unit == "40p / unit")
     });
-    // One fetch per book identity: rank 0 and rank 5.
+    // One fetch per book identity: rank 0 and rank 5. This item is absent from inventory.
     assert_eq!(world.requests.books_for("fixture-mod"), 2);
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "33");
+    assert!(ui.get_public_listings_can_post());
+    click(ui, "Post order");
+    wait(&world.shell, || {
+        world.requests.writes.lock().unwrap().len() == 1
+    });
+    assert_eq!(
+        world.requests.writes.lock().unwrap()[0],
+        json!({"itemId":"fixture-mod","type":"sell","platinum":33,"quantity":1,"visible":true,"rank":5})
+    );
     ui.hide().unwrap();
 }
 
@@ -454,7 +465,7 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
         ui.get_public_listings_order_result()
     );
 
-    // A sell goes through the existing authorized path: the held row, lot rounding and limit.
+    // A manual sell may exceed inventory stock; the stock message is advisory.
     click(ui, &format!("Sell listings for {BRATON}"));
     wait(&world.shell, || {
         book_arrived(&world) && ui.get_public_listings_price() != ""
@@ -463,9 +474,10 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
     click(ui, "Visible");
     retype(ui, "Order price", "12");
     retype(ui, "Order quantity", "6");
-    assert!(!ui.get_public_listings_can_post(), "only 5 are held");
+    assert!(ui.get_public_listings_can_post());
     assert!(
-        ui.get_public_listings_order_message().contains("Up to 5"),
+        ui.get_public_listings_order_message()
+            .contains("quantity exceeds stock"),
         "{}",
         ui.get_public_listings_order_message()
     );
@@ -487,7 +499,7 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
 
     assert!(!ui.get_public_listings_open());
 
-    // Something not held cannot be sold, with the reason shown; it can still be bought.
+    // An item absent from inventory can still be sold or bought.
     click(ui, &format!("Sell listings for {BRATON}"));
     wait(&world.shell, || book_arrived(&world));
     click(ui, "Order item");
@@ -501,16 +513,53 @@ fn posting_sends_exactly_one_write_for_each_side_and_explains_every_disabled_sta
         book_arrived(&world) && ui.get_public_listings_price() != ""
     });
     assert!(!ui.get_public_listings_order_buy());
-    assert!(!ui.get_public_listings_can_post());
-    assert_eq!(
-        ui.get_public_listings_order_message(),
-        "This device's collection does not hold that item."
-    );
+    assert!(ui.get_public_listings_can_post());
     click(ui, "Want to Buy");
     retype(ui, "Order price", "30");
     assert!(ui.get_public_listings_can_post());
     assert_eq!(world.requests.writes.lock().unwrap().len(), 2);
     ui.hide().unwrap();
+}
+
+#[test]
+fn companion_can_sell_a_ranked_catalogue_item_without_inventory() {
+    if !super::in_subprocess(
+        "market_composer::companion_can_sell_a_ranked_catalogue_item_without_inventory",
+    ) {
+        return;
+    }
+    let world = world(true, AccessMode::Companion);
+    let ui = world.shell.window();
+    click(ui, "Buy");
+    ui.set_market_buy_query("creeping bullseye".into());
+    ui.invoke_market_buy_search("creeping bullseye".into());
+    wait(&world.shell, || ui.get_market_buy_items().row_count() == 1);
+    assert_eq!(
+        ui.get_market_buy_items().row_data(0).unwrap().name,
+        "Creeping Bullseye"
+    );
+    assert_eq!(ui.invoke_market_buy_open(0), "");
+    wait(&world.shell, || book_arrived(&world));
+    assert_eq!(ui.get_public_listings_variant(), "Rank 0");
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "17");
+    retype(ui, "Order quantity", "3");
+    assert!(
+        ui.get_public_listings_can_post(),
+        "{}",
+        ui.get_public_listings_order_message()
+    );
+    click(ui, "Post order");
+    wait(&world.shell, || {
+        ui.get_public_listings_order_result()
+            .starts_with("Posted Want to Sell")
+    });
+    let writes = world.requests.writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(
+        writes[0],
+        json!({"itemId":"fixture-mod","type":"sell","platinum":17,"quantity":3,"visible":true,"rank":0})
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The inventory card and the order composer must agree on how many copies can be listed.
+//! Inventory stock is advisory when composing a manual sell order.
 
 use crate::harness;
 use crate::harness::{click, press, wait};
@@ -182,34 +182,35 @@ fn a_maxed_arcane_without_a_catalogue_ceiling_is_listable() {
 }
 
 #[test]
-fn the_composer_limit_equals_the_cards_spare_count() {
-    check("the_composer_limit_equals_the_cards_spare_count", || {
-        let shell = world(vec![grace(GRACE_PATH, 3, 1, None)]);
-        let ui = shell.window();
-        assert_eq!(open_composer(&shell), "2 to list");
-        retype(ui, "Order quantity", "2");
-        assert!(ui.get_public_listings_can_post());
-        retype(ui, "Order quantity", "3");
-        assert!(!ui.get_public_listings_can_post());
-        assert!(
-            ui.get_public_listings_order_message().contains("Up to 2"),
-            "{}",
-            ui.get_public_listings_order_message()
-        );
-    });
+fn the_composer_warns_when_quantity_exceeds_the_cards_spare_count() {
+    check(
+        "the_composer_warns_when_quantity_exceeds_the_cards_spare_count",
+        || {
+            let shell = world(vec![grace(GRACE_PATH, 3, 1, None)]);
+            let ui = shell.window();
+            assert_eq!(open_composer(&shell), "2 to list");
+            retype(ui, "Order quantity", "2");
+            assert!(ui.get_public_listings_can_post());
+            retype(ui, "Order quantity", "3");
+            assert!(ui.get_public_listings_can_post());
+            assert!(
+                ui.get_public_listings_order_message()
+                    .contains("quantity exceeds stock"),
+                "{}",
+                ui.get_public_listings_order_message()
+            );
+        },
+    );
 }
 
 #[test]
-fn a_refusal_names_what_is_equipped() {
-    check("a_refusal_names_what_is_equipped", || {
+fn equipped_stock_is_advisory() {
+    check("equipped_stock_is_advisory", || {
         let shell = world(vec![grace(GRACE_PATH, 2, 2, None)]);
         let ui = shell.window();
         assert_eq!(open_composer(&shell), "0 to list");
-        assert!(!ui.get_public_listings_can_post());
+        assert!(ui.get_public_listings_can_post());
         let message = ui.get_public_listings_order_message();
-        assert!(
-            message.contains("of 2 held, 2 are equipped, 0 are in sell orders"),
-            "{message}"
-        );
+        assert!(message.contains("quantity exceeds stock"), "{message}");
     });
 }

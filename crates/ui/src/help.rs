@@ -209,7 +209,8 @@ LIVE CHECK: market (native Hyprland, online)
   account, check the keyring or session backing and refresh orders.
   Mark `market_link` after also signing out at the end. Set online, then offline; try Follow
   game with Warframe running and mark `market_presence`. If you choose, create a temporary
-  sell order for a verified owned item, update it, and remove it through the confirmation.
+  sell order, update it, and remove it through the confirmation. Stock suggestions are advisory;
+  a linked account can post a manual sell order without refreshing inventory.
   Confirm the test order is gone, then mark `market_orders`; otherwise mark it UNVERIFIED.
   Resize to the minimum window. In signed-out Market → My orders, use Tab and Enter to open Sign in and Link with token.
   Verify the email is readable and the password and token are masked, then mark `market_layout`.

@@ -58,13 +58,15 @@ If rewards do not appear automatically, enable **Relic Overlays** in Settings. W
 
 Open **Market → Buy** to search the public catalogue without signing in. Select an item to compare listings or open **Statistics** for prices and trade volume over 48 hours or 90 days. Copy a seller's whisper and paste it into Warframe chat to contact them. Link your account in **Market → My orders** to manage your own listings.
 
+To sell, select the item and choose **Want to Sell**. Choose the rank or variant, enter your price and quantity, then select **Post order**. You can post in any access mode with Warframe closed. If Voidview has inventory data for that variant, it shows a stock estimate and labels saved counts. You decide the quantity.
+
 In Full mode, once Voidview verifies your inventory, it records completed in-game sales, purchases and exchanges from the English EE.log while it runs, even with Data closed. Open **Data** to see locally observed balance and relic history or add trades manually. Market listings (including Sold) and whispers do not add trades. **Top market items** shows market-wide estimates from public closed orders over the last seven complete UTC days and only fetches updates when you request them. Gaps in account history reflect missing observations.
 
 ### Switch Warframe accounts
 
 In **Full** mode, sign in to Warframe and open **Data**. After a successful inventory read, Voidview shows a local label such as **Account 1**. When you change accounts, wait for the new label before editing history. If the label does not change, use **Data freshness → Refresh inventory**. Events observed while Voidview cannot verify the account may be missing from history.
 
-Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Switching Warframe accounts leaves your warframe.market login unchanged. Once Voidview verifies the new inventory, you can list items on the linked market account without a separate confirmation.
+Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Switching Warframe accounts leaves your warframe.market login unchanged. Orders go to the account signed in to warframe.market.
 
 With Warframe closed, Full mode automatically opens the latest saved profile for read-only access. You can view its saved inventory, mastery, Rivens and history. You can also select another saved profile in **Data** or export its history. History from earlier versions appears under **Legacy data**. To move it, export JSON, sign in to the intended Warframe account, check the active label and follow the import steps below. Only import a file if its history belongs to that account.
 
