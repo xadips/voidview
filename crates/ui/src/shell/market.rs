@@ -420,12 +420,31 @@ impl State {
 
     pub(super) fn clear_market_drafts(&self, ui: &MainWindow) {
         *self.composer.borrow_mut() = Default::default();
+        self.clear_market_draft_fields(ui);
+    }
+
+    fn clear_market_draft_fields(&self, ui: &MainWindow) {
         *self.public_listings.borrow_mut() = None;
         ui.set_public_listings_open(false);
         ui.set_public_listings_price("".into());
         ui.set_public_listings_quantity("".into());
         ui.set_market_order_price("".into());
         ui.set_market_order_quantity("".into());
+    }
+
+    pub(super) fn clear_market_for_profile_change(&self, ui: &MainWindow) {
+        let (pending, signing_out, refreshing_status) = {
+            let market = self.market.borrow();
+            (market.pending, market.signing_out, market.refreshing_status)
+        };
+        *self.market.borrow_mut() = MarketUiState {
+            pending,
+            signing_out,
+            refreshing_status,
+            ..Default::default()
+        };
+        self.clear_composer_draft_preserving_pending();
+        self.clear_market_draft_fields(ui);
     }
 
     pub(super) fn market_dispatch(&self, intent: MarketIntent, sign_out: bool) -> Option<IntentId> {

@@ -96,8 +96,7 @@ pub(in crate::shell) fn refresh(state: &State, ui: &MainWindow, slices: &Slices)
         state.data_transfer.mode.set(profile.mode);
         let model = ui.global::<DataModel>();
         model.set_profile_revision(model.get_profile_revision().wrapping_add(1));
-        *state.market.borrow_mut() = Default::default();
-        state.clear_market_drafts(ui);
+        state.clear_market_for_profile_change(ui);
         model.set_query("".into());
         model.set_show_partners(false);
         model.set_feedback("".into());

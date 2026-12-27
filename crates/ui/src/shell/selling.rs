@@ -188,7 +188,6 @@ impl State {
         if !linked {
             inventory.orders_request = None;
             inventory.orders_error = None;
-            inventory.needs_reconciliation = false;
         } else if account.fetched_at.is_some()
             && inventory.orders_request.is_none()
             && !inventory.needs_reconciliation
@@ -420,6 +419,8 @@ impl State {
     pub(super) fn mark_publish_uncertain(&self) {
         let mut inventory = self.inventory.borrow_mut();
         inventory.needs_reconciliation = true;
+        // A read started before the uncertain write cannot reconcile it.
+        inventory.orders_request = None;
         inventory.orders_error =
             Some("Refresh account orders to check whether the listing was created.".into());
     }

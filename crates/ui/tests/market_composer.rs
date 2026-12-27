@@ -327,6 +327,56 @@ fn opening_from_a_side_preselects_the_item_the_side_and_the_top_of_that_book() {
 }
 
 #[test]
+fn unselected_item_text_cannot_post_the_previous_item_on_either_side() {
+    if !super::in_subprocess(
+        "market_composer::unselected_item_text_cannot_post_the_previous_item_on_either_side",
+    ) {
+        return;
+    }
+    let edit_item = |ui: &MainWindow, text: &str| {
+        click(ui, "Order item");
+        press(ui, Key::End);
+        for _ in 0..40 {
+            press(ui, Key::Backspace);
+        }
+        type_text(ui, text);
+    };
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    click(ui, &format!("Sell listings for {BRATON}"));
+    wait(&world.shell, || {
+        book_arrived(&world) && ui.get_public_listings_can_post()
+    });
+
+    edit_item(ui, "paris");
+    assert!(!ui.get_public_listings_can_post());
+    click(ui, "Post order");
+    ui.invoke_public_listings_post();
+    assert!(world.requests.writes.lock().unwrap().is_empty());
+    click(ui, "Want to Buy");
+    assert!(!ui.get_public_listings_can_post());
+    ui.invoke_public_listings_post();
+    assert!(world.requests.writes.lock().unwrap().is_empty());
+
+    // Restoring the committed name works without selecting it again.
+    edit_item(ui, BRATON);
+    assert!(ui.get_public_listings_can_post());
+    edit_item(ui, "paris");
+    click(ui, &format!("Choose {PARIS}"));
+    wait(&world.shell, || book_arrived(&world));
+    retype(ui, "Order price", "21");
+    assert!(ui.get_public_listings_can_post());
+    click(ui, "Post order");
+    wait(&world.shell, || {
+        world.requests.writes.lock().unwrap().len() == 1
+    });
+    assert_eq!(
+        world.requests.writes.lock().unwrap()[0],
+        json!({"itemId":"fixture-paris","type":"buy","platinum":21,"quantity":1,"visible":true})
+    );
+}
+
+#[test]
 fn selecting_another_item_or_variant_retargets_the_open_book() {
     if !super::in_subprocess(
         "market_composer::selecting_another_item_or_variant_retargets_the_open_book",

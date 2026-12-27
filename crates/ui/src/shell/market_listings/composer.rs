@@ -223,6 +223,16 @@ fn show_variants(ui: &MainWindow, option: Option<&MarketItemOption>, key: &BookK
 }
 
 impl State {
+    /// Forget the account's draft while retaining the write ID until its outcome arrives.
+    pub(in crate::shell) fn clear_composer_draft_preserving_pending(&self) {
+        let mut composer = self.composer.borrow_mut();
+        let pending = composer.pending.take().map(|(id, _)| (id, String::new()));
+        *composer = Composer {
+            pending,
+            ..Composer::default()
+        };
+    }
+
     /// Called as the popup opens: the composer starts on the inspected item and its side.
     pub(super) fn begin_composer(&self, ui: &MainWindow, inspection: &Inspection) {
         let option = find_option(&self.slices.borrow(), &inspection.key.item_id);
@@ -282,6 +292,7 @@ impl State {
         slices: &Slices,
         composer: &Composer,
         inspection: &Inspection,
+        item_text: &str,
     ) -> Result<Plan, String> {
         match slices.market.link {
             LinkState::Unlinked => return Err(NOT_LINKED.to_owned()),
@@ -320,6 +331,9 @@ impl State {
                 lot: original.per_trade.max(1),
                 buy: original.side == runtime::market::OrderSide::Buy,
             });
+        }
+        if item_text != inspection.name {
+            return Err("Choose an item from the suggestions.".into());
         }
         if !composer.buy && self.sell_needs_reconciliation() {
             return Err("Refresh account orders before posting another order.".into());
@@ -475,7 +489,12 @@ impl State {
         inspection: &Inspection,
         (price, quantity): (Option<u32>, Option<u32>),
     ) -> (bool, String) {
-        match self.plan(slices, composer, inspection) {
+        match self.plan(
+            slices,
+            composer,
+            inspection,
+            &ui.get_public_listings_item_text(),
+        ) {
             Err(reason) => (false, reason),
             Ok(plan) => match (&plan, price, quantity) {
                 (Plan::Edit { .. }, _, _) => match plan.edit_intent(price, quantity) {
@@ -597,7 +616,12 @@ impl State {
             } else {
                 "Want to Sell"
             };
-            let plan = self.plan(&slices, &composer, inspection);
+            let plan = self.plan(
+                &slices,
+                &composer,
+                inspection,
+                &ui.get_public_listings_item_text(),
+            );
             if let Ok(plan @ Plan::Edit { .. }) = &plan
                 && matches!(plan.edit_intent(price, quantity), Ok(None))
             {
@@ -797,6 +821,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             found.iter().map(|option| option.name.clone()),
         ));
         state.composer.borrow_mut().suggestions = found;
+        state.refresh_composer_now(&ui);
     });
     let weak = Rc::downgrade(state);
     ui.on_public_listings_item_chosen(move |index| {

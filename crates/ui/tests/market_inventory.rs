@@ -343,21 +343,34 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
             .any(|order| order.order_id == "fixture-created")
     );
 
-    // An unknown outcome blocks further sells until the account orders are read again.
+    // A pending manual write survives an access change and still requires reconciliation.
     wait(&shell, || ui.get_public_listings_can_post());
+    let gate = requests.gate.close();
     click(ui, "Post order");
+    wait(&shell, || requests.creates.lock().unwrap().len() == 3);
+    runtime.dispatch(runtime::access::AccessIntent::SetAccessMode(
+        AccessMode::Companion,
+    ));
     wait(&shell, || {
-        ui.get_public_listings_order_result()
-            .starts_with("Outcome unknown")
+        shell.slices().setup.mode == AccessMode::Companion && !ui.get_public_listings_open()
     });
-    assert_eq!(requests.creates.lock().unwrap().len(), 3);
+    drop(gate);
+    click(ui, "Buy");
+    ui.set_market_buy_query("paris prime blueprint".into());
+    ui.invoke_market_buy_search("paris prime blueprint".into());
+    wait(&shell, || ui.get_market_buy_items().row_count() == 1);
+    assert_eq!(ui.invoke_market_buy_open(0), "");
+    wait(&shell, || {
+        ui.get_public_listings_status() == "Current listings"
+    });
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "18");
+    wait(&shell, || {
+        ui.get_public_listings_order_message()
+            .contains("Refresh account orders")
+    });
     assert!(!ui.get_public_listings_can_post());
-    assert!(
-        ui.get_public_listings_order_message()
-            .contains("Refresh account orders"),
-        "{}",
-        ui.get_public_listings_order_message()
-    );
+    assert_eq!(requests.creates.lock().unwrap().len(), 3);
     click(ui, "‹ Back");
     click(ui, "My orders");
     requests.fail_next_read.store(true, Ordering::SeqCst);
