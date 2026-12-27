@@ -111,6 +111,13 @@ fn status_for(
         else {
             return OrderStatus::Unverifiable;
         };
+        if !items.holding_listing(&row_id).is_some_and(|listing| {
+            listing.item_id == order.item_id
+                && listing.rank == order.rank
+                && listing.subtype == order.subtype.as_deref()
+        }) {
+            return OrderStatus::Unverifiable;
+        }
         let mut matches = rows.iter().filter(|row| row.id == row_id);
         let first = matches.next();
         if matches.next().is_some()
@@ -329,6 +336,38 @@ mod tests {
             Some(SNAPSHOT_TIME),
         );
         assert_eq!(row.status, OrderStatus::Overshoot { owned: 1 });
+    }
+
+    #[test]
+    fn rank_zero_with_ambiguous_catalog_path_is_unverifiable() {
+        let mut json: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../../tests/fixtures/market_items.json"))
+                .unwrap();
+        let data = json["data"].as_array_mut().unwrap();
+        let mut duplicate = data
+            .iter()
+            .find(|item| item["id"] == MOD_ID)
+            .unwrap()
+            .clone();
+        duplicate["id"] = "another-item".into();
+        duplicate["slug"] = "another-item".into();
+        data.push(duplicate);
+        let items = MarketItems::from_response(&serde_json::to_vec(&json).unwrap()).unwrap();
+        let mut order = sell("000000000000000000000010", MOD_ID, 4);
+        order.rank = Some(0);
+        let snapshot = SnapshotMeta::new(
+            SnapshotInstant::from_unix_seconds(SNAPSHOT_TIME).unwrap(),
+            "build-for-test".into(),
+            "test-source".into(),
+        )
+        .unwrap();
+        let result = reconcile_orders(
+            &[order],
+            &items,
+            &[held(MOD_PATH, 1, None)],
+            Some(&snapshot),
+        );
+        assert_eq!(result[0].status, OrderStatus::Unverifiable);
     }
 
     #[test]
