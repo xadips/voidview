@@ -324,3 +324,192 @@ fn unexpected_new_alias_withdraws_old_before_waiting_for_write() {
     });
     assert!(matches!(session.finish(write), Outcome::Failed(_)));
 }
+
+struct AutoProfiles {
+    current: Arc<AtomicU32>,
+    bound: Option<u32>,
+    block: Option<Arc<Block>>,
+}
+impl InventoryBackend for AutoProfiles {
+    fn manages_profiles(&self) -> bool {
+        true
+    }
+    fn profile_id(&self) -> Option<u32> {
+        self.bound
+    }
+    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+        if let Some(block) = &self.block {
+            block.entered.store(true, Ordering::SeqCst);
+            while !block.release.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        Ok(Some(1))
+    }
+    fn open_saved_profile(&self, id: u32) -> Result<ProfileBinding, BackendError> {
+        Ok(ProfileBinding(Arc::new(Self {
+            current: self.current.clone(),
+            bound: Some(id),
+            block: None,
+        })))
+    }
+    fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+        if self.bound.is_none() {
+            return Ok(InventoryRead::default());
+        }
+        Ok(InventoryRead {
+            rows: vec![runtime::collection::CollectionRow {
+                id: "synthetic-item".into(),
+                name: "Synthetic Item".into(),
+                quantity: 3,
+                ..Default::default()
+            }],
+            meta: Some(local_store::SnapshotMeta::fake("synced").unwrap()),
+            ..Default::default()
+        })
+    }
+    fn acquire_inventory(&self, _: &CancelToken) -> Result<InventoryRead, BackendError> {
+        let id = self.current.load(Ordering::SeqCst);
+        if id == 0 {
+            return Err(BackendError::Refused("unreadable"));
+        }
+        Ok(InventoryRead {
+            profile: Some(self.open_saved_profile(id)?),
+            ..InventoryRead::default()
+        })
+    }
+}
+
+#[test]
+fn auto_restores_at_start_and_exit_and_preserves_failed_refresh() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let current = Arc::new(AtomicU32::new(0));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: current.clone(),
+        bound: None,
+        block: None,
+    });
+    let mut session: Session = Session::new(fake.clone(), backends);
+    wait_until("saved at startup", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Saved
+    });
+    let saved = session.snapshot();
+    assert_eq!(saved.slices.collection.rows[0].id, "synthetic-item");
+    assert!(saved.slices.collection.snapshot.is_some());
+    assert!(!saved.slices.collection.live_read);
+    assert!(!saved.slices.collection.snapshot_live);
+    let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert!(matches!(session.finish(id), Outcome::Failed(_)));
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(1));
+    assert_eq!(
+        session.snapshot().slices.collection.rows[0].id,
+        "synthetic-item"
+    );
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    current.store(2, Ordering::SeqCst);
+    assert!(sink.send(runtime::Observation::GameProcess { running: true }));
+    assert!(sink.send(runtime::Observation::AccountLogin));
+    wait_until("live", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Live
+    });
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+    assert!(sink.send(runtime::Observation::GameProcess { running: false }));
+    wait_until("saved after exit", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Saved
+    });
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(1));
+    assert_eq!(
+        session.snapshot().slices.collection.rows[0].id,
+        "synthetic-item"
+    );
+}
+
+#[test]
+fn login_retires_delayed_automatic_open() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: Arc::new(AtomicU32::new(2)),
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let session: Session = Session::new(fake.clone(), backends);
+    wait_until("auto open entered", || block.entered.load(Ordering::SeqCst));
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::AccountLogin));
+    wait_until("verifying", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Verifying
+    });
+    block.release.store(true, Ordering::SeqCst);
+    wait_until("live after retired open", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Live
+    });
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+}
+
+#[test]
+fn explicit_selection_supersedes_delayed_automatic_open() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let block = Arc::new(Block::default());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: Arc::new(AtomicU32::new(0)),
+        bound: None,
+        block: Some(block.clone()),
+    });
+    let mut session: Session = Session::new(fake, backends);
+    wait_until("auto open entered", || block.entered.load(Ordering::SeqCst));
+    let generation = session.snapshot().slices.data.profile.generation;
+    let select = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
+        generation,
+        action: Box::new(DataIntent::SelectProfile(2)),
+    }));
+    wait_until("selection withdraws automatic open", || {
+        session.snapshot().slices.data.profile.generation != generation
+    });
+    block.release.store(true, Ordering::SeqCst);
+    assert_eq!(session.finish(select), Outcome::Done);
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+}
+
+#[test]
+fn full_reenable_restores_saved_profile() {
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(AutoProfiles {
+        current: Arc::new(AtomicU32::new(0)),
+        bound: None,
+        block: None,
+    });
+    let mut session: Session = Session::new(fake, backends);
+    wait_until("saved startup", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Saved
+    });
+    let down = session
+        .runtime
+        .dispatch(runtime::access::AccessIntent::SetAccessMode(
+            AccessMode::Companion,
+        ));
+    assert_eq!(session.finish(down), Outcome::Done);
+    assert_ne!(
+        session.snapshot().slices.data.profile.mode,
+        ProfileMode::Saved
+    );
+    let up = session
+        .runtime
+        .dispatch(runtime::access::AccessIntent::SetAccessMode(
+            AccessMode::Full,
+        ));
+    assert_eq!(session.finish(up), Outcome::Done);
+    wait_until("saved on Full reenable", || {
+        session.snapshot().slices.data.profile.mode == ProfileMode::Saved
+    });
+    assert_eq!(
+        session.snapshot().slices.collection.rows[0].id,
+        "synthetic-item"
+    );
+}

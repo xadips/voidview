@@ -2,10 +2,65 @@
 use super::{Core, Ctx, Event};
 use crate::{
     BackendError, Intent, IntentError, IntentId, Observation, Outcome, access, collection, market,
-    selling,
+    selling, worker::Capability,
 };
 
 impl Core {
+    pub(super) fn restore_latest_profile(&mut self) {
+        if self.profile_root.is_none()
+            || !self.access.policy().acquire_inventory
+            || self.health.game_running
+            || crate::data::profile(&self.data).mode != crate::data::ProfileMode::Waiting
+        {
+            return;
+        }
+        let generation = crate::data::profile(&self.data).generation;
+        if self.auto_profile_requested == Some(generation) {
+            return;
+        }
+        self.auto_profile_requested = Some(generation);
+        if self.workers.has_retired(Capability::ProcessMemory) {
+            self.pending_auto_profile = Some(generation);
+            return;
+        }
+        self.launch_auto_profile(generation);
+    }
+
+    pub(super) fn launch_auto_profile(&mut self, generation: u64) {
+        let Some(root) = self.profile_root.clone() else {
+            return;
+        };
+        let mut ctx = ctx!(self);
+        let _ = ctx.spawn(
+            "profile-auto-open",
+            Capability::ProcessMemory,
+            None,
+            Event::AutoProfileOpened {
+                generation,
+                result: Box::new(Err(BackendError::Refused(
+                    "saved profile could not be opened",
+                ))),
+            },
+            move |_| {
+                let result = root.latest_saved_profile().and_then(|id| {
+                    id.map(|id| {
+                        let binding = root.open_saved_profile(id)?;
+                        if binding.0.profile_id() != Some(id) {
+                            return Err(BackendError::Refused("saved profile is unavailable"));
+                        }
+                        let saved = binding.0.load_saved()?;
+                        Ok((id, binding, saved))
+                    })
+                    .transpose()
+                });
+                Event::AutoProfileOpened {
+                    generation,
+                    result: Box::new(result),
+                }
+            },
+        );
+    }
+
     pub(super) fn update_market_pair(&mut self) {
         let status = crate::data::profile(&self.data);
         let (account_generation, identity_revision) = self.market.identity_stamp();
@@ -65,6 +120,10 @@ impl Core {
                 Observation::AccountLogin | Observation::GameProcess { running: true } => {
                     self.profile_boundary(crate::data::ProfileMode::Verifying)
                 }
+                Observation::GameProcess { running: false }
+                    if !self.health.game_running
+                        && crate::data::profile(&self.data).mode
+                            == crate::data::ProfileMode::Saved => {}
                 Observation::AccountLogout
                 | Observation::GameProcess { running: false }
                 | Observation::GameReplaced => {
@@ -134,7 +193,11 @@ impl Core {
             }
             _ => false,
         };
-        if self.profile_root.is_some() && failed_profile_read {
+        if self.profile_root.is_some()
+            && failed_profile_read
+            && !(crate::data::profile(&self.data).mode == crate::data::ProfileMode::Saved
+                && !self.health.game_running)
+        {
             let mut status = crate::data::profile(&self.data).clone();
             status.mode = crate::data::ProfileMode::Waiting;
             status.id = None;
@@ -148,6 +211,23 @@ impl Core {
         }
         (had_live_profile, failed_profile_read)
     }
+    fn activate_saved_profile(
+        &mut self,
+        id: u32,
+        binding: collection::ProfileBinding,
+        saved: collection::InventoryRead,
+    ) {
+        self.collection.rebind(saved);
+        self.backends.inventory = binding.0.clone();
+        let mut status = crate::data::profile(&self.data).clone();
+        status.mode = crate::data::ProfileMode::Saved;
+        status.id = Some(id);
+        let mut ctx = ctx!(self);
+        crate::data::set_profile(&mut self.data, status, &mut ctx);
+        collection::on_profile(&mut self.collection, &binding.0, &mut ctx);
+        let _ = crate::data::refresh(&mut self.data, binding.0, None, &mut ctx);
+    }
+
     pub(super) fn handle_profile_result(&mut self, event: Event) -> Option<Event> {
         match event {
             Event::ProfileList {
@@ -175,6 +255,30 @@ impl Core {
                 }
                 None
             }
+            Event::AutoProfileOpened { generation, result } => {
+                let status = crate::data::profile(&self.data).clone();
+                if generation == status.generation
+                    && status.mode == crate::data::ProfileMode::Waiting
+                    && self.access.policy().acquire_inventory
+                    && !self.health.game_running
+                {
+                    match *result {
+                        Ok(Some((id, binding, saved))) => {
+                            self.activate_saved_profile(id, binding, saved);
+                        }
+                        Ok(None) => {}
+                        Err(_) => {
+                            let mut ctx = ctx!(self);
+                            crate::data::profile_error(
+                                &mut self.data,
+                                "Saved profile could not be opened.",
+                                &mut ctx,
+                            );
+                        }
+                    }
+                }
+                None
+            }
             Event::ProfileOpened {
                 generation,
                 id,
@@ -190,15 +294,7 @@ impl Core {
                 } else {
                     match *result {
                         Ok((binding, saved)) => {
-                            self.collection.rebind(saved);
-                            self.backends.inventory = binding.0.clone();
-                            let mut status = status;
-                            status.mode = crate::data::ProfileMode::Saved;
-                            status.id = Some(id);
-                            let mut ctx = ctx!(self);
-                            crate::data::set_profile(&mut self.data, status, &mut ctx);
-                            collection::on_profile(&mut self.collection, &binding.0, &mut ctx);
-                            let _ = crate::data::refresh(&mut self.data, binding.0, None, &mut ctx);
+                            self.activate_saved_profile(id, binding, saved);
                             Outcome::Done
                         }
                         Err(error) => {

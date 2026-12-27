@@ -73,6 +73,7 @@ impl Core {
     }
 
     pub(super) fn apply_policy(&mut self) {
+        self.restore_latest_profile();
         let policy = self.access.policy();
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);

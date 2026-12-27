@@ -58,6 +58,9 @@ pub struct Backends {
     pub kiosk_poller: Arc<dyn KioskBackend>,
 }
 
+/// The latest saved profile and its read-only inventory.
+pub type AutoProfileRead = Option<(u32, collection::ProfileBinding, collection::InventoryRead)>;
+
 /// A worker's result, routed to the module that spawned it.
 #[derive(Debug)]
 pub enum Event {
@@ -74,6 +77,10 @@ pub enum Event {
         id: u32,
         intent: IntentId,
         result: Box<Result<(collection::ProfileBinding, collection::InventoryRead), BackendError>>,
+    },
+    AutoProfileOpened {
+        generation: u64,
+        result: Box<Result<AutoProfileRead, BackendError>>,
     },
     KioskPoller(kiosk_poller::Event),
     Market(market::Event),
@@ -239,6 +246,8 @@ struct Core {
     pending_profile_read: Option<(Event, bool, Option<IntentId>)>,
     pending_profile_open: Option<(u32, IntentId, u64)>,
     profile_list_sequence: u64,
+    pending_auto_profile: Option<u64>,
+    auto_profile_requested: Option<u64>,
     overlay: Option<Arc<dyn OverlayBackend>>,
     overlay_auto: bool,
     overlay_generation: u64,
@@ -336,6 +345,8 @@ impl Core {
             pending_profile_read: None,
             pending_profile_open: None,
             profile_list_sequence: 0,
+            pending_auto_profile: None,
+            auto_profile_requested: None,
             overlay,
             overlay_auto,
             overlay_generation: 0,
@@ -579,6 +590,8 @@ impl Core {
         let Some(root) = self.profile_root.clone() else {
             return;
         };
+        self.pending_auto_profile = None;
+        self.auto_profile_requested = None;
         if let Some((_, intent, _)) = self.pending_profile_open.take() {
             self.outcomes
                 .push((intent, Outcome::Failed(IntentError::Cancelled)));
@@ -629,6 +642,7 @@ impl Core {
         }
         self.publish_all();
         self.refresh_profiles();
+        self.restore_latest_profile();
         {
             let backends = self.backends.clone();
             let mut ctx = ctx!(self);

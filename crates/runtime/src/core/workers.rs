@@ -155,6 +155,12 @@ impl Core {
                     self.outcomes.push((intent, outcome));
                 }
             }
+            if !self.workers.has_retired(Capability::ProcessMemory)
+                && let Some(generation) = self.pending_auto_profile.take()
+                && generation == crate::data::profile(&self.data).generation
+            {
+                self.launch_auto_profile(generation);
+            }
             return;
         }
         let (event, panicked) = match result {
@@ -233,6 +239,13 @@ impl Core {
         if failed_profile_read && had_live_profile && self.profile_root.is_some() {
             self.profile_boundary(crate::data::ProfileMode::Waiting);
         }
+        if failed_profile_read
+            && intent.is_some()
+            && !self.health.game_running
+            && crate::data::profile(&self.data).mode == crate::data::ProfileMode::Waiting
+        {
+            self.restore_latest_profile();
+        }
         if apply_policy {
             self.apply_policy();
         }
@@ -281,7 +294,9 @@ impl Core {
                     self.whisper_enabled_since = enabled.then(std::time::Instant::now);
                 }
             }
-            Event::ProfileOpened { .. } | Event::ProfileList { .. } => {
+            Event::ProfileOpened { .. }
+            | Event::AutoProfileOpened { .. }
+            | Event::ProfileList { .. } => {
                 unreachable!("handled above")
             }
             Event::Data(e) => {

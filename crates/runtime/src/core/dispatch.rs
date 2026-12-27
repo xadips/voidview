@@ -251,10 +251,9 @@ impl Core {
             &intent,
             Intent::Collection(collection::CollectionIntent::RefreshInventory)
         ) && self.profile_root.is_some();
-        if matches!(
-            &intent,
-            Intent::Collection(collection::CollectionIntent::RefreshInventory)
-        ) && self.profile_root.is_some()
+        if profile_refresh
+            && !(crate::data::profile(&self.data).mode == crate::data::ProfileMode::Saved
+                && !self.health.game_running)
         {
             self.profile_boundary(crate::data::ProfileMode::Verifying);
         }
@@ -275,7 +274,10 @@ impl Core {
         }
         let outcome_start = self.outcomes.len();
         let outcome = self.dispatch_action(id, intent, before);
-        if profile_refresh && matches!(outcome, Outcome::Failed(_)) {
+        if profile_refresh
+            && matches!(outcome, Outcome::Failed(_))
+            && crate::data::profile(&self.data).mode != crate::data::ProfileMode::Saved
+        {
             self.profile_boundary(crate::data::ProfileMode::Waiting);
         }
         if is_market {
@@ -305,7 +307,15 @@ impl Core {
         if let Intent::Data(i) = intent {
             return self.data_action(id, i);
         }
-        let backends = self.backends.clone();
+        let mut backends = self.backends.clone();
+        if matches!(
+            &intent,
+            Intent::Collection(collection::CollectionIntent::RefreshInventory)
+        ) && crate::data::profile(&self.data).mode == crate::data::ProfileMode::Saved
+            && let Some(root) = &self.profile_root
+        {
+            backends.inventory = root.clone();
+        }
         let mut ctx = ctx!(self);
         match intent {
             Intent::Access(i) => {
@@ -483,7 +493,11 @@ impl Core {
         ) {
             self.invalidate_overlay_scans();
         }
+        let stopped = matches!(observation, Observation::GameProcess { running: false });
         self.handle_observation(observation);
+        if stopped {
+            self.restore_latest_profile();
+        }
     }
 
     fn handle_observation(&mut self, observation: Observation) {
