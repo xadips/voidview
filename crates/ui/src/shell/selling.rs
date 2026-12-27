@@ -159,6 +159,15 @@ impl State {
         self.inventory.borrow().orders_request.is_some()
     }
 
+    /// Reconcile an uncertain publish only with the explicit account-orders refresh.
+    pub(super) fn track_reconciliation_refresh(&self, id: IntentId) {
+        let mut inventory = self.inventory.borrow_mut();
+        if inventory.needs_reconciliation {
+            inventory.orders_request = Some(id);
+            inventory.orders_error = None;
+        }
+    }
+
     fn request_inventory_orders(&self, inventory: &mut InventoryState) {
         if inventory.orders_request.is_none() && !self.market_request_pending() {
             inventory.orders_request = Some(self.runtime.dispatch(MarketIntent::RefreshOrders));

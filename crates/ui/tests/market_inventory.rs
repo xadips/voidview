@@ -1,7 +1,7 @@
 use crate::harness;
 use crate::harness::{press, wait};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -25,6 +25,7 @@ const PARIS: &str = "Paris Prime Blueprint";
 struct Requests {
     gate: harness::RequestGate,
     order_reads: AtomicUsize,
+    fail_next_read: AtomicBool,
     creates: Mutex<Vec<Value>>,
     created: Mutex<Vec<Value>>,
 }
@@ -46,7 +47,9 @@ impl MarketTransport for Transport {
             }
             (Method::Get, "/v2/me") => "{}",
             (Method::Get, "/v2/orders/my") => {
-                if self.0.order_reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                if self.0.order_reads.fetch_add(1, Ordering::SeqCst) == 0
+                    || self.0.fail_next_read.swap(false, Ordering::SeqCst)
+                {
                     return Err(MarketError::Unreachable);
                 }
                 self.0.gate.wait();
@@ -356,18 +359,43 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
         ui.get_public_listings_order_message()
     );
     click(ui, "‹ Back");
-    click(ui, "Retry account orders");
-    wait(&shell, || ui.get_selling_stock_status().is_empty());
+    click(ui, "My orders");
+    requests.fail_next_read.store(true, Ordering::SeqCst);
+    click(ui, "Refresh orders");
+    wait(&shell, || ui.get_market_result().starts_with("Failed:"));
+
+    // A failed refresh must not permit a second sell.
+    click(ui, "Buy");
+    ui.set_market_buy_query("paris prime blueprint".into());
+    ui.invoke_market_buy_search("paris prime blueprint".into());
+    wait(&shell, || ui.get_market_buy_items().row_count() == 1);
+    assert_eq!(ui.invoke_market_buy_open(0), "");
+    wait(&shell, || {
+        ui.get_public_listings_status() == "Current listings"
+    });
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "18");
+    assert!(!ui.get_public_listings_can_post());
+    assert!(
+        ui.get_public_listings_order_message()
+            .contains("Refresh account orders")
+    );
+    click(ui, "‹ Back");
+    click(ui, "My orders");
+    click(ui, "Refresh orders");
+    wait(&shell, || ui.get_market_result() == "Completed.");
     assert_eq!(
         requests.creates.lock().unwrap().len(),
         3,
-        "reconciliation is a read, not a replay"
+        "reconciliation must not replay the write"
     );
-    click(ui, "Sell listings for Paris Prime Blueprint");
+    click(ui, "Buy");
+    assert_eq!(ui.invoke_market_buy_open(0), "");
     wait(&shell, || {
         ui.get_public_listings_status() == "Current listings"
-            && ui.get_public_listings_price() != ""
     });
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "18");
     wait(&shell, || ui.get_public_listings_can_post());
     snapshot(ui, "04-reconciled-uncertain-publish.png");
 }

@@ -551,7 +551,11 @@ impl State {
             if action == MarketAction::RefreshOrders {
                 self.market.borrow_mut().affected_order.clear();
             }
-            self.market_dispatch(intent, false);
+            if let Some(id) = self.market_dispatch(intent, false)
+                && action == MarketAction::RefreshOrders
+            {
+                self.track_reconciliation_refresh(id);
+            }
         } else {
             self.refresh(&ui, &[]);
         }
