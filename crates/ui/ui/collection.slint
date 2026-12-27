@@ -298,11 +298,11 @@ export component CollectionPage inherits Rectangle {
         }
         if root.foundry: HorizontalLayout {
             spacing: 2px;
-            for name[i] in ["All", "Warframes", "Primary", "Secondary", "Melee", "Archwing", "Other weapons", "Companions"]: FilterControl {
+            for name[i] in ["All", "Warframes", "Primary", "Secondary", "Melee", "Archwing", "Other weapons", "Companions", "Vehicles"]: FilterControl {
                 text: name;
                 description: "Foundry category: " + name;
-                active: root.category-index == i;
-                clicked => { root.category(i); }
+                active: root.category-index == (i == 8 ? 12 : i);
+                clicked => { root.category(i == 8 ? 12 : i); }
             }
             Rectangle { horizontal-stretch: 1; }
         }

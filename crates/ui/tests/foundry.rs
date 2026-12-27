@@ -111,6 +111,8 @@ fn cards_and_nested_tree_are_reachable_at_minimum_and_fractional_scale() {
     for (label, expected) in [
         ("Foundry category: Archwing", 5),
         ("Foundry category: Other weapons", 6),
+        ("Foundry category: Companions", 7),
+        ("Foundry category: Vehicles", 12),
     ] {
         ElementHandle::find_by_accessible_label(&ui, label)
             .next()
@@ -481,6 +483,8 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
          "components":[{"uniqueName":"/Lotus/Parts/FixtureChassis","name":"Fixture Chassis","imageName":"FixtureChassis.png"}]},
         {"uniqueName":"/Lotus/Types/Sentinels/SentinelPowersuits/CarrierPowerSuit","name":"Carrier","type":"Sentinel","category":"Sentinels","masterable":true},
         {"uniqueName":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadLambeo","name":"Lambeo Moa","type":"Pets","category":"Pets"},
+        {"uniqueName":"/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardInfestedB/HoverboardInfestedBDeck","name":"Feverspine","type":"K-Drive Component","category":"Misc"},
+        {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/SentAmpSet1ChassisPartA","name":"Pencha Scaffold","type":"Amp","category":"Misc"},
         {"uniqueName":"/Lotus/Types/Game/KubrowPet/EggHatcher","name":"Incubator Power Core","type":"Pet Resource","category":"Misc"},
         {"uniqueName":"/Lotus/Weapons/Tenno/Rifle/Fixture","name":"Fixture rifle","type":"Rifle","category":"Primary","masterable":true,
          "components":[{"uniqueName":"/Lotus/Items/TestResource","name":"Test Resource","imageName":"TestResource.png"}]}
@@ -490,6 +494,8 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
         {"uniqueName":"/Lotus/Recipes/FixtureChassisBlueprint","resultType":"/Lotus/Parts/FixtureChassis","num":1,"consumeOnUse":true,"buildPrice":50,"buildTime":30,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":2,"ProductCategory":"MiscItems"}]},
         {"uniqueName":"/Lotus/Recipes/CarrierBlueprint","resultType":"/Lotus/Types/Sentinels/SentinelPowersuits/CarrierPowerSuit","num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Types/Game/KubrowPet/EggHatcher","ItemCount":1,"ProductCategory":"MiscItems"}]},
         {"uniqueName":"/Lotus/Recipes/LambeoBlueprint","resultType":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetParts/MoaPetHeadLambeo","num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":4,"ProductCategory":"MiscItems"}]},
+        {"uniqueName":"/Lotus/Recipes/FeverspineBlueprint","resultType":"/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardInfestedB/HoverboardInfestedBDeck","num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":4,"ProductCategory":"MiscItems"}]},
+        {"uniqueName":"/Lotus/Recipes/PenchaBlueprint","resultType":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/SentAmpSet1ChassisPartA","num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":4,"ProductCategory":"MiscItems"}]},
         {"uniqueName":"/Lotus/Recipes/CoreBlueprint","resultType":"/Lotus/Types/Game/KubrowPet/EggHatcher","num":1,"consumeOnUse":true,"buildPrice":100,"buildTime":60,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":5,"ProductCategory":"MiscItems"}]},
         {"uniqueName":"/Lotus/Recipes/RifleBlueprint","resultType":"/Lotus/Weapons/Tenno/Rifle/Fixture","num":1,"consumeOnUse":true,"buildPrice":200,"buildTime":120,"ingredients":[{"ItemType":"/Lotus/Items/TestResource","ItemCount":2,"ProductCategory":"MiscItems"}]}
     ]}"#).unwrap());
@@ -554,6 +560,7 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
     for label in [
         "Foundry category: All",
         "Foundry category: Companions",
+        "Foundry category: Vehicles",
         "Foundry ownership: Owned or mastered",
     ] {
         let element = ElementHandle::find_by_accessible_label(ui, label)
@@ -1018,6 +1025,37 @@ fn foundry_keeps_collection_query_and_uses_live_fixture_holdings() {
             ui.get_craft_tree()
                 .iter()
                 .any(|line| line.name == ingredient)
+        );
+        ui.invoke_craft_close();
+    }
+    for (label, index, name) in [
+        ("Foundry category: Vehicles", 12, "Feverspine"),
+        ("Foundry category: Other weapons", 6, "Pencha Scaffold"),
+    ] {
+        ElementHandle::find_by_accessible_label(ui, label)
+            .next()
+            .unwrap()
+            .invoke_accessible_default_action();
+        until(&|| {
+            ui.get_collection_category_index() == index
+                && ui.get_craft_cards().iter().any(|card| card.name == name)
+        });
+        let card = ui
+            .get_craft_cards()
+            .iter()
+            .find(|card| card.name == name)
+            .unwrap();
+        assert!(
+            card.ingredients
+                .iter()
+                .any(|row| row.name == "Test Resource")
+        );
+        ui.invoke_craft_open(card.path);
+        assert!(ui.get_craft_tree_open());
+        assert!(
+            ui.get_craft_tree()
+                .iter()
+                .any(|line| line.name == "Test Resource")
         );
         ui.invoke_craft_close();
     }
