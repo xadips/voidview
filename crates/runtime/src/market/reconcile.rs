@@ -63,7 +63,7 @@ pub(crate) fn reconcile_orders(
             order: order.clone(),
             name: items.name(&order.item_id).map(str::to_owned),
             row_id: items.row_of(&order.item_id, order.rank, order.subtype.as_deref()),
-            status: status_for(order, items, &owned, snapshot),
+            status: status_for(order, items, &owned, rows, snapshot),
         })
         .collect()
 }
@@ -72,6 +72,7 @@ fn status_for(
     order: &MarketOrder,
     items: &MarketItems,
     owned: &HashMap<&str, u32>,
+    rows: &[CollectionRow],
     snapshot: Option<&SnapshotMeta>,
 ) -> OrderStatus {
     // Owning none of something is the ordinary state of something being bought.
@@ -98,7 +99,30 @@ fn status_for(
     if !items.comparable(&order.item_id) {
         return OrderStatus::Unverifiable;
     }
-    match owned.get(path).copied().unwrap_or(0) {
+    let quantity = if order.rank == Some(0) {
+        if !items
+            .shape(&order.item_id)
+            .is_some_and(|shape| shape.max_rank.is_some() && shape.subtypes.is_empty())
+            || order.subtype.is_some()
+        {
+            return OrderStatus::Unverifiable;
+        }
+        let Some(row_id) = items.row_of(&order.item_id, order.rank, order.subtype.as_deref())
+        else {
+            return OrderStatus::Unverifiable;
+        };
+        let mut matches = rows.iter().filter(|row| row.id == row_id);
+        let first = matches.next();
+        if matches.next().is_some()
+            || first.is_some_and(|row| row.rank.is_some_and(|rank| rank != 0))
+        {
+            return OrderStatus::Unverifiable;
+        }
+        first.map_or(0, |row| row.quantity)
+    } else {
+        owned.get(path).copied().unwrap_or(0)
+    };
+    match quantity {
         0 => OrderStatus::Missing,
         held if held < order.quantity => OrderStatus::Overshoot { owned: held },
         _ => OrderStatus::Ok,
@@ -293,6 +317,18 @@ mod tests {
             Some(SNAPSHOT_TIME),
         );
         assert_eq!(row.status, OrderStatus::Ok);
+    }
+
+    #[test]
+    fn rank_zero_counts_only_its_exact_row() {
+        let mut order = sell("000000000000000000000010", MOD_ID, 4);
+        order.rank = Some(0);
+        let row = status_of(
+            order,
+            vec![held(MOD_PATH, 1, None), held(MOD_PATH, 2, Some(5))],
+            Some(SNAPSHOT_TIME),
+        );
+        assert_eq!(row.status, OrderStatus::Overshoot { owned: 1 });
     }
 
     #[test]

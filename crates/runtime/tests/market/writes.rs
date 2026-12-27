@@ -1398,3 +1398,25 @@ fn profile_switch_cancels_inventory_write_before_network_admission() {
     assert!(matches!(h.probe.finish(write), Outcome::Failed(_)));
     assert_eq!(h.net.count("POST /v2/order"), 0);
 }
+
+#[test]
+fn rank_zero_repair_uses_only_rank_zero_stock() {
+    let mut order = sell("000000000000000000000001", MOD_ID, 4);
+    order.rank = Some(0);
+    let mut h = world()
+        .rows(vec![held(MOD_PATH, 1, None), held(MOD_PATH, 2, Some(3))])
+        .build();
+    h.load(&[order]);
+    assert_eq!(h.orders()[0].status, OrderStatus::Overshoot { owned: 1 });
+    write_ok(&h, "PATCH /v2/order/000000000000000000000001");
+    assert_eq!(
+        h.run(MarketIntent::SetOrderQuantity {
+            order_id: "000000000000000000000001".into()
+        }),
+        Outcome::Done
+    );
+    assert_eq!(
+        h.net.bodies("PATCH /v2/order/000000000000000000000001"),
+        vec![r#"{"quantity":1}"#.to_owned()]
+    );
+}
