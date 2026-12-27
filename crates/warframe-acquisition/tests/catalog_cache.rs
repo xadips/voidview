@@ -113,14 +113,16 @@ fn moving_relic_tables_survive_fresh_load_and_old_projection_rebuild() {
     assert_eq!(table.rewards[0].chance_percent, Some(100.0));
     let projection = dir.path().join("catalog-projection.bin");
     let mut old = fs::read(&projection).unwrap();
-    old[..8].copy_from_slice(b"VVCAT001");
+    let fresh_header = old[..8].to_vec();
+    assert_eq!(fresh_header, b"VVCAT005");
+    old[..8].copy_from_slice(b"VVCAT004");
     fs::write(&projection, old).unwrap();
     let rebuilt = cache.load_cached().unwrap();
     assert_eq!(
         rebuilt.index().relic_tables(PATH)[0].rewards[0].name,
         "Test Prime Blueprint"
     );
-    assert_eq!(&fs::read(projection).unwrap()[..8], b"VVCAT004");
+    assert_eq!(&fs::read(projection).unwrap()[..8], fresh_header);
 }
 
 #[test]
