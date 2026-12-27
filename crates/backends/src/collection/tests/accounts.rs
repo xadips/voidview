@@ -53,7 +53,12 @@ fn verified_accounts_bind_separate_stores_and_restore_offline() {
     assert!(a.load_saved().unwrap().rows.is_empty());
     a.save_accepted_inventory(
         read_a.pending_snapshot.unwrap(),
-        read_a.meta.unwrap(),
+        SnapshotMeta::new(
+            SnapshotInstant::from_unix_seconds(1_700_000_002).unwrap(),
+            "fixture".into(),
+            "test".into(),
+        )
+        .unwrap(),
         read_a.facts,
         1,
     )
@@ -82,7 +87,12 @@ fn verified_accounts_bind_separate_stores_and_restore_offline() {
     assert!(b.load_data().unwrap().trades.is_empty());
     b.save_accepted_inventory(
         read_b.pending_snapshot.unwrap(),
-        read_b.meta.unwrap(),
+        SnapshotMeta::new(
+            SnapshotInstant::from_unix_seconds(1_700_000_001).unwrap(),
+            "fixture".into(),
+            "test".into(),
+        )
+        .unwrap(),
         read_b.facts,
         1,
     )
@@ -112,6 +122,7 @@ fn verified_accounts_bind_separate_stores_and_restore_offline() {
         LiveItemData::offline(root.path().join("catalog"), root.path().join("prices"));
     let reopened = LiveInventory::managed(root.path(), offline_items, vec![lease]).unwrap();
     assert_eq!(reopened.profile_ids().unwrap(), vec![1, 2]);
+    assert_eq!(reopened.latest_saved_profile().unwrap(), Some(1));
     let restored_a = reopened.open_saved_profile(1).unwrap().0;
     let restored_b = reopened.open_saved_profile(2).unwrap().0;
     assert!(!restored_a.load_saved().unwrap().rows.is_empty());
@@ -185,4 +196,34 @@ fn market_pair_key_is_stable_and_requires_a_live_managed_profile() {
     reopened.saved_copy = None;
     reopened.account_database = Some(dir.path().join("voidview.sqlite3"));
     assert_eq!(reopened.market_pair_key("id:market-a"), None);
+}
+
+#[test]
+fn latest_saved_profile_restores_legacy_without_modifying_database() {
+    let root = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let path = root.path().join("voidview.sqlite3");
+    let mut store = SqliteStore::open(&path).unwrap();
+    let (snapshot, _) = warframe_acquisition::InventoryJsonDecoder::default()
+        .decode_with_facts(INVENTORY)
+        .unwrap();
+    store
+        .replace_collection(&snapshot, &SnapshotMeta::fake("fixture").unwrap())
+        .unwrap();
+    drop(store);
+    let before = std::fs::read(&path).unwrap();
+    let lease = crate::storage_lease::exclusive(root.path()).unwrap();
+    let backend = LiveInventory::managed(
+        root.path(),
+        LiveItemData::offline(root.path().join("c"), root.path().join("p")),
+        vec![lease],
+    )
+    .unwrap();
+    assert_eq!(backend.latest_saved_profile().unwrap(), Some(0));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(!root.path().join("account-seed-v1").exists());
 }

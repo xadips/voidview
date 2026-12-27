@@ -229,6 +229,29 @@ impl SqliteStore {
         }))
     }
 
+    /// Read the snapshot timestamp and optional persisted ordering revision together.
+    pub fn latest_snapshot_order(&self) -> Result<Option<(SnapshotMeta, Option<i64>)>, StoreError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        let meta = self.latest_snapshot_meta()?;
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='collection_order')",
+            [], |row| row.get(0),
+        )?;
+        let revision = if exists {
+            transaction
+                .query_row(
+                    "SELECT revision FROM collection_order WHERE id=1",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()?
+        } else {
+            None
+        };
+        transaction.commit()?;
+        Ok(meta.map(|meta| (meta, revision)))
+    }
+
     /// Read quantities, audit identity, and metadata from the same SQLite snapshot.
     pub fn load_collection_with_audit(
         &self,

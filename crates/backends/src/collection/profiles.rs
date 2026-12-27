@@ -111,6 +111,33 @@ impl LiveInventory {
         }
         Ok(ids)
     }
+    pub(super) fn managed_latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+        let managed = self
+            .profiles
+            .as_ref()
+            .ok_or(BackendError::Refused("account storage is unavailable"))?;
+        #[cfg(windows)]
+        let _local_root = platform::paths::hold_local_directory(&managed.root)
+            .map_err(|_| BackendError::Store("account storage is unavailable".into()))?;
+        let paths = crate::account_profiles::profile_paths(&managed.root)
+            .map_err(|_| BackendError::Store("account storage is unavailable".into()))?;
+        let mut newest = None;
+        for (id, folder) in paths {
+            #[cfg(windows)]
+            let _profile_dir = platform::paths::hold_local_directory(&folder)
+                .map_err(|_| BackendError::Store("account storage is unavailable".into()))?;
+            if let Some((at, revision)) = saved_snapshot_order(&folder.join("voidview.sqlite3")) {
+                let candidate = (at, revision, id);
+                if newest.is_none_or(|old| candidate > old) {
+                    newest = Some(candidate);
+                }
+            }
+        }
+        if let Some((_, _, id)) = newest {
+            return Ok(Some(id));
+        }
+        Ok(saved_snapshot_order(&managed.root.join("voidview.sqlite3")).map(|_| 0))
+    }
     pub(super) fn managed_open_saved_profile(
         &self,
         id: u32,
@@ -157,4 +184,17 @@ impl LiveInventory {
                 .as_deref()
                 .is_none_or(platform::paths::account_database_is_private)
     }
+}
+
+// Failures are isolated to the individual profile, so one damaged database does not hide another.
+fn saved_snapshot_order(path: &Path) -> Option<(SnapshotInstant, Option<i64>)> {
+    if !std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && !meta.file_type().is_symlink())
+        || !platform::paths::account_database_is_private(path)
+    {
+        return None;
+    }
+    let store = SqliteStore::readonly_copy(path).ok()?;
+    let (meta, revision) = store.latest_snapshot_order().ok()??;
+    Some((meta.observed_at(), revision))
 }

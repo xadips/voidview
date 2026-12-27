@@ -689,6 +689,9 @@ impl InventoryBackend for LiveInventory {
     fn profile_ids(&self) -> Result<Vec<u32>, BackendError> {
         self.managed_profile_ids()
     }
+    fn latest_saved_profile(&self) -> Result<Option<u32>, BackendError> {
+        self.managed_latest_saved_profile()
+    }
     fn open_saved_profile(
         &self,
         id: u32,
