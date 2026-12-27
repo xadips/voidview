@@ -34,6 +34,109 @@ fn known_kitgun_chambers_and_amp_prisms_are_masterable_equipment() {
 }
 
 #[test]
+fn amp_braces_and_scaffolds_are_weapons_but_not_mastery_entries() {
+    use warframe_acquisition::{ChecklistClassification, EquipmentGroup};
+    // Public WFCD component IDs from the 0.4.17 Foundry catalogue.
+    let parts = [
+        (
+            "Anspatha Brace",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set2/Grip/SentAmpSet2GripPartA",
+        ),
+        (
+            "Certus Brace",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/CorpAmpSet1GripPartC",
+        ),
+        (
+            "Clapkra Brace",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA",
+        ),
+        (
+            "Dissic Scaffold",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Chassis/CorpAmpSet1ChassisPartB",
+        ),
+        (
+            "Exard Scaffold",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Chassis/CorpAmpSet1ChassisPartA",
+        ),
+        (
+            "Juttni Brace",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartB",
+        ),
+        (
+            "Klebrik Scaffold",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/SentAmpSet1ChassisPartC",
+        ),
+        (
+            "Lohrin Brace",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartC",
+        ),
+        (
+            "Pencha Scaffold",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/SentAmpSet1ChassisPartA",
+        ),
+        (
+            "Phahd Scaffold",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set2/Chassis/SentAmpSet2ChassisPartA",
+        ),
+        (
+            "Plaga Brace",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/CorpAmpSet1GripPartB",
+        ),
+        (
+            "Propa Scaffold",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Chassis/CorpAmpSet1ChassisPartC",
+        ),
+        (
+            "Shraksun Scaffold",
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Chassis/SentAmpSet1ChassisPartB",
+        ),
+        (
+            "Suo Brace",
+            "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/CorpAmpSet1GripPartA",
+        ),
+    ];
+    let items: Vec<_> = parts.iter().map(|(name, path)| serde_json::json!({
+        "uniqueName": path, "name": name, "type": "Amp", "category": "Misc", "masterable": false
+    })).collect();
+    let catalog = CatalogIndex::from_wfcd_json(&serde_json::to_vec(&items).unwrap()).unwrap();
+    for (name, path) in parts {
+        let item = catalog.resolve(path).unwrap();
+        assert_eq!(item.category(), Some(Category::Weapon), "{name}");
+        assert_eq!(
+            catalog.equipment_group(path),
+            Some(EquipmentGroup::OtherWeapon),
+            "{name}"
+        );
+        assert!(!item.masterable(), "{name}");
+        assert_eq!(
+            catalog.checklist_classification(path),
+            Some(ChecklistClassification::Excluded),
+            "{name}"
+        );
+    }
+    assert!(catalog.unowned_masterables([]).unwrap().is_empty());
+
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA","name":"Wrong Type","type":"Blueprint","category":"Misc"},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartABlueprint","name":"Blueprint","type":"Amp","category":"Misc"},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/Synthetic","name":"Synthetic","type":"Amp","category":"Misc"},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/SentTrainingAmplifier/SentAmpTrainingWeapon","name":"Mote Amp","type":"Amp","category":"Misc"}
+    ]"#).unwrap();
+    for path in [
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartA",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/SentAmpSet1GripPartABlueprint",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Grip/Synthetic",
+        "/Lotus/Weapons/Sentients/OperatorAmplifiers/SentTrainingAmplifier/SentAmpTrainingWeapon",
+    ] {
+        assert_ne!(
+            catalog.resolve(path).unwrap().category(),
+            Some(Category::Weapon),
+            "{path}"
+        );
+    }
+}
+
+#[test]
 fn modular_weapon_components_are_hidden_from_collection_without_hiding_strikes() {
     use warframe_acquisition::ChecklistClassification::Excluded;
     let catalog = CatalogIndex::from_wfcd_json(br#"[

@@ -9,7 +9,11 @@ pub(super) fn classify_item(item: &WfcdItem) -> Option<Category> {
     {
         return None;
     }
-    if is_amp_prism(&item.unique_name) || is_kitgun_chamber(&item.unique_name) {
+    if is_amp_prism(&item.unique_name)
+        || is_kitgun_chamber(&item.unique_name)
+        || (item.item_type.eq_ignore_ascii_case("amp")
+            && super::modular::is_amp_auxiliary_part(&item.unique_name))
+    {
         return Some(Category::Weapon);
     }
     let category = item.category.to_ascii_lowercase();
