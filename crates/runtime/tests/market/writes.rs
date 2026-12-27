@@ -1347,3 +1347,21 @@ fn restored_identity_refusal_falls_back_to_orders_and_transient_failures_retry()
     assert_eq!(h.net.count("GET /v2/me"), 2);
     assert_eq!(h.pair_calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn displayed_account_action_is_cancelled_after_profile_switch() {
+    let mut h = world()
+        .managed()
+        .rows(vec![held(BRATON_PATH, 3, None)])
+        .build();
+    h.load(&[]);
+    let stale = sell_form(BRATON_PATH).for_displayed_account(&h.runtime.snapshot().slices);
+    h.current_profile.store(2, Ordering::SeqCst);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.run(stale), Outcome::Failed(IntentError::Cancelled));
+    assert_eq!(h.net.count("POST /v2/order"), 0);
+    write_ok(&h, "POST /v2/order");
+    let current = sell_form(BRATON_PATH).for_displayed_account(&h.runtime.snapshot().slices);
+    assert_eq!(h.run(current), Outcome::Done);
+    assert_eq!(h.net.count("POST /v2/order"), 1);
+}

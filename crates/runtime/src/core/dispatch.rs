@@ -221,6 +221,25 @@ impl Core {
     }
 
     pub(super) fn intent(&mut self, id: IntentId, intent: Intent, resumed: bool) {
+        let intent = match intent {
+            Intent::ScopedMarket {
+                profile_generation,
+                account_generation,
+                action,
+            } => {
+                if profile_generation != crate::data::profile(&self.data).generation
+                    || !self
+                        .market
+                        .credential_generation_matches(account_generation)
+                {
+                    self.outcomes
+                        .push((id, Outcome::Failed(IntentError::Cancelled)));
+                    return;
+                }
+                Intent::Market(action)
+            }
+            intent => intent,
+        };
         if let Intent::Overlay(overlay) = intent {
             self.overlay_intent(id, overlay);
             return;
@@ -369,6 +388,7 @@ impl Core {
             Intent::Worldstate(i) => {
                 worldstate::handle(&mut self.worldstate, &backends.worldstate, id, i, &mut ctx)
             }
+            Intent::ScopedMarket { .. } => unreachable!("handled above"),
             Intent::Overlay(_) => unreachable!("handled above"),
             Intent::Data(_) => unreachable!("handled above"),
             Intent::CollectReport => Outcome::Failed(IntentError::NotImplemented {}),

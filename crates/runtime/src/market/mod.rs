@@ -233,6 +233,8 @@ pub struct MarketItemOption {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MarketSlice {
+    /// Non-identifying credential generation for scoping displayed actions.
+    pub account_generation: u64,
     pub link: LinkState,
     /// A previous account-clear attempt could not remove the persistent credential.
     pub clear_failed: bool,
@@ -340,6 +342,28 @@ pub enum MarketIntent {
         platinum: u32,
         quantity: u32,
     },
+}
+
+impl MarketIntent {
+    /// Bind account mutations to the profile and credential displayed to the user.
+    pub fn for_displayed_account(self, slices: &crate::Slices) -> crate::Intent {
+        if matches!(
+            self,
+            Self::RefreshStatus
+                | Self::SignIn { .. }
+                | Self::LinkToken { .. }
+                | Self::SignOut
+                | Self::RefreshOrders
+        ) {
+            crate::Intent::Market(self)
+        } else {
+            crate::Intent::ScopedMarket {
+                profile_generation: slices.data.profile.generation,
+                account_generation: slices.market.account_generation,
+                action: self,
+            }
+        }
+    }
 }
 
 /// A worker's result for the core to apply. Opaque: only this module reads it.

@@ -29,6 +29,12 @@ pub enum Intent {
     Access(AccessIntent),
     Collection(CollectionIntent),
     Market(MarketIntent),
+    /// A mutation bound to the account generations displayed when it was requested.
+    ScopedMarket {
+        profile_generation: u64,
+        account_generation: u64,
+        action: MarketIntent,
+    },
     Selling(SellingIntent),
     Data(DataIntent),
     Worldstate(WorldstateIntent),

@@ -97,13 +97,7 @@ pub(in crate::shell) fn refresh(state: &State, ui: &MainWindow, slices: &Slices)
         let model = ui.global::<DataModel>();
         model.set_profile_revision(model.get_profile_revision().wrapping_add(1));
         *state.market.borrow_mut() = Default::default();
-        *state.composer.borrow_mut() = Default::default();
-        *state.public_listings.borrow_mut() = None;
-        ui.set_public_listings_open(false);
-        ui.set_public_listings_price("".into());
-        ui.set_public_listings_quantity("".into());
-        ui.set_market_order_price("".into());
-        ui.set_market_order_quantity("".into());
+        state.clear_market_drafts(ui);
         model.set_query("".into());
         model.set_show_partners(false);
         model.set_feedback("".into());

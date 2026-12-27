@@ -334,6 +334,13 @@ impl MarketState {
         .flatten()
     }
 
+    pub(crate) fn credential_generation_matches(&self, generation: u64) -> bool {
+        generation == self.shared.generation()
+            && self
+                .account_generation
+                .is_none_or(|current| current == generation)
+    }
+
     pub(crate) fn identity_stamp(&self) -> (Option<u64>, u64) {
         (self.account_generation, self.identity_revision)
     }
@@ -374,6 +381,9 @@ impl MarketState {
             }
         }
         MarketSlice {
+            account_generation: self
+                .account_generation
+                .unwrap_or_else(|| self.shared.generation()),
             link: self.link,
             clear_failed: self.clear_failed,
             backing: Some(backend.secrets().backing()),

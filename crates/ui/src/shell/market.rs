@@ -418,6 +418,16 @@ impl State {
         self.market.borrow().pending.is_some()
     }
 
+    pub(super) fn clear_market_drafts(&self, ui: &MainWindow) {
+        *self.composer.borrow_mut() = Default::default();
+        *self.public_listings.borrow_mut() = None;
+        ui.set_public_listings_open(false);
+        ui.set_public_listings_price("".into());
+        ui.set_public_listings_quantity("".into());
+        ui.set_market_order_price("".into());
+        ui.set_market_order_quantity("".into());
+    }
+
     pub(super) fn market_dispatch(&self, intent: MarketIntent, sign_out: bool) -> Option<IntentId> {
         if matches!(intent, MarketIntent::RefreshOrders) && self.inventory_order_request_pending() {
             return None;
@@ -443,7 +453,7 @@ impl State {
                 state.editor = EditorMode::Closed;
             }
         }
-        if sign_out {
+        if changes_account {
             state.selected_order.clear();
             state.editor = EditorMode::Closed;
             state.previous_editor = None;
@@ -452,7 +462,8 @@ impl State {
             state.focus_after = None;
         }
         state.refreshing_status = matches!(intent, MarketIntent::RefreshStatus);
-        let id = self.runtime.dispatch(intent);
+        let scoped = intent.for_displayed_account(&self.slices.borrow());
+        let id = self.runtime.dispatch(scoped);
         state.pending = Some(id);
         state.signing_out = sign_out;
         state.result = "Working…".to_owned();
@@ -460,6 +471,7 @@ impl State {
         if let Some(ui) = self.ui.upgrade() {
             if changes_account {
                 self.reset_inventory_account();
+                self.clear_market_drafts(&ui);
             }
             self.refresh(&ui, &[]);
         }
