@@ -1,5 +1,5 @@
 //! Read-only selling candidates from current inventory evidence and public market identities.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use warframe_acquisition::{CatalogIndex, CraftCatalog, PriceTable};
@@ -14,14 +14,13 @@ use crate::market::{MarketBackend, MarketState};
 use crate::slices::same_arc;
 use crate::worker::{CancelToken, Capability};
 
+mod duplicates;
 mod estimates;
 mod history;
 pub use history::{HistoryPoint, MarketHistory};
 mod nonprime_sets;
-
 pub use estimates::DailyEstimates;
 use estimates::estimate;
-
 pub(crate) type SetDetails = HashMap<String, Result<MarketSet, MarketError>>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -748,20 +747,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
     if (inputs.verified || inputs.saved_at.is_some())
         && let Some(items) = &state.items
     {
-        // A ranked copy can make the rank-zero copy spare, even when equipped.
-        let ranked_mods: HashSet<_> = state
-            .query
-            .duplicates_only
-            .then_some(inputs.rows.as_ref())
-            .unwrap_or_default()
-            .iter()
-            .filter(|row| {
-                row.category == Some(Category::Mod)
-                    && row.quantity > 0
-                    && row.rank.is_some_and(|rank| rank > 0)
-            })
-            .map(CollectionRow::catalog_path)
-            .collect();
+        let duplicates = duplicates::ModRanks::new(inputs.rows, state.query.duplicates_only);
         // What can actually change hands, before applying the filters.
         let offered: Arc<[CollectionRow]> = inputs
             .rows
@@ -786,12 +772,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
             })
             .collect();
         for (row, listing) in inputs.rows.iter().zip(&listings) {
-            let spare_unranked_mod = row.category == Some(Category::Mod)
-                && row.rank.unwrap_or(0) == 0
-                && ranked_mods.contains(row.catalog_path());
-            if row.quantity == 0
-                || (state.query.duplicates_only && row.quantity < 2 && !spare_unranked_mod)
-            {
+            if !duplicates.includes(row, state.query.duplicates_only) {
                 continue;
             }
             let Some(listing) = listing else {
