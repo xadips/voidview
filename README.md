@@ -66,7 +66,7 @@ In **Full** mode, sign in to Warframe and open **Data**. After a successful inve
 
 Each account has a separate local database for inventory, mastery, Rivens and history, with its own import backups. Preferences and public data such as prices and item catalogues are shared. Switching Warframe accounts leaves your warframe.market login unchanged. Once Voidview verifies the new inventory, you can list items on the linked market account without a separate confirmation.
 
-With Warframe closed, you can select a saved profile in **Data** to view or export its history in Full mode. History from earlier versions appears under **Legacy data**. To move it, export JSON, sign in to the intended Warframe account, check the active label and follow the import steps below. Only import a file if its history belongs to that account.
+With Warframe closed, Full mode automatically opens the latest saved profile for read-only access. You can view its saved inventory, mastery, Rivens and history. You can also select another saved profile in **Data** or export its history. History from earlier versions appears under **Legacy data**. To move it, export JSON, sign in to the intended Warframe account, check the active label and follow the import steps below. Only import a file if its history belongs to that account.
 
 Account numbers are local to your data folder. Voidview derives private folder names from the verified account ID and a random local key. For a full backup, close Voidview and keep the entire data folder together, including `account-seed-v1` and `accounts`. Keep that backup private. Without the matching key, Voidview cannot link existing folders to future logins.
 

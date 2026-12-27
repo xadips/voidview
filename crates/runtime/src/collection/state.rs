@@ -104,6 +104,7 @@ impl CollectionState {
             saved_audit_id: saved.saved_audit_id,
             ..Self::default()
         };
+        next.saved_rivens_generation = self.saved_rivens_generation.wrapping_add(1);
         next.inventory_generation = self.inventory_generation;
         next.reading_generation = self.reading_generation;
         next.inventory = self.inventory;
@@ -449,5 +450,24 @@ impl CollectionState {
         let slice = Arc::new(slice);
         self.published = Some(Arc::clone(&slice));
         ctx.publish(SliceUpdate::Collection(slice));
+    }
+}
+
+#[cfg(test)]
+mod profile_rebind_tests {
+    use super::*;
+
+    #[test]
+    fn rebind_invalidates_previous_profile_saved_callbacks() {
+        let mut state = CollectionState {
+            saved_rivens_generation: 42,
+            live_read: true,
+            snapshot_live: true,
+            ..CollectionState::default()
+        };
+        state.rebind(InventoryRead::default());
+        assert_eq!(state.saved_rivens_generation, 43);
+        assert!(!state.live_read);
+        assert!(!state.snapshot_live);
     }
 }
