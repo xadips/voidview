@@ -5,13 +5,13 @@ use super::{
     Arc, BackendHealth, Ctx, Failure, Finished, HealthState, Holdings, ITEMS_NOT_LOADED,
     IntentError, IntentId, LinkState, MarketBackend, MarketError, MarketIntent, MarketState,
     MarketToken, NEEDS_FULL_ACCESS, NEEDS_VERIFIED_INVENTORY, NO_ACCOUNT, NOT_LINKED, ORDER_BUSY,
-    Outcome, PanicDetails, Secret, Ticket, Write, authorize, market_failure, refused, set_presence,
-    sign_in, verify_token,
+    OrderSide, Outcome, PanicDetails, Secret, Ticket, Write, authorize, market_failure, refused,
+    set_presence, sign_in, verify_token,
 };
 use orders::{
-    PriceMatch, add_order_lot, close_order_lot, create_buy_order, create_order, create_set_order,
-    match_order_price, remove_order, set_order_price, set_order_quantity, set_order_visibility,
-    update_order,
+    PriceMatch, add_order_lot, close_order_lot, create_manual_order, create_order,
+    create_set_order, match_order_price, remove_order, set_order_price, set_order_quantity,
+    set_order_visibility, update_order,
 };
 
 pub(crate) fn handle(
@@ -125,7 +125,12 @@ pub(crate) fn handle(
             (row_id, platinum, quantity, visible),
             ctx,
         ),
-        MarketIntent::CreateBuyOrder(order) => create_buy_order(state, backend, id, order, ctx),
+        MarketIntent::CreateBuyOrder(order) => {
+            create_manual_order(state, backend, id, order, OrderSide::Buy, ctx)
+        }
+        MarketIntent::CreateManualSellOrder(order) => {
+            create_manual_order(state, backend, id, order, OrderSide::Sell, ctx)
+        }
         MarketIntent::CreateOrder {
             row_id,
             platinum,
@@ -657,7 +662,15 @@ fn start_write(
             | Write::Quantity { .. }
             | Write::Update { .. }
     ) && state.order_covered(&order_id_for_evidence)
-        || matches!(write, Write::Create { .. } | Write::CreateSet { .. });
+        || matches!(
+            write,
+            Write::Create { .. }
+                | Write::CreateSet { .. }
+                | Write::CreateManual {
+                    side: OrderSide::Sell,
+                    ..
+                }
+        );
     let ownership_dependent = match &write {
         Write::Quantity { .. } | Write::Create { .. } | Write::CreateSet { .. } => true,
         Write::Update {

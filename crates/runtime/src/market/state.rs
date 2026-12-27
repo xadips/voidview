@@ -914,7 +914,7 @@ mod input_generation_tests {
                 .unwrap();
             assert_eq!(option.subtypes.as_ref(), ["blueprint"]);
             assert!(
-                super::super::authorize::authorize_buy(
+                super::super::authorize::authorize_manual_order(
                     &items,
                     id,
                     None,
@@ -925,7 +925,14 @@ mod input_generation_tests {
                 .is_ok()
             );
             assert_eq!(
-                super::super::authorize::authorize_buy(&items, id, None, Some("crafted"), None, 1),
+                super::super::authorize::authorize_manual_order(
+                    &items,
+                    id,
+                    None,
+                    Some("crafted"),
+                    None,
+                    1
+                ),
                 Err(super::super::authorize::BAD_SUBTYPE)
             );
             assert_eq!(items.shape(id).unwrap().subtypes.len(), 2);
@@ -947,16 +954,30 @@ mod input_generation_tests {
             ["crafted"]
         );
         assert_eq!(
-            super::super::authorize::authorize_buy(&items, "stock", None, None, None, 1),
+            super::super::authorize::authorize_manual_order(&items, "stock", None, None, None, 1),
             Err(super::super::authorize::BAD_SUBTYPE)
         );
         assert_eq!(
-            super::super::authorize::authorize_buy(&items, "stock", None, Some("crafted"), None, 1),
+            super::super::authorize::authorize_manual_order(
+                &items,
+                "stock",
+                None,
+                Some("crafted"),
+                None,
+                1
+            ),
             Err(super::super::authorize::BAD_SUBTYPE)
         );
         assert!(
-            super::super::authorize::authorize_buy(&items, "other", None, Some("crafted"), None, 1)
-                .is_ok()
+            super::super::authorize::authorize_manual_order(
+                &items,
+                "other",
+                None,
+                Some("crafted"),
+                None,
+                1
+            )
+            .is_ok()
         );
         assert_eq!(
             state

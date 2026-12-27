@@ -13,7 +13,7 @@ use warframe_market::{
     set_order_visibility, update_order,
 };
 
-use super::{MarketBackend, PresenceConnector, PresenceLink};
+use super::{MarketBackend, OrderSide, PresenceConnector, PresenceLink};
 use crate::intent::{IntentId, Outcome, Secret};
 use crate::worker::CancelToken;
 
@@ -187,7 +187,8 @@ pub(crate) enum Write {
         visible: bool,
         items: Arc<MarketItems>,
     },
-    CreateBuy {
+    CreateManual {
+        side: OrderSide,
         item_id: String,
         rank: Option<u32>,
         subtype: Option<String>,
@@ -594,7 +595,8 @@ impl Work {
                     NewSellOrder::from_listing(listing, platinum, quantity, visible),
                 )
             }
-            Write::CreateBuy {
+            Write::CreateManual {
+                side,
                 item_id,
                 rank,
                 subtype,
@@ -602,19 +604,34 @@ impl Work {
                 platinum,
                 quantity,
                 visible,
-            } => create_buy_order(
-                transport,
-                &token,
-                NewBuyOrder {
-                    item_id: &item_id,
-                    platinum,
-                    quantity,
-                    visible,
-                    rank,
-                    subtype: subtype.as_deref(),
-                    per_trade,
-                },
-            ),
+            } => match side {
+                OrderSide::Buy => create_buy_order(
+                    transport,
+                    &token,
+                    NewBuyOrder {
+                        item_id: &item_id,
+                        platinum,
+                        quantity,
+                        visible,
+                        rank,
+                        subtype: subtype.as_deref(),
+                        per_trade,
+                    },
+                ),
+                OrderSide::Sell => create_order(
+                    transport,
+                    &token,
+                    NewSellOrder {
+                        item_id: &item_id,
+                        platinum,
+                        quantity,
+                        visible,
+                        rank,
+                        subtype: subtype.as_deref(),
+                        per_trade,
+                    },
+                ),
+            },
             Write::Create {
                 row_id,
                 at_max,

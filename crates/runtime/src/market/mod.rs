@@ -138,10 +138,10 @@ pub enum OrderStatus {
     },
 }
 
-/// A buy order for any named item. `rank` is present exactly for ranked items, `subtype` exactly
+/// An explicit order for any named item. `rank` is present exactly for ranked items, `subtype` exactly
 /// for items with subtypes (one of theirs), `per_trade` exactly for bulk-tradable ones.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BuyOrderRequest {
+pub struct ManualOrderRequest {
     pub item_id: String,
     pub rank: Option<u32>,
     pub subtype: Option<String>,
@@ -150,6 +150,9 @@ pub struct BuyOrderRequest {
     pub quantity: u32,
     pub visible: bool,
 }
+
+/// Backwards-compatible name for an explicit buy request.
+pub type BuyOrderRequest = ManualOrderRequest;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrderRow {
@@ -333,6 +336,8 @@ pub enum MarketIntent {
     /// depends on what is owned. `rank` is present exactly for ranked items, `subtype` exactly
     /// for items with subtypes (one of theirs), `per_trade` exactly for bulk-tradable ones.
     CreateBuyOrder(BuyOrderRequest),
+    /// Posts a sell order without requiring inventory ownership.
+    CreateManualSellOrder(ManualOrderRequest),
     /// Lowers a listing to the held count.
     SetOrderQuantity {
         order_id: String,

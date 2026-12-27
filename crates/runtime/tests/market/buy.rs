@@ -2,7 +2,7 @@
 use super::*;
 use runtime::market::{
     BAD_ITEM, BAD_RANK, BAD_SUBTYPE, BAD_TRADE_SIZE, BuyOrderRequest, ITEMS_NOT_LOADED,
-    OUT_OF_BOUNDS,
+    ManualOrderRequest, OUT_OF_BOUNDS,
 };
 
 fn buy(item_id: &str) -> MarketIntent {
@@ -247,4 +247,153 @@ fn the_slice_lists_every_orderable_item_once_per_table_sorted_by_name() {
     h.net.script("GET /v2/orders/my", ok(&orders_json(&[])));
     assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
     assert!(Arc::ptr_eq(&first.item_options, &h.market().item_options));
+}
+
+#[test]
+fn a_manual_sell_posts_a_hidden_plain_order_without_any_holding_or_full_access() {
+    // Companion access and no collection rows: ownership is irrelevant.
+    let mut h = world().mode(AccessMode::Companion).build();
+    h.load(&[]);
+    write_ok(&h, "POST /v2/order");
+
+    assert_eq!(h.run(manual_sell(BRATON_ID)), Outcome::Done);
+
+    let body = body(&h);
+    assert_eq!(body["itemId"], BRATON_ID);
+    assert_eq!(body["type"], "sell");
+    assert_eq!(body["platinum"], 12);
+    assert_eq!(body["quantity"], 3);
+    assert_eq!(body["visible"], false);
+    for absent in ["rank", "subtype", "perTrade"] {
+        assert!(body.get(absent).is_none(), "{absent} must not be sent");
+    }
+    assert_eq!(
+        h.net.count("GET /v2/orders/my"),
+        2,
+        "orders refresh after the write"
+    );
+}
+
+#[test]
+fn a_manual_sell_carries_exactly_the_contextual_fields_of_its_item() {
+    let mut h = holder(Vec::new());
+    write_ok(&h, "POST /v2/order");
+    write_ok(&h, "POST /v2/order");
+
+    assert_eq!(
+        h.run(MarketIntent::CreateManualSellOrder(ManualOrderRequest {
+            item_id: MOD_ID.into(),
+            rank: Some(5),
+            subtype: None,
+            per_trade: None,
+            platinum: 40,
+            quantity: 1,
+            visible: true,
+        })),
+        Outcome::Done
+    );
+    assert_eq!(
+        h.run(MarketIntent::CreateManualSellOrder(ManualOrderRequest {
+            item_id: RELIC_ID.into(),
+            rank: None,
+            subtype: Some("radiant".into()),
+            per_trade: Some(1),
+            platinum: 5,
+            quantity: 2,
+            visible: true,
+        })),
+        Outcome::Done
+    );
+
+    let bodies = h.net.bodies("POST /v2/order");
+    let ranked: serde_json::Value = serde_json::from_str(&bodies[0]).unwrap();
+    assert_eq!(ranked["type"], "sell");
+    assert_eq!(ranked["rank"], 5);
+    let relic: serde_json::Value = serde_json::from_str(&bodies[1]).unwrap();
+    assert_eq!(relic["type"], "sell");
+    assert_eq!(relic["subtype"], "radiant");
+    assert_eq!(relic["perTrade"], 1);
+}
+
+#[test]
+fn a_manual_sell_is_refused_without_an_account_and_sends_nothing() {
+    let mut h = world().unlinked().build();
+    assert_eq!(h.run(manual_sell(BRATON_ID)), refused(NOT_LINKED));
+    assert_eq!(h.net.total(), 0);
+}
+
+#[test]
+fn a_manual_sell_is_refused_before_the_item_table_loads() {
+    let mut h = world().build();
+    // Linked from the store alone: the table has not been fetched.
+    assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
+    assert_eq!(h.run(manual_sell(BRATON_ID)), refused(ITEMS_NOT_LOADED));
+    assert!(!h.net.wrote());
+}
+
+#[test]
+fn manual_sell_rejects_invalid_variants_without_writing() {
+    let mut h = holder(Vec::new());
+    for (item_id, rank, subtype, per_trade, expected) in [
+        (MOD_ID, Some(6), None, None, BAD_RANK),
+        (RELIC_ID, None, Some("shiny"), Some(1), BAD_SUBTYPE),
+        (RELIC_ID, None, Some("intact"), Some(7), BAD_TRADE_SIZE),
+        ("unknown", None, None, None, BAD_ITEM),
+    ] {
+        let request = ManualOrderRequest {
+            item_id: item_id.into(),
+            rank,
+            subtype: subtype.map(str::to_owned),
+            per_trade,
+            platinum: 3,
+            quantity: 1,
+            visible: true,
+        };
+        assert_eq!(
+            h.run(MarketIntent::CreateManualSellOrder(request)),
+            refused(expected)
+        );
+    }
+    assert!(!h.net.wrote());
+}
+
+fn manual_sell(item_id: &str) -> MarketIntent {
+    MarketIntent::CreateManualSellOrder(ManualOrderRequest {
+        item_id: item_id.into(),
+        rank: None,
+        subtype: None,
+        per_trade: None,
+        platinum: 12,
+        quantity: 3,
+        visible: false,
+    })
+}
+
+#[test]
+fn manual_sell_works_in_full_with_only_saved_inventory() {
+    let mut h = world()
+        .mode(AccessMode::Full)
+        .rows(vec![held(BRATON_PATH, 1, None)])
+        .build();
+    h.script_account(&[]);
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+    assert!(!h.runtime.snapshot().slices.selling.inventory_verified);
+    write_ok(&h, "POST /v2/order");
+    assert_eq!(h.run(manual_sell(BRATON_ID)), Outcome::Done);
+    assert_eq!(body(&h)["type"], "sell");
+}
+
+#[test]
+fn uncertain_manual_sell_cannot_be_replayed_before_refresh() {
+    let mut h = holder(Vec::new());
+    h.net.script("POST /v2/order", status(500));
+    assert_eq!(
+        h.run(manual_sell(BRATON_ID)),
+        market_error(MarketError::Unreachable)
+    );
+    assert_eq!(
+        h.run(manual_sell(BRATON_ID)),
+        refused("Refresh orders before making changes")
+    );
+    assert_eq!(h.net.count("POST /v2/order"), 1);
 }

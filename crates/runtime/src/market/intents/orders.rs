@@ -532,13 +532,13 @@ pub(super) fn create_order(
     start_write(state, backend, id, String::new(), write, ctx)
 }
 
-/// A buy depends on nothing owned, so it needs a linked account and nothing else; the item table
-/// vets the identity before any request exists.
-pub(super) fn create_buy_order(
+/// Explicit orders do not depend on owned inventory; the item table vets their identity.
+pub(super) fn create_manual_order(
     state: &mut MarketState,
     backend: &Arc<dyn MarketBackend>,
     id: IntentId,
     order: BuyOrderRequest,
+    side: OrderSide,
     ctx: &mut Ctx<'_>,
 ) -> Outcome {
     if let Some(refusal) = write_gate(state, false, false, ctx) {
@@ -550,7 +550,7 @@ pub(super) fn create_buy_order(
     let Some(items) = state.shared.items() else {
         return refused(ITEMS_NOT_LOADED);
     };
-    if let Err(reason) = authorize::authorize_buy(
+    if let Err(reason) = authorize::authorize_manual_order(
         &items,
         &order.item_id,
         order.rank,
@@ -560,7 +560,8 @@ pub(super) fn create_buy_order(
     ) {
         return refused(reason);
     }
-    let write = Write::CreateBuy {
+    let write = Write::CreateManual {
+        side,
         item_id: order.item_id,
         rank: order.rank,
         subtype: order.subtype,

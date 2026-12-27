@@ -150,10 +150,10 @@ pub(crate) fn authorize_sell<'a>(
     Ok((listing, at_max))
 }
 
-/// A buy order's identity against the item table: the item must exist and be orderable, and each
+/// An explicit order's identity against the item table: the item must exist and be orderable, and each
 /// contextual field must be present exactly when the item has that dimension. Nothing is taken on
 /// the caller's word beyond the values themselves.
-pub(crate) fn authorize_buy(
+pub(crate) fn authorize_manual_order(
     items: &MarketItems,
     item_id: &str,
     rank: Option<u32>,
