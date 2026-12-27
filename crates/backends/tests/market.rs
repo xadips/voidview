@@ -62,6 +62,8 @@ mod adapter_tests {
             net,
             keyring,
             presence,
+            pair_calls: Arc::default(),
+            current_profile: Arc::new(AtomicUsize::new(1)),
         };
 
         assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
@@ -117,6 +119,8 @@ mod adapter_tests {
             net,
             keyring: MemoryKeyring::new(None),
             presence,
+            pair_calls: Arc::default(),
+            current_profile: Arc::new(AtomicUsize::new(1)),
         }
     }
 
@@ -145,6 +149,8 @@ mod adapter_tests {
             net,
             keyring: MemoryKeyring::new(None),
             presence,
+            pair_calls: Arc::default(),
+            current_profile: Arc::new(AtomicUsize::new(1)),
         };
 
         let market = h.market();
@@ -319,6 +325,8 @@ mod adapter_tests {
             net: Arc::default(),
             keyring,
             presence,
+            pair_calls: Arc::default(),
+            current_profile: Arc::new(AtomicUsize::new(1)),
         }
     }
 
