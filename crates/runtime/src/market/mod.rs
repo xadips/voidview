@@ -227,11 +227,29 @@ pub struct MarketItemOption {
     pub slug: Option<String>,
     /// `Some` for ranked items: the highest rank an order may name.
     pub max_rank: Option<u32>,
+    /// Rank selected when no explicit variant is supplied.
+    pub default_rank: u32,
     /// The subtypes an order must pick one of; empty when the item has none.
     pub subtypes: Arc<[String]>,
     /// `Some(1)` for bulk-tradable items, whose orders declare a per-trade size.
     pub per_trade: Option<u32>,
     pub is_set: bool,
+}
+
+impl MarketItemOption {
+    /// Requiem and Antivirus ranks represent remaining charges.
+    fn default_rank(max_rank: Option<u32>, path: Option<&str>) -> u32 {
+        if max_rank == Some(3)
+            && path.is_some_and(|path| {
+                path.starts_with("/Lotus/Upgrades/Mods/Immortal/")
+                    || path.starts_with("/Lotus/Upgrades/Mods/DataSpike/Potency/")
+            })
+        {
+            3
+        } else {
+            0
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

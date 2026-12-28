@@ -25,12 +25,13 @@ pub(super) struct Inspection {
     edit_order: Option<runtime::market::OrderRow>,
 }
 
-/// The book identity an item, rank and subtype name: a ranked item always has a rank (the unranked
-/// stack is rank 0) and an item with subtypes always one of them.
+/// Build the book identity, using the catalogue default only when no rank was supplied.
 fn key_for(option: &MarketItemOption, rank: Option<u32>, subtype: Option<&str>) -> BookKey {
     BookKey {
         item_id: option.item_id.clone(),
-        rank: option.max_rank.map(|max| rank.unwrap_or(0).min(max)),
+        rank: option
+            .max_rank
+            .map(|max| rank.unwrap_or(option.default_rank).min(max)),
         subtype: if option.subtypes.is_empty() {
             None
         } else {

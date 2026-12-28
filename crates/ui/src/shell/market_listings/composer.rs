@@ -970,6 +970,7 @@ mod tests {
             name: name.into(),
             slug: None,
             max_rank: None,
+            default_rank: 0,
             subtypes: Vec::new().into(),
             per_trade: None,
             is_set: false,
@@ -1021,6 +1022,12 @@ mod tests {
         ranked.max_rank = Some(5);
         assert_eq!(key_for(&ranked, None, None).rank, Some(0));
         assert_eq!(key_for(&ranked, Some(9), None).rank, Some(5));
+        let mut charged = option("Oull");
+        charged.max_rank = Some(3);
+        charged.default_rank = 3;
+        assert_eq!(key_for(&charged, None, None).rank, Some(3));
+        assert_eq!(key_for(&charged, Some(0), None).rank, Some(0));
+        assert_eq!(key_for(&charged, Some(2), None).rank, Some(2));
         let mut relic = option("Axi A1 Relic");
         relic.subtypes = vec!["intact".to_owned(), "radiant".to_owned()].into();
         relic.per_trade = Some(1);

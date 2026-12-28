@@ -800,6 +800,10 @@ impl MarketState {
                     name: shape.name.to_owned(),
                     slug: shape.slug.map(str::to_owned),
                     max_rank: shape.max_rank,
+                    default_rank: super::MarketItemOption::default_rank(
+                        shape.max_rank,
+                        items.catalog_path(id),
+                    ),
                     subtypes: if supported {
                         subtypes.into()
                     } else {
@@ -893,6 +897,42 @@ pub(super) const NO_ACCOUNT: &str = "No warframe.market account linked";
 #[cfg(test)]
 mod input_generation_tests {
     use super::*;
+
+    #[test]
+    fn charged_mods_default_to_full_charges_only_for_rank_three() {
+        let data = br#"{"data":[
+          {"id":"requiem","slug":"khra","gameRef":"/Lotus/Upgrades/Mods/Immortal/ImmortalEightMod","maxRank":3,"i18n":{"en":{"name":"Khra"}}},
+          {"id":"oull","slug":"oull","gameRef":"/Lotus/Upgrades/Mods/Immortal/ImmortalWildcardMod","maxRank":3,"i18n":{"en":{"name":"Oull"}}},
+          {"id":"antivirus","slug":"worm_away","gameRef":"/Lotus/Upgrades/Mods/Immortal/AntivirusTwoMod","maxRank":3,"i18n":{"en":{"name":"Worm Away"}}},
+          {"id":"potency","slug":"quick_correct","gameRef":"/Lotus/Upgrades/Mods/DataSpike/Potency/GainAntivirusSmallOnSingleUseMod","maxRank":3,"i18n":{"en":{"name":"Quick Correct"}}},
+          {"id":"ordinary","slug":"ordinary","gameRef":"/Lotus/Upgrades/Mods/Other/Mod","maxRank":3,"i18n":{"en":{"name":"Ordinary"}}},
+          {"id":"other_rank","slug":"other_rank","gameRef":"/Lotus/Upgrades/Mods/Immortal/Other","maxRank":5,"i18n":{"en":{"name":"Other Rank"}}},
+          {"id":"unranked","slug":"unranked","gameRef":"/Lotus/Upgrades/Mods/Immortal/Unranked","i18n":{"en":{"name":"Unranked"}}}
+        ]}"#;
+        let items = Arc::new(MarketItems::from_response(data).unwrap());
+        let mut state = MarketState::default();
+        state.refresh_item_options(Some(&items));
+        for (id, expected) in [
+            ("requiem", 3),
+            ("oull", 3),
+            ("antivirus", 3),
+            ("potency", 3),
+            ("ordinary", 0),
+            ("other_rank", 0),
+            ("unranked", 0),
+        ] {
+            assert_eq!(
+                state
+                    .item_options
+                    .iter()
+                    .find(|row| row.item_id == id)
+                    .unwrap()
+                    .default_rank,
+                expected,
+                "{id}"
+            );
+        }
+    }
 
     #[test]
     fn ambassador_composer_filters_crafted_and_rejects_buy_intents() {

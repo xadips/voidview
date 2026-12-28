@@ -201,6 +201,7 @@ mod tests {
             name: "Braton Prime".into(),
             slug: None,
             max_rank: None,
+            default_rank: 0,
             subtypes: Arc::from([]),
             per_trade: None,
             is_set: false,

@@ -285,6 +285,7 @@ mod tests {
             name: "Example".into(),
             slug: None,
             max_rank: Some(5),
+            default_rank: 0,
             subtypes: vec!["Intact".to_owned(), "Radiant".to_owned()].into(),
             per_trade: None,
             is_set: false,
@@ -298,6 +299,11 @@ mod tests {
             browse_estimate(&option(), true, &estimates),
             "R0 · Intact · —"
         );
+        let mut charged = option();
+        charged.max_rank = Some(3);
+        charged.default_rank = 3;
+        charged.subtypes = Arc::default();
+        assert_eq!(browse_estimate(&charged, true, &estimates), "R3 · —");
         let mut plain = option();
         plain.max_rank = None;
         plain.subtypes = Arc::default();
