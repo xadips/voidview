@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 exclude = ["crates/capture-portal/vendor/libspa", "crates/ui/vendor/zbus"]
 
 [workspace.package]
-version = "0.4.18"
+version = "0.4.19"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.100"
