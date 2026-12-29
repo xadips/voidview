@@ -878,6 +878,21 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
             .unwrap()
             .contains("Presence:")
     );
+    let saved_status = ui.get_market_presence_name();
+    let saved_index = ui.get_market_presence_index();
+    for (status, index, value) in [
+        ("Unconfirmed", -1, "Set status"),
+        ("Unconfirmed", 0, "Offline…"),
+        ("Online", 0, "Offline…"),
+        ("Offline", 0, "Offline"),
+        ("Online", 3, "Follow game"),
+    ] {
+        ui.set_market_presence_name(status.into());
+        ui.set_market_presence_index(index);
+        assert_eq!(presence.accessible_value().as_deref(), Some(value));
+    }
+    ui.set_market_presence_name(saved_status);
+    ui.set_market_presence_index(saved_index);
     for (orders, expected) in [(false, "Online"), (true, "In game")] {
         ui.set_market_account_open(false);
         ui.set_market_show_orders(orders);
@@ -945,6 +960,14 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
         assert_eq!(ui.get_market_show_orders(), orders);
         assert!(!ui.get_market_account_open());
     }
+    ui.invoke_market_set_presence(ui::MarketPresence::Offline);
+    wait(&shell, || {
+        runtime.snapshot().slices.market.presence.wanted
+            == Some(warframe_status::Presence::Invisible)
+    });
+    wait(&shell, || ui.get_market_presence_name() == "Offline");
+    assert_eq!(ui.get_market_presence_index(), 0);
+    assert!(!ui.get_market_presence().contains("not yet confirmed"));
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     fixture.lock().unwrap().hold_next_read = Some((entered_tx, release_rx));

@@ -71,15 +71,14 @@ pub fn sign_in_frame(token: &str) -> Zeroizing<Vec<u8>> {
     frame
 }
 
-/// `duration` is deliberately omitted: without one the status holds for the life of the
-/// connection, which is exactly the claim "this application is running" makes. `activity` is
-/// omitted too, since it is rich presence and nobody asked for it.
+/// Clear a previous timed status when going invisible. Other statuses omit `duration`;
+/// `activity` is omitted because it is rich presence and nobody asked for it.
 pub fn set_status_frame(status: Presence) -> String {
-    serde_json::json!({
-        "route": "@wfm|cmd/status/set",
-        "payload": { "status": status.wire() },
-    })
-    .to_string()
+    let mut payload = serde_json::json!({ "status": status.wire() });
+    if status == Presence::Invisible {
+        payload["duration"] = serde_json::Value::Null;
+    }
+    serde_json::json!({ "route": "@wfm|cmd/status/set", "payload": payload }).to_string()
 }
 
 /// The route a frame declares, if it is parseable JSON carrying one.

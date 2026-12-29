@@ -5,10 +5,10 @@ use warframe_status::Presence;
 
 fn presence_name(status: Option<Presence>) -> &'static str {
     match status {
-        None => "Offline",
+        None => "Unconfirmed",
         Some(Presence::Online) => "Online",
         Some(Presence::Ingame) => "In game",
-        Some(Presence::Invisible) => "Invisible",
+        Some(Presence::Invisible) => "Offline",
     }
 }
 
@@ -59,13 +59,13 @@ pub(crate) fn update(
         format!("Presence: {committed} · requested {wanted}{follow}{pending}").into(),
     );
     ui.set_market_presence_index(if slice.presence.auto {
-        4
+        3
     } else {
         match slice.presence.wanted {
-            None => 0,
+            None => -1,
             Some(Presence::Online) => 1,
             Some(Presence::Ingame) => 2,
-            Some(Presence::Invisible) => 3,
+            Some(Presence::Invisible) => 0,
         }
     });
     update_orders(ui, slice, selected_order, confirmation);

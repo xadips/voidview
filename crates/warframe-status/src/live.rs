@@ -981,6 +981,8 @@ mod handshake_tests {
         let (commands, inbox) = std::sync::mpsc::channel();
         let committed = std::sync::Arc::new(Mutex::new(None));
 
+        let (stale_sent, stale_received) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
         let server = thread::spawn(move || {
             let (stream, _) = listener.accept().expect("the client connects");
             stream
@@ -1014,12 +1016,19 @@ mod handshake_tests {
                     r#"{"route":"@wfm|cmd/status/set:ok","payload":{"status":"ingame"}}"#.into(),
                 ))
                 .expect("the echo is sent");
-            // The later switch is answered by the echo alone.
+            // A stale previous status must not stand in for the delayed invisible echo.
             assert_eq!(
                 read_text(&mut socket),
                 Some(set_status_frame(Presence::Invisible)),
                 "the switch goes out"
             );
+            socket
+                .send(tungstenite::Message::Text(
+                    r#"{"route":"@wfm|event/status/set","payload":{"status":"online"}}"#.into(),
+                ))
+                .expect("the stale status is sent");
+            stale_sent.send(()).unwrap();
+            released.recv_timeout(Duration::from_secs(2)).unwrap();
             socket
                 .send(tungstenite::Message::Text(
                     r#"{"route":"@wfm|cmd/status/set:ok","payload":{"status":"invisible"}}"#.into(),
@@ -1050,6 +1059,13 @@ mod handshake_tests {
         }
 
         let _ = commands.send(Command::Set(Presence::Invisible));
+        stale_received.recv_timeout(Duration::from_secs(2)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while *committed.lock().expect("committed status") != Some(Presence::Online) {
+            assert!(Instant::now() < deadline, "stale status was not read");
+            thread::sleep(Duration::from_millis(10));
+        }
+        release.send(()).unwrap();
 
         let deadline = Instant::now() + Duration::from_secs(30);
         while *committed.lock().expect("committed status") != Some(Presence::Invisible) {

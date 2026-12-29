@@ -830,10 +830,9 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             && state.slices.borrow().market.link == LinkState::Linked
         {
             let (status, auto) = match index {
-                MarketPresence::Offline => (None, false),
+                MarketPresence::Offline => (Some(warframe_status::Presence::Invisible), false),
                 MarketPresence::Online => (Some(warframe_status::Presence::Online), false),
                 MarketPresence::InGame => (Some(warframe_status::Presence::Ingame), false),
-                MarketPresence::Invisible => (Some(warframe_status::Presence::Invisible), false),
                 MarketPresence::FollowGame => (None, true),
             };
             state.market_dispatch(MarketIntent::SetPresence { status, auto }, false);

@@ -43,6 +43,18 @@ fn set_status_names_the_status_and_nothing_else() {
 }
 
 #[test]
+fn invisible_clears_a_previous_timed_status() {
+    let frame: serde_json::Value =
+        serde_json::from_str(&set_status_frame(Presence::Invisible)).unwrap();
+    assert_eq!(frame["payload"]["status"], "invisible");
+    assert_eq!(
+        frame["payload"].get("duration"),
+        Some(&serde_json::Value::Null)
+    );
+    assert!(frame["payload"].get("activity").is_none());
+}
+
+#[test]
 fn the_committed_status_is_read_from_the_servers_own_event() {
     assert_eq!(
         committed_status(r#"{"route":"@wfm|event/status/set","payload":{"status":"invisible"}}"#),
