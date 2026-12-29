@@ -382,7 +382,7 @@ mod tests {
         assert!(match_sale(&items, 45, &alternate).is_none());
         assert!(match_sale(&items, 50, &alternate).is_some());
         assert_eq!(
-            match_sale(&items, 45, &[main.clone()])
+            match_sale(&items, 45, std::slice::from_ref(&main))
                 .unwrap()
                 .0
                 .name

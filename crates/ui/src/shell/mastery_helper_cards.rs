@@ -202,7 +202,7 @@ mod tests {
         };
         let mut next = first.clone();
         let current = ModelRc::new(VecModel::from(vec![first]));
-        assert!(same_cards(current.clone(), &[next.clone()]));
+        assert!(same_cards(current.clone(), std::slice::from_ref(&next)));
         next.category = "Secondary weapon".into();
         assert!(!same_cards(current, &[next]));
     }

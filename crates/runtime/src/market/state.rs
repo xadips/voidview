@@ -896,8 +896,10 @@ mod input_generation_tests {
 
     #[test]
     fn known_order_ids_require_a_strictly_earlier_positive_fetch() {
-        let mut state = MarketState::default();
-        state.orders = Some(Arc::default());
+        let mut state = MarketState {
+            orders: Some(Arc::default()),
+            ..Default::default()
+        };
         for fetched in [None, Some(0), Some(100), Some(101)] {
             state.fetched_at = fetched;
             assert!(state.known_order_ids(100).is_none());

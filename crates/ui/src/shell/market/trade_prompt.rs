@@ -546,7 +546,7 @@ mod tests {
         let read = state.runtime.dispatch(MarketIntent::RefreshOrders);
         state.market.borrow_mut().pending = Some(read);
         Arc::make_mut(&mut state.slices.borrow_mut().market).fetched_at = None;
-        state.receive_trade_sales(&[cue.clone()]);
+        state.receive_trade_sales(std::slice::from_ref(&cue));
         state.advance_trade_prompt(ui);
         assert_eq!(state.trade_prompts.borrow().pending.len(), 1);
         Arc::make_mut(&mut state.slices.borrow_mut().market).fetched_at = Some(1);
