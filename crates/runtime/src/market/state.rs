@@ -515,10 +515,11 @@ impl MarketState {
             .and_then(|inputs| inputs.observed)
             .map(SnapshotInstant::unix_seconds);
         let updated = self
-            .rows
+            .reconciled
             .iter()
-            .find(|row| row.order_id == order_id)
-            .and_then(|row| row.updated_at);
+            .find(|entry| entry.order.id == order_id)
+            .and_then(|entry| entry.order.updated_at)
+            .map(SnapshotInstant::unix_seconds);
         observed
             .zip(updated)
             .is_some_and(|(observed, updated)| observed > updated)

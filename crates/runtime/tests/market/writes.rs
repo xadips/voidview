@@ -870,6 +870,7 @@ fn own_non_sale_order_edits_do_not_invalidate_live_inventory_verification() {
     );
     assert_eq!(h.orders()[0].owned, Some(3));
     assert!(h.orders()[0].can_add_lot);
+    let first_server_timestamp = h.orders()[0].updated_at.unwrap();
 
     // A second add succeeds immediately without an inventory rescan, up to the held count.
     order.quantity = 3;
@@ -888,6 +889,7 @@ fn own_non_sale_order_edits_do_not_invalidate_live_inventory_verification() {
     );
     assert_eq!(h.orders()[0].owned, Some(3));
     assert!(!h.orders()[0].can_add_lot);
+    assert_eq!(h.orders()[0].updated_at, Some(first_server_timestamp + 5));
 
     // An external change (different newer timestamp on refresh) still requires a fresh scan.
     order.quantity = 1;
