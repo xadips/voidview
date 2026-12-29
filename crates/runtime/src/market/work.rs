@@ -574,11 +574,16 @@ impl Work {
             let mut current = token;
             let mut kept = true;
             let mut completed = false;
-            for lot in lots {
+            let count = lots.len();
+            for (index, lot) in lots.into_iter().enumerate() {
                 let result = close_order(transport, &current, &lot.order_id, lot.quantity);
                 if admitted.load(Ordering::SeqCst) {
-                    lock(&self.shared.write_results)
-                        .insert(intent, result.as_ref().map(|_| ()).map_err(|error| *error));
+                    let recorded = match &result {
+                        Ok(_) if index + 1 < count => Err(MarketError::Unreachable),
+                        Ok(_) => Ok(()),
+                        Err(error) => Err(*error),
+                    };
+                    lock(&self.shared.write_results).insert(intent, recorded);
                 }
                 current = match result {
                     Ok(token) => token,
