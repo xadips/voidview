@@ -284,6 +284,15 @@ pub struct MarketSlice {
     pub presence: PresenceView,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderClose {
+    pub order_id: String,
+    pub old_quantity: u32,
+    pub per_trade: u32,
+    pub quantity: u32,
+    pub confirm_last: bool,
+}
+
 #[derive(Debug)]
 pub enum MarketIntent {
     /// Reads whether a token is held; asks the network for nothing.
@@ -334,6 +343,9 @@ pub enum MarketIntent {
         old_quantity: u32,
         per_trade: u32,
         confirm_last: bool,
+    },
+    CloseOrderLots {
+        lots: Vec<OrderClose>,
     },
     RemoveOrder {
         order_id: String,

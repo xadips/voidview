@@ -1,5 +1,5 @@
 //! Admission and dispatch for market order operations.
-use super::super::{BuyOrderRequest, OrderSide};
+use super::super::{BuyOrderRequest, OrderClose, OrderSide};
 use super::{
     Arc, Ctx, Holdings, ITEMS_NOT_LOADED, IntentId, MarketBackend, MarketError, MarketState,
     Outcome, StockEvidence, Write, authorize, available_stock, can_add_lot, refused, set_stock,
@@ -243,6 +243,57 @@ pub(super) fn close_order_lot(
         },
         ctx,
     )
+}
+
+pub(super) fn close_order_lots(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    verified: bool,
+    id: IntentId,
+    lots: Vec<OrderClose>,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    if let Some(refusal) = write_gate(state, false, verified, ctx) {
+        return refusal;
+    }
+    let mut ids = std::collections::HashSet::new();
+    if lots.is_empty()
+        || lots.iter().any(|lot| {
+            lot.order_id.is_empty()
+                || !lot.order_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || !ids.insert(&lot.order_id)
+                || !state.rows.iter().any(|row| {
+                    row.order_id == lot.order_id
+                        && row.side == OrderSide::Sell
+                        && row.quantity == lot.old_quantity
+                        && row.per_trade == lot.per_trade
+                        && (lot.per_trade == 1 || row.listing_per_trade.is_some())
+                })
+                || !(1..=6).contains(&lot.per_trade)
+                || lot.quantity > warframe_market::MAX_ORDER_QUANTITY
+                || lot.old_quantity > warframe_market::MAX_ORDER_QUANTITY
+                || lot.quantity == 0
+                || lot.quantity > lot.old_quantity
+                || !lot.quantity.is_multiple_of(lot.per_trade)
+                || !lot.old_quantity.is_multiple_of(lot.per_trade)
+                || (lot.quantity == lot.old_quantity && !lot.confirm_last)
+        })
+    {
+        return refused("Order terms changed or final lot requires confirmation");
+    }
+    let order_ids: Vec<_> = lots.iter().map(|lot| lot.order_id.clone()).collect();
+    let outcome = start_write(
+        state,
+        backend,
+        id,
+        "__batch__".into(),
+        Write::CloseBatch { lots },
+        ctx,
+    );
+    if outcome == Outcome::Accepted {
+        state.writing_batch.insert(id, order_ids);
+    }
+    outcome
 }
 
 pub(super) fn remove_order(

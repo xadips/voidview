@@ -1,7 +1,7 @@
 //! What runs on `Network` workers: reads, sign-in, writes. Nothing here touches runtime state; a
 //! worker returns what it found and the core applies it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -43,6 +43,7 @@ pub(crate) struct Shared {
     presence_link: Mutex<Option<Arc<dyn PresenceLink>>>,
     /// Admitted write results survive shutdown even if their later refresh is cancelled.
     write_results: Mutex<WriteResults>,
+    partial_batches: Mutex<HashSet<IntentId>>,
     /// Held while the keyring is written or cleared, so a sign-out cannot be undone by a worker
     /// that read the token before it.
     credential: Mutex<()>,
@@ -109,6 +110,10 @@ impl Shared {
         lock(&self.write_results).remove(&intent)
     }
 
+    pub(crate) fn take_partial_batch(&self, intent: IntentId) -> bool {
+        lock(&self.partial_batches).remove(&intent)
+    }
+
     pub(crate) fn shutdown_write_results(&self) -> Vec<(IntentId, Outcome)> {
         lock(&self.write_results)
             .drain()
@@ -167,6 +172,9 @@ pub(crate) enum Write {
     Close {
         order_id: String,
         quantity: u32,
+    },
+    CloseBatch {
+        lots: Vec<super::OrderClose>,
     },
     Delete {
         order_id: String,
@@ -562,6 +570,30 @@ impl Work {
             admitted: Some(&admitted),
         };
         let transport = &transport as &dyn MarketTransport;
+        if let Write::CloseBatch { lots } = write {
+            let mut current = token;
+            let mut kept = true;
+            let mut completed = false;
+            for lot in lots {
+                let result = close_order(transport, &current, &lot.order_id, lot.quantity);
+                if admitted.load(Ordering::SeqCst) {
+                    lock(&self.shared.write_results)
+                        .insert(intent, result.as_ref().map(|_| ()).map_err(|error| *error));
+                }
+                current = match result {
+                    Ok(token) => token,
+                    Err(error) => {
+                        if completed {
+                            lock(&self.shared.partial_batches).insert(intent);
+                        }
+                        return Err(error);
+                    }
+                };
+                completed = true;
+                kept = self.keep(&current).is_ok() && kept;
+            }
+            return Ok(self.account(&current, kept));
+        }
         let renewed = match write {
             Write::Price { order_id, platinum } => {
                 set_order_price(transport, &token, &order_id, platinum)
@@ -572,6 +604,7 @@ impl Work {
             Write::Close { order_id, quantity } => {
                 close_order(transport, &token, &order_id, quantity)
             }
+            Write::CloseBatch { .. } => unreachable!(),
             Write::Delete { order_id } => delete_order(transport, &token, &order_id),
             Write::Quantity { order_id, quantity } => {
                 set_order_quantity(transport, &token, &order_id, quantity)

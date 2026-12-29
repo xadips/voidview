@@ -82,6 +82,7 @@ pub struct MarketState {
     /// Per in-flight write: whether it only changes listing terms of an order the inventory
     /// snapshot already covered.
     pub(super) writing_stock: HashMap<IntentId, bool>,
+    pub(super) writing_batch: HashMap<IntentId, Vec<String>>,
     /// An edit needed a newer inventory snapshot since the core last asked.
     stock_changed: bool,
     /// Order `(id -> updated_at unix seconds)` written by Voidview itself with a non-sale edit,
@@ -132,6 +133,7 @@ impl Default for MarketState {
             writing: HashMap::new(),
             profile_writes: CancelToken::new(),
             writing_stock: HashMap::new(),
+            writing_batch: HashMap::new(),
             stock_changed: false,
             local_order_updates: HashMap::new(),
             presence: PresenceState::default(),
@@ -455,6 +457,7 @@ impl MarketState {
         self.fetched_at = None;
         self.writing.clear();
         self.writing_stock.clear();
+        self.writing_batch.clear();
         self.local_order_updates.clear();
     }
 
@@ -472,6 +475,7 @@ impl MarketState {
         {
             self.writing.remove(&order);
             self.writing_stock.remove(&intent);
+            self.writing_batch.remove(&intent);
         }
     }
 

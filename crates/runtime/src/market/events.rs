@@ -116,6 +116,9 @@ fn on_panicked(state: &mut MarketState, ctx: &mut Ctx<'_>, event: PanicEvent) {
     }
     let mutation_result = intent.and_then(|intent| state.shared.take_write_result(intent));
     if let Some(intent) = intent {
+        state.shared.take_partial_batch(intent);
+    }
+    if let Some(intent) = intent {
         state.release_write(order, intent);
     }
     let (current, generation) = match scope {
@@ -342,7 +345,9 @@ fn on_written(
     result: Result<Result<Account, MarketError>, MarketError>,
 ) {
     let mutation_result = state.shared.take_write_result(intent);
+    let partial_batch = state.shared.take_partial_batch(intent);
     let preserves_stock = state.writing_stock.remove(&intent).unwrap_or_default();
+    let batch_orders = state.writing_batch.remove(&intent).unwrap_or_default();
     let written_order = order.clone();
     state.release_write(order, intent);
     let outcome = if generation != state.shared.generation() {
@@ -351,6 +356,18 @@ fn on_written(
         // The account changed: a read already in flight describes a list about to be
         // superseded.
         state.min_seq = state.next_seq;
+        let may_have_changed = result.is_ok()
+            || partial_batch
+            || (mutation_result.is_some()
+                && !matches!(
+                    result,
+                    Err(MarketError::Rejected | MarketError::RateLimited)
+                ));
+        if may_have_changed {
+            for order_id in batch_orders {
+                state.local_order_updates.remove(&order_id);
+            }
+        }
         match result {
             Ok(refreshed) => {
                 tracing::info!("market: order write ok");
@@ -393,7 +410,8 @@ fn on_written(
                 // An admitted request may have reached the server even when the response was lost.
                 // Discard the account view until a successful refresh prevents an accidental replay.
                 if mutation_result.is_some()
-                    && !matches!(error, MarketError::Rejected | MarketError::RateLimited)
+                    && (partial_batch
+                        || !matches!(error, MarketError::Rejected | MarketError::RateLimited))
                 {
                     state.orders = None;
                     state.fetched_at = None;
@@ -401,7 +419,9 @@ fn on_written(
                 tracing::warn!("market: order write failed: {error}");
                 if error == MarketError::Unauthorized {
                     state.set_account(Account::NeedsRelink, ctx);
-                } else if mutation_result.is_some() && error == MarketError::Unreachable {
+                } else if partial_batch
+                    || mutation_result.is_some() && error == MarketError::Unreachable
+                {
                     ctx.update_health(|health| {
                         health.market = degraded("Order change may have reached warframe.market. Refresh orders before trying again.", &health.market);
                     });

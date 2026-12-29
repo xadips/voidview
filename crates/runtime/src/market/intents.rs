@@ -9,9 +9,9 @@ use super::{
     set_presence, sign_in, verify_token,
 };
 use orders::{
-    PriceMatch, add_order_lot, close_order_lot, create_manual_order, create_order,
-    create_set_order, match_order_price, remove_order, set_order_price, set_order_quantity,
-    set_order_visibility, update_order,
+    PriceMatch, add_order_lot, close_order_lot, close_order_lots, create_manual_order,
+    create_order, create_set_order, match_order_price, remove_order, set_order_price,
+    set_order_quantity, set_order_visibility, update_order,
 };
 
 pub(crate) fn handle(
@@ -95,6 +95,9 @@ pub(crate) fn handle(
             (order_id, old_quantity, per_trade, confirm_last),
             ctx,
         ),
+        MarketIntent::CloseOrderLots { lots } => {
+            close_order_lots(state, backend, verified, id, lots, ctx)
+        }
         MarketIntent::RemoveOrder { order_id } => {
             remove_order(state, backend, verified, id, order_id, ctx)
         }
@@ -675,7 +678,10 @@ fn start_write(
                 }
         );
     let ownership_dependent = match &write {
-        Write::Quantity { .. } | Write::Create { .. } | Write::CreateSet { .. } => true,
+        Write::Quantity { .. }
+        | Write::Create { .. }
+        | Write::CreateSet { .. }
+        | Write::CloseBatch { .. } => true,
         Write::Update {
             order_id, quantity, ..
         } => state
