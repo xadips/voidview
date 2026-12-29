@@ -117,6 +117,11 @@ fn on_panicked(state: &mut MarketState, ctx: &mut Ctx<'_>, event: PanicEvent) {
     let mutation_result = intent.and_then(|intent| state.shared.take_write_result(intent));
     if let Some(intent) = intent {
         state.shared.take_partial_batch(intent);
+        state.shared.take_stale_batch(intent);
+        if state.writing_sales.remove(&intent) {
+            // A panic can happen after network admission and before a result is recorded.
+            state.sale_stock_lost = true;
+        }
     }
     if let Some(intent) = intent {
         state.release_write(order, intent);
@@ -346,6 +351,17 @@ fn on_written(
 ) {
     let mutation_result = state.shared.take_write_result(intent);
     let partial_batch = state.shared.take_partial_batch(intent);
+    let stale_batch = state.shared.take_stale_batch(intent);
+    let sale = state.writing_sales.remove(&intent);
+    if sale
+        && (result.is_ok()
+            || partial_batch
+            || mutation_result.as_ref().is_some_and(|r| {
+                !matches!(r, Err(MarketError::Rejected | MarketError::RateLimited))
+            }))
+    {
+        state.sale_stock_lost = true;
+    }
     let preserves_stock = state.writing_stock.remove(&intent).unwrap_or_default();
     let batch_orders = state.writing_batch.remove(&intent).unwrap_or_default();
     let written_order = order.clone();
@@ -356,6 +372,9 @@ fn on_written(
         // The account changed: a read already in flight describes a list about to be
         // superseded.
         state.min_seq = state.next_seq;
+        if stale_batch {
+            invalidate_stale_batch(state, ctx);
+        }
         let may_have_changed = result.is_ok()
             || partial_batch
             || (mutation_result.is_some()
@@ -419,20 +438,47 @@ fn on_written(
                 tracing::warn!("market: order write failed: {error}");
                 if error == MarketError::Unauthorized {
                     state.set_account(Account::NeedsRelink, ctx);
-                } else if partial_batch
-                    || mutation_result.is_some() && error == MarketError::Unreachable
-                {
+                    if partial_batch {
+                        ctx.update_health(|health| {
+                            health.market = degraded("Some sales succeeded. Relink and refresh orders before trying again.", &health.market);
+                        });
+                    }
+                } else if stale_batch {
+                    // The preflight already explains why the account must be refreshed.
+                } else if partial_batch {
+                    ctx.update_health(|health| {
+                        health.market = degraded(
+                            "Some sales succeeded. Refresh orders before trying again.",
+                            &health.market,
+                        );
+                    });
+                } else if mutation_result.is_some() && error == MarketError::Unreachable {
                     ctx.update_health(|health| {
                         health.market = degraded("Order change may have reached warframe.market. Refresh orders before trying again.", &health.market);
                     });
                 } else {
                     MarketState::record_failure(error, ctx);
                 }
-                market_failure(error)
+                market_failure(if partial_batch {
+                    MarketError::Unreachable
+                } else {
+                    error
+                })
             }
         }
     };
     ctx.complete(intent, outcome);
+}
+
+fn invalidate_stale_batch(state: &mut MarketState, ctx: &mut Ctx<'_>) {
+    state.orders = None;
+    state.fetched_at = None;
+    ctx.update_health(|health| {
+        health.market = degraded(
+            "Order terms changed. Refresh orders before making changes.",
+            &health.market,
+        );
+    });
 }
 
 fn on_signed_out(

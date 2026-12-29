@@ -83,6 +83,8 @@ pub struct MarketState {
     /// snapshot already covered.
     pub(super) writing_stock: HashMap<IntentId, bool>,
     pub(super) writing_batch: HashMap<IntentId, Vec<String>>,
+    pub(super) writing_sales: HashSet<IntentId>,
+    pub(super) sale_stock_lost: bool,
     /// An edit needed a newer inventory snapshot since the core last asked.
     stock_changed: bool,
     /// Order `(id -> updated_at unix seconds)` written by Voidview itself with a non-sale edit,
@@ -134,6 +136,8 @@ impl Default for MarketState {
             profile_writes: CancelToken::new(),
             writing_stock: HashMap::new(),
             writing_batch: HashMap::new(),
+            writing_sales: HashSet::new(),
+            sale_stock_lost: false,
             stock_changed: false,
             local_order_updates: HashMap::new(),
             presence: PresenceState::default(),
@@ -514,6 +518,10 @@ impl MarketState {
 
     pub(super) fn mark_stock_changed(&mut self) {
         self.stock_changed = true;
+    }
+
+    pub(crate) fn take_sale_stock_lost(&mut self) -> bool {
+        std::mem::take(&mut self.sale_stock_lost)
     }
 
     pub(crate) fn take_stock_changed(&mut self) -> bool {

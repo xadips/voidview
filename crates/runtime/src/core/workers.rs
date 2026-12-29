@@ -236,6 +236,10 @@ impl Core {
         let is_write = matches!(&event, Event::Market(event) if market::event_is_write(event));
         let outcome_start = self.outcomes.len();
         let apply_policy = self.dispatch_worker_event(event);
+        if self.market.take_sale_stock_lost() {
+            selling::on_game_lost(&mut self.selling);
+            self.collection.invalidate_inventory_reads();
+        }
         self.update_market_pair();
         if failed_profile_read && had_live_profile && self.profile_root.is_some() {
             self.profile_boundary(crate::data::ProfileMode::Waiting);

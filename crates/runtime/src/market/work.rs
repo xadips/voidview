@@ -44,6 +44,7 @@ pub(crate) struct Shared {
     /// Admitted write results survive shutdown even if their later refresh is cancelled.
     write_results: Mutex<WriteResults>,
     partial_batches: Mutex<HashSet<IntentId>>,
+    stale_batches: Mutex<HashSet<IntentId>>,
     /// Held while the keyring is written or cleared, so a sign-out cannot be undone by a worker
     /// that read the token before it.
     credential: Mutex<()>,
@@ -114,6 +115,10 @@ impl Shared {
         lock(&self.partial_batches).remove(&intent)
     }
 
+    pub(crate) fn take_stale_batch(&self, intent: IntentId) -> bool {
+        lock(&self.stale_batches).remove(&intent)
+    }
+
     pub(crate) fn shutdown_write_results(&self) -> Vec<(IntentId, Outcome)> {
         lock(&self.write_results)
             .drain()
@@ -175,6 +180,7 @@ pub(crate) enum Write {
     },
     CloseBatch {
         lots: Vec<super::OrderClose>,
+        expected: Vec<MarketOrder>,
     },
     Delete {
         order_id: String,
@@ -580,8 +586,8 @@ impl Work {
             Write::Close { order_id, quantity } => {
                 close_order(transport, &token, &order_id, quantity)
             }
-            Write::CloseBatch { lots } => {
-                return self.close_batch(intent, lots, token, transport, &admitted);
+            Write::CloseBatch { lots, expected } => {
+                return self.close_batch(intent, lots, expected, token, transport, &admitted);
             }
             Write::Delete { order_id } => delete_order(transport, &token, &order_id),
             Write::Quantity { order_id, quantity } => {
@@ -673,12 +679,32 @@ impl Work {
         &self,
         intent: IntentId,
         lots: Vec<super::OrderClose>,
+        expected: Vec<MarketOrder>,
         token: MarketToken,
         transport: &dyn MarketTransport,
         admitted: &AtomicBool,
     ) -> Result<Result<Account, MarketError>, MarketError> {
-        let mut current = token;
-        let mut kept = true;
+        let (actual, mut current) = list_mine(&self.transport(), &token)?;
+        let mut kept = self.keep(&current).is_ok();
+        let unchanged = expected.iter().all(|before| {
+            actual.iter().any(|after| {
+                before.id == after.id
+                    && before.item_id == after.item_id
+                    && before.kind == after.kind
+                    && before.platinum == after.platinum
+                    && before.quantity == after.quantity
+                    && before.per_trade == after.per_trade
+                    && before.rank == after.rank
+                    && before.subtype == after.subtype
+                    && before.visible == after.visible
+                    && before.comparison_supported == after.comparison_supported
+                    && before.updated_at == after.updated_at
+            })
+        });
+        if !unchanged {
+            lock(&self.shared.stale_batches).insert(intent);
+            return Err(MarketError::Rejected);
+        }
         let mut completed = false;
         let count = lots.len();
         for (index, lot) in lots.into_iter().enumerate() {
@@ -687,6 +713,7 @@ impl Work {
                 let recorded = match &result {
                     Ok(_) if index + 1 < count => Err(MarketError::Unreachable),
                     Ok(_) => Ok(()),
+                    Err(_) if completed => Err(MarketError::Unreachable),
                     Err(error) => Err(*error),
                 };
                 lock(&self.shared.write_results).insert(intent, recorded);

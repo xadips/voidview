@@ -282,12 +282,24 @@ pub(super) fn close_order_lots(
         return refused("Order terms changed or final lot requires confirmation");
     }
     let order_ids: Vec<_> = lots.iter().map(|lot| lot.order_id.clone()).collect();
+    let Some(expected) = state.orders.as_ref().and_then(|orders| {
+        lots.iter()
+            .map(|lot| {
+                orders
+                    .iter()
+                    .find(|order| order.id == lot.order_id)
+                    .cloned()
+            })
+            .collect::<Option<Vec<_>>>()
+    }) else {
+        return refused("Refresh orders before making changes");
+    };
     let outcome = start_write(
         state,
         backend,
         id,
         "__batch__".into(),
-        Write::CloseBatch { lots },
+        Write::CloseBatch { lots, expected },
         ctx,
     );
     if outcome == Outcome::Accepted {

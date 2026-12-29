@@ -406,6 +406,31 @@ fn set_order_quantity_updates_use_components_and_exclude_the_order_itself() {
         h.net.bodies("PATCH /v2/order/000000000000000000000001"),
         vec![r#"{"platinum":30,"quantity":2}"#]
     );
+    let mut listing = sell("000000000000000000000001", "sa", 2);
+    listing.platinum = 30;
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[listing.clone()])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    listing.quantity = 1;
+    h.net
+        .script("POST /v2/order/000000000000000000000001/close", ok("{}"));
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[listing])));
+    assert_eq!(
+        h.run(MarketIntent::CloseOrderLot {
+            order_id: "000000000000000000000001".into(),
+            old_quantity: 2,
+            per_trade: 1,
+            confirm_last: false,
+        }),
+        Outcome::Done
+    );
+    assert!(!h.runtime.snapshot().slices.selling.inventory_verified);
+    assert_eq!(
+        h.run(edit(2)),
+        Outcome::Failed(IntentError::Denied(NEEDS_VERIFIED_INVENTORY))
+    );
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
 }
 
 #[test]

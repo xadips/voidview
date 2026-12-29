@@ -677,6 +677,7 @@ fn start_write(
     let Some(generation) = state.account_generation else {
         return market_failure(MarketError::Unauthorized);
     };
+    let is_sale = matches!(write, Write::Close { .. } | Write::CloseBatch { .. });
     let preserves_stock = matches!(
         write,
         Write::Price { .. }
@@ -741,6 +742,9 @@ fn start_write(
     if let (Outcome::Accepted, Some(order_id)) = (&outcome, guarded) {
         state.writing.insert(order_id, id);
         state.writing_stock.insert(id, preserves_stock);
+        if is_sale {
+            state.writing_sales.insert(id);
+        }
     }
     outcome
 }
