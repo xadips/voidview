@@ -238,7 +238,8 @@ impl Core {
         let apply_policy = self.dispatch_worker_event(event);
         if self.market.take_sale_stock_lost() {
             selling::on_game_lost(&mut self.selling);
-            self.collection.invalidate_inventory_reads();
+            let mut ctx = ctx!(self);
+            self.collection.on_sale(&mut ctx);
         }
         self.update_market_pair();
         if failed_profile_read && had_live_profile && self.profile_root.is_some() {

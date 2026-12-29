@@ -321,6 +321,13 @@ impl CollectionState {
         self.sync_after_stale_read = false;
     }
 
+    /// A sale makes the last inventory a display-only snapshot; do not start a read.
+    pub(crate) fn on_sale(&mut self, ctx: &mut Ctx<'_>) {
+        self.invalidate_inventory_reads();
+        self.display_saved = true;
+        self.publish(ctx);
+    }
+
     pub(crate) fn on_game_lost(&mut self, ctx: &mut Ctx<'_>) {
         let session_fault = std::mem::take(&mut self.session_reader_fault);
         ctx.update_health(|health| {

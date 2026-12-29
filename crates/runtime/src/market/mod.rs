@@ -171,6 +171,9 @@ pub struct OrderRow {
     pub subtype: Option<String>,
     pub visible: bool,
     pub comparison_supported: bool,
+    pub charges: Option<u32>,
+    pub amber_stars: Option<u32>,
+    pub cyan_stars: Option<u32>,
     /// Exact owned copies when verified by a current inventory snapshot.
     pub owned: Option<u32>,
     /// Exact owned copies in the most recent available inventory snapshot, for display.
@@ -188,7 +191,46 @@ pub struct OrderRow {
     pub updated_at: Option<i64>,
 }
 
+/// The listing terms the player saw when queuing a sale.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OrderSaleTerms {
+    pub item_id: String,
+    pub side: OrderSide,
+    pub platinum: u32,
+    pub quantity: u32,
+    pub per_trade: u32,
+    pub listing_per_trade: Option<u32>,
+    pub visible: bool,
+    pub rank: Option<u32>,
+    pub subtype: Option<String>,
+    pub updated_at: Option<i64>,
+    pub charges: Option<u32>,
+    pub amber_stars: Option<u32>,
+    pub cyan_stars: Option<u32>,
+    pub comparison_supported: bool,
+}
+
 impl OrderRow {
+    /// Capture the exact terms that must still hold when this queued sale is sent.
+    pub fn sale_terms(&self) -> OrderSaleTerms {
+        OrderSaleTerms {
+            item_id: self.item_id.clone(),
+            side: self.side,
+            platinum: self.platinum,
+            quantity: self.quantity,
+            per_trade: self.per_trade,
+            listing_per_trade: self.listing_per_trade,
+            visible: self.visible,
+            rank: self.rank,
+            subtype: self.subtype.clone(),
+            updated_at: self.updated_at,
+            charges: self.charges,
+            amber_stars: self.amber_stars,
+            cyan_stars: self.cyan_stars,
+            comparison_supported: self.comparison_supported,
+        }
+    }
+
     pub fn book_key(&self) -> crate::mastery_prices::BookKey {
         crate::mastery_prices::BookKey {
             item_id: self.item_id.clone(),
@@ -291,6 +333,7 @@ pub struct OrderClose {
     pub per_trade: u32,
     pub quantity: u32,
     pub confirm_last: bool,
+    pub terms: OrderSaleTerms,
 }
 
 #[derive(Debug)]
@@ -552,6 +595,9 @@ fn order_row(entry: &ReconciledOrder, items: &warframe_market::MarketItems) -> O
         subtype: order.subtype.clone(),
         visible: order.visible,
         comparison_supported: order.comparison_supported,
+        charges: order.charges,
+        amber_stars: order.amber_stars,
+        cyan_stars: order.cyan_stars,
         owned: None,
         display_owned: None,
         owned_saved: false,

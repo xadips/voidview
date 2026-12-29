@@ -552,6 +552,9 @@ struct O {
     subtype: Option<&'static str>,
     visible: bool,
     updated: Option<&'static str>,
+    charges: Option<u32>,
+    amber_stars: Option<u32>,
+    cyan_stars: Option<u32>,
 }
 
 fn sell(id: &'static str, item: &'static str, quantity: u32) -> O {
@@ -566,6 +569,9 @@ fn sell(id: &'static str, item: &'static str, quantity: u32) -> O {
         subtype: None,
         visible: true,
         updated: Some(ORDER_TIME),
+        charges: None,
+        amber_stars: None,
+        cyan_stars: None,
     }
 }
 
@@ -583,6 +589,9 @@ fn orders_json(orders: &[O]) -> String {
             if let Some(subtype) = o.subtype {
                 value["subtype"] = json!(subtype);
             }
+            if let Some(charges) = o.charges { value["charges"] = json!(charges); }
+            if let Some(stars) = o.amber_stars { value["amberStars"] = json!(stars); }
+            if let Some(stars) = o.cyan_stars { value["cyanStars"] = json!(stars); }
             if let Some(updated) = o.updated {
                 value["updatedAt"] = json!(updated);
             }

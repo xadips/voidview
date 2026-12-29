@@ -224,6 +224,9 @@ mod tests {
             rank: None,
             subtype: None,
             visible: true,
+            charges: None,
+            amber_stars: None,
+            cyan_stars: None,
             comparison_supported: true,
             updated_at: Some(SnapshotInstant::parse_rfc_3339("2026-07-30T10:00:00Z").unwrap()),
         }

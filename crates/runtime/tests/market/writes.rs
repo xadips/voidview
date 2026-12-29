@@ -1007,6 +1007,12 @@ fn closing_final_or_partial_lots_does_not_start_an_inventory_read() {
         let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
         let mut order = sell(LOT, BRATON_ID, quantity);
         h.load(&[order.clone()]);
+        assert_eq!(
+            h.run(runtime::selling::SellingIntent::EnsureListings),
+            Outcome::Done
+        );
+        let before = h.runtime.snapshot().slices.selling.rows.clone();
+        assert!(!before.is_empty());
         h.observe(Observation::GameProcess { running: true });
         wait_until("game running", || {
             h.runtime.snapshot().slices.health.game_running
@@ -1033,6 +1039,13 @@ fn closing_final_or_partial_lots_does_not_start_an_inventory_read() {
             Outcome::Done
         );
         assert_eq!(h.orders().len(), remaining.len());
+        let snapshot = h.runtime.snapshot();
+        assert!(!snapshot.slices.selling.inventory_verified);
+        assert_eq!(
+            snapshot.slices.selling.inventory_saved_at,
+            Some(SNAPSHOT_TIME as u64)
+        );
+        assert_eq!(snapshot.slices.selling.rows, before);
         if quantity == 2 {
             assert_eq!(h.orders()[0].owned, None);
             assert!(!h.orders()[0].can_add_lot);
@@ -1440,6 +1453,7 @@ const LOT_TWO: &str = "000000000000000000000002";
 const CLOSE_TWO: &str = "POST /v2/order/000000000000000000000002/close";
 
 fn batch_lot(
+    rows: &[runtime::market::OrderRow],
     id: &str,
     old: u32,
     quantity: u32,
@@ -1448,6 +1462,11 @@ fn batch_lot(
 ) -> runtime::market::OrderClose {
     runtime::market::OrderClose {
         order_id: id.into(),
+        terms: rows
+            .iter()
+            .find(|row| row.order_id == id)
+            .map(|row| row.sale_terms())
+            .unwrap_or_default(),
         old_quantity: old,
         per_trade,
         quantity,
@@ -1462,6 +1481,7 @@ fn batch_closes_aggregate_lots_and_reconcile_once_with_rotated_token() {
     let mut second = sell(LOT_TWO, RELIC_ID, 6);
     second.per_trade = 2;
     h.load(&[first.clone(), second.clone()]);
+    let sale_rows = h.orders();
     h.net.script(
         "GET /v2/orders/my",
         ok_with(&orders_json(&[first, second]), "JWT preflight-token"),
@@ -1475,8 +1495,8 @@ fn batch_closes_aggregate_lots_and_reconcile_once_with_rotated_token() {
     assert_eq!(
         h.run(MarketIntent::CloseOrderLots {
             lots: vec![
-                batch_lot(LOT, 4, 2, 1, false),
-                batch_lot(LOT_TWO, 6, 6, 2, true),
+                batch_lot(&sale_rows, LOT, 4, 2, 1, false),
+                batch_lot(&sale_rows, LOT_TWO, 6, 6, 2, true),
             ]
         }),
         Outcome::Done
@@ -1500,19 +1520,20 @@ fn invalid_batches_never_write() {
     let mut second = sell(LOT_TWO, RELIC_ID, 6);
     second.per_trade = 2;
     h.load(&[first, second]);
+    let sale_rows = h.orders();
     for lots in [
         vec![],
         vec![
-            batch_lot(LOT, 4, 1, 1, false),
-            batch_lot(LOT, 4, 1, 1, false),
+            batch_lot(&sale_rows, LOT, 4, 1, 1, false),
+            batch_lot(&sale_rows, LOT, 4, 1, 1, false),
         ],
-        vec![batch_lot(LOT, 3, 1, 1, false)],
-        vec![batch_lot(LOT, 4, 4, 1, false)],
-        vec![batch_lot(LOT, 4, 0, 1, false)],
-        vec![batch_lot(LOT_TWO, 6, 3, 2, false)],
+        vec![batch_lot(&sale_rows, LOT, 3, 1, 1, false)],
+        vec![batch_lot(&sale_rows, LOT, 4, 4, 1, false)],
+        vec![batch_lot(&sale_rows, LOT, 4, 0, 1, false)],
+        vec![batch_lot(&sale_rows, LOT_TWO, 6, 3, 2, false)],
         vec![
-            batch_lot(LOT, 4, 1, 1, false),
-            batch_lot(LOT_TWO, 6, 8, 2, true),
+            batch_lot(&sale_rows, LOT, 4, 1, 1, false),
+            batch_lot(&sale_rows, LOT_TWO, 6, 8, 2, true),
         ],
     ] {
         assert!(matches!(
@@ -1531,6 +1552,7 @@ fn batch_rejection_preserves_orders_but_partial_failure_requires_refresh() {
         let mut h = world().build();
         h.load(&[sell(LOT, BRATON_ID, 2), sell(LOT_TWO, BRATON_ID, 2)]);
         let before = h.orders();
+        let sale_rows = before.clone();
         h.net.script(
             "GET /v2/orders/my",
             ok(&orders_json(&[
@@ -1545,8 +1567,8 @@ fn batch_rejection_preserves_orders_but_partial_failure_requires_refresh() {
         }
         let intent = || MarketIntent::CloseOrderLots {
             lots: vec![
-                batch_lot(LOT, 2, 1, 1, false),
-                batch_lot(LOT_TWO, 2, 1, 1, false),
+                batch_lot(&sale_rows, LOT, 2, 1, 1, false),
+                batch_lot(&sale_rows, LOT_TWO, 2, 1, 1, false),
             ],
         };
         assert_eq!(
@@ -1577,11 +1599,12 @@ fn batch_rejection_preserves_orders_but_partial_failure_requires_refresh() {
 fn malformed_later_order_id_is_rejected_before_the_first_post() {
     let mut h = world().build();
     h.load(&[sell(LOT, BRATON_ID, 2), sell("not-hex", BRATON_ID, 2)]);
+    let sale_rows = h.orders();
     assert!(matches!(
         h.run(MarketIntent::CloseOrderLots {
             lots: vec![
-                batch_lot(LOT, 2, 1, 1, false),
-                batch_lot("not-hex", 2, 1, 1, false),
+                batch_lot(&sale_rows, LOT, 2, 1, 1, false),
+                batch_lot(&sale_rows, "not-hex", 2, 1, 1, false),
             ]
         }),
         Outcome::Failed(_)
@@ -1595,13 +1618,14 @@ fn rejected_batch_keeps_stock_coverage_from_a_previous_edit() {
     let mut order = sell(LOT, BRATON_ID, 2);
     h.load(&[order.clone()]);
     edit_price(&mut h, &mut order, 15, "2026-08-01T10:00:00Z");
+    let sale_rows = h.orders();
     assert_eq!(h.orders()[0].owned, Some(3));
     h.net
         .script("GET /v2/orders/my", ok(&orders_json(&[order])));
     h.net.script(CLOSE_LOT, status(400));
     assert_eq!(
         h.run(MarketIntent::CloseOrderLots {
-            lots: vec![batch_lot(LOT, 2, 1, 1, false)]
+            lots: vec![batch_lot(&sale_rows, LOT, 2, 1, 1, false)]
         }),
         market_error(MarketError::Rejected)
     );
@@ -1613,13 +1637,14 @@ fn rejected_batch_keeps_stock_coverage_from_a_previous_edit() {
 fn batch_preflight_rejects_changed_quantity_without_a_write() {
     let mut h = world().build();
     h.load(&[sell(LOT, BRATON_ID, 2)]);
+    let sale_rows = h.orders();
     h.net.script(
         "GET /v2/orders/my",
         ok(&orders_json(&[sell(LOT, BRATON_ID, 3)])),
     );
     assert_eq!(
         h.run(MarketIntent::CloseOrderLots {
-            lots: vec![batch_lot(LOT, 2, 1, 1, false)]
+            lots: vec![batch_lot(&sale_rows, LOT, 2, 1, 1, false)]
         }),
         market_error(MarketError::Rejected)
     );
@@ -1633,13 +1658,14 @@ fn shutdown_after_a_partial_batch_keeps_uncertain_outcome() {
     let mut h = world().build();
     let orders = [sell(LOT, BRATON_ID, 2), sell(LOT_TWO, BRATON_ID, 2)];
     h.load(&orders);
+    let sale_rows = h.orders();
     h.net.script("GET /v2/orders/my", ok(&orders_json(&orders)));
     h.net.script(CLOSE_LOT, ok("{}"));
     let release = h.net.script_held(CLOSE_TWO, status(400));
     let id = h.runtime.dispatch(MarketIntent::CloseOrderLots {
         lots: vec![
-            batch_lot(LOT, 2, 1, 1, false),
-            batch_lot(LOT_TWO, 2, 1, 1, false),
+            batch_lot(&sale_rows, LOT, 2, 1, 1, false),
+            batch_lot(&sale_rows, LOT_TWO, 2, 1, 1, false),
         ],
     });
     h.net.wait_for(CLOSE_TWO, 1);
@@ -1647,4 +1673,62 @@ fn shutdown_after_a_partial_batch_keeps_uncertain_outcome() {
     release.send(()).unwrap();
     h.runtime.shutdown();
     assert_eq!(h.probe.finish(id), market_error(MarketError::Unreachable));
+}
+
+#[test]
+fn queued_sale_rejects_price_changed_after_snapshot_without_preflight() {
+    let mut h = world().build();
+    let mut order = sell(LOT, BRATON_ID, 2);
+    h.load(&[order.clone()]);
+    let queued = batch_lot(&h.orders(), LOT, 2, 1, 1, false);
+    order.platinum = 29;
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(
+        h.run(MarketIntent::CloseOrderLots { lots: vec![queued] }),
+        refused("Order terms changed or final lot requires confirmation")
+    );
+    assert_eq!(h.net.count("GET /v2/orders/my"), 2);
+    assert_eq!(h.net.count(CLOSE_LOT), 0);
+}
+
+#[test]
+fn batch_preflight_rejects_changed_charge_or_stars_without_timestamp_change() {
+    for (field, timestamp) in [
+        (0, None),
+        (1, None),
+        (2, None),
+        (0, Some(ORDER_TIME)),
+        (1, Some(ORDER_TIME)),
+        (2, Some(ORDER_TIME)),
+    ] {
+        let mut h = world().build();
+        let mut order = sell(LOT, BRATON_ID, 2);
+        order.updated = timestamp;
+        order.charges = Some(1);
+        order.amber_stars = Some(1);
+        order.cyan_stars = Some(1);
+        h.load(&[order.clone()]);
+        let row = &h.orders()[0];
+        assert_eq!(
+            (row.charges, row.amber_stars, row.cyan_stars),
+            (Some(1), Some(1), Some(1))
+        );
+        assert!(!row.comparison_supported);
+        let queued = batch_lot(&h.orders(), LOT, 2, 1, 1, false);
+        match field {
+            0 => order.charges = Some(2),
+            1 => order.amber_stars = Some(2),
+            _ => order.cyan_stars = Some(2),
+        }
+        h.net
+            .script("GET /v2/orders/my", ok(&orders_json(&[order])));
+        assert_eq!(
+            h.run(MarketIntent::CloseOrderLots { lots: vec![queued] }),
+            market_error(MarketError::Rejected)
+        );
+        assert!(h.orders().is_empty());
+        assert_eq!(h.net.count(CLOSE_LOT), 0);
+    }
 }

@@ -461,7 +461,7 @@ export component MarketPage inherits Rectangle {
                         }
                         if root.order-mode == 3: Label {
                             text: row.quantity == row.lot ? "Mark the final lot sold and close this listing? This does not add a trade to history."
-                                : "Mark " + row.lot + " sold? " + (row.quantity - row.lot) + " units will remain listed. This does not add a trade to history.";
+                                : "Mark " + row.lot + " sold? Expect " + (row.quantity - row.lot) + " left. A concurrent sale elsewhere could close this listing. Trade history stays unchanged.";
                             tint: Tokens.gold; wrap: true; accessible-role: text; accessible-label: self.text;
                         }
                         HorizontalLayout {

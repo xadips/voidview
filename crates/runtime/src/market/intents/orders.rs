@@ -264,6 +264,7 @@ pub(super) fn close_order_lots(
                 || !ids.insert(&lot.order_id)
                 || !state.rows.iter().any(|row| {
                     row.order_id == lot.order_id
+                        && row.sale_terms() == lot.terms
                         && row.side == OrderSide::Sell
                         && row.quantity == lot.old_quantity
                         && row.per_trade == lot.per_trade

@@ -24,15 +24,8 @@ impl SaleQueue {
                 slices.market.orders.iter().any(|row| {
                     let old = &sale.original;
                     row.order_id == old.order_id
-                        && row.item_id == old.item_id
                         && row.side == OrderSide::Sell
-                        && row.quantity == old.quantity
-                        && row.per_trade == old.per_trade
-                        && row.listing_per_trade == old.listing_per_trade
-                        && row.platinum == old.platinum
-                        && row.visible == old.visible
-                        && row.rank == old.rank
-                        && row.subtype == old.subtype
+                        && row.sale_terms() == old.sale_terms()
                 })
             })
     }
@@ -178,6 +171,7 @@ impl State {
                 per_trade: sale.original.per_trade,
                 quantity: sale.quantity,
                 confirm_last: sale.quantity == sale.original.quantity,
+                terms: sale.original.sale_terms(),
             })
             .collect();
         state.sales.timer.stop();

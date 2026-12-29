@@ -1019,13 +1019,16 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
                 mode: AccessMode::Full,
                 preferences: Preferences::default(),
             })
-            .with_game_rows(vec![CollectionRow {
-                id: PATH.into(),
-                name: "Braton Prime Blueprint".into(),
-                quantity: 8,
-                equipped: Some(0),
-                ..Default::default()
-            }])
+            .with_game_rows_at(
+                vec![CollectionRow {
+                    id: PATH.into(),
+                    name: "Braton Prime Blueprint".into(),
+                    quantity: 8,
+                    equipped: Some(0),
+                    ..Default::default()
+                }],
+                "2020-01-01T00:00:00Z",
+            )
             .with_keyring(Box::new(Keyring(Arc::new(FakeKeyring::default()))))
             .with_market_transport(Transport(Arc::clone(&fixture))),
     );
@@ -1443,6 +1446,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(10));
         ui.get_selling_rows().iter().any(|row| row.id == PATH)
     });
+    assert!(ui.get_selling_status().contains("Saved inventory"));
     // Existing listings are edited from My orders.
     ui.set_market_show_orders(true);
     ui.invoke_market_select_order(malformed_sell.clone());

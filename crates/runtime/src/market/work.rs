@@ -697,6 +697,9 @@ impl Work {
                     && before.rank == after.rank
                     && before.subtype == after.subtype
                     && before.visible == after.visible
+                    && before.charges == after.charges
+                    && before.amber_stars == after.amber_stars
+                    && before.cyan_stars == after.cyan_stars
                     && before.comparison_supported == after.comparison_supported
                     && before.updated_at == after.updated_at
             })

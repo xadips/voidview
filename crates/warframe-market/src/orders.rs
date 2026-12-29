@@ -81,6 +81,9 @@ pub struct MarketOrder {
     pub rank: Option<u32>,
     pub subtype: Option<String>,
     pub visible: bool,
+    pub charges: Option<u32>,
+    pub amber_stars: Option<u32>,
+    pub cyan_stars: Option<u32>,
     /// Whether all order dimensions are represented in public book identities.
     pub comparison_supported: bool,
     /// When warframe.market last saw this order change. Compared against the inventory snapshot's
@@ -102,6 +105,9 @@ impl TryFrom<OrderRecord> for MarketOrder {
             rank: record.rank,
             subtype: record.subtype,
             visible: record.visible,
+            charges: record.charges,
+            amber_stars: record.amber_stars,
+            cyan_stars: record.cyan_stars,
             comparison_supported: record.charges.is_none()
                 && record.amber_stars.is_none()
                 && record.cyan_stars.is_none(),
