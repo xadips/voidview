@@ -1002,35 +1002,50 @@ fn a_new_listing_can_grow_without_another_scan() {
 }
 
 #[test]
-fn a_sale_scans_the_inventory_again_while_the_game_runs() {
-    let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
-    let mut order = sell(LOT, BRATON_ID, 2);
-    h.load(&[order.clone()]);
-    h.observe(Observation::GameProcess { running: true });
-    wait_until("game running", || {
-        h.runtime.snapshot().slices.health.game_running
-    });
-    h.fake.set_game_read(InventoryRead {
-        rows: vec![held(BRATON_PATH, 2, None)],
-        // 2026-08-02, after the sale below.
-        meta: Some(snapshot(SNAPSHOT_TIME + 2 * 86_400)),
-        ..InventoryRead::default()
-    });
+fn closing_final_or_partial_lots_does_not_start_an_inventory_read() {
+    for quantity in [1, 2] {
+        let mut h = world().rows(vec![held(BRATON_PATH, 3, None)]).build();
+        let mut order = sell(LOT, BRATON_ID, quantity);
+        h.load(&[order.clone()]);
+        h.observe(Observation::GameProcess { running: true });
+        wait_until("game running", || {
+            h.runtime.snapshot().slices.health.game_running
+        });
+        h.fake.set_game_read(InventoryRead {
+            rows: vec![held(BRATON_PATH, 2, None)],
+            meta: Some(snapshot(SNAPSHOT_TIME + 2 * 86_400)),
+            ..InventoryRead::default()
+        });
 
-    order.quantity = 1;
-    order.updated = Some("2026-08-01T10:00:00Z");
-    script_edit(&h, CLOSE_LOT, &order);
-    assert_eq!(
-        h.run(MarketIntent::CloseOrderLot {
-            order_id: LOT.into(),
-            old_quantity: 2,
-            per_trade: 1,
-            confirm_last: false,
-        }),
-        Outcome::Done
-    );
-    wait_until("the scan after the sale", || h.orders()[0].owned == Some(2));
-    assert!(h.orders()[0].can_add_lot);
+        order.quantity -= 1;
+        order.updated = Some("2026-08-01T10:00:00Z");
+        let remaining = if quantity == 1 { vec![] } else { vec![order] };
+        h.net.script(CLOSE_LOT, ok("{}"));
+        h.net
+            .script("GET /v2/orders/my", ok(&orders_json(&remaining)));
+        assert_eq!(
+            h.run(MarketIntent::CloseOrderLot {
+                order_id: LOT.into(),
+                old_quantity: quantity,
+                per_trade: 1,
+                confirm_last: quantity == 1,
+            }),
+            Outcome::Done
+        );
+        assert_eq!(h.orders().len(), remaining.len());
+        if quantity == 2 {
+            assert_eq!(h.orders()[0].owned, None);
+            assert!(!h.orders()[0].can_add_lot);
+        }
+
+        // The core handles this request after the close completion. A scheduled automatic read
+        // would already be Running, even while its settle delay is pending, and refuse this one.
+        assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+        if quantity == 2 {
+            assert_eq!(h.orders()[0].owned, Some(2));
+            assert!(h.orders()[0].can_add_lot);
+        }
+    }
 }
 
 #[test]

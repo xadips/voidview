@@ -80,10 +80,9 @@ pub struct MarketState {
     pub(super) writing: HashMap<String, IntentId>,
     pub(super) profile_writes: CancelToken,
     /// Per in-flight write: whether it only changes listing terms of an order the inventory
-    /// snapshot already covered, and whether it marks a lot sold.
-    pub(super) writing_stock: HashMap<IntentId, (bool, bool)>,
-    /// A lot was marked sold, or an edit needed a newer inventory snapshot, since the core last
-    /// asked.
+    /// snapshot already covered.
+    pub(super) writing_stock: HashMap<IntentId, bool>,
+    /// An edit needed a newer inventory snapshot since the core last asked.
     stock_changed: bool,
     /// Order `(id -> updated_at unix seconds)` written by Voidview itself with a non-sale edit,
     /// so our own listing updates do not invalidate a live inventory snapshot.

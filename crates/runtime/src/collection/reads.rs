@@ -102,7 +102,7 @@ pub(crate) fn on_inventory_synced(
     read_again(state, backend, Duration::ZERO, ctx);
 }
 
-/// A trade completed or a lot was marked sold, so the held counts are out of date. Order times
+/// A trade completed or an edit needs newer held counts. Order times
 /// have whole seconds, and a snapshot must be newer than the order it verifies, so the read
 /// starts a moment later.
 pub(crate) fn on_stock_changed(

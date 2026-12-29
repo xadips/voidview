@@ -342,7 +342,7 @@ fn on_written(
     result: Result<Result<Account, MarketError>, MarketError>,
 ) {
     let mutation_result = state.shared.take_write_result(intent);
-    let (preserves_stock, closes) = state.writing_stock.remove(&intent).unwrap_or_default();
+    let preserves_stock = state.writing_stock.remove(&intent).unwrap_or_default();
     let written_order = order.clone();
     state.release_write(order, intent);
     let outcome = if generation != state.shared.generation() {
@@ -354,9 +354,6 @@ fn on_written(
         match result {
             Ok(refreshed) => {
                 tracing::info!("market: order write ok");
-                if closes {
-                    state.mark_stock_changed();
-                }
                 match refreshed {
                     Ok(account) => {
                         let written_order = match written_order.as_deref() {

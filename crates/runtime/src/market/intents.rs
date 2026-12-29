@@ -692,7 +692,6 @@ fn start_write(
         _ => false,
     };
     let profile_cancel = ownership_dependent.then(|| state.profile_writes.clone());
-    let closes = matches!(write, Write::Close { .. });
     let order = guarded.clone();
     let outcome = state.spawn(
         backend,
@@ -719,7 +718,7 @@ fn start_write(
     );
     if let (Outcome::Accepted, Some(order_id)) = (&outcome, guarded) {
         state.writing.insert(order_id, id);
-        state.writing_stock.insert(id, (preserves_stock, closes));
+        state.writing_stock.insert(id, preserves_stock);
     }
     outcome
 }
