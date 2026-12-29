@@ -133,6 +133,31 @@ fn matches_item(name: &str, row: &OrderRow) -> bool {
     }
 }
 
+/// Whether the offered items could include a sale from these original listing terms.
+pub fn sale_includes_order(offered: &[(String, u32)], row: &OrderRow) -> bool {
+    if row.side != OrderSide::Sell
+        || row.per_trade == 0
+        || !row.quantity.is_multiple_of(row.per_trade)
+        || row.charges.is_some()
+        || row.amber_stars.is_some()
+        || row.cyan_stars.is_some()
+    {
+        return false;
+    }
+    offered
+        .iter()
+        .filter(|(name, _)| matches_item(name, row))
+        .try_fold(0u32, |sum, (_, n)| sum.checked_add(*n))
+        .is_some_and(|n| n > 0 && n <= row.quantity && n.is_multiple_of(row.per_trade))
+}
+
+/// Cash proceeds may include recognizable gifts, but substantive goods make the trade a barter.
+pub(crate) fn cash_received(items: &[(String, u32)]) -> bool {
+    !items.iter().any(|(name, count)| {
+        *count > 0 && !name.eq_ignore_ascii_case("platinum") && !likely_trade_gift(name)
+    })
+}
+
 /// Returns a unique compatible listing and the exact number of units sold.
 /// Extra items are ignored. When an offer or listings are ambiguous, the paid total must identify
 /// exactly one listing; a unique single-item offer may have been sold at a negotiated price.
@@ -228,6 +253,36 @@ mod tests {
     }
     fn offered(items: &[(&str, u32)]) -> Vec<(String, u32)> {
         items.iter().map(|(name, n)| ((*name).into(), *n)).collect()
+    }
+
+    #[test]
+    fn cash_topups_exclude_substantive_received_goods() {
+        assert!(cash_received(&[
+            ("Platinum".into(), 12),
+            ("Goopolla (S)".into(), 1)
+        ]));
+        assert!(!cash_received(&[
+            ("Platinum".into(), 12),
+            ("Fixture Prime Barrel".into(), 1)
+        ]));
+    }
+
+    #[test]
+    fn manual_compatibility_uses_original_terms_without_guessing_variants() {
+        let mut original = row("Fixture Part", 10);
+        original.quantity = 5;
+        assert!(sale_includes_order(
+            &offered(&[("Fixture Part", 3), ("Other Part", 1)]),
+            &original
+        ));
+        assert!(!sale_includes_order(
+            &offered(&[("Other Part", 1)]),
+            &original
+        ));
+        assert!(!sale_includes_order(
+            &offered(&[("Fixture Part", 6)]),
+            &original
+        ));
     }
 
     #[test]

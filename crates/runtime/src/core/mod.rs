@@ -495,6 +495,9 @@ impl Core {
         if event.at < self.trade_sales_since {
             return;
         }
+        if !crate::market::trade_sales::cash_received(&event.received) {
+            return;
+        }
         let platinum = |items: &[(String, u32)]| {
             items
                 .iter()

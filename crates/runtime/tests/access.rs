@@ -914,10 +914,22 @@ fn trade_sale_cues_are_fresh_scoped_and_do_not_include_partners() {
         vec![("Cinta String Blueprint", 1)],
         vec![("PLATINUM", 45)]
     )));
+    assert!(sink.send(event(
+        now,
+        5,
+        vec![("Cinta String Blueprint", 1)],
+        vec![("PLATINUM", 45), ("Fixture Prime Barrel", 1)]
+    )));
+    assert!(sink.send(event(
+        now,
+        6,
+        vec![("Cinta String Blueprint", 1)],
+        vec![("PLATINUM", 45), ("Goopolla (S)", 1)]
+    )));
     barrier(&runtime, &mut probe);
     let snapshot = runtime.snapshot();
     let cues = &snapshot.slices.trade_sales.events;
-    assert_eq!(cues.len(), 1);
+    assert_eq!(cues.len(), 2);
     assert_eq!(cues[0].at, now);
     assert!(cues[0].known_order_ids.is_none());
     assert_eq!(cues[0].platinum, 45);

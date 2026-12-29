@@ -10,7 +10,7 @@ export component TradeSalePrompt inherits Rectangle {
     callback dismiss();
 
     width: 380px;
-    height: 200px;
+    height: 220px;
     border-radius: Tokens.corner-radius;
     background: Tokens.plate;
     border-width: 1px;
@@ -29,6 +29,7 @@ export component TradeSalePrompt inherits Rectangle {
             wrap: true; elide: true; max-lines: 2; accessible-role: text; accessible-label: root.item;
         }
         Label { text: root.question; tint: Tokens.platinum; wrap: true; }
+        Label { text: "Sends after 10s · Cancel in My orders"; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size; }
         Label {
             text: root.blocked; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size;
             elide: true; accessible-role: text; accessible-label: root.blocked;

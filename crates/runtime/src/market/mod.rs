@@ -9,8 +9,10 @@ mod intents;
 mod presence;
 mod reconcile;
 mod state;
-mod trade_sales;
-pub use trade_sales::{TradeSale, TradeSales, likely_trade_gift, match_sale, sized_fish};
+pub(crate) mod trade_sales;
+pub use trade_sales::{
+    TradeSale, TradeSales, likely_trade_gift, match_sale, sale_includes_order, sized_fish,
+};
 mod work;
 
 pub use warframe_market::{LiveQuote, MAX_ORDER_PLATINUM, MAX_ORDER_QUANTITY, MarketError};

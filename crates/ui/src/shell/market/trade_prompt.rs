@@ -2,7 +2,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use runtime::access::AccessMode;
-use runtime::market::{LinkState, MarketIntent, OrderRow, TradeSale, match_sale};
+use runtime::market::{
+    LinkState, MarketIntent, OrderRow, TradeSale, match_sale, sale_includes_order,
+};
 use runtime::{IntentId, Outcome, Slices};
 
 use super::{EditorMode, State};
@@ -278,6 +280,9 @@ impl State {
         if slices.market.link != LinkState::Linked || slices.market.fetched_at.is_none() {
             return None;
         }
+        if manual_conflicts(event, manual) {
+            return None;
+        }
         let mut originals: Vec<_> = slices.market.orders.iter().cloned().collect();
         for sale in manual.iter().filter(|sale| event.at <= sale.at) {
             if !originals.iter().any(|o| o.order_id == sale.order.order_id) {
@@ -323,6 +328,12 @@ impl State {
     }
 }
 
+fn manual_conflicts(event: &TradeSale, manual: &VecDeque<ManualSale>) -> bool {
+    manual
+        .iter()
+        .any(|sale| event.at <= sale.at && sale_includes_order(&event.offered, &sale.order))
+}
+
 fn listing_existed_at_trade(order: &OrderRow, event: &TradeSale) -> bool {
     let updated = order
         .updated_at
@@ -330,7 +341,7 @@ fn listing_existed_at_trade(order: &OrderRow, event: &TradeSale) -> bool {
         .filter(|at| *at > 0);
     match &event.known_order_ids {
         Some(ids) => {
-            ids.iter().any(|id| id == &order.order_id) && updated.is_none_or(|at| at <= event.at)
+            ids.iter().any(|id| id == &order.order_id) && updated.is_none_or(|at| at < event.at)
         }
         None => updated.is_some_and(|at| at < event.at),
     }
@@ -473,6 +484,66 @@ mod tests {
     }
 
     #[test]
+    fn delayed_cue_cannot_substitute_another_listing_after_manual_sale() {
+        let original = OrderRow {
+            order_id: "a".into(),
+            name: Some("Part A".into()),
+            quantity: 5,
+            per_trade: 1,
+            platinum: 10,
+            ..Default::default()
+        };
+        let manual = VecDeque::from([ManualSale {
+            order: original,
+            profile: 4,
+            account: 5,
+            at: 100,
+        }]);
+        let cue = TradeSale {
+            sequence: 1,
+            at: 99,
+            known_order_ids: Some(vec!["a".into(), "b".into()].into()),
+            profile_generation: 4,
+            account_generation: 5,
+            offered: vec![("Part A".into(), 3), ("Part B".into(), 1)],
+            platinum: 30,
+        };
+        let current = vec![
+            OrderRow {
+                order_id: "a".into(),
+                name: Some("Part A".into()),
+                quantity: 2,
+                per_trade: 1,
+                platinum: 99,
+                ..Default::default()
+            },
+            OrderRow {
+                order_id: "b".into(),
+                name: Some("Part B".into()),
+                quantity: 1,
+                per_trade: 1,
+                platinum: 30,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            match_sale(&cue.offered, cue.platinum, &current)
+                .unwrap()
+                .0
+                .order_id,
+            "b"
+        );
+        assert!(manual_conflicts(&cue, &manual));
+        let unrelated = TradeSale {
+            offered: vec![("Part B".into(), 1)],
+            ..cue.clone()
+        };
+        assert!(!manual_conflicts(&unrelated, &manual));
+        let later = TradeSale { at: 101, ..cue };
+        assert!(!manual_conflicts(&later, &manual));
+    }
+
+    #[test]
     fn cue_identity_and_unloaded_timestamp_reject_replacements() {
         let mut order = OrderRow {
             order_id: "old".into(),
@@ -488,10 +559,13 @@ mod tests {
             offered: vec![],
             platinum: 1,
         };
+        assert!(!listing_existed_at_trade(&order, &cue));
+        order.updated_at = Some(99);
         assert!(listing_existed_at_trade(&order, &cue));
         order.order_id = "replacement".into();
         assert!(!listing_existed_at_trade(&order, &cue));
         cue.known_order_ids = None;
+        order.updated_at = Some(100);
         assert!(!listing_existed_at_trade(&order, &cue));
         order.updated_at = None;
         assert!(!listing_existed_at_trade(&order, &cue));
