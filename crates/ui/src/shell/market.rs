@@ -1,4 +1,7 @@
 mod art;
+mod optimistic;
+
+use optimistic::OptimisticOrder;
 
 use std::rc::Rc;
 use std::time::Instant;
@@ -18,6 +21,7 @@ use crate::{MainWindow, MarketAction, MarketOrderCard, MarketPresence, MarketRow
 pub(super) struct MarketUiState {
     pending: Option<IntentId>,
     signing_out: bool,
+    pending_close: bool,
     refreshing_status: bool,
     result: String,
     selected_order: String,
@@ -39,132 +43,6 @@ enum EditorMode {
     Edit,
     Repair,
     Sold,
-}
-
-/// A temporary presentation of a write. Runtime snapshots remain authoritative for validation.
-struct OptimisticOrder {
-    id: String,
-    change: OrderChange,
-}
-
-enum OrderChange {
-    Price(u32),
-    Visibility(bool),
-    Quantity(u32),
-    Update { platinum: u32, quantity: u32 },
-    Remove,
-}
-
-impl OptimisticOrder {
-    fn from_intent(intent: &MarketIntent, slices: &Slices) -> Option<Self> {
-        let (id, change) = match intent {
-            MarketIntent::SetOrderPrice {
-                order_id, platinum, ..
-            } => (order_id, OrderChange::Price(*platinum)),
-            MarketIntent::MatchOrderPrice {
-                order_id,
-                target_platinum,
-                ..
-            } => (order_id, OrderChange::Price(*target_platinum)),
-            MarketIntent::SetOrderVisibility {
-                order_id,
-                old_visible,
-            } => (order_id, OrderChange::Visibility(!old_visible)),
-            MarketIntent::AddOrderLot {
-                order_id,
-                old_quantity,
-                per_trade,
-            } => (
-                order_id,
-                OrderChange::Quantity(old_quantity.checked_add(*per_trade)?),
-            ),
-            MarketIntent::CloseOrderLot {
-                order_id,
-                old_quantity,
-                per_trade,
-                ..
-            } => {
-                let remaining = old_quantity.checked_sub(*per_trade)?;
-                (
-                    order_id,
-                    if remaining == 0 {
-                        OrderChange::Remove
-                    } else {
-                        OrderChange::Quantity(remaining)
-                    },
-                )
-            }
-            MarketIntent::RemoveOrder { order_id } => (order_id, OrderChange::Remove),
-            MarketIntent::SetOrderQuantity { order_id } => {
-                let row = slices
-                    .market
-                    .orders
-                    .iter()
-                    .find(|row| row.order_id == *order_id)?;
-                let runtime::market::OrderStatus::Overshoot { owned } = row.status else {
-                    return None;
-                };
-                (order_id, OrderChange::Quantity(owned))
-            }
-            MarketIntent::UpdateOrder {
-                order_id,
-                platinum,
-                quantity,
-            } => (
-                order_id,
-                OrderChange::Update {
-                    platinum: *platinum,
-                    quantity: *quantity,
-                },
-            ),
-            _ => return None,
-        };
-        slices
-            .market
-            .orders
-            .iter()
-            .find(|row| row.order_id == *id)?;
-        Some(Self {
-            id: id.clone(),
-            change,
-        })
-    }
-
-    fn apply(&self, slices: &mut Slices) {
-        let market = std::sync::Arc::make_mut(&mut slices.market);
-        let rows = std::sync::Arc::make_mut(&mut market.orders);
-        let Some(row) = rows.iter_mut().find(|row| row.order_id == self.id) else {
-            return;
-        };
-        match self.change {
-            OrderChange::Price(platinum) => row.platinum = platinum,
-            OrderChange::Visibility(visible) => row.visible = visible,
-            OrderChange::Quantity(quantity) => row.quantity = quantity,
-            OrderChange::Update { platinum, quantity } => {
-                row.platinum = platinum;
-                row.quantity = quantity;
-            }
-            OrderChange::Remove => {
-                market.orders = rows
-                    .iter()
-                    .filter(|row| row.order_id != self.id)
-                    .cloned()
-                    .collect();
-                return;
-            }
-        }
-        if matches!(
-            self.change,
-            OrderChange::Quantity(_) | OrderChange::Update { .. }
-        ) {
-            row.status = match row.status {
-                runtime::market::OrderStatus::Overshoot { owned } if row.quantity <= owned => {
-                    runtime::market::OrderStatus::Ok
-                }
-                status => status,
-            };
-        }
-    }
 }
 
 pub(super) fn clear_market_credentials(ui: &MainWindow) {
@@ -210,18 +88,21 @@ impl State {
             market.optimistic = None;
             let previous_editor = market.previous_editor.take();
             if !matches!(outcome, Outcome::Done)
+                && market.selected_order == market.affected_order
                 && let Some(editor) = previous_editor
             {
                 market.editor = editor;
             }
             let updating_row = market.updating_row.take();
             if matches!(outcome, Outcome::Done)
-                && (market.editor == EditorMode::Sold || previous_editor == Some(EditorMode::Sold))
+                && market.selected_order == market.affected_order
+                && previous_editor == Some(EditorMode::Sold)
             {
                 market.editor = EditorMode::Closed;
                 market.sold_preview = None;
                 market.selected_order.clear();
             } else if matches!(outcome, Outcome::Done)
+                && market.selected_order == market.affected_order
                 && let Some(index) = updating_row
             {
                 market.editor = EditorMode::Closed;
@@ -229,6 +110,7 @@ impl State {
                 market.focus_after = Some((id, index));
             }
             market.signing_out = false;
+            market.pending_close = false;
         }
         true
     }
@@ -291,6 +173,7 @@ impl State {
         result: &str,
     ) {
         let busy = market.pending.is_some();
+        ui.set_market_order_drafts_available(market.pending_close);
         let mut displayed = slices.clone();
         if let Some(optimistic) = &market.optimistic {
             optimistic.apply(&mut displayed);
@@ -465,9 +348,9 @@ impl State {
         } else {
             OptimisticOrder::from_intent(&intent, &self.slices.borrow())
         };
-        if let Some(optimistic) = &state.optimistic {
-            state.affected_order = optimistic.id.clone();
-            if state.editor != EditorMode::Closed {
+        if let Some(id) = state.optimistic.as_ref().map(|order| order.id.clone()) {
+            state.affected_order = id.clone();
+            if state.editor != EditorMode::Closed && state.selected_order == id {
                 state.previous_editor = Some(state.editor);
                 state.editor = EditorMode::Closed;
             }
@@ -480,6 +363,7 @@ impl State {
             state.updating_row = None;
             state.focus_after = None;
         }
+        state.pending_close = matches!(intent, MarketIntent::CloseOrderLot { .. });
         state.refreshing_status = matches!(intent, MarketIntent::RefreshStatus);
         let scoped = intent.for_displayed_account(&self.slices.borrow());
         let id = self.runtime.dispatch(scoped);
@@ -502,8 +386,18 @@ impl State {
         if self.market_credential_action(&ui, action) {
             return;
         }
-        if self.market.borrow().pending.is_some() {
-            return;
+        {
+            let state = self.market.borrow();
+            if state.pending.is_some()
+                && !(state.pending_close
+                    && state.selected_order != state.affected_order
+                    && matches!(
+                        action,
+                        MarketAction::CancelRemove | MarketAction::RemoveOrder
+                    ))
+            {
+                return;
+            }
         }
         let slices = self.slices.borrow();
         if action == MarketAction::RefreshStatus {
@@ -628,8 +522,11 @@ impl State {
     }
 
     fn market_select_editor(&self, ui: &MainWindow, id: &str, mode: EditorMode, reveal: bool) {
-        if self.market.borrow().pending.is_some() {
-            return;
+        {
+            let state = self.market.borrow();
+            if state.pending.is_some() && (!state.pending_close || state.affected_order == id) {
+                return;
+            }
         }
         {
             let slices = self.slices.borrow();
@@ -653,8 +550,10 @@ impl State {
                 } else {
                     "Buy orders can be shown, hidden or removed here.".into()
                 };
-                state.affected_order = id.into();
-                state.focus_after = Some((id.into(), 0));
+                if !state.pending_close {
+                    state.affected_order = id.into();
+                    state.focus_after = Some((id.into(), 0));
+                }
                 EditorMode::Closed
             } else {
                 mode
@@ -662,6 +561,9 @@ impl State {
             if state.selected_order != id || state.editor != mode {
                 ui.set_market_order_price(order.platinum.to_string().into());
                 ui.set_market_order_quantity(order.quantity.to_string().into());
+            }
+            if state.pending_close {
+                state.focus_after = None;
             }
             state.selected_order = id.into();
             state.reveal_order = reveal;
@@ -692,11 +594,26 @@ impl State {
             || !ui.get_market_show_orders()
             || !ui.get_market_linked()
             || ui.get_market_account_open()
-            || self.market.borrow().pending.is_some()
         {
             return;
         }
         let id = row.id.to_string();
+        {
+            let state = self.market.borrow();
+            if state.pending.is_some()
+                && (!state.pending_close
+                    || state.affected_order == id
+                    || !matches!(
+                        action,
+                        MarketRowAction::Edit
+                            | MarketRowAction::Sold
+                            | MarketRowAction::Repair
+                            | MarketRowAction::Remove
+                    ))
+            {
+                return;
+            }
+        }
         let quantity = row.quantity.max(0) as u32;
         let per_trade = row.lot.max(0) as u32;
         match action {
@@ -708,7 +625,9 @@ impl State {
                 self.market_select_editor(ui, &id, EditorMode::Repair, false);
                 return;
             }
-            MarketRowAction::Sold if row.can_sold && (per_trade != 1 || quantity <= 1) => {
+            MarketRowAction::Sold
+                if !row.buy && per_trade > 0 && (per_trade != 1 || quantity <= 1) =>
+            {
                 self.market_select_editor(ui, &id, EditorMode::Sold, false);
                 return;
             }
@@ -787,7 +706,9 @@ impl State {
         {
             let mut state = self.market.borrow_mut();
             state.affected_order = id.clone();
-            state.focus_after = Some((id, index));
+            if state.editor == EditorMode::Closed || state.selected_order == id {
+                state.focus_after = Some((id, index));
+            }
         }
         self.market_dispatch(intent, false);
     }

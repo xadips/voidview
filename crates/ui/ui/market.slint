@@ -298,6 +298,7 @@ export component MarketPage inherits Rectangle {
     in property <string> order-buy-value;
     in property <string> order-visible-count;
     in property <bool> order-incomplete;
+    in property <bool> drafts-available;
     in property <int> order-mode;
     in-out property <string> order-focus-id;
     in property <int> order-focus-revision;
@@ -430,7 +431,7 @@ export component MarketPage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 for row in root.orders: order-row := MarketOrderRow {
-                    order: row; compact: root.compact; busy: root.busy;
+                    order: row; compact: root.compact; busy: root.busy; draft-available: root.drafts-available && !row.pending;
                     listings-open: root.listings-open; compare-selected: root.listings-return == row.id;
                     focus-id: root.order-focus-id; focus-revision: root.order-focus-revision;
                     editing: root.selected-order == row.id && root.order-mode == 1;
@@ -467,12 +468,12 @@ export component MarketPage inherits Rectangle {
                             remove-button := MarketButton {
                                 visible: root.confirm-remove || root.order-mode != 3;
                                 focused(y, height) => { scroll.reveal(y, height); } text: root.confirm-remove ? "Confirm remove" : "Remove";
-                                enabled: !root.busy; clicked => { root.action(root.confirm-remove ? MarketAction.confirm-remove : MarketAction.remove-order); }
+                                enabled: !root.busy || (root.drafts-available && !root.confirm-remove); clicked => { root.action(root.confirm-remove ? MarketAction.confirm-remove : MarketAction.remove-order); }
                             }
                             if root.order-mode == 3: MarketButton {
                                 focused(y, height) => { scroll.reveal(y, height); }
                                 text: row.quantity == row.lot ? "Close final lot" : "Confirm sold";
-                                enabled: row.can-sold; clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
+                                enabled: row.can-sold && !root.busy; clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
                             }
                             MarketButton {
                                 focused(y, height) => { scroll.reveal(y, height); } text: "Cancel";

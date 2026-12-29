@@ -1569,3 +1569,81 @@ fn order_row_geometry_stays_stable_during_edit_and_save() {
     }
     ui.hide().unwrap();
 }
+
+#[test]
+fn pending_sale_preserves_another_order_draft() {
+    harness::set_headless_platform(false);
+    let fixture = Arc::new(Mutex::new(Fixture {
+        orders: vec![
+            json!({"id":"000000000000000000000001","itemId":ITEM,"type":"sell","platinum":9,"quantity":1,"perTrade":1,"visible":true}),
+            json!({"id":"000000000000000000000002","itemId":ITEM,"type":"sell","platinum":4,"quantity":1,"perTrade":1,"visible":true}),
+        ],
+        ..Default::default()
+    }));
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_keyring(Box::new(Keyring(Arc::new(FakeKeyring::default()))))
+            .with_market_transport(Transport(Arc::clone(&fixture))),
+    );
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Market,
+            market_orders: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ui = shell.window();
+    ui.show().unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    ui.set_market_token("fixture-token".into());
+    ui.invoke_market_action(ui::MarketAction::LinkToken);
+    wait(&shell, || {
+        !ui.get_market_busy() && ui.get_market_orders().row_count() == 2
+    });
+    let row = |id: &str| {
+        ui.get_market_orders()
+            .iter()
+            .find(|row| row.id == id)
+            .unwrap()
+    };
+    for fail in [true, false] {
+        let first = row("000000000000000000000001");
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        {
+            let mut state = fixture.lock().unwrap();
+            state.fail_next_close = fail;
+            state.hold_next_close = Some((entered_tx, release_rx));
+            state.writes.clear();
+        }
+        ui.invoke_market_row_action(ui::MarketRowAction::Sold, first.clone());
+        ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, first.clone());
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, first);
+        let second = row("000000000000000000000002");
+        ui.window().take_snapshot().unwrap();
+        type_into(
+            ui,
+            "Mark one lot sold on listing: Braton Prime Blueprint",
+            "",
+        );
+        assert_eq!(ui.get_market_order_mode(), 3);
+        ui.invoke_market_action(ui::MarketAction::CancelRemove);
+        ui.window().take_snapshot().unwrap();
+        type_into(ui, "Edit Braton Prime Blueprint", "");
+        assert_eq!(second.id, ui.get_market_selected_order());
+        assert_eq!(ui.get_market_order_mode(), 1);
+        ui.set_market_order_price("42".into());
+        ui.invoke_market_action(ui::MarketAction::UpdateOrder);
+        release_tx.send(()).unwrap();
+        wait(&shell, || !ui.get_market_busy());
+        assert_eq!(ui.get_market_order_mode(), 1);
+        assert_eq!(ui.get_market_order_price(), "42");
+        assert_eq!(fixture.lock().unwrap().writes.len(), 1);
+        ui.invoke_market_action(ui::MarketAction::CancelRemove);
+    }
+    runtime.shutdown();
+}
