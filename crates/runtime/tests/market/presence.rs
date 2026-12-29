@@ -187,13 +187,24 @@ fn a_presence_request_connects_with_the_stored_token_and_reports_what_the_server
 fn switching_status_reuses_the_connection() {
     let mut h = world().build();
     assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
-    for status in [Presence::Online, Presence::Invisible] {
-        let outcome = h.run(MarketIntent::SetPresence {
-            status: Some(status),
+    assert_eq!(
+        h.run(MarketIntent::SetPresence {
+            status: Some(Presence::Online),
             auto: false,
-        });
-        assert_eq!(outcome, Outcome::Done);
-    }
+        }),
+        Outcome::Done
+    );
+    h.presence.link(0).commit(Presence::Online);
+    wait_until("online confirmed", || {
+        h.market().presence.status == Some(Presence::Online)
+    });
+    assert_eq!(
+        h.run(MarketIntent::SetPresence {
+            status: Some(Presence::Invisible),
+            auto: false,
+        }),
+        Outcome::Done
+    );
 
     assert_eq!(h.presence.connects(), 1);
     assert_eq!(
@@ -206,6 +217,48 @@ fn switching_status_reuses_the_connection() {
         h.market().presence.status == Some(Presence::Online)
     });
     assert_eq!(h.market().presence.wanted, Some(Presence::Invisible));
+}
+
+#[test]
+fn offline_reversal_retires_unconfirmed_online_and_waits_for_new_confirmation() {
+    let mut h = world().build();
+    assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
+    assert_eq!(
+        h.run(MarketIntent::SetPresence {
+            status: Some(Presence::Invisible),
+            auto: false,
+        }),
+        Outcome::Done
+    );
+    let old = h.presence.link(0);
+    old.commit(Presence::Invisible);
+    wait_until("invisible confirmed", || {
+        h.market().presence.status == Some(Presence::Invisible)
+    });
+    assert_eq!(
+        h.run(MarketIntent::SetPresence {
+            status: Some(Presence::Online),
+            auto: false,
+        }),
+        Outcome::Done
+    );
+    assert_eq!(
+        h.run(MarketIntent::SetPresence {
+            status: Some(Presence::Invisible),
+            auto: false
+        }),
+        Outcome::Done
+    );
+    assert!(h.presence.closed(0).load(Ordering::SeqCst));
+    assert_eq!(h.presence.connects(), 2);
+    assert_eq!(h.presence.link(1).asked(), vec![Presence::Invisible]);
+    assert_eq!(h.market().presence.status, None);
+    old.commit(Presence::Online);
+    assert_eq!(h.market().presence.status, None);
+    h.presence.link(1).commit(Presence::Invisible);
+    wait_until("new invisible confirmation", || {
+        h.market().presence.status == Some(Presence::Invisible)
+    });
 }
 
 #[test]

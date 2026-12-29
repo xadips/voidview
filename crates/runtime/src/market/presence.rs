@@ -189,7 +189,6 @@ pub(super) fn set_presence(
     if state.link != LinkState::Linked {
         return refused(NOT_LINKED);
     }
-    state.presence.auto = auto;
     let wanted = if auto {
         Some(state.derived_presence())
     } else {
@@ -199,6 +198,17 @@ pub(super) fn set_presence(
         state.release_presence();
         return Outcome::Done;
     };
+    // A previous request may still be applied after a reversal. Retire that socket so
+    // neither its delayed reply nor its old committed value can confirm Offline.
+    if !auto
+        && wanted == Presence::Invisible
+        && state.presence.link.is_some()
+        && state.presence.wanted != Some(wanted)
+        && state.presence.wanted != state.presence.committed
+    {
+        state.release_presence();
+    }
+    state.presence.auto = auto;
     state.presence.wanted = Some(wanted);
     if let Some(link) = &state.presence.link {
         link.set(wanted);
