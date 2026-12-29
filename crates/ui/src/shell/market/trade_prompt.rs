@@ -64,7 +64,9 @@ impl State {
             .as_secs();
         let mut prompts = self.trade_prompts.borrow_mut();
         prompts.manual_sales.retain(|sale| {
-            (sale.profile, sale.account) == scope && sale.order.order_id != order.order_id
+            (sale.profile, sale.account) == scope
+                && (sale.order.order_id != order.order_id
+                    || sale.order.sale_terms() != order.sale_terms())
         });
         if prompts.manual_sales.len() == 64 {
             prompts.manual_sales.pop_front();
@@ -541,6 +543,99 @@ mod tests {
         assert!(!manual_conflicts(&unrelated, &manual));
         let later = TradeSale { at: 101, ..cue };
         assert!(!manual_conflicts(&later, &manual));
+    }
+
+    #[test]
+    fn repeated_manual_sales_keep_earlier_compatible_terms() {
+        crate::test_support::set_headless_platform(false);
+        let fake = Arc::new(FakeBackend::new());
+        let shell = Shell::new(
+            Runtime::start(fake.backends()).unwrap(),
+            ShellOptions::default(),
+        )
+        .unwrap();
+        let state = &shell.state;
+        let mut order = OrderRow {
+            order_id: "a".into(),
+            name: Some("Part A".into()),
+            quantity: 4,
+            per_trade: 1,
+            platinum: 10,
+            ..Default::default()
+        };
+        for quantity in [4, 3, 2] {
+            order.quantity = quantity;
+            state.record_manual_sale(&order, (4, 5));
+        }
+        assert_eq!(state.trade_prompts.borrow().manual_sales.len(), 3);
+        let at = state
+            .trade_prompts
+            .borrow()
+            .manual_sales
+            .front()
+            .unwrap()
+            .at;
+        let cue = TradeSale {
+            sequence: 1,
+            at,
+            known_order_ids: Some(vec!["a".into(), "b".into()].into()),
+            profile_generation: 4,
+            account_generation: 5,
+            offered: vec![("Part A".into(), 3), ("Part B".into(), 1)],
+            platinum: 30,
+        };
+        let mut slices = state.slices.borrow_mut();
+        let market = Arc::make_mut(&mut slices.market);
+        market.link = LinkState::Linked;
+        market.fetched_at = Some(1);
+        order.quantity = 1;
+        market.orders = vec![
+            order,
+            OrderRow {
+                order_id: "b".into(),
+                name: Some("Part B".into()),
+                quantity: 1,
+                per_trade: 1,
+                platinum: 30,
+                ..Default::default()
+            },
+        ]
+        .into();
+        assert_eq!(
+            match_sale(&cue.offered, cue.platinum, &market.orders)
+                .unwrap()
+                .0
+                .order_id,
+            "b"
+        );
+        assert!(
+            state
+                .match_trade(&cue, &slices, &state.trade_prompts.borrow().manual_sales)
+                .is_none()
+        );
+        let unrelated = TradeSale {
+            offered: vec![("Part B".into(), 1)],
+            ..cue.clone()
+        };
+        assert!(
+            state
+                .match_trade(
+                    &unrelated,
+                    &slices,
+                    &state.trade_prompts.borrow().manual_sales
+                )
+                .is_some()
+        );
+        let last_manual_at = state.trade_prompts.borrow().manual_sales.back().unwrap().at;
+        let later = TradeSale {
+            at: last_manual_at + 1,
+            ..cue
+        };
+        assert!(
+            state
+                .match_trade(&later, &slices, &state.trade_prompts.borrow().manual_sales)
+                .is_some()
+        );
     }
 
     #[test]
