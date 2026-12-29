@@ -146,6 +146,7 @@ pub fn clear(paths: &Paths, selection: ClearStorage) -> io::Result<()> {
             if config_exists {
                 let setup = paths.setup_file();
                 files.push(backends::setup::whisper_notifications_path(&setup));
+                files.push(backends::setup::trade_sale_prompts_path(&setup));
                 files.push(setup);
                 for name in [
                     "timer-columns",

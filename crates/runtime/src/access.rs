@@ -146,6 +146,7 @@ pub struct Preferences {
     pub kiosk_overlay: bool,
     pub relic_overlay: bool,
     pub whisper_notifications: bool,
+    pub trade_sale_prompts: bool,
 }
 
 impl Default for Preferences {
@@ -156,6 +157,7 @@ impl Default for Preferences {
             kiosk_overlay: true,
             relic_overlay: true,
             whisper_notifications: false,
+            trade_sale_prompts: true,
         }
     }
 }
@@ -186,6 +188,7 @@ pub enum AccessIntent {
     SetKioskOverlay(bool),
     SetRelicOverlay(bool),
     SetWhisperNotifications(bool),
+    SetTradeSalePrompts(bool),
     /// Portal grant from setup.
     AuthorizeScreenCapture,
     /// Runs the memory-access preflight again, for a UI whose user has just changed

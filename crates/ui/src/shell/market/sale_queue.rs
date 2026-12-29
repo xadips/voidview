@@ -92,9 +92,32 @@ impl State {
         else {
             return;
         };
+        drop(slices);
+        self.queue_bound_sale(ui, &original, quantity, lot, true);
+    }
+
+    pub(super) fn queue_bound_sale(
+        self: &Rc<Self>,
+        ui: &MainWindow,
+        original: &OrderRow,
+        quantity: u32,
+        lot: u32,
+        manual: bool,
+    ) {
+        if lot == 0 || quantity < lot {
+            return;
+        }
+        let slices = self.slices.borrow();
+        if slices.market.link != LinkState::Linked
+            || !slices.market.orders.iter().any(|row| {
+                row.order_id == original.order_id && row.sale_terms() == original.sale_terms()
+            })
+        {
+            return;
+        }
         let mut state = self.market.borrow_mut();
         if state.pending.is_some()
-            || (state.selected_order == row.id.as_str() && state.editor == EditorMode::Edit)
+            || (state.selected_order == original.order_id && state.editor == EditorMode::Edit)
             || (!state.sales.entries.is_empty() && !state.sales.valid(&slices))
         {
             return;
@@ -105,7 +128,8 @@ impl State {
             .iter()
             .find(|sale| sale.original.order_id == original.order_id)
             .map_or(0, |sale| sale.quantity);
-        if original.per_trade != lot
+        if crate::market_orders::valid_lot(original).is_none()
+            || !lot.is_multiple_of(original.per_trade)
             || original.quantity.checked_sub(already_queued) != Some(quantity)
         {
             return;
@@ -123,7 +147,7 @@ impl State {
             sale.quantity += lot;
         } else {
             state.sales.entries.push(Sale {
-                original,
+                original: original.clone(),
                 quantity: lot,
             });
         }
@@ -137,14 +161,22 @@ impl State {
                 }
             },
         );
-        if state.selected_order == row.id.as_str() && state.editor == EditorMode::Sold {
+        if state.selected_order == original.order_id && state.editor == EditorMode::Sold {
             state.editor = EditorMode::Closed;
             state.sold_preview = None;
             state.selected_order.clear();
         }
+        let scope = (
+            slices.data.profile.generation,
+            slices.market.account_generation,
+        );
         drop(state);
         drop(slices);
+        if manual {
+            self.record_manual_sale(original, scope);
+        }
         self.refresh(ui, &[]);
+        self.advance_trade_prompt(ui);
     }
 
     pub(super) fn send_sales(&self) {

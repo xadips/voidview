@@ -269,6 +269,11 @@ struct Core {
     kiosk_poller: KioskPollerState,
     riven_cycle_sequence: u64,
     riven_chat_sequence: u64,
+    trade_sales: crate::market::TradeSales,
+    trade_sales_scope: Option<(u64, u64)>,
+    trade_sales_since: u64,
+    trade_sales_seen: std::collections::VecDeque<(u64, u64)>,
+    trade_sales_sequence: u64,
     whisper_sequence: u64,
     whisper_enabled_since: Option<std::time::Instant>,
     relic_picker_sequence: u64,
@@ -369,6 +374,11 @@ impl Core {
             kiosk_poller: KioskPollerState::default(),
             riven_cycle_sequence: 0,
             riven_chat_sequence: 0,
+            trade_sales: Default::default(),
+            trade_sales_scope: None,
+            trade_sales_since: 0,
+            trade_sales_seen: Default::default(),
+            trade_sales_sequence: 0,
             whisper_sequence: 0,
             whisper_enabled_since,
             relic_picker_sequence: 0,
@@ -432,6 +442,7 @@ impl Core {
             SliceUpdate::OverlayScan(Arc::default()),
             SliceUpdate::OverlayScanStatus(Arc::default()),
             SliceUpdate::Market(Arc::new(self.market.slice(&*self.backends.market))),
+            SliceUpdate::TradeSales(Arc::default()),
             SliceUpdate::Health(Arc::new(self.health.clone())),
             SliceUpdate::Worldstate(Arc::default()),
             SliceUpdate::Arbitrations(Arc::default()),
@@ -442,9 +453,89 @@ impl Core {
         ]);
     }
 
-    /// Refresh derived state, publish queued slices as one batch, then expose outcomes. A `Done`
-    /// outcome therefore implies its resulting slices are already visible.
+    fn sync_trade_sales_scope(&mut self) {
+        let profile = crate::data::profile(&self.data);
+        let eligible = self.access.mode() == crate::access::AccessMode::Full
+            && !self.access.transition_pending()
+            && !self.access.suspended()
+            && self.access.slice().preferences.trade_sale_prompts
+            && matches!(
+                profile.mode,
+                crate::data::ProfileMode::Live | crate::data::ProfileMode::Unmanaged
+            );
+        let scope = eligible.then_some((profile.generation, self.market.credential_generation()));
+        if self.trade_sales_scope != scope {
+            self.trade_sales_scope = scope;
+            self.trade_sales_since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                .saturating_add(1);
+            if !self.trade_sales.events.is_empty() {
+                self.trade_sales.events.clear();
+                self.pending
+                    .push(SliceUpdate::TradeSales(Arc::new(self.trade_sales.clone())));
+            }
+        }
+    }
+
+    fn observe_trade_sale(&mut self, event: &runtime_api::CompletedTrade) {
+        self.sync_trade_sales_scope();
+        let key = (event.at, event.uptime_ms);
+        if self.trade_sales_seen.contains(&key) {
+            return;
+        }
+        self.trade_sales_seen.push_back(key);
+        if self.trade_sales_seen.len() > 256 {
+            self.trade_sales_seen.pop_front();
+        }
+        let Some((profile_generation, account_generation)) = self.trade_sales_scope else {
+            return;
+        };
+        if event.at < self.trade_sales_since {
+            return;
+        }
+        let platinum = |items: &[(String, u32)]| {
+            items
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case("platinum"))
+                .fold(0u64, |sum, (_, n)| sum.saturating_add(u64::from(*n)))
+        };
+        let Some(net) = platinum(&event.received)
+            .checked_sub(platinum(&event.offered))
+            .filter(|n| *n > 0)
+        else {
+            return;
+        };
+        let offered: Vec<_> = event
+            .offered
+            .iter()
+            .filter(|(name, count)| !name.eq_ignore_ascii_case("platinum") && *count > 0)
+            .cloned()
+            .collect();
+        if offered.is_empty() {
+            return;
+        }
+        self.trade_sales_sequence = self.trade_sales_sequence.wrapping_add(1);
+        self.trade_sales.events.push(crate::market::TradeSale {
+            sequence: self.trade_sales_sequence,
+            at: event.at,
+            known_order_ids: self.market.known_order_ids(event.at),
+            profile_generation,
+            account_generation,
+            offered,
+            platinum: net,
+        });
+        if self.trade_sales.events.len() > 32 {
+            self.trade_sales.events.remove(0);
+        }
+        self.pending
+            .push(SliceUpdate::TradeSales(Arc::new(self.trade_sales.clone())));
+    }
+
+    /// Publish derived slices before exposing outcomes.
     fn refresh_derived(&mut self) {
+        self.sync_trade_sales_scope();
         let mastery = self
             .cache
             .mastery(&self.collection.mastery_inputs())

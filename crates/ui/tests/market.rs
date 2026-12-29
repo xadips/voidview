@@ -1785,3 +1785,114 @@ fn sales_coalesce_across_orders_after_last_click() {
     assert!(fixture.lock().unwrap().writes.is_empty());
     runtime.shutdown();
 }
+
+#[test]
+fn trade_prompt_crosses_pages_and_confirms_each_sale() {
+    harness::set_headless_platform(false);
+    let fixture = Arc::new(Mutex::new(Fixture {
+        orders: vec![
+            json!({"id":"000000000000000000000001", "itemId":ITEM, "type":"sell", "platinum":9, "quantity":2, "perTrade":1, "visible":true}),
+        ],
+        ..Fixture::default()
+    }));
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_setup(PersistedSetup {
+                mode: AccessMode::Full,
+                preferences: Preferences::default(),
+            })
+            .with_keyring(Box::new(Keyring(Arc::new(FakeKeyring::default()))))
+            .with_market_transport(Transport(Arc::clone(&fixture))),
+    );
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Market,
+            market_orders: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ui = shell.window();
+    ui.show().unwrap();
+    wait(&shell, || {
+        !ui.get_market_busy() && !fake.monitor_sinks().is_empty()
+    });
+    ui.set_market_token("fixture-token".into());
+    ui.invoke_market_action(ui::MarketAction::LinkToken);
+    wait(&shell, || {
+        !ui.get_market_busy() && ui.get_market_orders().row_count() == 1
+    });
+    ui.set_page(Page::Collection.index() as i32);
+    ui.invoke_page_changed(Page::Collection.index() as i32);
+    let sink = fake.monitor_sinks().pop().unwrap();
+    let trade = |uptime_ms| {
+        runtime::Observation::TradeCompleted(runtime::CompletedTrade {
+            at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                + 2,
+            uptime_ms,
+            partner: "fixture".into(),
+            offered: vec![
+                ("Braton Prime Blueprint".into(), 1),
+                ("Goopolla (S)".into(), 1),
+            ],
+            received: vec![("Platinum".into(), 9)],
+        })
+    };
+    ui.invoke_setup_trade_sale_prompts_changed(false);
+    wait(&shell, || {
+        !shell.slices().setup.preferences.trade_sale_prompts
+    });
+    assert!(sink.send(trade(1)));
+    runtime.flush().unwrap();
+    shell.pump();
+    assert!(ui.get_trade_sale_item().is_empty());
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_setup_trade_sale_prompts_changed(true);
+    wait(&shell, || {
+        shell.slices().setup.preferences.trade_sale_prompts
+    });
+    assert!(sink.send(trade(2)));
+    wait(&shell, || !ui.get_trade_sale_item().is_empty());
+    assert!(ui.get_trade_sale_question().contains("Expect 1 left"));
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.set_page(Page::Data.index() as i32);
+    ui.invoke_page_changed(Page::Data.index() as i32);
+    assert!(!ui.get_trade_sale_item().is_empty());
+    ui.invoke_trade_sale_yes();
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(9));
+    shell.pump();
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
+    shell.pump();
+    wait(&shell, || fixture.lock().unwrap().writes.len() == 1);
+    assert_eq!(
+        fixture.lock().unwrap().writes[0],
+        ("close".into(), json!({"quantity":1}))
+    );
+    wait(&shell, || {
+        !ui.get_market_busy()
+            && shell
+                .slices()
+                .market
+                .orders
+                .first()
+                .is_some_and(|o| o.quantity == 1)
+    });
+    assert!(sink.send(trade(3)));
+    wait(&shell, || !ui.get_trade_sale_item().is_empty());
+    assert!(ui.get_trade_sale_question().contains("close this listing"));
+    ui.invoke_trade_sale_yes();
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(11));
+    shell.pump();
+    wait(&shell, || fixture.lock().unwrap().writes.len() == 2);
+    assert_eq!(
+        fixture.lock().unwrap().writes[1],
+        ("close".into(), json!({"quantity":1}))
+    );
+    runtime.shutdown();
+}

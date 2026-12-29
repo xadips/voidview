@@ -46,6 +46,10 @@ pub(crate) fn handle(
             let setup = state.with(|s| s.preferences.whisper_notifications = on);
             save_setup(state, backend, id, setup, cleanup, ctx)
         }
+        AccessIntent::SetTradeSalePrompts(on) => {
+            let setup = state.with(|s| s.preferences.trade_sale_prompts = on);
+            save_setup(state, backend, id, setup, cleanup, ctx)
+        }
         AccessIntent::SetAccessMode(mode) => {
             if mode == state.mode() && state.setup.is_some() && state.note.is_none() {
                 return Outcome::Done;

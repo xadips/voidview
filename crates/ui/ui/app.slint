@@ -6,6 +6,7 @@ import { HistoryPlotPoint } from "data.slint";
 import { MarketBuy } from "market-buy.slint";
 export { ItemAutocomplete } from "item-search.slint";
 import { ItemSearchOverlay } from "item-search.slint";
+import { TradeSalePrompt } from "trade-sale-prompt.slint";
 import { MarketListingsPanel } from "market-listings.slint";
 import { PublicListingCard, PriceLine } from "data.slint";
 export { PublicListingCard } from "data.slint";
@@ -142,6 +143,12 @@ export component MainWindow inherits Window {
     in property <bool> setup-kiosk-overlay;
     in property <bool> setup-relic-overlay;
     in property <bool> setup-whisper-notifications;
+    in property <bool> setup-trade-sale-prompts;
+    in property <string> trade-sale-item;
+    in property <string> trade-sale-question;
+    in property <string> trade-sale-blocked;
+    callback trade-sale-yes();
+    callback trade-sale-dismiss();
     in property <bool> setup-busy;
     in property <bool> setup-portal-available;
     in property <string> setup-portal-status;
@@ -598,6 +605,7 @@ export component MainWindow inherits Window {
     callback setup-kiosk-overlay-changed(bool);
     callback setup-relic-overlay-changed(bool);
     callback setup-whisper-notifications-changed(bool);
+    callback setup-trade-sale-prompts-changed(bool);
     callback setup-recheck();
     callback setup-authorize-capture();
     callback setup-clear-storage(int);
@@ -1252,6 +1260,7 @@ export component MainWindow inherits Window {
                     kiosk-overlay: root.setup-kiosk-overlay;
                     relic-overlay: root.setup-relic-overlay;
                     whisper-notifications: root.setup-whisper-notifications;
+                    trade-sale-prompts: root.setup-trade-sale-prompts;
                     busy: root.setup-busy;
                     portal-available: root.setup-portal-available;
                     portal-status: root.setup-portal-status;
@@ -1269,6 +1278,7 @@ export component MainWindow inherits Window {
                     set-kiosk-overlay(on) => { root.setup-kiosk-overlay-changed(on); }
                     set-relic-overlay(on) => { root.setup-relic-overlay-changed(on); }
                     set-whisper-notifications(on) => { root.setup-whisper-notifications-changed(on); }
+                    set-trade-sale-prompts(on) => { root.setup-trade-sale-prompts-changed(on); }
                     recheck => { root.setup-recheck(); }
                     authorize-capture => { root.setup-authorize-capture(); }
                 }
@@ -1535,6 +1545,14 @@ export component MainWindow inherits Window {
     }
 
     ItemSearchOverlay { width: root.width; height: root.height; }
+    if root.trade-sale-item != "": TradeSalePrompt {
+        x: max(8px, parent.width - self.width - 16px); y: Tokens.titlebar-height + 16px;
+        width: min(380px, parent.width - 16px);
+        item: root.trade-sale-item; question: root.trade-sale-question; blocked: root.trade-sale-blocked;
+        yes => { root.trade-sale-yes(); }
+        dismiss => { root.trade-sale-dismiss(); }
+    }
+
 
     }
 }

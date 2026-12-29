@@ -45,6 +45,13 @@ pub fn whisper_notifications_path(setup: &Path) -> PathBuf {
     name.into()
 }
 
+/// Returns the separate trade prompt preference file for this setup document.
+pub fn trade_sale_prompts_path(setup: &Path) -> PathBuf {
+    let mut name = setup.as_os_str().to_owned();
+    name.push(".trade-sale-prompts");
+    name.into()
+}
+
 fn read_inline_whispers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(serde_json::Value::deserialize(deserializer)?
         .as_bool()
@@ -95,6 +102,14 @@ impl SetupFile {
     ) -> Self {
         self.portal = portal;
         self
+    }
+
+    fn trade_sale_prompts_override(&self) -> Option<bool> {
+        match fs::read(trade_sale_prompts_path(&self.path)) {
+            Ok(bytes) => Some(serde_json::from_slice(&bytes).unwrap_or(false)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(_) => Some(false),
+        }
     }
 
     fn whisper_notifications_override(&self) -> Option<bool> {
@@ -169,6 +184,7 @@ impl AccessBackend for SetupFile {
                 whisper_notifications: self
                     .whisper_notifications_override()
                     .unwrap_or(document.whisper_notifications),
+                trade_sale_prompts: self.trade_sale_prompts_override().unwrap_or(true),
             },
         }))
     }
@@ -203,6 +219,18 @@ impl AccessBackend for SetupFile {
             )
             .map_err(store_error)
         };
+        let prompts = setup.preferences.trade_sale_prompts;
+        let prompt_change = self.trade_sale_prompts_override().unwrap_or(true) != prompts;
+        let save_prompts = || {
+            write_atomically(
+                &trade_sale_prompts_path(&self.path),
+                if prompts { b"true" } else { b"false" },
+            )
+            .map_err(store_error)
+        };
+        if prompt_change && !prompts {
+            save_prompts()?;
+        }
         // Migrate an existing opt-in before removing the inline field. Apply opt-outs before
         // changing setup, and make new opt-ins effective only after setup has been saved.
         if change_override && !newly_enabled {
@@ -213,6 +241,9 @@ impl AccessBackend for SetupFile {
         }
         if change_override && newly_enabled {
             save_override()?;
+        }
+        if prompt_change && prompts {
+            save_prompts()?;
         }
         Ok(())
     }

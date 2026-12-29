@@ -25,6 +25,7 @@ export global DataModel {
     in-out property <string> status;
     in-out property <[DataChart]> charts;
     in-out property <[DataTrade]> trades;
+    in-out property <bool> gifts-excluded;
     in-out property <int> trade-count;
     in-out property <string> income;
     in-out property <string> expense;
@@ -305,6 +306,7 @@ export component DataPage inherits Rectangle {
                 }
             }
             if root.tab == 2 && DataModel.full && DataModel.trade-count > 0: VerticalLayout {
+                if DataModel.gifts-excluded: Label { text: "Item totals exclude likely gifts. Trade history shows the full exchange."; tint: Tokens.platinum-dim; wrap: true; }
                 spacing: 8px;
                 HorizontalLayout {
                     Label { text: "All recorded history · " + DataModel.trade-count + (DataModel.trade-count == 1 ? " trade" : " trades"); horizontal-stretch: 1; v-align: center; }

@@ -1,0 +1,42 @@
+import { Tokens } from "tokens.slint";
+import { ReadingType } from "reading-type.slint";
+import { Label, Stamp } from "components.slint";
+
+export component TradeSalePrompt inherits Rectangle {
+    in property <string> item;
+    in property <string> question;
+    in property <string> blocked;
+    callback yes();
+    callback dismiss();
+
+    width: 380px;
+    height: 200px;
+    border-radius: Tokens.corner-radius;
+    background: Tokens.plate;
+    border-width: 1px;
+    border-color: Tokens.rule-bright;
+    // Eat pointer events on the card's empty surface while leaving the page around it interactive.
+    TouchArea { }
+    VerticalLayout {
+        padding: 12px; spacing: 5px;
+        Label {
+            text: "Trade detected"; tint: Tokens.gold; font-family: ReadingType.sans;
+            font-size: ReadingType.detail-size; font-weight: 700;
+            accessible-role: text; accessible-label: "Trade detected";
+        }
+        Label {
+            text: root.item; tint: Tokens.platinum; font-weight: 700;
+            wrap: true; elide: true; max-lines: 2; accessible-role: text; accessible-label: root.item;
+        }
+        Label { text: root.question; tint: Tokens.platinum; wrap: true; }
+        Label {
+            text: root.blocked; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size;
+            elide: true; accessible-role: text; accessible-label: root.blocked;
+        }
+        HorizontalLayout {
+            alignment: end; spacing: 8px;
+            Stamp { text: "Yes"; enabled: root.blocked == ""; clicked => { root.yes(); } }
+            Stamp { text: "Dismiss"; quiet: true; clicked => { root.dismiss(); } }
+        }
+    }
+}

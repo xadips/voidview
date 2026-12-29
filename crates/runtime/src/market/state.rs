@@ -26,6 +26,15 @@ pub(super) struct ConnectGate {
     pub(super) allowed: Arc<AtomicBool>,
 }
 
+fn restore_server_timestamps(projected: &mut [OrderRow], raw: Option<&[MarketOrder]>) {
+    let Some(raw) = raw else { return };
+    debug_assert_eq!(projected.len(), raw.len());
+    for (row, order) in projected.iter_mut().zip(raw.iter()) {
+        debug_assert_eq!(row.order_id, order.id);
+        row.updated_at = order.updated_at.map(SnapshotInstant::unix_seconds);
+    }
+}
+
 /// What the reconciliation was last computed from. Held `Arc`s keep their allocations alive, so a
 /// pointer match cannot be a different value at a reused address.
 pub(super) struct Inputs {
@@ -305,6 +314,19 @@ impl MarketState {
             self.account_generation = Some(next);
             self.identity_recovery_attempted = false;
         }
+    }
+
+    pub(crate) fn known_order_ids(&self, trade_at: u64) -> Option<Arc<[String]>> {
+        if !self.fetched_at.is_some_and(|at| at > 0 && at < trade_at) {
+            return None;
+        }
+        self.orders
+            .as_ref()
+            .map(|orders| orders.iter().map(|order| order.id.clone()).collect())
+    }
+
+    pub(crate) fn credential_generation(&self) -> u64 {
+        self.shared.generation()
     }
 
     pub(crate) fn credential_generation_matches(&self, generation: u64) -> bool {
@@ -646,11 +668,7 @@ impl MarketState {
             items,
             sets: Arc::clone(sets),
         };
-        if self
-            .inputs
-            .as_ref()
-            .is_some_and(|previous| previous.same(&inputs))
-        {
+        if self.inputs.as_ref().is_some_and(|p| p.same(&inputs)) {
             return;
         }
         let rows: &[CollectionRow] = if evidence { holdings.rows } else { &[] };
@@ -724,6 +742,10 @@ impl MarketState {
                 display_rows,
             );
             project_add_lot(&mut projected, rows, items, sets, snapshot, evidence);
+            restore_server_timestamps(
+                &mut projected,
+                adjusted_orders.as_ref().and(inputs.orders.as_deref()),
+            );
             projected.into()
         });
         self.listable = match (&inputs.items, self.link) {
@@ -870,6 +892,20 @@ pub(super) const NO_ACCOUNT: &str = "No warframe.market account linked";
 #[cfg(test)]
 mod input_generation_tests {
     use super::*;
+
+    #[test]
+    fn known_order_ids_require_a_strictly_earlier_positive_fetch() {
+        let mut state = MarketState::default();
+        state.orders = Some(Arc::default());
+        for fetched in [None, Some(0), Some(100), Some(101)] {
+            state.fetched_at = fetched;
+            assert!(state.known_order_ids(100).is_none());
+        }
+        state.fetched_at = Some(99);
+        assert!(state.known_order_ids(100).unwrap().is_empty());
+        state.orders = None;
+        assert!(state.known_order_ids(100).is_none());
+    }
 
     #[test]
     fn charged_mods_default_to_full_charges_only_for_rank_three() {

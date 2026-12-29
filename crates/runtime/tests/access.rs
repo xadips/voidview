@@ -6,7 +6,7 @@ use crate::setup::setup;
 use crate::wait::wait_until;
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -853,4 +853,98 @@ fn whisper_cues_require_opt_in_live_monitor_and_fresh_observations() {
     assert!(!sink.send(cue()));
     runtime.flush().unwrap();
     assert_eq!(runtime.snapshot().slices.whisper.sequence, 1);
+}
+
+#[test]
+fn trade_sale_cues_are_fresh_scoped_and_do_not_include_partners() {
+    struct CountMarket(Arc<std::sync::atomic::AtomicUsize>);
+    impl warframe_market::MarketTransport for CountMarket {
+        fn send(
+            &self,
+            _: warframe_market::MarketRequest,
+        ) -> Result<warframe_market::MarketResponse, warframe_market::MarketError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Err(warframe_market::MarketError::Unreachable)
+        }
+    }
+    let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_setup(setup(AccessMode::Full))
+            .with_market_transport(CountMarket(requests.clone())),
+    );
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let mut probe = Probe::new(&runtime);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    let now = 1 + std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let event = |at, uptime_ms, offered: Vec<(&str, u32)>, received: Vec<(&str, u32)>| {
+        Observation::TradeCompleted(runtime_api::CompletedTrade {
+            at,
+            uptime_ms,
+            partner: "private-partner".into(),
+            offered: offered.into_iter().map(|(n, q)| (n.into(), q)).collect(),
+            received: received.into_iter().map(|(n, q)| (n.into(), q)).collect(),
+        })
+    };
+    assert!(sink.send(event(
+        now.saturating_sub(100),
+        1,
+        vec![("Cinta String Blueprint", 1)],
+        vec![("PLATINUM", 45)]
+    )));
+    assert!(sink.send(event(
+        now,
+        2,
+        vec![("PLATINUM", 45)],
+        vec![("Cinta String Blueprint", 1)]
+    )));
+    assert!(sink.send(event(
+        now,
+        3,
+        vec![("Cinta String Blueprint", 1), ("Goopolla (S)", 1)],
+        vec![("PLATINUM", 45)]
+    )));
+    assert!(sink.send(event(
+        now,
+        3,
+        vec![("Cinta String Blueprint", 1)],
+        vec![("PLATINUM", 45)]
+    )));
+    barrier(&runtime, &mut probe);
+    let snapshot = runtime.snapshot();
+    let cues = &snapshot.slices.trade_sales.events;
+    assert_eq!(cues.len(), 1);
+    assert_eq!(cues[0].at, now);
+    assert!(cues[0].known_order_ids.is_none());
+    assert_eq!(cues[0].platinum, 45);
+    assert_eq!(cues[0].offered.len(), 2);
+    assert!(!format!("{:?}", snapshot.slices.trade_sales).contains("private-partner"));
+    let id = runtime.dispatch(AccessIntent::SetTradeSalePrompts(false));
+    assert_eq!(probe.finish(id), Outcome::Done);
+    assert!(runtime.snapshot().slices.trade_sales.events.is_empty());
+    assert!(sink.send(event(
+        now,
+        4,
+        vec![("Cinta String Blueprint", 1)],
+        vec![("PLATINUM", 45)]
+    )));
+    barrier(&runtime, &mut probe);
+    assert!(runtime.snapshot().slices.trade_sales.events.is_empty());
+    let id = runtime.dispatch(AccessIntent::SetTradeSalePrompts(true));
+    assert_eq!(probe.finish(id), Outcome::Done);
+    for uptime in [3, 4] {
+        assert!(sink.send(event(
+            now,
+            uptime,
+            vec![("Cinta String Blueprint", 1)],
+            vec![("PLATINUM", 45)]
+        )));
+    }
+    barrier(&runtime, &mut probe);
+    assert!(runtime.snapshot().slices.trade_sales.events.is_empty());
+    assert_eq!(requests.load(Ordering::SeqCst), 0);
 }

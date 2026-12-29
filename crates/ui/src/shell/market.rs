@@ -1,6 +1,7 @@
 mod art;
 mod optimistic;
 mod sale_queue;
+pub(super) mod trade_prompt;
 
 use optimistic::OptimisticOrder;
 use sale_queue::SaleQueue;

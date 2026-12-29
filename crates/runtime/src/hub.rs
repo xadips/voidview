@@ -10,7 +10,7 @@ use crate::collection::CollectionSlice;
 use crate::data::DataSlice;
 use crate::intent::{IntentId, Outcome};
 use crate::kiosk_poller::KioskSlice;
-use crate::market::MarketSlice;
+use crate::market::{MarketSlice, TradeSales};
 use crate::model::HealthSlice;
 use crate::overlay::{
     OverlayScanRequest, OverlayScanResult, RelicPickerCue, RivenChatCue, RivenCycleCue, WhisperCue,
@@ -117,6 +117,7 @@ define_slices! {
     OverlayScan => overlay_scan: OverlayScanRequest,
     OverlayScanStatus => overlay_scan_status: OverlayScanResult,
     Market => market: MarketSlice,
+    TradeSales => trade_sales: TradeSales,
     Health => health: HealthSlice,
     Worldstate => worldstate: WorldstateSlice,
     Arbitrations => arbitrations: ArbitrationSlice,

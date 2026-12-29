@@ -46,7 +46,7 @@ pub use monitor::{
     ObservationSink, PlayerKey, RelicPickerEvent, RewardEvent,
 };
 pub use reward_session::RewardSlice;
-pub use runtime_api::RelicPickerSpend;
+pub use runtime_api::{CompletedTrade, RelicPickerSpend};
 pub use secrets::{FallbackSecrets, SecretBacking, SecretError, SecretStore, SessionStore};
 pub use store::{StoreCallError, StoreClosed, StoreThread};
 pub use worker::{CancelToken, Capability};

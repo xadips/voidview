@@ -93,6 +93,7 @@ struct State {
     slices: RefCell<Slices>,
     delivered: Cell<[u64; SliceId::ALL.len()]>,
     last_whisper: Cell<u64>,
+    trade_prompts: RefCell<market::trade_prompt::Prompts>,
     /// Epochs from the same subscription read as `slices`.
     epochs: Cell<Epochs>,
     wakeups: Cell<u64>,
@@ -258,11 +259,16 @@ impl State {
             self.delivered.set(delivered);
         }
         reminders::whisper(self, &ui, changes.whisper.as_deref());
+        if let Some(cues) = &changes.trade_sales {
+            self.receive_trade_sales(&cues.events);
+        }
         self.absorb_outcomes(&changes.outcomes);
         if changes.outcomes_missed > 0 {
             data::transfer::outcomes_missed(self);
         }
         self.pump_collection(&changes.outcomes, changes.outcomes_missed);
+        self.trade_prompt_outcomes(&changes.outcomes, changes.outcomes_missed > 0);
+        self.advance_trade_prompt(&ui);
 
         // The graphics API arrives from a draw callback; show it when it first appears.
         let api = self.graphics_api.borrow().clone();
@@ -330,6 +336,7 @@ impl State {
         self.refresh_rivens_page(ui, &slices, context.now);
         self.refresh_selling_page(ui, &slices, context.now);
         self.refresh_market(ui, &slices, context.now);
+        self.render_trade_prompt(ui, &slices);
         self.refresh_public_listings(ui, &slices, context.now);
         let overall = view::overall(&slices.setup, &slices.health);
         self.refresh_setup(ui, &slices);
@@ -434,6 +441,7 @@ impl Shell {
 
         let subscription = subscribe(&runtime, &ui);
         let last_whisper = runtime.snapshot().slices.whisper.sequence;
+        let trade_prompts = market::trade_prompt::Prompts::starting_after(&runtime);
 
         let pages = Rc::new(VecModel::<PageData>::default());
         ui.set_pages(ModelRc::from(Rc::clone(&pages)));
@@ -459,6 +467,7 @@ impl Shell {
             slices: RefCell::new(Slices::default()),
             delivered: Cell::new([0; SliceId::ALL.len()]),
             last_whisper: Cell::new(last_whisper),
+            trade_prompts: RefCell::new(trade_prompts),
             epochs: Cell::new(Epochs::default()),
             wakeups: Cell::new(0),
             pages,
@@ -594,6 +603,7 @@ impl Shell {
         relic_browser::wire(ui, state);
         rivens::wire(ui, state);
         market::wire(ui, state);
+        market::trade_prompt::wire(ui, state);
         market_listings::wire(ui, state);
         collection::wire(ui, state);
         crafting::wire(ui, state);

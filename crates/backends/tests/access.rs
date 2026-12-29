@@ -439,3 +439,34 @@ fn malformed_or_unreadable_whisper_preferences_leave_setup_available() {
     assert!(file.save_setup(&requested).is_err());
     assert_eq!(file.load_setup().unwrap(), Some(setup(AccessMode::Full)));
 }
+
+#[test]
+fn trade_sale_prompt_preference_is_default_on_and_rollback_compatible() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("setup.json");
+    fs::write(&path, r#"{"access_mode":"full"}"#).unwrap();
+    let file = SetupFile::new(&path);
+    let mut setup = file.load_setup().unwrap().unwrap();
+    assert!(setup.preferences.trade_sale_prompts);
+    setup.preferences.trade_sale_prompts = false;
+    file.save_setup(&setup).unwrap();
+    assert!(
+        !file
+            .load_setup()
+            .unwrap()
+            .unwrap()
+            .preferences
+            .trade_sale_prompts
+    );
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(document.get("trade_sale_prompts").is_none());
+    setup.preferences.trade_sale_prompts = true;
+    file.save_setup(&setup).unwrap();
+    assert!(
+        file.load_setup()
+            .unwrap()
+            .unwrap()
+            .preferences
+            .trade_sale_prompts
+    );
+}

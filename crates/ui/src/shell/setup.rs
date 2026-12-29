@@ -19,6 +19,7 @@ pub(super) enum ResultTarget {
     Mastery = 6,
     Capture = 7,
     Whisper = 8,
+    TradeSale = 9,
 }
 
 fn mode_index(mode: AccessMode) -> i32 {
@@ -74,6 +75,7 @@ impl State {
         ui.set_setup_kiosk_overlay(slices.setup.preferences.kiosk_overlay);
         ui.set_setup_relic_overlay(slices.setup.preferences.relic_overlay);
         ui.set_setup_whisper_notifications(slices.setup.preferences.whisper_notifications);
+        ui.set_setup_trade_sale_prompts(slices.setup.preferences.trade_sale_prompts);
         ui.set_setup_portal_available(slices.health.portal_capture.is_some());
         ui.set_setup_portal_status(
             slices
@@ -198,18 +200,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             );
         }
     });
-    let weak = Rc::downgrade(state);
-    ui.on_setup_whisper_notifications_changed(move |on| {
-        if let Some(state) = weak.upgrade()
-            && state.slices.borrow().setup.configured
-        {
-            state.setup_dispatch(
-                AccessIntent::SetWhisperNotifications(on),
-                "WHISPER ALERTS",
-                ResultTarget::Whisper,
-            );
-        }
-    });
+    wire_notifications(ui, state);
     let weak = Rc::downgrade(state);
     ui.on_setup_authorize_capture(move || {
         if let Some(state) = weak.upgrade() {
@@ -227,6 +218,33 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
                 AccessIntent::RecheckMemoryAccess,
                 view::RECHECK_MEMORY_ACCESS,
                 ResultTarget::Recheck,
+            );
+        }
+    });
+}
+
+fn wire_notifications(ui: &MainWindow, state: &Rc<State>) {
+    let weak = Rc::downgrade(state);
+    ui.on_setup_whisper_notifications_changed(move |on| {
+        if let Some(state) = weak.upgrade()
+            && state.slices.borrow().setup.configured
+        {
+            state.setup_dispatch(
+                AccessIntent::SetWhisperNotifications(on),
+                "WHISPER ALERTS",
+                ResultTarget::Whisper,
+            );
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_setup_trade_sale_prompts_changed(move |on| {
+        if let Some(state) = weak.upgrade()
+            && state.slices.borrow().setup.configured
+        {
+            state.setup_dispatch(
+                AccessIntent::SetTradeSalePrompts(on),
+                "TRADE SALE PROMPTS",
+                ResultTarget::TradeSale,
             );
         }
     });

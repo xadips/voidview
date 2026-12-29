@@ -112,6 +112,7 @@ export component SetupPage inherits Rectangle {
     in property <bool> kiosk-overlay;
     in property <bool> relic-overlay;
     in property <bool> whisper-notifications;
+    in property <bool> trade-sale-prompts;
     in property <bool> busy;
     in property <bool> portal-available;
     in property <string> portal-status;
@@ -134,6 +135,7 @@ export component SetupPage inherits Rectangle {
     callback set-kiosk-overlay(bool);
     callback set-relic-overlay(bool);
     callback set-whisper-notifications(bool);
+    callback set-trade-sale-prompts(bool);
     callback recheck();
     callback authorize-capture();
     callback clear-storage(int);
@@ -361,6 +363,17 @@ export component SetupPage inherits Rectangle {
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
                 }
             }
+            Label { text: "Ask before marking a matching market listing sold after a trade. Requires Full access."; tint: Tokens.platinum-dim; wrap: true; }
+            HorizontalLayout {
+                alignment: start;
+                SetupButton {
+                    text: "TRADE SALE PROMPTS"; description: "Trade sale prompts"; toggle: true;
+                    active: root.trade-sale-prompts; checkable: true; enabled: !root.busy && root.configured;
+                    clicked => { root.set-trade-sale-prompts(!root.trade-sale-prompts); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
+                }
+            }
+            if root.result-target == 9 && root.result != "": Label { text: root.result; tint: Tokens.gold; wrap: true; }
             if root.result-target == 8 && root.result != "": Label { text: root.result; tint: Tokens.gold; wrap: true; }
             Rule { }
             Label { text: "DISPLAY"; font-weight: 700; tint: Tokens.platinum; }

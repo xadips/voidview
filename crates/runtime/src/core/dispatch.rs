@@ -330,6 +330,7 @@ impl Core {
                             | access::AccessIntent::SetKioskOverlay(_)
                             | access::AccessIntent::SetRelicOverlay(_)
                             | access::AccessIntent::SetWhisperNotifications(_)
+                            | access::AccessIntent::SetTradeSalePrompts(_)
                     );
                 let dropping_capture = matches!(&i, access::AccessIntent::SetAccessMode(mode)
                     if *mode < self.access.mode() && (!mode.policy().allows(Capability::Capture) || backends.access.portal_capture_status().is_some()));
@@ -491,6 +492,9 @@ impl Core {
             && !self.health.game_presence_observed
             && matches!(observation, Observation::GameProcess { running: false });
         self.profile_observation(&observation);
+        if let Observation::TradeCompleted(event) = &observation {
+            self.observe_trade_sale(event);
+        }
         if matches!(
             &observation,
             Observation::GameProcess { running: false } | Observation::GameReplaced
