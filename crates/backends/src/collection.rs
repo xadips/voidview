@@ -765,12 +765,11 @@ impl InventoryBackend for LiveInventory {
     fn export_history(
         &self,
         path: PathBuf,
-        json: bool,
         partners: bool,
         cancel: &CancelToken,
     ) -> Result<(), BackendError> {
         let slice = data::load_data(self)?;
-        history_transfer::export(&slice, &path, json, partners, cancel)
+        history_transfer::export(&slice, &path, partners, cancel)
     }
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         let (collection, meta, saved_audit_id) = self

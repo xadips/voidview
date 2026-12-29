@@ -27,46 +27,16 @@ pub(super) fn read(path: &Path) -> Result<HistoryFile, BackendError> {
         .map_err(|error| failure(format!("Could not import: {error}. Nothing was imported.")))
 }
 
-fn csv_cell(value: &str) -> String {
-    let value = if value
-        .trim_start_matches(' ')
-        .starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-    {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-    format!("\"{}\"", value.replace('"', "\"\""))
-}
-
-fn contents(slice: &DataSlice, json: bool, partners: bool) -> Result<String, BackendError> {
-    if json {
-        let json = HistoryFile::from_slice(slice, partners)
-            .to_json()
-            .map_err(|_| failure("Could not encode the export."))?;
-        if json.len() as u64 > MAX_BYTES {
-            return Err(failure(
-                "History is too large to export as an importable JSON file.",
-            ));
-        }
-        return Ok(json);
-    }
-    let mut csv =
-        String::from("timestamp_utc,kind,item,quantity,platinum,partner,source,category\n");
-    for t in &slice.trades {
-        csv.push_str(&format!(
-            "{},{:?},{},{},{},{},{},{}\n",
-            t.at,
-            t.kind,
-            csv_cell(&t.item),
-            t.quantity,
-            t.platinum,
-            csv_cell(t.partner.as_deref().filter(|_| partners).unwrap_or("")),
-            csv_cell(&t.source),
-            csv_cell(&t.category)
+fn contents(slice: &DataSlice, partners: bool) -> Result<String, BackendError> {
+    let json = HistoryFile::from_slice(slice, partners)
+        .to_json()
+        .map_err(|_| failure("Could not encode the export."))?;
+    if json.len() as u64 > MAX_BYTES {
+        return Err(failure(
+            "History is too large to export as an importable JSON file.",
         ));
     }
-    Ok(csv)
+    Ok(json)
 }
 
 /// The staging file lives next to the destination for atomic publication.
@@ -93,11 +63,10 @@ fn create_stage(path: &Path) -> Result<tempfile::NamedTempFile, BackendError> {
 pub(super) fn export(
     slice: &DataSlice,
     path: &Path,
-    json: bool,
     partners: bool,
     cancel: &CancelToken,
 ) -> Result<(), BackendError> {
-    let contents = contents(slice, json, partners)?;
+    let contents = contents(slice, partners)?;
     if cancel.is_cancelled() {
         return Err(BackendError::Cancelled);
     }
@@ -150,11 +119,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("history.json");
         let cancel = CancelToken::new();
-        export(&slice(), &path, true, false, &cancel).unwrap();
+        export(&slice(), &path, false, &cancel).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert!(!String::from_utf8_lossy(&bytes).contains("Private"));
         assert_eq!(read(&path).unwrap().history().relics.len(), 1);
-        assert!(export(&slice(), &path, true, true, &cancel).is_err());
+        assert!(export(&slice(), &path, true, &cancel).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
         #[cfg(unix)]
@@ -168,25 +137,22 @@ mod tests {
     }
 
     #[test]
-    fn csv_escaping_and_cancelled_export() {
-        assert_eq!(csv_cell(" =cmd"), "\"' =cmd\"");
-        assert_eq!(csv_cell("a,\"b"), "\"a,\"\"b\"");
-        let csv = contents(&slice(), false, false).unwrap();
-        assert!(csv.contains("\"'=Example\""));
-        assert!(!csv.contains("Private"));
+    fn export_includes_partners_when_requested() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        export(&slice(), &path, true, &CancelToken::new()).unwrap();
+        assert_eq!(
+            read(&path).unwrap().history().trades[0].partner.as_deref(),
+            Some("Private")
+        );
+    }
+
+    #[test]
+    fn cancelled_export_creates_no_file() {
         let dir = tempfile::tempdir().unwrap();
         let cancel = CancelToken::new();
         cancel.cancel();
-        assert!(
-            export(
-                &slice(),
-                &dir.path().join("history.csv"),
-                false,
-                false,
-                &cancel
-            )
-            .is_err()
-        );
+        assert!(export(&slice(), &dir.path().join("history.json"), true, &cancel).is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
@@ -196,7 +162,7 @@ mod tests {
         let path = dir.path().join("history.json");
         let mut history = slice();
         history.trades[0].item = "\\".repeat((MAX_BYTES / 2) as usize);
-        let error = export(&history, &path, true, true, &CancelToken::new()).unwrap_err();
+        let error = export(&history, &path, true, &CancelToken::new()).unwrap_err();
         assert!(error.to_string().contains("too large"));
         assert!(!path.exists());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
@@ -220,7 +186,7 @@ mod tests {
         let path = dir
             .path()
             .join(OsString::from_vec(b"history-\xff.json".to_vec()));
-        export(&slice(), &path, true, true, &CancelToken::new()).unwrap();
+        export(&slice(), &path, true, &CancelToken::new()).unwrap();
         assert_eq!(read(&path).unwrap().history().trades.len(), 1);
     }
 

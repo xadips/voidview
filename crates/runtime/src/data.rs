@@ -122,7 +122,6 @@ pub enum DataIntent {
     CancelPreview(IntentId),
     ExportHistory {
         path: std::path::PathBuf,
-        json: bool,
         partners: bool,
     },
 }
@@ -143,9 +142,8 @@ impl std::fmt::Debug for DataIntent {
             DataIntent::PreviewHistory(_) => f.write_str("PreviewHistory(<path>)"),
             DataIntent::ConfirmHistory(id) => f.debug_tuple("ConfirmHistory").field(id).finish(),
             DataIntent::CancelPreview(id) => f.debug_tuple("CancelPreview").field(id).finish(),
-            DataIntent::ExportHistory { json, partners, .. } => f
+            DataIntent::ExportHistory { partners, .. } => f
                 .debug_struct("ExportHistory")
-                .field("json", json)
                 .field("partners", partners)
                 .finish(),
         }
@@ -364,11 +362,7 @@ pub(crate) fn handle(
             }
             Outcome::Done
         }
-        DataIntent::ExportHistory {
-            path,
-            json,
-            partners,
-        } => match ctx.spawn(
+        DataIntent::ExportHistory { path, partners } => match ctx.spawn(
             "data-export",
             Capability::ProcessMemory,
             Some(id),
@@ -379,7 +373,7 @@ pub(crate) fn handle(
             move |cancel| {
                 crate::Event::Data(Event::Exported(
                     id,
-                    backend.export_history(path, json, partners, cancel),
+                    backend.export_history(path, partners, cancel),
                 ))
             },
         ) {

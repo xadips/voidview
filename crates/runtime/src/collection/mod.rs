@@ -576,7 +576,6 @@ pub trait InventoryBackend: Send + Sync {
     fn export_history(
         &self,
         _path: std::path::PathBuf,
-        _json: bool,
         _partners: bool,
         _cancel: &crate::CancelToken,
     ) -> Result<(), BackendError> {

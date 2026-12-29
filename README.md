@@ -76,7 +76,7 @@ To delete one profile, check its label in **Data**, choose **Clear profile** and
 
 ### Transfer history between computers
 
-1. In Full mode, open **Data → Trade history → Export history**. Choose JSON to transfer trades, relic openings and recorded balances. CSV is for spreadsheets and contains only trades. Both formats omit hidden trade partners by default.
+1. In Full mode, open **Data → Trade history** and choose **Export JSON** to save trades, relic openings and recorded balances. Partner names are hidden by default. If you choose **Show partners**, the button changes to **Export JSON + partners** and includes their names.
 2. Save to a **new file** in a private local folder. Voidview leaves existing files untouched. Copy the JSON file to your other computer.
 3. On the other computer, choose **Data → Trade history → Import history** and select that JSON file. Review the counts, then choose **Confirm merge** or **Cancel**. Voidview makes a local database backup before applying changes. Importing the same export again skips records already present.
 

@@ -15,8 +15,8 @@ const CHECKS: [Check; 4] = [
     },
     Check {
         id: "history_export",
-        title: "CSV and JSON export",
-        hint: "Export new CSV and JSON files. Select an existing file and confirm it is not overwritten.",
+        title: "JSON export",
+        hint: "Export a new JSON file. Select an existing file and confirm it is not overwritten.",
     },
     Check {
         id: "history_preview",

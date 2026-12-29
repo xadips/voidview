@@ -16,7 +16,7 @@ use crate::{DataImportRow, DataModel, MainWindow};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Action {
     Import,
-    Export { json: bool, partners: bool },
+    Export { partners: bool },
 }
 
 #[derive(Default)]
@@ -156,11 +156,8 @@ fn launch_with_picker(state: &Rc<State>, action: Action, picker: &'static dyn Pi
         Action::Import => {
             Request::open("Import history").filter("Voidview history JSON", &["json"])
         }
-        Action::Export { json: true, .. } => {
+        Action::Export { .. } => {
             Request::save("Export history", "voidview-history.json").filter("JSON", &["json"])
-        }
-        Action::Export { json: false, .. } => {
-            Request::save("Export trades", "voidview-trades.csv").filter("CSV", &["csv"])
         }
     };
     let serial = state.data_transfer.serial.get().wrapping_add(1);
@@ -262,22 +259,8 @@ fn manual(state: &State, ui: &MainWindow, action: Action, message: &str) {
     model.set_transfer_manual_description(
         match action {
             Action::Import => "Import JSON history",
-            Action::Export {
-                json: true,
-                partners: true,
-            } => "Export JSON history including partners",
-            Action::Export {
-                json: false,
-                partners: true,
-            } => "Export CSV trades including partners",
-            Action::Export {
-                json: true,
-                partners: false,
-            } => "Export JSON history without partners",
-            Action::Export {
-                json: false,
-                partners: false,
-            } => "Export CSV trades without partners",
+            Action::Export { partners: true } => "Export JSON history including partners",
+            Action::Export { partners: false } => "Export JSON history without partners",
         }
         .into(),
     );
@@ -298,21 +281,16 @@ fn submit(state: &State, ui: &MainWindow, action: Action, mut path: PathBuf) {
         );
         return;
     }
-    if let Action::Export { json, .. } = action
+    if let Action::Export { .. } = action
         && path.extension().is_none()
     {
-        path.set_extension(if json { "json" } else { "csv" });
+        path.set_extension("json");
     }
     let (intent, label) = match action {
         Action::Import => (DataIntent::PreviewHistory(path), "DATA PREVIEW"),
-        Action::Export { json, partners } => (
-            DataIntent::ExportHistory {
-                path,
-                json,
-                partners,
-            },
-            "DATA EXPORT",
-        ),
+        Action::Export { partners } => {
+            (DataIntent::ExportHistory { path, partners }, "DATA EXPORT")
+        }
     };
     let id = super::dispatch(state, intent);
     state.data_transfer.pending.set(Some(id));
@@ -333,6 +311,23 @@ fn submit(state: &State, ui: &MainWindow, action: Action, mut path: PathBuf) {
     state.intents.borrow_mut().insert(id, label);
 }
 
+fn wire_export(ui: &MainWindow, state: &Rc<State>, picker: &'static dyn Picker) {
+    let weak = Rc::downgrade(state);
+    ui.global::<DataModel>().on_export_file(move || {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            launch_with_picker(
+                &state,
+                Action::Export {
+                    partners: ui.global::<DataModel>().get_show_partners(),
+                },
+                picker,
+            );
+        }
+    });
+}
+
 pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_import_file(move || {
@@ -340,20 +335,7 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             launch(&state, Action::Import);
         }
     });
-    let weak = Rc::downgrade(state);
-    ui.global::<DataModel>().on_export_file(move |json| {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            launch(
-                &state,
-                Action::Export {
-                    json,
-                    partners: ui.global::<DataModel>().get_show_partners(),
-                },
-            );
-        }
-    });
+    wire_export(ui, state, &NativePicker);
     let weak = Rc::downgrade(state);
     ui.global::<DataModel>().on_transfer_manual_open(move || {
         if let Some(state) = weak.upgrade()
@@ -522,10 +504,18 @@ mod workflow_tests {
         }
     }
 
+    struct ExportPicker;
+
+    impl Picker for ExportPicker {
+        fn pick<'a>(&self, _: &'a slint::Window, _: Request) -> SelectionFuture<'a> {
+            Box::pin(async { Ok(Some(PathBuf::from("direct-export"))) })
+        }
+    }
+
     #[derive(Default)]
     struct HistoryBackend {
         previews: Mutex<Vec<PathBuf>>,
-        exports: Mutex<Vec<(PathBuf, bool, bool)>>,
+        exports: Mutex<Vec<(PathBuf, bool)>>,
         imports: AtomicUsize,
     }
 
@@ -570,11 +560,10 @@ mod workflow_tests {
         fn export_history(
             &self,
             path: PathBuf,
-            json: bool,
             partners: bool,
             _: &CancelToken,
         ) -> Result<(), BackendError> {
-            self.exports.lock().unwrap().push((path, json, partners));
+            self.exports.lock().unwrap().push((path, partners));
             Ok(())
         }
     }
@@ -694,14 +683,26 @@ mod workflow_tests {
         assert_eq!(fixture.imports.load(Ordering::SeqCst), 1);
         assert!(model.get_feedback().contains("Trades: 2 added"));
 
+        wire_export(&shell.ui, &shell.state, &ExportPicker);
+        model.invoke_export_file();
+        assert!(model.get_transfer_manual());
+        assert_eq!(
+            model.get_transfer_manual_description(),
+            "Export JSON history without partners"
+        );
+        model.invoke_transfer_manual_submit("direct-export".into());
+        wait(&shell, || !model.get_transfer_busy());
+        assert_eq!(
+            &*fixture.exports.lock().unwrap(),
+            &[(PathBuf::from("direct-export.json"), false)]
+        );
+        fixture.exports.lock().unwrap().clear();
+
         model.set_show_partners(true);
         manual(
             &shell.state,
             &shell.ui,
-            Action::Export {
-                json: true,
-                partners: true,
-            },
+            Action::Export { partners: true },
             "Choose a path",
         );
         model.set_show_partners(false);
@@ -711,17 +712,11 @@ mod workflow_tests {
         model.set_show_partners(true);
         choose(
             &shell,
-            Action::Export {
-                json: true,
-                partners: false,
-            },
+            Action::Export { partners: false },
             &MockPicker(Ok(Some(path.clone()))),
         );
         wait(&shell, || !model.get_transfer_busy());
-        assert_eq!(
-            &*fixture.exports.lock().unwrap(),
-            &[(path.clone(), true, false)]
-        );
+        assert_eq!(&*fixture.exports.lock().unwrap(), &[(path.clone(), false)]);
 
         let serial = shell.state.data_transfer.serial.get();
         let epoch = shell.state.epochs.get().get(SliceId::Setup);

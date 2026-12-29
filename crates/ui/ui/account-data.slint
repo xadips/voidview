@@ -56,7 +56,7 @@ export global DataModel {
     callback refresh();
     callback remove(string);
     callback record(int, string, string, string, string, string);
-    callback export-file(bool);
+    callback export-file();
     callback import-file();
     callback import-confirm();
     callback import-cancel();
@@ -220,7 +220,7 @@ export component DataPage inherits Rectangle {
     property <bool> full: DataModel.full;
     changed full => { if !root.full { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; } }
     property <int> profile-revision: DataModel.profile-revision;
-    changed profile-revision => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; root.manual-open = false; root.export-open = false; root.clear-confirm = false; }
+    changed profile-revision => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; root.manual-open = false; root.clear-confirm = false; }
     property <int> recorded: DataModel.recorded;
     changed recorded => { root.item = ""; root.quantity = "1"; root.platinum = "0"; root.partner = ""; root.category = ""; root.confirm = false; }
     property <int> tab;
@@ -229,7 +229,6 @@ export component DataPage inherits Rectangle {
     property <bool> confirm;
     property <bool> clear-confirm;
     property <bool> manual-open;
-    property <bool> export-open;
     property <string> item;
     property <string> quantity: "1";
     property <string> platinum: "0";
@@ -418,7 +417,7 @@ export component DataPage inherits Rectangle {
                 }
                 if !DataModel.transfer-has-preview: HorizontalLayout { spacing: 4px;
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: root.manual-open ? "Close manual entry" : "Add manual trade"; enabled: DataModel.profile-writable; clicked => { root.manual-open = !root.manual-open; root.confirm = false; } }
-                    Stamp { horizontal-stretch: 0; min-width: 0px; text: root.export-open ? "Close export" : "Export history"; clicked => { root.export-open = !root.export-open; } }
+                    Stamp { horizontal-stretch: 0; min-width: 0px; text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.profile-readable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(); } }
                     Stamp { horizontal-stretch: 0; min-width: 0px; text: "Import history"; enabled: DataModel.profile-writable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.import-file(); } }
                     if DataModel.transfer-manual-available: Stamp { text: "Enter path"; enabled: !DataModel.transfer-busy; clicked => { DataModel.transfer-manual-open(); } }
                     Rectangle { horizontal-stretch: 1; }
@@ -438,12 +437,6 @@ export component DataPage inherits Rectangle {
                     LineEdit { text <=> root.partner; placeholder-text: "Partner (optional)"; horizontal-stretch: 1; edited(value) => { root.confirm = false; } }
                     Stamp { text: root.confirm ? "Confirm manual trade" : "Add manual trade"; enabled: DataModel.full; clicked => { if root.confirm { DataModel.record(root.trade-kind, root.item, root.quantity, root.platinum, root.partner, root.category); root.confirm = false; } else { root.confirm = true; } } }
                     if root.confirm: Stamp { text: "Cancel"; clicked => { root.confirm = false; } }
-                }
-                if root.export-open && !DataModel.transfer-has-preview: HorizontalLayout {
-                    spacing: 4px;
-                    Stamp { text: DataModel.show-partners ? "Export CSV + partners" : "Export CSV"; enabled: DataModel.profile-readable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(false); } }
-                    Stamp { text: DataModel.show-partners ? "Export JSON + partners" : "Export JSON"; enabled: DataModel.profile-readable && !DataModel.transfer-busy && !DataModel.transfer-has-preview && !DataModel.transfer-manual; clicked => { DataModel.export-file(true); } }
-                    Rectangle { horizontal-stretch: 1; }
                 }
                 if DataModel.transfer-manual: VerticalLayout {
                     spacing: 4px;
