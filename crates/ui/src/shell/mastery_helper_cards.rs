@@ -14,6 +14,7 @@ pub(super) fn same_cards(current: ModelRc<MasteryHelperCard>, next: &[MasteryHel
         && current.iter().zip(next).all(|(a, b)| {
             a.path == b.path
                 && a.name == b.name
+                && a.category == b.category
                 && a.status == b.status
                 && a.details == b.details
                 && a.state == b.state
@@ -143,6 +144,19 @@ mod tests {
     use super::*;
     use runtime::collection::{CollectionRow, RelicHoldings};
     use warframe_acquisition::{CatalogIndex, ComponentKind, RelicRewardIndex};
+
+    #[test]
+    fn category_change_refreshes_card_model() {
+        let first = MasteryHelperCard {
+            category: "Primary weapon".into(),
+            ..Default::default()
+        };
+        let mut next = first.clone();
+        let current = ModelRc::new(VecModel::from(vec![first]));
+        assert!(same_cards(current.clone(), &[next.clone()]));
+        next.category = "Secondary weapon".into();
+        assert!(!same_cards(current, &[next]));
+    }
 
     #[test]
     fn route_badges_deduplicate_refinement_paths_and_report_coverage() {

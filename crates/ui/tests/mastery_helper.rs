@@ -387,8 +387,8 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
             );
         }
         let name = format!(
-            "{}; {}; {}; {}",
-            frame.name, frame.state, frame.rank_label, frame.action
+            "{}; {}; {}; {}; {}",
+            frame.name, frame.category, frame.state, frame.rank_label, frame.action
         );
         let card = ElementHandle::find_by_accessible_label(ui, &name)
             .next()
@@ -399,8 +399,9 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
         );
         for (index, description, last_line) in [
             (1, "Fixture Prime", false),
-            (2, "missing status", false),
-            (3, "next action", false),
+            (2, "category", false),
+            (3, "missing status", false),
+            (4, "next action", false),
         ] {
             snapshot::assert_text_ink(&image, &card, index, scale, description, last_line);
         }
@@ -718,8 +719,8 @@ fn helper_shows_live_fixtures_and_withdraws_on_downgrade() {
     }
     let first = ui.get_mastery_helper_rows().row_data(0).unwrap();
     let first_label = format!(
-        "{}; {}; {}; {}",
-        first.name, first.state, first.rank_label, first.action
+        "{}; {}; {}; {}; {}",
+        first.name, first.category, first.state, first.rank_label, first.action
     );
     let list = ElementHandle::find_by_accessible_label(
         ui,

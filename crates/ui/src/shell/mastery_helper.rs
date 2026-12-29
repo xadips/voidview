@@ -327,6 +327,54 @@ fn card_details(row: &Row, estimate: &str, conditional: &str) -> Vec<String> {
     details
 }
 
+fn equipment_category(
+    row: &Row,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
+) -> &'static str {
+    use warframe_acquisition::{EquipmentGroup, InventoryWeaponSection};
+    if warframe_acquisition::is_amp_prism(&row.path) {
+        return "Amp";
+    }
+    if warframe_acquisition::is_kitgun_chamber(&row.path) {
+        return "Kitgun";
+    }
+    if warframe_acquisition::canonical_zaw_strike(&row.path).is_some() {
+        return "Zaw";
+    }
+    if row.category == Category::Vehicle && warframe_acquisition::is_modular_mastery_part(&row.path)
+    {
+        return "K-Drive";
+    }
+    let section = catalog.and_then(|catalog| catalog.inventory_weapon_section(&row.path));
+    let group = catalog.and_then(|catalog| catalog.equipment_group(&row.path));
+    match (row.category, group) {
+        (Category::Frame, Some(EquipmentGroup::Archwing)) => "Archwing",
+        (Category::Frame, _)
+            if catalog
+                .and_then(|catalog| catalog.resolve(&row.path))
+                .is_some_and(|meta| meta.mastery_vehicle()) =>
+        {
+            "Necramech"
+        }
+        (Category::Frame, _) => "Warframe",
+        (Category::Weapon, Some(EquipmentGroup::Primary)) => "Primary weapon",
+        (Category::Weapon, Some(EquipmentGroup::Secondary)) => "Secondary weapon",
+        (Category::Weapon, Some(EquipmentGroup::Melee)) => "Melee",
+        (Category::Weapon, Some(EquipmentGroup::Archwing)) => match section {
+            Some(InventoryWeaponSection::SpaceGuns) => "Arch-gun",
+            Some(InventoryWeaponSection::SpaceMelee) => "Arch-melee",
+            _ => "Archwing weapon",
+        },
+        (Category::Weapon, _) if section == Some(InventoryWeaponSection::SentinelWeapons) => {
+            "Companion weapon"
+        }
+        (Category::Weapon, _) => "Weapon",
+        (Category::Companion, _) => "Companion",
+        (Category::Vehicle, _) => "Vehicle",
+        _ => "Equipment",
+    }
+}
+
 fn card(
     row: &Row,
     routes: &Routes,
@@ -408,6 +456,7 @@ fn card(
         has_recipe: projector.is_some_and(|projector| !projector.summary(&row.path).is_empty()),
         path: row.path.clone().into(),
         name: row.name.clone().into(),
+        category: equipment_category(row, catalog).into(),
         status: status.into(),
         details: details.join("\n").into(),
         state: format!("{state}{foundry}").into(),

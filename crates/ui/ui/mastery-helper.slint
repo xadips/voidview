@@ -142,7 +142,7 @@ component HelperCard inherits Rectangle {
     background: Tokens.raised; border-radius: Tokens.corner-radius;
     border-width: 1px; border-color: Tokens.rule;
     accessible-role: list-item;
-    accessible-label: root.card.name + "; " + root.card.state + "; " + root.card.rank-label + "; " + root.card.action;
+    accessible-label: root.card.name + "; " + root.card.category + "; " + root.card.state + "; " + root.card.rank-label + "; " + root.card.action;
     content := VerticalLayout {
         padding: 10px; spacing: 6px;
         HorizontalLayout {
@@ -158,6 +158,7 @@ component HelperCard inherits Rectangle {
             VerticalLayout {
                 spacing: 3px; horizontal-stretch: 1; min-width: 0px;
                 Label { text: root.card.name; font-family: ReadingType.sans; font-size: 16px; font-weight: 700; wrap: true; }
+                Label { text: root.card.category; font-family: ReadingType.sans; font-size: 13px; tint: Tokens.platinum-dim; wrap: true; }
                 if root.card.show-state: Label {
                     text: root.card.state; font-family: ReadingType.sans; font-size: 14px; tint: Tokens.gold; wrap: true;
                 }

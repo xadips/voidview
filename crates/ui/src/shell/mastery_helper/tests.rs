@@ -145,3 +145,59 @@ fn crafting_requires_observed_quantities_for_all_direct_inputs() {
     branch.blueprint.held = None;
     assert!(!requirements_held(&branch));
 }
+
+#[test]
+fn equipment_category_uses_catalogue_slots_and_vehicle_types() {
+    let catalog = warframe_acquisition::CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Weapons/P","name":"P","type":"Rifle","category":"Primary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/S","name":"S","type":"Pistol","category":"Secondary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/M","name":"M","type":"Melee","category":"Melee","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/A","name":"A","type":"Arch-Gun","category":"Arch-Gun","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/B","name":"B","type":"Arch-Melee","category":"Arch-Melee","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/W","name":"W","type":"Warframe","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/N","name":"N","type":"Necramech","category":"Warframes","masterable":true},
+      {"uniqueName":"/Lotus/Powersuits/A","name":"A","type":"Archwing","category":"Archwing","masterable":true}
+    ]"#).unwrap();
+    let routes = runtime::mastery_helper::relics::query(&catalog, None, None);
+    let mut row = rank_forty_row();
+    for (path, category, expected) in [
+        ("/Lotus/Weapons/P", Category::Weapon, "Primary weapon"),
+        ("/Lotus/Weapons/S", Category::Weapon, "Secondary weapon"),
+        ("/Lotus/Weapons/M", Category::Weapon, "Melee"),
+        ("/Lotus/Weapons/A", Category::Weapon, "Arch-gun"),
+        ("/Lotus/Weapons/B", Category::Weapon, "Arch-melee"),
+        ("/Lotus/Powersuits/W", Category::Frame, "Warframe"),
+        ("/Lotus/Powersuits/N", Category::Frame, "Necramech"),
+        ("/Lotus/Powersuits/A", Category::Frame, "Archwing"),
+        ("/Lotus/Weapons/Unknown", Category::Weapon, "Weapon"),
+        (
+            "/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/SentAmpSet1BarrelPartA",
+            Category::Weapon,
+            "Amp",
+        ),
+        (
+            "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Barrel/SUModularSecondaryBarrelAPart",
+            Category::Weapon,
+            "Kitgun",
+        ),
+        (
+            "/Lotus/Weapons/Ostron/Melee/ModularMelee01/Tip/TipOne",
+            Category::Weapon,
+            "Zaw",
+        ),
+        (
+            "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardSolarisA/HoverboardSolarisADeck",
+            Category::Vehicle,
+            "K-Drive",
+        ),
+    ] {
+        row.path = path.into();
+        row.category = category;
+        for view in 0..3 {
+            assert_eq!(
+                card(&row, &routes, None, view, Some(&catalog)).category,
+                expected
+            );
+        }
+    }
+}
