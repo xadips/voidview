@@ -460,21 +460,7 @@ fn inventory_card(
         Some(false) | None => "",
     }
     .into();
-    if row.listing_id.is_empty()
-        && let Some(url) = market_url(row.listing_slug.as_deref())
-    {
-        // Sculpture rows cannot identify their socketed stars. Their item page remains useful,
-        // while quotes, prices and stock for any particular variant would be guesses.
-        card.external_url = url.into();
-        card.variant = "Star counts unknown".into();
-        card.accessible_detail = format!(
-            "{}, {}. Star counts unknown.",
-            row.item.name, card.count_label
-        )
-        .into();
-        card.stock = "".into();
-        card.breakdown = "".into();
-        card.price = "".into();
+    if make_sculpture_card(row, &mut card) {
         return card;
     }
     let (stock, tone, breakdown) = stock_text(entry.stock);
@@ -495,6 +481,20 @@ fn inventory_card(
     } else {
         "".into()
     };
+    set_card_quotes(entry, &mut card, dump_date);
+    if entry
+        .orders
+        .iter()
+        .any(|order| order.side == OrderSide::Sell)
+    {
+        card.listed = "Has a sell listing".into();
+    } else if !entry.orders.is_empty() {
+        card.listed = "Has a buy listing".into();
+    }
+    card
+}
+
+fn set_card_quotes(entry: &Entry<'_>, card: &mut SellingCard, dump_date: Option<&str>) {
     let price = |buy| {
         entry
             .best(buy)
@@ -518,16 +518,27 @@ fn inventory_card(
         Some((_, Source::Estimate)) => estimate_note(dump_date).into(),
         _ => "".into(),
     };
-    if entry
-        .orders
-        .iter()
-        .any(|order| order.side == OrderSide::Sell)
-    {
-        card.listed = "Has a sell listing".into();
-    } else if !entry.orders.is_empty() {
-        card.listed = "Has a buy listing".into();
+}
+
+/// Expose a sculpture's public page without guessing its socketed stars or tradable stock.
+fn make_sculpture_card(row: &SellingRow, card: &mut SellingCard) -> bool {
+    if !row.listing_id.is_empty() {
+        return false;
     }
-    card
+    let Some(url) = market_url(row.listing_slug.as_deref()) else {
+        return false;
+    };
+    card.external_url = url.into();
+    card.variant = "Star counts unknown".into();
+    card.accessible_detail = format!(
+        "{}, {}. Star counts unknown.",
+        row.item.name, card.count_label
+    )
+    .into();
+    card.stock = "".into();
+    card.breakdown = "".into();
+    card.price = "".into();
+    true
 }
 
 pub(crate) fn estimate_note(dump_date: Option<&str>) -> String {
