@@ -226,67 +226,8 @@ impl State {
                 .any(|sale| sale.original.order_id == card.id.as_str());
         }
         market.reveal_order = false;
-        let page_size = market_orders::ORDER_PAGE_SIZE;
-        let page_count = projection.total.div_ceil(page_size).max(1);
-        let page = ui.get_market_order_page().clamp(0, page_count as i32 - 1);
-        ui.set_market_order_page(page);
-        ui.set_market_order_page_count(page_count as i32);
-        ui.set_market_order_page_label(
-            crate::view::page_range(
-                projection.total,
-                page as usize,
-                page_size,
-                if projection.price_scope {
-                    "order in comparison scope"
-                } else {
-                    "order"
-                },
-                if projection.price_scope {
-                    "orders in comparison scope"
-                } else {
-                    "orders"
-                },
-            )
-            .into(),
-        );
-        let known_value = |value, incomplete| {
-            if incomplete {
-                format!("{value}p known")
-            } else {
-                format!("{value}p")
-            }
-        };
-        let scope = if projection.price_scope {
-            " (page)"
-        } else {
-            ""
-        };
-        let sell_value = format!(
-            "{}{scope}",
-            known_value(projection.sell_value, projection.sell_value_incomplete)
-        );
-        let buy_value = format!(
-            "{}{scope}",
-            known_value(projection.buy_value, projection.buy_value_incomplete)
-        );
-        let visibility = format!("{}{scope}", projection.visibility);
-        ui.set_market_order_sell_value(sell_value.as_str().into());
-        ui.set_market_order_buy_value(buy_value.as_str().into());
-        ui.set_market_order_visible_count(visibility.as_str().into());
-        ui.set_market_order_incomplete(projection.incomplete);
+        market_orders::publish_summary(ui, slices, &projection, now);
         ui.set_market_order_mode(market.editor as i32);
-        let fetched = slices.market.fetched_at.map_or_else(
-            || "not yet loaded".to_owned(),
-            |time| format!("{} ago", crate::view::age(now, time)),
-        );
-        ui.set_market_summary(
-            format!(
-                "Sell value: {sell_value} listed · Buy value: {buy_value} · {} visible · {} flagged · Orders {fetched}",
-                visibility,
-                slices.market.flagged,
-            )
-            .into(),
-        );
         let focus_rows = projection
             .orders
             .iter()
@@ -325,6 +266,15 @@ impl State {
     pub(super) fn clear_market_drafts(&self, ui: &MainWindow) {
         *self.composer.borrow_mut() = Default::default();
         self.clear_market_draft_fields(ui);
+    }
+
+    fn clear_market_draft_fields(&self, ui: &MainWindow) {
+        *self.public_listings.borrow_mut() = None;
+        ui.set_public_listings_open(false);
+        ui.set_public_listings_price("".into());
+        ui.set_public_listings_quantity("".into());
+        ui.set_market_order_price("".into());
+        ui.set_market_order_quantity("".into());
     }
 
     pub(super) fn clear_market_for_profile_change(&self, ui: &MainWindow) {
@@ -642,46 +592,11 @@ impl State {
             return;
         }
         let id = row.id.to_string();
-        {
-            let state = self.market.borrow();
-            if state
-                .sales
-                .entries
-                .iter()
-                .any(|sale| sale.original.order_id == id)
-                && (state.sales.sending
-                    || !matches!(action, MarketRowAction::Sold | MarketRowAction::ConfirmSold))
-            {
-                return;
-            }
-            if state.pending.is_some()
-                && (!state.pending_close
-                    || state.affected_order == id
-                    || !matches!(
-                        action,
-                        MarketRowAction::Edit
-                            | MarketRowAction::Sold
-                            | MarketRowAction::Repair
-                            | MarketRowAction::Remove
-                    ))
-            {
-                return;
-            }
+        if !self.market_row_allowed(action, &id) {
+            return;
         }
         let quantity = row.quantity.max(0) as u32;
         let per_trade = row.lot.max(0) as u32;
-        if !self.market.borrow().sales.entries.is_empty()
-            && !matches!(
-                action,
-                MarketRowAction::Sold
-                    | MarketRowAction::ConfirmSold
-                    | MarketRowAction::Edit
-                    | MarketRowAction::Repair
-                    | MarketRowAction::Remove
-            )
-        {
-            return;
-        }
         match action {
             MarketRowAction::Edit if !row.buy => {
                 self.market_select_editor(ui, &id, EditorMode::Edit, false);
@@ -773,6 +688,39 @@ impl State {
             }
         }
         self.market_dispatch(intent, false);
+    }
+
+    fn market_row_allowed(&self, action: MarketRowAction, id: &str) -> bool {
+        let state = self.market.borrow();
+        let sale_action = matches!(action, MarketRowAction::Sold | MarketRowAction::ConfirmSold);
+        let preview_action = sale_action
+            || matches!(
+                action,
+                MarketRowAction::Edit | MarketRowAction::Repair | MarketRowAction::Remove
+            );
+        if state
+            .sales
+            .entries
+            .iter()
+            .any(|sale| sale.original.order_id == id)
+            && (state.sales.sending || !sale_action)
+        {
+            return false;
+        }
+        if state.pending.is_some()
+            && (!state.pending_close
+                || state.affected_order == id
+                || !matches!(
+                    action,
+                    MarketRowAction::Edit
+                        | MarketRowAction::Sold
+                        | MarketRowAction::Repair
+                        | MarketRowAction::Remove
+                ))
+        {
+            return false;
+        }
+        state.sales.entries.is_empty() || preview_action
     }
 
     fn market_credential_action(&self, ui: &MainWindow, action: MarketAction) -> bool {

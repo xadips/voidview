@@ -404,6 +404,69 @@ pub(crate) fn project(
     }
 }
 
+pub(crate) fn publish_summary(ui: &MainWindow, slices: &Slices, projection: &View, now: u64) {
+    let page_size = ORDER_PAGE_SIZE;
+    let page_count = projection.total.div_ceil(page_size).max(1);
+    let page = ui.get_market_order_page().clamp(0, page_count as i32 - 1);
+    ui.set_market_order_page(page);
+    ui.set_market_order_page_count(page_count as i32);
+    ui.set_market_order_page_label(
+        crate::view::page_range(
+            projection.total,
+            page as usize,
+            page_size,
+            if projection.price_scope {
+                "order in comparison scope"
+            } else {
+                "order"
+            },
+            if projection.price_scope {
+                "orders in comparison scope"
+            } else {
+                "orders"
+            },
+        )
+        .into(),
+    );
+    let known_value = |value, incomplete| {
+        if incomplete {
+            format!("{value}p known")
+        } else {
+            format!("{value}p")
+        }
+    };
+    let scope = if projection.price_scope {
+        " (page)"
+    } else {
+        ""
+    };
+    let sell_value = format!(
+        "{}{scope}",
+        known_value(projection.sell_value, projection.sell_value_incomplete)
+    );
+    let buy_value = format!(
+        "{}{scope}",
+        known_value(projection.buy_value, projection.buy_value_incomplete)
+    );
+    let visibility = format!("{}{scope}", projection.visibility);
+    ui.set_market_order_sell_value(sell_value.as_str().into());
+    ui.set_market_order_buy_value(buy_value.as_str().into());
+    ui.set_market_order_visible_count(visibility.as_str().into());
+    ui.set_market_order_incomplete(projection.incomplete);
+    let fetched = slices.market.fetched_at.map_or_else(
+        || "not yet loaded".to_owned(),
+        |time| format!("{} ago", crate::view::age(now, time)),
+    );
+    ui.set_market_summary(
+            format!(
+                "Sell value: {sell_value} listed · Buy value: {buy_value} · {} visible · {} flagged · Orders {fetched}",
+                visibility,
+                slices.market.flagged,
+            )
+            .into(),
+        );
+}
+
 fn quote_keys(
     candidates: &[&Row<'_>],
     matched: &[&Row<'_>],

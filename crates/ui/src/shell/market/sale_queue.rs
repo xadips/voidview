@@ -208,17 +208,6 @@ impl State {
     }
 }
 
-impl State {
-    pub(super) fn clear_market_draft_fields(&self, ui: &MainWindow) {
-        *self.public_listings.borrow_mut() = None;
-        ui.set_public_listings_open(false);
-        ui.set_public_listings_price("".into());
-        ui.set_public_listings_quantity("".into());
-        ui.set_market_order_price("".into());
-        ui.set_market_order_quantity("".into());
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
