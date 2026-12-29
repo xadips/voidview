@@ -299,6 +299,9 @@ export component MarketPage inherits Rectangle {
     in property <string> order-visible-count;
     in property <bool> order-incomplete;
     in property <bool> drafts-available;
+    in property <bool> sales-queued;
+    callback cancel-sales();
+    callback send-sales();
     in property <int> order-mode;
     in-out property <string> order-focus-id;
     in property <int> order-focus-revision;
@@ -332,6 +335,8 @@ export component MarketPage inherits Rectangle {
                 accessible-role: text; accessible-label: self.text;
                 Tooltip { Rectangle { visible: root.result != ""; width: 360px; height: message.preferred-height + 16px; background: Tokens.plate; border-width: 1px; border-color: Tokens.rule-control; message := Label { x: 8px; y: 8px; width: parent.width - 16px; text: root.result; wrap: true; } } }
             }
+            if root.sales-queued: MarketButton { text: "Send now"; clicked => { root.send-sales(); } }
+            if root.sales-queued: MarketButton { text: "Cancel sales"; clicked => { root.cancel-sales(); } }
             OrderIconButton {
                 description: "Refresh orders"; enabled: !root.busy;
                 icon: "M 20 8 A 8 8 0 1 0 20 16 M 20 4 V 8 H 16";
@@ -431,7 +436,7 @@ export component MarketPage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 for row in root.orders: order-row := MarketOrderRow {
-                    order: row; compact: root.compact; busy: root.busy; draft-available: root.drafts-available && !row.pending;
+                    order: row; compact: root.compact; busy: root.busy; sales-queued: root.sales-queued; draft-available: root.drafts-available && !row.pending && !row.sale-queued;
                     listings-open: root.listings-open; compare-selected: root.listings-return == row.id;
                     focus-id: root.order-focus-id; focus-revision: root.order-focus-revision;
                     editing: root.selected-order == row.id && root.order-mode == 1;
@@ -473,7 +478,7 @@ export component MarketPage inherits Rectangle {
                             if root.order-mode == 3: MarketButton {
                                 focused(y, height) => { scroll.reveal(y, height); }
                                 text: row.quantity == row.lot ? "Close final lot" : "Confirm sold";
-                                enabled: row.can-sold && !root.busy; clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
+                                enabled: row.can-sold && (!root.busy || root.sales-queued); clicked => { root.row-action(MarketRowAction.confirm-sold, row); }
                             }
                             MarketButton {
                                 focused(y, height) => { scroll.reveal(y, height); } text: "Cancel";

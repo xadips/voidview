@@ -227,6 +227,7 @@ impl Row<'_> {
             }
             .into(),
             can_sold: !buy && lot.is_some() && !busy,
+            sale_queued: false,
             shortage,
             pending: busy && affected_id == row.order_id,
             feedback: if affected_id == row.order_id {

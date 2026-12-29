@@ -231,6 +231,7 @@ component OrderPrices inherits HorizontalLayout {
 }
 
 component OrderActions inherits HorizontalLayout {
+    in property <bool> sales-queued;
     in property <MarketOrderCard> order;
     in property <bool> busy;
     in property <bool> draft-available;
@@ -270,13 +271,13 @@ component OrderActions inherits HorizontalLayout {
     }
     if !root.order.buy && !root.editing: OrderIconButton {
         description: "Add one lot to " + root.order.name;
-        enabled: root.order.can-add; icon: "M 12 4 V 20 M 4 12 H 20"; icon-color: #84b5f0;
+        enabled: root.order.can-add && !root.busy; icon: "M 12 4 V 20 M 4 12 H 20"; icon-color: #84b5f0;
         clicked => { root.action(MarketRowAction.add); }
         focused(y, height) => { root.focused(y, height); }
     }
     if !root.order.buy && !root.editing: OrderIconButton {
         description: (root.order.lot == 1 && root.order.quantity > 1 ? "Mark one unit sold on listing: " : "Mark one lot sold on listing: ") + root.order.name;
-        enabled: root.order.can-sold || (root.draft-available && root.order.lot > 0 && (root.order.lot != 1 || root.order.quantity <= 1)); icon: "M 4 12 L 9 17 L 21 5"; icon-color: #84c59c;
+        enabled: (root.order.can-sold && (!root.busy || root.sales-queued)) || (root.draft-available && root.order.lot > 0 && (root.order.lot != 1 || root.order.quantity <= 1)); icon: "M 4 12 L 9 17 L 21 5"; icon-color: #84c59c;
         clicked => { root.action(MarketRowAction.sold); }
         focused(y, height) => { root.focused(y, height); }
     }
@@ -302,6 +303,7 @@ component OrderActions inherits HorizontalLayout {
 }
 
 export component MarketOrderRow inherits Rectangle {
+    in property <bool> sales-queued;
     in property <MarketOrderCard> order;
     in property <bool> compact;
     in property <bool> busy;
@@ -352,7 +354,7 @@ export component MarketOrderRow inherits Rectangle {
                 focused(y, height) => { root.focused(y, height); }
             }
             OrderActions {
-                order: root.order; busy: root.busy; draft-available: root.draft-available; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
+                order: root.order; busy: root.busy; sales-queued: root.sales-queued; draft-available: root.draft-available; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
                 editing: root.editing; remove-focus: root.remove-focus;
                 action(action) => { root.row-action(action, root.order); }
                 save => { root.save-edit(); }
@@ -389,7 +391,7 @@ export component MarketOrderRow inherits Rectangle {
                     focused(y, height) => { root.focused(y, height); }
                 }
                 OrderActions {
-                    order: root.order; busy: root.busy; draft-available: root.draft-available; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
+                    order: root.order; busy: root.busy; sales-queued: root.sales-queued; draft-available: root.draft-available; focus-request: root.focus-id == root.order.id ? root.focus-revision : 0;
                     editing: root.editing; remove-focus: root.remove-focus;
                     action(action) => { root.row-action(action, root.order); }
                     save => { root.save-edit(); }

@@ -1,7 +1,9 @@
 mod art;
 mod optimistic;
+mod sale_queue;
 
 use optimistic::OptimisticOrder;
+use sale_queue::SaleQueue;
 
 use std::rc::Rc;
 use std::time::Instant;
@@ -34,6 +36,7 @@ pub(super) struct MarketUiState {
     updating_row: Option<usize>,
     optimistic: Option<OptimisticOrder>,
     previous_editor: Option<EditorMode>,
+    sales: SaleQueue,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -85,6 +88,9 @@ impl State {
         };
         if outcome.is_final() {
             market.pending = None;
+            if market.sales.sending {
+                market.sales = SaleQueue::default();
+            }
             market.optimistic = None;
             let previous_editor = market.previous_editor.take();
             if !matches!(outcome, Outcome::Done)
@@ -120,6 +126,11 @@ impl State {
             return;
         }
         let mut market = self.market.borrow_mut();
+        if !market.sales.entries.is_empty() && !market.sales.sending && !market.sales.valid(slices)
+        {
+            market.sales = SaleQueue::default();
+            market.result = "Queued sales cancelled because the account or order changed.".into();
+        }
         if !slices
             .market
             .orders
@@ -135,7 +146,11 @@ impl State {
             .confirmation
             .valid(&market.selected_order, Instant::now());
         let health = &slices.health.market;
-        let result = if matches!(health.state, HealthState::Degraded | HealthState::Failed)
+        let queued = !market.sales.entries.is_empty() && !market.sales.sending;
+        ui.set_market_sales_queued(queued);
+        let result = if queued {
+            "Sales send 10s after your last change. Quitting cancels unsent sales.".to_owned()
+        } else if matches!(health.state, HealthState::Degraded | HealthState::Failed)
             && !health.message.is_empty()
             && !market.result.contains(&health.message)
         {
@@ -151,7 +166,7 @@ impl State {
             ui,
             &slices.market,
             &market.selected_order,
-            market.pending.is_some(),
+            market.pending.is_some() || queued,
             confirmed,
             &result,
         );
@@ -173,12 +188,15 @@ impl State {
         result: &str,
     ) {
         let busy = market.pending.is_some();
-        ui.set_market_order_drafts_available(market.pending_close);
+        ui.set_market_order_drafts_available(
+            market.pending_close || !market.sales.entries.is_empty(),
+        );
         let mut displayed = slices.clone();
+        market.sales.apply(&mut displayed);
         if let Some(optimistic) = &market.optimistic {
             optimistic.apply(&mut displayed);
         }
-        let projection = {
+        let mut projection = {
             let cache = self.collection.borrow();
             let project = || {
                 market_orders::project(
@@ -200,6 +218,13 @@ impl State {
                 projection
             }
         };
+        for card in &mut projection.orders {
+            card.sale_queued = market
+                .sales
+                .entries
+                .iter()
+                .any(|sale| sale.original.order_id == card.id.as_str());
+        }
         market.reveal_order = false;
         let page_size = market_orders::ORDER_PAGE_SIZE;
         let page_count = projection.total.div_ceil(page_size).max(1);
@@ -297,22 +322,9 @@ impl State {
         self.invalidate_artwork();
     }
 
-    pub(super) fn market_request_pending(&self) -> bool {
-        self.market.borrow().pending.is_some()
-    }
-
     pub(super) fn clear_market_drafts(&self, ui: &MainWindow) {
         *self.composer.borrow_mut() = Default::default();
         self.clear_market_draft_fields(ui);
-    }
-
-    fn clear_market_draft_fields(&self, ui: &MainWindow) {
-        *self.public_listings.borrow_mut() = None;
-        ui.set_public_listings_open(false);
-        ui.set_public_listings_price("".into());
-        ui.set_public_listings_quantity("".into());
-        ui.set_market_order_price("".into());
-        ui.set_market_order_quantity("".into());
     }
 
     pub(super) fn clear_market_for_profile_change(&self, ui: &MainWindow) {
@@ -335,6 +347,9 @@ impl State {
             return None;
         }
         let mut state = self.market.borrow_mut();
+        if !state.sales.entries.is_empty() && !state.sales.sending && !sign_out {
+            return None;
+        }
         if state.pending.is_some() && (!sign_out || state.signing_out) {
             return None;
         }
@@ -356,6 +371,7 @@ impl State {
             }
         }
         if changes_account {
+            state.sales = SaleQueue::default();
             state.selected_order.clear();
             state.editor = EditorMode::Closed;
             state.previous_editor = None;
@@ -363,7 +379,8 @@ impl State {
             state.updating_row = None;
             state.focus_after = None;
         }
-        state.pending_close = matches!(intent, MarketIntent::CloseOrderLot { .. });
+        state.pending_close =
+            matches!(intent, MarketIntent::CloseOrderLot { .. }) || state.sales.sending;
         state.refreshing_status = matches!(intent, MarketIntent::RefreshStatus);
         let scoped = intent.for_displayed_account(&self.slices.borrow());
         let id = self.runtime.dispatch(scoped);
@@ -398,6 +415,14 @@ impl State {
             {
                 return;
             }
+        }
+        if !self.market.borrow().sales.entries.is_empty()
+            && !matches!(
+                action,
+                MarketAction::CancelRemove | MarketAction::RemoveOrder
+            )
+        {
+            return;
         }
         let slices = self.slices.borrow();
         if action == MarketAction::RefreshStatus {
@@ -524,7 +549,14 @@ impl State {
     fn market_select_editor(&self, ui: &MainWindow, id: &str, mode: EditorMode, reveal: bool) {
         {
             let state = self.market.borrow();
-            if state.pending.is_some() && (!state.pending_close || state.affected_order == id) {
+            if (state.pending.is_some() && (!state.pending_close || state.affected_order == id))
+                || ((mode != EditorMode::Sold || state.sales.sending)
+                    && state
+                        .sales
+                        .entries
+                        .iter()
+                        .any(|sale| sale.original.order_id == id))
+            {
                 return;
             }
         }
@@ -568,8 +600,15 @@ impl State {
             state.selected_order = id.into();
             state.reveal_order = reveal;
             state.editor = mode;
-            state.sold_preview =
-                (mode == EditorMode::Sold).then_some((order.quantity, order.per_trade));
+            let displayed = ui
+                .get_market_orders()
+                .iter()
+                .find(|row| row.id.as_str() == id);
+            state.sold_preview = (mode == EditorMode::Sold).then(|| {
+                displayed.map_or((order.quantity, order.per_trade), |row| {
+                    (row.quantity.max(0) as u32, row.lot.max(0) as u32)
+                })
+            });
             state.confirmation.clear();
         }
         if reveal
@@ -589,7 +628,12 @@ impl State {
         self.refresh(ui, &[]);
     }
 
-    fn market_row_action(&self, ui: &MainWindow, action: MarketRowAction, row: MarketOrderCard) {
+    fn market_row_action(
+        self: &Rc<Self>,
+        ui: &MainWindow,
+        action: MarketRowAction,
+        row: MarketOrderCard,
+    ) {
         if ui.get_page() != Page::Market.index() as i32
             || !ui.get_market_show_orders()
             || !ui.get_market_linked()
@@ -600,6 +644,16 @@ impl State {
         let id = row.id.to_string();
         {
             let state = self.market.borrow();
+            if state
+                .sales
+                .entries
+                .iter()
+                .any(|sale| sale.original.order_id == id)
+                && (state.sales.sending
+                    || !matches!(action, MarketRowAction::Sold | MarketRowAction::ConfirmSold))
+            {
+                return;
+            }
             if state.pending.is_some()
                 && (!state.pending_close
                     || state.affected_order == id
@@ -616,6 +670,18 @@ impl State {
         }
         let quantity = row.quantity.max(0) as u32;
         let per_trade = row.lot.max(0) as u32;
+        if !self.market.borrow().sales.entries.is_empty()
+            && !matches!(
+                action,
+                MarketRowAction::Sold
+                    | MarketRowAction::ConfirmSold
+                    | MarketRowAction::Edit
+                    | MarketRowAction::Repair
+                    | MarketRowAction::Remove
+            )
+        {
+            return;
+        }
         match action {
             MarketRowAction::Edit if !row.buy => {
                 self.market_select_editor(ui, &id, EditorMode::Edit, false);
@@ -689,12 +755,8 @@ impl State {
                         return;
                     }
                 }
-                MarketIntent::CloseOrderLot {
-                    order_id: id.clone(),
-                    old_quantity: quantity,
-                    per_trade,
-                    confirm_last: action == MarketRowAction::ConfirmSold && quantity == per_trade,
-                }
+                self.queue_sale(ui, &row, action == MarketRowAction::ConfirmSold);
+                return;
             }
             _ => return,
         };
@@ -800,6 +862,18 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
             && let Some(ui) = state.ui.upgrade()
         {
             state.market_row_action(&ui, action, row);
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_market_cancel_sales(move || {
+        if let Some(state) = weak.upgrade() {
+            state.cancel_sales();
+        }
+    });
+    let weak = Rc::downgrade(state);
+    ui.on_market_send_sales(move || {
+        if let Some(state) = weak.upgrade() {
+            state.send_sales();
         }
     });
     let weak = Rc::downgrade(state);

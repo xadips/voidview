@@ -57,6 +57,7 @@ struct Fixture {
     orders: Vec<Value>,
     writes: Vec<(String, Value)>,
     requests: usize,
+    order_reads: usize,
     books: usize,
     public_orders: Vec<Value>,
     fail_token: bool,
@@ -104,6 +105,7 @@ impl MarketTransport for Transport {
                 )
             }
             (Method::Get, "/v2/orders/my") => {
+                state.order_reads += 1;
                 if state.fail_next_read {
                     state.fail_next_read = false;
                     return Ok(MarketResponse {
@@ -169,7 +171,10 @@ impl MarketTransport for Transport {
                     (200, "{}".into())
                 }
             }
-            (Method::Post, "/v2/order/000000000000000000000001/close") => {
+            (Method::Post, path) if path.starts_with("/v2/order/") && path.ends_with("/close") => {
+                let order_id = path
+                    .trim_start_matches("/v2/order/")
+                    .trim_end_matches("/close");
                 let value: Value =
                     serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
                 state.writes.push(("close".into(), value.clone()));
@@ -183,12 +188,17 @@ impl MarketTransport for Transport {
                     state.fail_next_close = false;
                     (429, String::new())
                 } else {
-                    let remaining = state.orders[0]["quantity"].as_u64().unwrap()
+                    let index = state
+                        .orders
+                        .iter()
+                        .position(|row| row["id"] == order_id)
+                        .unwrap();
+                    let remaining = state.orders[index]["quantity"].as_u64().unwrap()
                         - value["quantity"].as_u64().unwrap();
                     if remaining == 0 {
-                        state.orders.remove(0);
+                        state.orders.remove(index);
                     } else {
-                        state.orders[0]["quantity"] = json!(remaining);
+                        state.orders[index]["quantity"] = json!(remaining);
                     }
                     (200, "{}".into())
                 }
@@ -1214,7 +1224,9 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     assert_eq!(sell().quantity, 2);
     assert_eq!(ui.get_market_order_sell_value(), "18p");
     assert_eq!(ui.get_market_order_mode(), 0);
-    assert!(sell().pending);
+    assert!(ui.get_market_sales_queued());
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_send_sales();
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     release_tx.send(()).unwrap();
     wait(&shell, || !ui.get_market_busy());
@@ -1232,6 +1244,7 @@ fn order_cards_compare_and_match_only_the_displayed_terms() {
     fixture.lock().unwrap().hold_next_close = Some((entered_tx, release_rx));
     ui.invoke_market_row_action(ui::MarketRowAction::Sold, sell());
     assert_eq!(sell().quantity, 2);
+    ui.invoke_market_send_sales();
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     release_tx.send(()).unwrap();
     wait(&shell, || !ui.get_market_busy());
@@ -1621,6 +1634,7 @@ fn pending_sale_preserves_another_order_draft() {
         }
         ui.invoke_market_row_action(ui::MarketRowAction::Sold, first.clone());
         ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, first.clone());
+        ui.invoke_market_send_sales();
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, first);
         let second = row("000000000000000000000002");
@@ -1645,5 +1659,102 @@ fn pending_sale_preserves_another_order_draft() {
         assert_eq!(fixture.lock().unwrap().writes.len(), 1);
         ui.invoke_market_action(ui::MarketAction::CancelRemove);
     }
+    runtime.shutdown();
+}
+
+#[test]
+fn sales_coalesce_across_orders_after_last_click() {
+    harness::set_headless_platform(false);
+    let fixture = Arc::new(Mutex::new(Fixture {
+        orders: vec![
+            json!({"id":"000000000000000000000001","itemId":ITEM,"type":"sell","platinum":9,"quantity":3,"perTrade":1,"visible":true}),
+            json!({"id":"000000000000000000000002","itemId":ITEM,"type":"sell","platinum":4,"quantity":1,"perTrade":1,"visible":true}),
+        ],
+        ..Default::default()
+    }));
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_keyring(Box::new(Keyring(Arc::new(FakeKeyring::default()))))
+            .with_market_transport(Transport(Arc::clone(&fixture))),
+    );
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Market,
+            market_orders: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ui = shell.window();
+    ui.show().unwrap();
+    wait(&shell, || !ui.get_market_busy());
+    ui.set_market_token("fixture-token".into());
+    ui.invoke_market_action(ui::MarketAction::LinkToken);
+    wait(&shell, || {
+        !ui.get_market_busy() && ui.get_market_orders().row_count() == 2
+    });
+    let row = |id: &str| {
+        ui.get_market_orders()
+            .iter()
+            .find(|row| row.id == id)
+            .unwrap()
+    };
+    let first = row("000000000000000000000001");
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, first.clone());
+    assert!(ui.get_market_sales_queued());
+    assert_eq!(row("000000000000000000000001").quantity, 2);
+    let reads = fixture.lock().unwrap().order_reads;
+    ui.set_market_show_orders(false);
+    ui.set_market_show_buy(true);
+    shell.pump();
+    ui.set_market_show_buy(false);
+    ui.set_market_show_orders(true);
+    shell.pump();
+    assert!(ui.get_market_sales_queued());
+    assert_eq!(row("000000000000000000000001").quantity, 2);
+    assert_eq!(fixture.lock().unwrap().order_reads, reads);
+    ui.invoke_market_cancel_sales();
+    assert_eq!(row("000000000000000000000001").quantity, 3);
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, first.clone());
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, first);
+    assert_eq!(row("000000000000000000000001").quantity, 2);
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(9));
+    shell.pump();
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, row("000000000000000000000001"));
+    assert_eq!(row("000000000000000000000001").quantity, 1);
+    let final_row = row("000000000000000000000002");
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, final_row.clone());
+    assert_eq!(ui.get_market_order_mode(), 3);
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, final_row);
+    assert_eq!(ui.get_market_orders().row_count(), 1);
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(9));
+    shell.pump();
+    assert!(fixture.lock().unwrap().writes.is_empty());
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
+    shell.pump();
+    wait(&shell, || !ui.get_market_busy());
+    assert_eq!(
+        fixture.lock().unwrap().writes,
+        vec![
+            ("close".into(), json!({"quantity":2})),
+            ("close".into(), json!({"quantity":1}))
+        ]
+    );
+    assert_eq!(row("000000000000000000000001").quantity, 1);
+    fixture.lock().unwrap().writes.clear();
+    let final_row = row("000000000000000000000001");
+    ui.invoke_market_row_action(ui::MarketRowAction::Sold, final_row.clone());
+    ui.invoke_market_row_action(ui::MarketRowAction::ConfirmSold, final_row);
+    assert!(ui.get_market_sales_queued());
+    ui.invoke_market_action(ui::MarketAction::SignOut);
+    wait(&shell, || !ui.get_market_linked());
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(11));
+    shell.pump();
+    assert!(fixture.lock().unwrap().writes.is_empty());
     runtime.shutdown();
 }

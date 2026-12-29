@@ -521,6 +521,9 @@ export component MainWindow inherits Window {
     in property <bool> market-can-sign-out;
     in property <bool> market-busy;
     in property <bool> market-order-drafts-available;
+    in property <bool> market-sales-queued;
+    callback market-cancel-sales();
+    callback market-send-sales();
     in property <string> market-account;
     in property <string> market-summary;
     in property <string> market-result;
@@ -1199,7 +1202,9 @@ export component MainWindow inherits Window {
                                 width: parent.width; height: parent.height;
                                 open-account => { root.market-account-open = true; }
 
-                                linked: root.market-linked; busy: root.market-busy; drafts-available: root.market-order-drafts-available;
+                                linked: root.market-linked; busy: root.market-busy; drafts-available: root.market-order-drafts-available; sales-queued: root.market-sales-queued;
+                                cancel-sales => { root.market-cancel-sales(); }
+                                send-sales => { root.market-send-sales(); }
                                 result: root.market-result;
                                 order-search <=> root.market-order-search;
                                 order-side <=> root.market-order-side; order-category <=> root.market-order-category;
