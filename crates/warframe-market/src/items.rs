@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 mod ambassador;
+mod part_blueprints;
 
 use serde::Deserialize;
 
@@ -282,7 +283,9 @@ impl MarketItems {
             Some((path, suffix)) => (path, Some(suffix.parse::<u32>().ok()?)),
         };
         if row_rank.is_none()
-            && let Some(listing) = self.ambassador_holding(path)
+            && let Some(listing) = self
+                .ambassador_holding(path)
+                .or_else(|| self.part_blueprint_holding(path))
         {
             return Some(listing);
         }
@@ -317,7 +320,9 @@ impl MarketItems {
             None => (id, None),
         };
         if rank.is_none()
-            && let Some(listing) = self.ambassador_holding(path)
+            && let Some(listing) = self
+                .ambassador_holding(path)
+                .or_else(|| self.part_blueprint_holding(path))
         {
             return Some(listing);
         }
@@ -597,7 +602,10 @@ impl MarketItems {
         rank: Option<u32>,
         subtype: Option<&str>,
     ) -> Option<String> {
-        if let Some(row) = self.ambassador_row(item_id, rank, subtype) {
+        if let Some(row) = self
+            .ambassador_row(item_id, rank, subtype)
+            .or_else(|| self.part_blueprint_row(item_id, rank, subtype))
+        {
             return Some(row);
         }
         let entry = self.entries.get(item_id)?;

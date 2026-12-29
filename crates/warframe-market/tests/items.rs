@@ -588,3 +588,124 @@ fn typed_weapon_set_validates_published_blueprint_and_crafted_variants() {
         Err(MarketError::Malformed)
     );
 }
+
+#[test]
+fn weapon_component_blueprints_resolve_the_public_blueprint_variant() {
+    const PREFIX: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/";
+    const CINTA: &str =
+        "/Lotus/Types/Recipes/Weapons/WeaponParts/DaxDuviriAsymmetricalLongBowStringBlueprint";
+    let body = br#"{"data":[
+      {"id":"cinta","slug":"cinta_string_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/DaxDuviriAsymmetricalLongBowStringBlueprint","subtypes":["crafted","blueprint"],"i18n":{"en":{"name":"Cinta String Blueprint"}}},
+      {"id":"grip","slug":"ghoulsaw_grip","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/GrnGhoulSawHandle","subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Ghoulsaw Grip"}}}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    let grip = format!("{PREFIX}GrnGhoulSawHandleBlueprint");
+    for (path, id) in [(CINTA, "cinta"), (grip.as_str(), "grip")] {
+        let holding = items.holding_listing(path).unwrap();
+        assert_eq!(
+            (holding.item_id, holding.rank, holding.subtype),
+            (id, None, Some("blueprint"))
+        );
+        assert_eq!(items.listing_for(path, false), Some(holding));
+        assert_eq!(
+            items.row_of(id, None, Some("blueprint")).as_deref(),
+            Some(path)
+        );
+        assert!(items.holding_listing(&format!("{path}#0")).is_none());
+        assert!(items.listing_for(&format!("{path}#0"), false).is_none());
+        assert!(items.row_of(id, Some(0), Some("blueprint")).is_none());
+        assert!(items.row_of(id, None, Some("crafted")).is_none());
+        assert!(items.row_of(id, None, None).is_none());
+    }
+    assert!(
+        items
+            .holding_listing(&format!("{PREFIX}GrnGhoulSawHandle"))
+            .is_none()
+    );
+}
+
+#[test]
+fn component_blueprints_reject_ambiguous_or_unsupported_identities() {
+    const PATH: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/PartBlueprint";
+    let entry = |id: &str, extra: &str| {
+        format!(r#"{{"id":"{id}","gameRef":"{PATH}",{extra}"i18n":{{"en":{{"name":"Part"}}}}}}"#)
+    };
+    for extra in [
+        r#""subtypes":["blueprint","other"],"#,
+        r#""subtypes":["blueprint","crafted"],"maxRank":5,"#,
+        r#""subtypes":["blueprint","crafted"],"maxAmberStars":1,"#,
+        r#""subtypes":["blueprint","crafted"],"tags":["set"],"#,
+    ] {
+        let items = MarketItems::from_response(
+            format!("{{\"data\":[{}]}}", entry("part", extra)).as_bytes(),
+        )
+        .unwrap();
+        assert!(items.holding_listing(PATH).is_none());
+        assert!(items.row_of("part", None, Some("blueprint")).is_none());
+    }
+    let extra = r#""subtypes":["blueprint","crafted"],"#;
+    let items = MarketItems::from_response(
+        format!(
+            "{{\"data\":[{},{}]}}",
+            entry("one", extra),
+            entry("two", extra)
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    assert!(items.holding_listing(PATH).is_none());
+    assert!(items.row_of("one", None, Some("blueprint")).is_none());
+}
+
+#[test]
+fn each_verified_ghoulsaw_alias_round_trips_and_conflicts_are_refused() {
+    const PREFIX: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/";
+    for (slug, market, held) in [
+        (
+            "ghoulsaw_blade",
+            "GrnGhoulSawBlade",
+            "GrnGhoulSawBladeBlueprint",
+        ),
+        (
+            "ghoulsaw_grip",
+            "GrnGhoulSawHandle",
+            "GrnGhoulSawHandleBlueprint",
+        ),
+        (
+            "ghoulsaw_engine",
+            "GrnGhoulSawEngine",
+            "GrnGhoulSawEngineBlueprint",
+        ),
+        (
+            "ghoulsaw_chassis",
+            "GrnGhoulSawChassis",
+            "GrnGhoulSawChassisBlueprint",
+        ),
+    ] {
+        let entry = format!(
+            r#"{{"id":"part","slug":"{slug}","gameRef":"{PREFIX}{market}","subtypes":["blueprint","crafted"],"i18n":{{"en":{{"name":"Part"}}}}}}"#
+        );
+        let held = format!("{PREFIX}{held}");
+        let items =
+            MarketItems::from_response(format!("{{\"data\":[{entry}]}}").as_bytes()).unwrap();
+        assert_eq!(
+            items.holding_listing(&held).unwrap().subtype,
+            Some("blueprint")
+        );
+        assert_eq!(
+            items.row_of("part", None, Some("blueprint")).as_deref(),
+            Some(held.as_str())
+        );
+        let conflict =
+            format!(r#"{{"id":"other","gameRef":"{held}","i18n":{{"en":{{"name":"Other"}}}}}}"#);
+        let ambiguous =
+            MarketItems::from_response(format!("{{\"data\":[{entry},{conflict}]}}").as_bytes())
+                .unwrap();
+        assert!(ambiguous.row_of("part", None, Some("blueprint")).is_none());
+        let wrong_slug = entry.replace(slug, "unrelated_part");
+        let wrong =
+            MarketItems::from_response(format!("{{\"data\":[{wrong_slug}]}}").as_bytes()).unwrap();
+        assert!(wrong.holding_listing(&held).is_none());
+        assert!(wrong.row_of("part", None, Some("blueprint")).is_none());
+    }
+}

@@ -18,6 +18,7 @@ mod duplicates;
 mod estimates;
 mod history;
 pub use history::{HistoryPoint, MarketHistory};
+mod names;
 mod nonprime_sets;
 pub use estimates::DailyEstimates;
 use estimates::estimate;
@@ -786,16 +787,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
                 SetEvidence::None,
                 Arc::from([]),
             );
-            // A holding the catalogue cannot name carries a path-derived label; the public
-            // listing's own name is the better one.
-            if inputs
-                .catalog
-                .is_some_and(|catalog| catalog.resolve(row.item.catalog_path()).is_none())
-                && listing.subtype.is_none()
-                && let Some(name) = items.name(listing.item_id)
-            {
-                row.item.name = name.to_owned();
-            }
+            names::describe(&mut row.item, listing, items, inputs.catalog);
             rows.push(row);
         }
         let mut sets = set_rows(
@@ -974,6 +966,57 @@ mod tests {
         );
         state.published.clone().unwrap()
     }
+    #[test]
+    fn component_blueprints_are_named_searched_and_priced_by_variant() {
+        let items = Arc::new(MarketItems::from_response(br#"{"data":[
+            {"id":"cinta","slug":"cinta_string_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/DaxDuviriAsymmetricalLongBowStringBlueprint","tags":["component","weapon","blueprint"],"subtypes":["crafted","blueprint"],"i18n":{"en":{"name":"Cinta String Blueprint"}}},
+            {"id":"ghoulsaw","slug":"ghoulsaw_grip","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/GrnGhoulSawHandle","tags":["weapon","component"],"subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Ghoulsaw Grip"}}},
+            {"id":"ambassador","slug":"ambassador_barrel","gameRef":"/Lotus/Types/Recipes/Weapons/WeaponParts/CrpArSniperBarrel","tags":["component","weapon"],"subtypes":["blueprint","crafted"],"i18n":{"en":{"name":"Ambassador Barrel"}}}
+        ]}"#).unwrap());
+        let prices = Arc::new(PriceTable::from_dump_json(br#"{
+            "Cinta String Blueprint":[{"order_type":"sell","median":12,"subtype":"blueprint"},{"order_type":"sell","median":99,"subtype":"crafted"}]
+        }"#, "2026-01-01").unwrap());
+        let row = |id: &str, quantity, name: &str| CollectionRow {
+            id: id.into(),
+            name: name.into(),
+            quantity,
+            ..Default::default()
+        };
+        let rows: Arc<[CollectionRow]> = vec![
+            row("/Lotus/Types/Recipes/Weapons/WeaponParts/DaxDuviriAsymmetricalLongBowStringBlueprint", 2, "Dax Duviri Asymmetrical Long Bow String Blueprint"),
+            row("/Lotus/Types/Recipes/Weapons/WeaponParts/DaxDuviriAsymmetricalLongBowString", 7, "Cinta String"),
+            row("/Lotus/Types/Recipes/Weapons/WeaponParts/GrnGhoulSawHandleBlueprint", 1, "Ghoulsaw Grip"),
+            row("/Lotus/Types/Recipes/Weapons/WeaponParts/AmbassadorBarrelBlueprint", 1, "Ambassador Barrel Blueprint"),
+        ].into();
+        let mut state = SellingState {
+            status: Listings::Available,
+            items: Some(items),
+            ..Default::default()
+        };
+        state.query.search = "Cinta String Blueprint".into();
+        let result = derive(&mut state, &rows, None, Some(&prices), true);
+        assert_eq!(result.rows.len(), 1);
+        let cinta = &result.rows[0];
+        assert_eq!(cinta.item.name, "Cinta String Blueprint");
+        assert_eq!(cinta.item.quantity, 2);
+        assert_eq!(cinta.item.platinum, Some(12));
+        assert_eq!(cinta.listing_subtype.as_deref(), Some("blueprint"));
+        state.query.search.clear();
+        let result = derive(&mut state, &rows, None, Some(&prices), true);
+        assert!(
+            result
+                .rows
+                .iter()
+                .any(|row| row.item.name == "Ghoulsaw Grip Blueprint")
+        );
+        assert!(
+            result
+                .rows
+                .iter()
+                .any(|row| row.item.name == "Ambassador Barrel Blueprint")
+        );
+    }
+
     #[test]
     fn ranked_duplicates_filters_and_lost_evidence() {
         let mut unranked = mod_row(None, Some(0));
