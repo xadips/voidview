@@ -604,9 +604,12 @@ fn listable_count(row: &crate::collection::CollectionRow) -> Option<u32> {
     use warframe_domain::Category;
     if matches!(row.category, Some(Category::Mod | Category::Arcane)) {
         row.equipped
-            .map(|equipped| row.quantity.saturating_sub(equipped))
+            .map(|equipped| row.market_quantity().saturating_sub(equipped))
     } else {
-        Some(row.quantity.saturating_sub(row.equipped.unwrap_or(0)))
+        Some(
+            row.market_quantity()
+                .saturating_sub(row.equipped.unwrap_or(0)),
+        )
     }
 }
 

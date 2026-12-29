@@ -718,8 +718,12 @@ impl MarketState {
                         row.row_id = Some(held.id.clone());
                         row.category = held.category;
                         row.image_name = held.image_name.clone();
-                        if row.comparison_supported && holdings.snapshot.is_some() {
-                            row.display_owned = Some(held.quantity);
+                        if row.comparison_supported
+                            && holdings.snapshot.is_some()
+                            && (!held.id.starts_with("/Lotus/Upgrades/Mods/Randomized/Raw")
+                                || held.tradable_copies.is_some())
+                        {
+                            row.display_owned = Some(held.market_quantity());
                             row.owned_saved = !evidence;
                             if evidence
                                 && snapshot.zip(row.updated_at).is_some_and(
@@ -728,7 +732,7 @@ impl MarketState {
                                     },
                                 )
                             {
-                                row.owned = Some(held.quantity);
+                                row.owned = Some(held.market_quantity());
                             }
                         }
                     } else if evidence && row.status == OrderStatus::Missing && row.row_id.is_some()
@@ -765,7 +769,7 @@ impl MarketState {
                 row_id: row.id.clone(),
                 name: row.name.clone(),
                 rank: row.rank,
-                quantity: row.quantity,
+                quantity: row.market_quantity(),
             })
             .collect();
         self.reconcile_sets(&inputs, rows, snapshot, sets, evidence);

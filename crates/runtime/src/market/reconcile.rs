@@ -143,7 +143,7 @@ fn status_for(
 /// zero is mastery bookkeeping, not stock.
 pub(crate) fn listable_rows(items: &MarketItems, rows: &[CollectionRow]) -> Vec<String> {
     rows.iter()
-        .filter(|row| row.quantity > 0)
+        .filter(|row| row.market_quantity() > 0)
         .filter(|row| {
             items
                 .listing_for(&row.id, at_max_rank(items, row))

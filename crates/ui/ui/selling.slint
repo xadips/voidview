@@ -127,6 +127,7 @@ component InventoryCard inherits Rectangle {
     in property <bool> show-quotes;
     private property <string> info;
     private property <string> focused-info;
+    private property <string> external-feedback;
     in property <image> currency-art;
     in property <bool> currency-art-available;
     in property <bool> listings-open;
@@ -184,7 +185,7 @@ component InventoryCard inherits Rectangle {
                     min-width: 0px; elide: true; tint: Tokens.platinum-dim;
                     accessible-role: text; accessible-label: self.text;
                 }
-                HorizontalLayout {
+                if root.card.external-url == "": HorizontalLayout {
                     spacing: 4px;
                     if root.currency-art-available: Image { source: root.currency-art; width: 15px; height: 15px; image-fit: contain; }
                     Label {
@@ -222,7 +223,7 @@ component InventoryCard inherits Rectangle {
                         hint: root.card.listed + ". Open My orders to edit it.";
                         clicked => { root.view-orders(); }
                     }
-                    if root.card.set-label != "" || root.card.price == "—": InventoryBadge {
+                    if root.card.set-label != "" || (root.card.price == "—" && root.card.external-url == ""): InventoryBadge {
                         text: "Details";
                         label: root.card.set-label != "" ? "Explain " + root.card.set-label + ": " + root.card.name : "Explain missing price: " + root.card.name;
                         active: root.explanation-open;
@@ -233,6 +234,15 @@ component InventoryCard inherits Rectangle {
                 }
             }
         }
+        if root.card.external-url != "": SellingButton {
+            text: "Open market ↗"; label: "Open market for " + root.card.name;
+            hint: "Open warframe.market to inspect variants. Star counts are unknown.";
+            horizontal-stretch: 1;
+            focus-request: root.focus-action == 1 ? root.focus-revision : 0;
+            changed keyboard-focused => { root.action-focus(1, self.keyboard-focused); }
+            clicked => { root.external-feedback = Platform.open-url(root.card.external-url) ? "" : "Could not open warframe.market."; }
+        }
+        if root.external-feedback != "": Label { text: root.external-feedback; tint: Tokens.gold; wrap: true; }
         if root.show-quotes && root.card.listing-source != "": HorizontalLayout {
             spacing: 4px;
             sell := SellingButton {

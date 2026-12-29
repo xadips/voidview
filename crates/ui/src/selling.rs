@@ -47,6 +47,19 @@ pub(crate) fn init(ui: &MainWindow) {
     ui.set_selling_currency_art(art.unwrap_or_default());
 }
 
+/// A public market link built only from the slug vocabulary accepted by Market Buy.
+pub(crate) fn market_url(slug: Option<&str>) -> Option<String> {
+    let slug = slug?;
+    if slug.is_empty()
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        return None;
+    }
+    Some(format!("https://warframe.market/items/{slug}"))
+}
+
 const PAGE_SIZE: usize = 48;
 pub(crate) fn update_status(ui: &MainWindow, slice: &SellingSlice, now: u64) {
     let available = slice.inventory_verified || slice.inventory_saved_at.is_some();
@@ -447,6 +460,23 @@ fn inventory_card(
         Some(false) | None => "",
     }
     .into();
+    if row.listing_id.is_empty()
+        && let Some(url) = market_url(row.listing_slug.as_deref())
+    {
+        // Sculpture rows cannot identify their socketed stars. Their item page remains useful,
+        // while quotes, prices and stock for any particular variant would be guesses.
+        card.external_url = url.into();
+        card.variant = "Star counts unknown".into();
+        card.accessible_detail = format!(
+            "{}, {}. Star counts unknown.",
+            row.item.name, card.count_label
+        )
+        .into();
+        card.stock = "".into();
+        card.breakdown = "".into();
+        card.price = "".into();
+        return card;
+    }
     let (stock, tone, breakdown) = stock_text(entry.stock);
     card.stock = if row.set == SetEvidence::None {
         stock

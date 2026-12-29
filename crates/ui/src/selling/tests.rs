@@ -686,3 +686,152 @@ fn missing_catalogue_does_not_report_zero_inventory_value() {
     );
     assert!(ui.get_selling_status().contains("Using previous data"));
 }
+
+#[test]
+fn sculpture_cards_show_owned_count_and_open_market_without_guessing_stars() {
+    use runtime::collection::Category;
+    crate::test_support::set_headless_platform(false);
+    let ui = MainWindow::new().unwrap();
+    init(&ui);
+    ui.set_pages(ModelRc::new(VecModel::from(vec![crate::PageData {
+        route: "market".into(),
+        title: "MARKET".into(),
+        ..Default::default()
+    }])));
+    ui.set_page(0);
+    ui.window().set_size(LogicalSize::new(900.0, 560.0));
+    let sculpture = SellingRow {
+        item: CollectionRow {
+            id: "/Lotus/Types/Items/FusionTreasures/OroFusexC".into(),
+            name: "Ayatan Orta Sculpture".into(),
+            category: Some(Category::Resource),
+            quantity: 2,
+            ..Default::default()
+        },
+        listing_slug: Some("ayatan_orta_sculpture".into()),
+        ..Default::default()
+    };
+    let slice = SellingSlice {
+        inventory_verified: true,
+        listings: Listings::Available,
+        has_listings: true,
+        rows: Arc::from([sculpture]),
+        ..SellingSlice::default()
+    };
+    update_fixture(&ui, &slice);
+    let card = ui.get_selling_rows().row_data(0).unwrap();
+    assert_eq!(card.count, "2");
+    assert_eq!(card.variant, "Star counts unknown");
+    assert!(card.accessible_detail.contains("Star counts unknown"));
+    assert_eq!(
+        card.external_url,
+        "https://warframe.market/items/ayatan_orta_sculpture"
+    );
+    assert_eq!(card.listing_source, "");
+    assert_eq!(card.stock, "");
+    assert_eq!(card.price, "");
+    ui.show().unwrap();
+    slint::platform::update_timers_and_animations();
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Open market for Ayatan Orta Sculpture")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Sell listings for Ayatan Orta Sculpture")
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn browse_only_sculptures_stay_out_of_safe_to_list() {
+    use runtime::collection::Category;
+    use runtime::market::{LinkState, MarketSlice};
+    let rows = [
+        (
+            "sculpture",
+            "Ayatan Orta Sculpture",
+            Category::Resource,
+            None,
+        ),
+        ("fish", "Fish", Category::Resource, Some("fish")),
+        ("gem", "Cut Gem", Category::Resource, Some("gem")),
+        ("riven", "Veiled Riven", Category::Mod, Some("riven")),
+        (
+            "galvanized",
+            "Galvanized Mod",
+            Category::Mod,
+            Some("galvanized"),
+        ),
+    ]
+    .into_iter()
+    .map(|(id, name, category, listing)| SellingRow {
+        item: CollectionRow {
+            id: id.into(),
+            name: name.into(),
+            category: Some(category),
+            quantity: 2,
+            equipped: Some(0),
+            ..Default::default()
+        },
+        listing_id: listing.unwrap_or_default().into(),
+        listing_slug: (id == "sculpture").then(|| "ayatan_orta_sculpture".into()),
+        listing_rank: (id == "galvanized").then_some(0),
+        ..Default::default()
+    })
+    .collect::<Vec<_>>();
+    let slice = SellingSlice {
+        inventory_verified: true,
+        rows: rows.into(),
+        ..Default::default()
+    };
+    let market = MarketSlice {
+        link: LinkState::Linked,
+        fetched_at: Some(1),
+        set_commitments: ["fish", "gem", "riven", "galvanized"]
+            .into_iter()
+            .map(|id| (id.into(), Some(0)))
+            .collect::<Vec<_>>()
+            .into(),
+        ..Default::default()
+    };
+    let evidence = evidence::Evidence::default();
+    let favorites = HashSet::new();
+    let quotes = inventory::QuoteCache::default();
+    let build = |stock| {
+        inventory::build(
+            inventory::Inputs {
+                slice: &slice,
+                market: &market,
+                evidence: &evidence,
+                favorites: &favorites,
+                holdings: None,
+                quotes: &quotes,
+                now: 1,
+            },
+            Filters {
+                stock,
+                ..Default::default()
+            },
+        )
+        .0
+        .into_iter()
+        .map(|entry| entry.row.item.id)
+        .collect::<HashSet<_>>()
+    };
+    assert_eq!(
+        build(0),
+        ["sculpture", "fish", "gem", "riven", "galvanized"]
+            .into_iter()
+            .map(String::from)
+            .collect()
+    );
+    assert_eq!(
+        build(1),
+        ["fish", "gem", "riven", "galvanized"]
+            .into_iter()
+            .map(String::from)
+            .collect()
+    );
+}

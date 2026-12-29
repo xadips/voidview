@@ -1,4 +1,5 @@
 use super::{Inspection, State, key_for};
+use crate::selling::market_url as safe_url;
 use crate::{MainWindow, MarketBrowseItem};
 use runtime::market::MarketItemOption;
 use slint::{Model, ModelRc, VecModel};
@@ -132,17 +133,6 @@ fn browse_estimate(
     }
 }
 
-fn safe_url(slug: Option<&str>) -> Option<String> {
-    let slug = slug?;
-    if slug.is_empty()
-        || !slug
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-    {
-        return None;
-    }
-    Some(format!("https://warframe.market/items/{slug}"))
-}
 impl State {
     pub(super) fn refresh_buy_catalogue(&self, ui: &MainWindow, slices: &runtime::Slices) {
         if !ui.get_market_show_buy() {

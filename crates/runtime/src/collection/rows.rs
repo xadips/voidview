@@ -44,6 +44,18 @@ impl CollectionRow {
         self.image_name.as_deref().map(warframe_domain::artwork_url)
     }
 
+    /// Count of copies whose identity can support an ownership-bound market action.
+    pub(crate) fn market_quantity(&self) -> u32 {
+        if self
+            .catalog_path()
+            .starts_with("/Lotus/Upgrades/Mods/Randomized/Raw")
+        {
+            self.quantity.min(self.tradable_copies.unwrap_or(0))
+        } else {
+            self.quantity
+        }
+    }
+
     /// What the pile is worth, or `None` when the item has no price.
     pub fn stack_value(&self) -> Option<u64> {
         self.platinum

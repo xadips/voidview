@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 mod ambassador;
 mod part_blueprints;
+mod variants;
 
 use serde::Deserialize;
 
@@ -175,16 +176,29 @@ impl MarketItems {
                 let star_counted = record.max_amber_stars.is_some()
                     || record.max_cyan_stars.is_some()
                     || record.max_charges.is_some();
-                let catalog_path = record.game_ref.filter(|path| path.starts_with("/Lotus/"));
+                let is_set = record.tags.iter().any(|tag| tag == "set")
+                    || name
+                        .as_deref()
+                        .is_some_and(|name| name.trim().ends_with(" Set"));
+                let catalog_path = record
+                    .game_ref
+                    .filter(|path| path.starts_with("/Lotus/"))
+                    .map(|path| {
+                        variants::normalize_market_path(
+                            record.slug.as_deref(),
+                            path,
+                            record.max_rank.is_some()
+                                && record.subtypes.as_ref().is_none_or(Vec::is_empty)
+                                && !star_counted
+                                && !is_set
+                                && name.is_some(),
+                        )
+                    });
                 let mut comparable = path_is_comparable(
                     catalog_path.as_deref(),
                     name.as_deref(),
                     record.subtypes.as_deref(),
                 );
-                let is_set = record.tags.iter().any(|tag| tag == "set")
-                    || name
-                        .as_deref()
-                        .is_some_and(|name| name.trim().ends_with(" Set"));
                 comparable &= !is_set;
                 let subtypes = record.subtypes.unwrap_or_default();
                 Ok((
@@ -266,9 +280,16 @@ impl MarketItems {
     /// item and the collection's identity for a row are not the same kind of thing, so no
     /// comparison between them means anything. The caller owes such an order `Unverifiable`.
     pub fn comparable(&self, item_id: &str) -> bool {
-        self.entries
-            .get(item_id)
-            .is_some_and(|entry| entry.comparable)
+        self.entries.get(item_id).is_some_and(|entry| {
+            entry.comparable
+                && (!variants::is_galvanized_slug(entry.slug.as_deref())
+                    || (variants::valid_galvanized(entry)
+                        && entry
+                            .catalog_path
+                            .as_deref()
+                            .and_then(|path| self.by_path.get(path))
+                            .is_some_and(|ids| ids.len() == 1)))
+        })
     }
 
     /// Resolve a collection row to a listing. IDs use a bare path for unranked holdings,
@@ -286,6 +307,7 @@ impl MarketItems {
             && let Some(listing) = self
                 .ambassador_holding(path)
                 .or_else(|| self.part_blueprint_holding(path))
+                .or_else(|| self.variant_holding(path))
         {
             return Some(listing);
         }
@@ -323,6 +345,7 @@ impl MarketItems {
             && let Some(listing) = self
                 .ambassador_holding(path)
                 .or_else(|| self.part_blueprint_holding(path))
+                .or_else(|| self.variant_holding(path))
         {
             return Some(listing);
         }
@@ -605,10 +628,14 @@ impl MarketItems {
         if let Some(row) = self
             .ambassador_row(item_id, rank, subtype)
             .or_else(|| self.part_blueprint_row(item_id, rank, subtype))
+            .or_else(|| self.variant_row(item_id, rank, subtype))
         {
             return Some(row);
         }
         let entry = self.entries.get(item_id)?;
+        if variants::is_galvanized_slug(entry.slug.as_deref()) && !self.comparable(item_id) {
+            return None;
+        }
         // Star counts are known only to the sculpture itself; its orders name no row.
         if entry.star_counted {
             return None;

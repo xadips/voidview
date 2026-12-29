@@ -119,7 +119,7 @@ pub(crate) fn authorize_update(
     let holding = rows
         .iter()
         .find(|row| row.id == row_id)
-        .map(|row| row.quantity)
+        .map(CollectionRow::market_quantity)
         .filter(|quantity| *quantity > 0)
         .ok_or(ITEM_NOT_OWNED)?;
     if quantity > holding {
@@ -140,11 +140,11 @@ pub(crate) fn authorize_sell<'a>(
 ) -> Result<(Listing<'a>, bool), &'static str> {
     let row = rows
         .iter()
-        .find(|row| row.id == row_id && row.quantity > 0)
+        .find(|row| row.id == row_id && row.market_quantity() > 0)
         .ok_or(ITEM_NOT_OWNED)?;
     let at_max = at_max_rank(items, row);
     let listing = items.listing_for(row_id, at_max).ok_or(ITEM_NOT_LISTABLE)?;
-    if quantity > row.quantity {
+    if quantity > row.market_quantity() {
         return Err(ORDER_EXCEEDS_HOLDING);
     }
     Ok((listing, at_max))
@@ -188,3 +188,59 @@ pub(crate) fn authorize_manual_order(
 
 /// The largest lot a public book accepts.
 const MAX_PER_TRADE: u32 = 6;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_riven_sell_is_limited_to_verified_veiled_stack() {
+        let items = MarketItems::from_response(br#"{"data":[
+            {"id":"riven","slug":"rifle_riven_mod_veiled","gameRef":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare","tags":["mod","riven_mod","veiled_riven"],"subtypes":["unrevealed","revealed"],"i18n":{"en":{"name":"Rifle Riven Mod (Veiled)"}}}
+        ]}"#).unwrap();
+        let path = "/Lotus/Upgrades/Mods/Randomized/RawRifleRandomMod";
+        let mut row = CollectionRow {
+            id: path.into(),
+            quantity: 5,
+            tradable_copies: Some(2),
+            ..Default::default()
+        };
+        assert!(authorize_sell(&items, &[row.clone()], path, 2).is_ok());
+        assert!(matches!(
+            authorize_sell(&items, &[row.clone()], path, 3),
+            Err(ORDER_EXCEEDS_HOLDING)
+        ));
+        let held = ReconciledOrder {
+            order: warframe_market::MarketOrder {
+                id: "order".into(),
+                item_id: "riven".into(),
+                kind: OrderKind::Sell,
+                platinum: 10,
+                quantity: 1,
+                per_trade: 1,
+                rank: None,
+                subtype: Some("unrevealed".into()),
+                visible: true,
+                comparison_supported: true,
+                updated_at: None,
+            },
+            name: Some("Rifle Riven Mod (Veiled)".into()),
+            row_id: Some(path.into()),
+            status: OrderStatus::Unverifiable,
+        };
+        assert!(authorize_update(std::slice::from_ref(&held), &[row.clone()], "order", 2).is_ok());
+        assert!(matches!(
+            authorize_update(std::slice::from_ref(&held), &[row.clone()], "order", 3),
+            Err(ORDER_EXCEEDS_HOLDING)
+        ));
+        row.tradable_copies = None;
+        assert!(matches!(
+            authorize_update(&[held], &[row.clone()], "order", 1),
+            Err(ITEM_NOT_OWNED)
+        ));
+        assert!(matches!(
+            authorize_sell(&items, &[row], path, 1),
+            Err(ITEM_NOT_OWNED)
+        ));
+    }
+}

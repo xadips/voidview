@@ -709,3 +709,137 @@ fn each_verified_ghoulsaw_alias_round_trips_and_conflicts_are_refused() {
         assert!(wrong.row_of("part", None, Some("blueprint")).is_none());
     }
 }
+
+#[test]
+fn verified_fish_and_veiled_rivens_round_trip_without_guessing_variants() {
+    let body = br#"{"data":[
+      {"id":"fish","slug":"kriller","gameRef":"/Lotus/Types/Items/Fish/Solaris/CorpusWarmUncommonFishAItem","tags":["fish"],"subtypes":["basic","adorned","magnificent"],"bulkTradable":true,"i18n":{"en":{"name":"Kriller"}}},
+      {"id":"riven","slug":"rifle_riven_mod_veiled","gameRef":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare","subtypes":["unrevealed","revealed"],"i18n":{"en":{"name":"Rifle Riven Mod (Veiled)"}}},
+      {"id":"companion","slug":"companion_weapon_riven_mod_veiled","subtypes":["unrevealed","revealed"],"i18n":{"en":{"name":"Companion Weapon Riven Mod (Veiled)"}}}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    let fish = "/Lotus/Types/Items/Fish/Solaris/CorpusWarmUncommonFishALargeItem";
+    let riven = "/Lotus/Upgrades/Mods/Randomized/RawRifleRandomMod";
+    let companion = "/Lotus/Upgrades/Mods/Randomized/RawSentinelWeaponRandomMod";
+    for (path, id, subtype) in [
+        (fish, "fish", "magnificent"),
+        (riven, "riven", "unrevealed"),
+        (companion, "companion", "unrevealed"),
+    ] {
+        let listing = items.holding_listing(path).unwrap();
+        assert_eq!((listing.item_id, listing.subtype), (id, Some(subtype)));
+        assert_eq!(items.listing_for(path, false), Some(listing));
+        assert_eq!(items.row_of(id, None, Some(subtype)).as_deref(), Some(path));
+        assert!(items.holding_listing(&format!("{path}#0")).is_none());
+        assert!(items.row_of(id, Some(0), Some(subtype)).is_none());
+    }
+    assert!(items.row_of("riven", None, Some("revealed")).is_none());
+    assert!(
+        items
+            .holding_listing("/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare")
+            .is_none()
+    );
+    let bad = String::from_utf8(body.to_vec()).unwrap().replace(
+        "\"basic\",\"adorned\",\"magnificent\"",
+        "\"basic\",\"other\"",
+    );
+    assert!(
+        MarketItems::from_response(bad.as_bytes())
+            .unwrap()
+            .holding_listing(fish)
+            .is_none()
+    );
+}
+
+#[test]
+fn verified_galvanized_paths_preserve_rank_and_sculptures_remain_unactionable() {
+    let body = br#"{"data":[
+      {"id":"mod","slug":"galvanized_reflex","gameRef":"/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPSubMod","maxRank":10,"i18n":{"en":{"name":"Galvanized Reflex"}}},
+      {"id":"sculpture","slug":"ayatan_orta_sculpture","gameRef":"/Lotus/Types/Items/FusionTreasures/OroFusexC","maxAmberStars":2,"i18n":{"en":{"name":"Ayatan Orta Sculpture"}}},
+      {"id":"gem","slug":"cut_zodian","gameRef":"/Lotus/Types/Items/MiscItems/CutZodian","i18n":{"en":{"name":"Zodian"}}}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    let path = "/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPMod";
+    assert_eq!(items.catalog_path("mod"), Some(path));
+    assert_eq!(
+        items.holding_listing(&format!("{path}#5")).unwrap().rank,
+        Some(5)
+    );
+    assert_eq!(
+        items.row_of("mod", Some(10), None),
+        Some(format!("{path}#10"))
+    );
+    let sculpture = "/Lotus/Types/Items/FusionTreasures/OroFusexC";
+    assert_eq!(
+        items.sculpture_for_holding(sculpture),
+        Some(("Ayatan Orta Sculpture", "ayatan_orta_sculpture"))
+    );
+    assert!(items.holding_listing(sculpture).is_none());
+    assert!(
+        items
+            .sculpture_for_holding("/Lotus/Types/Items/MiscItems/CutZodian")
+            .is_none()
+    );
+}
+
+#[test]
+fn malformed_and_ambiguous_galvanized_aliases_cannot_claim_a_row() {
+    let body = br#"{"data":[
+      {"id":"mod","slug":"galvanized_reflex","gameRef":"/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPSubMod","maxRank":10,"i18n":{"en":{"name":"Galvanized Reflex"}}},
+      {"id":"other","gameRef":"/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPMod","i18n":{"en":{"name":"Other"}}}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    assert!(!items.comparable("mod"));
+    assert!(items.row_of("mod", Some(0), None).is_none());
+    let bad = String::from_utf8(body.to_vec())
+        .unwrap()
+        .replace("\"maxRank\":10", "\"maxRank\":10,\"subtypes\":[\"other\"]");
+    let items = MarketItems::from_response(bad.as_bytes()).unwrap();
+    assert!(!items.comparable("mod"));
+    assert!(items.row_of("mod", Some(0), None).is_none());
+}
+
+#[test]
+fn deimos_and_duviri_fish_use_tradable_paths_and_raw_ores_are_unchanged() {
+    let body = br#"{"data":[
+      {"id":"aqua","slug":"aquapulmo","gameRef":"/Lotus/Types/Items/Fish/Deimos/HybridRareAFishItem","subtypes":["basic","adorned","magnificent"],"i18n":{"en":{"name":"Aquapulmo"}}},
+      {"id":"namaes","slug":"namaes","gameRef":"/Lotus/Types/Gameplay/Duviri/Resource/Fish/DuviriFishDItem","subtypes":["small"],"i18n":{"en":{"name":"Namaes"}}},
+      {"id":"cut","slug":"star_amarast","gameRef":"/Lotus/Types/Items/MiscItems/CutGem","i18n":{"en":{"name":"Star Amarast"}}}
+    ]}"#;
+    let items = MarketItems::from_response(body).unwrap();
+    let aqua = "/Lotus/Types/Items/Fish/Deimos/HybridRareAFishItemMedium";
+    let namaes = "/Lotus/Types/Items/Fish/Duviri/DuviriFishDItem";
+    assert_eq!(
+        items.holding_listing(aqua).unwrap().subtype,
+        Some("adorned")
+    );
+    assert_eq!(
+        items.row_of("aqua", None, Some("adorned")).as_deref(),
+        Some(aqua)
+    );
+    assert_eq!(
+        items.holding_listing(namaes).unwrap().subtype,
+        Some("small")
+    );
+    assert_eq!(
+        items.row_of("namaes", None, Some("small")).as_deref(),
+        Some(namaes)
+    );
+    assert!(
+        items
+            .holding_listing("/Lotus/Types/Gameplay/Duviri/Resource/Fish/DuviriFishDItem")
+            .is_none()
+    );
+    assert!(
+        items
+            .holding_listing("/Lotus/Types/Items/MiscItems/RawGem")
+            .is_none()
+    );
+    assert_eq!(
+        items
+            .holding_listing("/Lotus/Types/Items/MiscItems/CutGem")
+            .unwrap()
+            .item_id,
+        "cut"
+    );
+}

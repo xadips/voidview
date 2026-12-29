@@ -777,6 +777,9 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
                 continue;
             }
             let Some(listing) = listing else {
+                if let Some(sculpture) = names::sculpture(row, items) {
+                    rows.push(sculpture);
+                }
                 continue;
             };
             let mut row = selling_row(
@@ -842,6 +845,7 @@ fn selling_rows(state: &SellingState, inputs: &Inputs<'_>) -> Vec<SellingRow> {
 /// means nothing of it can be.
 fn offered_row(row: &CollectionRow, catalog: Option<&Arc<CatalogIndex>>) -> CollectionRow {
     let mut offered = row.clone();
+    offered.quantity = row.market_quantity();
     let path = row.catalog_path();
     let gear = matches!(
         row.category,
@@ -862,7 +866,7 @@ fn offered_row(row: &CollectionRow, catalog: Option<&Arc<CatalogIndex>>) -> Coll
     if hidden {
         offered.quantity = 0;
     } else if let Some(tradable) = row.tradable_copies {
-        offered.quantity = row.quantity.min(tradable);
+        offered.quantity = offered.quantity.min(tradable);
     }
     offered.equipped = offered.equipped.map(|n| n.min(offered.quantity));
     offered
@@ -1014,6 +1018,172 @@ mod tests {
                 .rows
                 .iter()
                 .any(|row| row.item.name == "Ambassador Barrel Blueprint")
+        );
+    }
+
+    #[test]
+    fn public_holdings_show_exact_variants_and_sculptures_without_listing_details() {
+        let items = Arc::new(MarketItems::from_response(br#"{"data":[
+            {"id":"fish","slug":"mortus_lungfish","gameRef":"/Lotus/Types/Items/Fish/Eidolon/DayUncommonFishBItem","tags":["fish"],"bulkTradable":true,"subtypes":["small","medium","large"],"i18n":{"en":{"name":"Mortus Lungfish"}}},
+            {"id":"riven","slug":"rifle_riven_mod_veiled","gameRef":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare","tags":["mod","riven_mod","veiled_riven"],"subtypes":["unrevealed","revealed"],"i18n":{"en":{"name":"Rifle Riven Mod (Veiled)"}}},
+            {"id":"gem","slug":"star_crimzian","gameRef":"/Lotus/Types/Items/Gems/Eidolon/RareGemACutAItem","tags":["gem"],"bulkTradable":true,"i18n":{"en":{"name":"Star Crimzian"}}},
+            {"id":"sculpture","slug":"ayatan_anasa_sculpture","gameRef":"/Lotus/Types/Items/FusionTreasures/OroFusexF","tags":["ayatan_sculpture"],"bulkTradable":true,"maxAmberStars":2,"maxCyanStars":2,"i18n":{"en":{"name":"Ayatan Anasa Sculpture"}}},
+            {"id":"mod","slug":"galvanized_reflex","gameRef":"/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPSubMod","tags":["mod"],"maxRank":10,"i18n":{"en":{"name":"Galvanized Reflex"}}},
+            {"id":"elementalist","slug":"galvanized_elementalist","gameRef":"/Lotus/Upgrades/Mods/Melee/Expert/WeaponMeleeStatusChanceSPSubMod","tags":["mod"],"maxRank":10,"i18n":{"en":{"name":"Galvanized Elementalist"}}}
+        ]}"#).unwrap());
+        let row = |id: &str, quantity, tradable_copies| CollectionRow {
+            id: id.into(),
+            name: "Unknown internal name".into(),
+            quantity,
+            tradable_copies,
+            ..Default::default()
+        };
+        let mut ranked = row(
+            "/Lotus/Upgrades/Mods/Melee/Expert/WeaponHeavyAttackEfficiencySPMod#5",
+            1,
+            None,
+        );
+        ranked.rank = Some(5);
+        ranked.category = Some(Category::Mod);
+        let rows: Arc<[CollectionRow]> = vec![
+            row(
+                "/Lotus/Types/Items/Fish/Eidolon/DayUncommonFishBItemMedium",
+                4,
+                None,
+            ),
+            row(
+                "/Lotus/Types/Items/Fish/Eidolon/DayUncommonFishBItemLarge",
+                3,
+                None,
+            ),
+            row(
+                "/Lotus/Upgrades/Mods/Randomized/RawRifleRandomMod",
+                5,
+                Some(2),
+            ),
+            row("/Lotus/Types/Items/Gems/Eidolon/RareGemACutAItem", 6, None),
+            row("/Lotus/Types/Items/Gems/Eidolon/RareGemAItem", 8, None),
+            row(
+                "/Lotus/Types/Recipes/EidolonRecipes/Prospecting/RareGemACutABlueprint",
+                1,
+                None,
+            ),
+            row("/Lotus/Types/Items/FusionTreasures/OroFusexF", 2, None),
+            ranked,
+            CollectionRow {
+                id: "/Lotus/Upgrades/Mods/Melee/Expert/WeaponMeleeStatusChanceSPMod#10".into(),
+                name: "Unknown internal name".into(),
+                quantity: 1,
+                rank: Some(10),
+                category: Some(Category::Mod),
+                ..Default::default()
+            },
+        ]
+        .into();
+        let mut state = SellingState {
+            status: Listings::Available,
+            items: Some(items),
+            ..Default::default()
+        };
+        let result = derive(&mut state, &rows, None, None, true);
+        let fish: Vec<_> = result
+            .rows
+            .iter()
+            .filter(|row| row.listing_id == "fish")
+            .collect();
+        assert_eq!(fish.len(), 2);
+        assert!(fish.iter().any(|row| row.item.name == "Mortus Lungfish"
+            && row.item.quantity == 4
+            && row.listing_subtype.as_deref() == Some("medium")));
+        assert!(
+            fish.iter().any(
+                |row| row.item.quantity == 3 && row.listing_subtype.as_deref() == Some("large")
+            )
+        );
+        let riven = result
+            .rows
+            .iter()
+            .find(|row| row.listing_id == "riven")
+            .unwrap();
+        assert_eq!(
+            (
+                riven.item.name.as_str(),
+                riven.item.quantity,
+                riven.listing_subtype.as_deref()
+            ),
+            ("Rifle Riven Mod (Veiled)", 2, Some("unrevealed"))
+        );
+        assert_eq!(
+            result
+                .rows
+                .iter()
+                .find(|row| row.listing_id == "gem")
+                .unwrap()
+                .item
+                .name,
+            "Star Crimzian"
+        );
+        assert_eq!(
+            result
+                .rows
+                .iter()
+                .filter(|row| row.listing_id == "gem")
+                .count(),
+            1
+        );
+        let sculpture = result
+            .rows
+            .iter()
+            .find(|row| row.listing_slug.as_deref() == Some("ayatan_anasa_sculpture"))
+            .unwrap();
+        assert_eq!(
+            (sculpture.item.name.as_str(), sculpture.item.quantity),
+            ("Ayatan Anasa Sculpture", 2)
+        );
+        assert!(
+            sculpture.listing_id.is_empty()
+                && sculpture.item.platinum.is_none()
+                && sculpture.listing_subtype.is_none()
+        );
+        assert_eq!(
+            result
+                .rows
+                .iter()
+                .find(|row| row.listing_id == "mod")
+                .unwrap()
+                .listing_rank,
+            Some(5)
+        );
+        state.query.search = "galvanized".into();
+        let named = derive(&mut state, &rows, None, None, true);
+        assert_eq!(named.rows.len(), 2);
+        assert!(
+            named
+                .rows
+                .iter()
+                .any(|row| row.item.name == "Galvanized Reflex" && row.listing_rank == Some(5))
+        );
+        assert!(
+            named
+                .rows
+                .iter()
+                .any(|row| row.item.name == "Galvanized Elementalist"
+                    && row.listing_rank == Some(10))
+        );
+        state.query.search = "mortus lungfish".into();
+        assert_eq!(derive(&mut state, &rows, None, None, true).rows.len(), 2);
+        state.query.search = "Rifle Riven Mod (Veiled)".into();
+        assert_eq!(derive(&mut state, &rows, None, None, true).rows.len(), 1);
+        let unknown: Arc<[CollectionRow]> = vec![row(
+            "/Lotus/Upgrades/Mods/Randomized/RawRifleRandomMod",
+            1,
+            None,
+        )]
+        .into();
+        assert!(
+            derive(&mut state, &unknown, None, None, true)
+                .rows
+                .is_empty()
         );
     }
 
