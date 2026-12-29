@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer};
-use warframe_acquisition::CatalogIndex;
+use warframe_acquisition::{CatalogIndex, ComponentKind};
 
 use super::super::State;
 use crate::{DataModel, DataTrade, MainWindow, TurnoverModel};
@@ -51,6 +51,13 @@ pub(super) fn clean_name(name: &str) -> String {
         .join(", ")
 }
 fn name_key(name: &str) -> String {
+    // These glyphs may encode rank, but unknown symbols must not imply a rank.
+    let name = name.split(", ").next().unwrap_or(name).trim_end();
+    let name = name
+        .trim_end_matches(
+            |c: char| matches!(c as u32, 0xE000..=0xF8FF | 0xF0000..=0xFFFFD | 0x100000..=0x10FFFD),
+        )
+        .trim_end();
     let clean = clean_name(name);
     let name = clean
         .split(", ")
@@ -73,28 +80,46 @@ fn insert(lookup: &mut Lookup, name: &str, image: &str) {
 }
 fn build_lookup(catalog: &CatalogIndex) -> Lookup {
     let mut lookup = BTreeMap::new();
-    for (_, item) in catalog.items() {
-        if let Some(image) = item.image_name() {
+    for (path, item) in catalog.items() {
+        if let Some(image) = item.image_name().or_else(|| catalog.artwork_name(path)) {
             insert(&mut lookup, item.name(), image);
         }
     }
-    for recipe in catalog.recipes() {
+    // Keep aliases separate so an exact catalogue name, including a conflict, wins.
+    let mut aliases = Lookup::new();
+    for (path, _) in catalog.items() {
+        let Some(recipe) = catalog.helper_recipe(path) else {
+            continue;
+        };
         for component in &recipe.components {
+            if component.kind == ComponentKind::Ingredient {
+                continue;
+            }
             if let Some(image) = component
                 .image_name
                 .as_deref()
                 .or_else(|| catalog.artwork_name(&component.path))
             {
-                insert(&mut lookup, &component.name, image);
-                if !component.name.starts_with(&recipe.parent_name) {
-                    insert(
-                        &mut lookup,
-                        &format!("{} {}", recipe.parent_name, component.name),
-                        image,
-                    );
+                let name = if component
+                    .name
+                    .starts_with(&format!("{} ", recipe.parent_name))
+                {
+                    component.name.clone()
+                } else {
+                    format!("{} {}", recipe.parent_name, component.name)
+                };
+                if component.name != "Blueprint" {
+                    insert(&mut aliases, &component.name, image);
+                }
+                insert(&mut aliases, &name, image);
+                if component.kind == ComponentKind::Part && !name.ends_with(" Blueprint") {
+                    insert(&mut aliases, &format!("{name} Blueprint"), image);
                 }
             }
         }
+    }
+    for (name, image) in aliases {
+        lookup.entry(name).or_insert(image);
     }
     for (_, tables) in catalog.relic_table_groups() {
         for table in tables {
@@ -104,6 +129,16 @@ fn build_lookup(catalog: &CatalogIndex) -> Lookup {
         }
     }
     lookup
+}
+fn lookup_image<'a>(lookup: &'a Lookup, name: &str) -> Option<&'a str> {
+    let key = name_key(name);
+    match lookup.get(&key) {
+        Some(image) => image.as_deref(),
+        None => key
+            .strip_suffix(" blueprint")
+            .and_then(|base| lookup.get(base))
+            .and_then(Option::as_deref),
+    }
 }
 pub(crate) struct Artwork {
     directory: Option<PathBuf>,
@@ -246,15 +281,12 @@ impl State {
                     let results = missing
                         .into_iter()
                         .map(|name| {
-                            let image = lookup
-                                .get(&name_key(&name))
-                                .and_then(|image| image.as_ref())
-                                .and_then(|image| {
-                                    thumbnails::read_cached(
-                                        &directory,
-                                        &crate::present::artwork_url(image),
-                                    )
-                                });
+                            let image = lookup_image(&lookup, &name).and_then(|image| {
+                                thumbnails::read_cached(
+                                    &directory,
+                                    &crate::present::artwork_url(image),
+                                )
+                            });
                             (name, image)
                         })
                         .collect();
@@ -302,5 +334,52 @@ mod tests {
         insert(&mut map, "Example", "one.png");
         insert(&mut map, "Example", "two.png");
         assert_eq!(map["example"], None);
+    }
+    #[test]
+    fn recipe_aliases_cover_parts_and_preserve_exact_conflicts() {
+        let catalog = CatalogIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Weapons/Cinta","name":"Cinta","category":"Primary","type":"Bow","masterable":true,"imageName":"cinta.png","components":[
+            {"uniqueName":"/Lotus/Types/Recipes/Weapons/CintaBlueprint","name":"Blueprint","imageName":"blueprint.png"},
+            {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/CintaString","name":"String","imageName":"string.png"}]},
+          {"uniqueName":"/Lotus/Weapons/Twins","name":"Twin Vipers Wraith","category":"Secondary","type":"Pistol","masterable":true,"components":[
+            {"uniqueName":"/Lotus/Types/Recipes/Weapons/TwinsBlueprint","name":"Blueprint","imageName":"blueprint.png"},
+            {"uniqueName":"/Lotus/Types/Recipes/Weapons/WeaponParts/TwinsReceiver","name":"Receivers","imageName":"receivers.png"}]},
+          {"uniqueName":"/Lotus/Items/Adlet","name":"Adlet Core","category":"Pets","type":"Misc","imageName":"adlet.png"},
+          {"uniqueName":"/Lotus/Items/Grace","name":"Arcane Grace","category":"Arcanes","type":"Arcane","imageName":"grace.png"},
+          {"uniqueName":"/Lotus/Items/ExactA","name":"Cinta String Blueprint","category":"Misc","type":"Misc","imageName":"exact-a.png"},
+          {"uniqueName":"/Lotus/Items/ExactB","name":"Cinta String Blueprint","category":"Misc","type":"Misc","imageName":"exact-b.png"}
+        ]"#).unwrap();
+        let lookup = build_lookup(&catalog);
+        assert_eq!(lookup["cinta blueprint"].as_deref(), Some("blueprint.png"));
+        assert_eq!(lookup["cinta string"].as_deref(), Some("string.png"));
+        assert_eq!(lookup["cinta string blueprint"], None);
+        assert_eq!(lookup_image(&lookup, "Cinta String Blueprint"), None);
+        assert_eq!(
+            lookup_image(&lookup, "Cinta Blueprint"),
+            Some("blueprint.png")
+        );
+        assert_eq!(lookup_image(&lookup, "Cinta Unknown Blueprint"), None);
+        assert_eq!(
+            lookup_image(&lookup, "Adlet Core Blueprint"),
+            Some("adlet.png")
+        );
+        assert_eq!(
+            lookup_image(&lookup, "Twin Vipers Wraith Receivers Blueprint"),
+            Some("receivers.png")
+        );
+        assert_eq!(
+            lookup["twin vipers wraith receivers"].as_deref(),
+            Some("receivers.png")
+        );
+        assert_eq!(
+            lookup
+                .get(&name_key(
+                    "Arcane Grace \u{e091}\u{e091}\u{e091}\u{e091}\u{e091}"
+                ))
+                .and_then(Option::as_deref),
+            Some("grace.png")
+        );
+        assert!(!lookup.contains_key("blueprint"));
+        assert_eq!(clean_name("Arcane Grace \u{e123}"), "Arcane Grace \u{e123}");
     }
 }
