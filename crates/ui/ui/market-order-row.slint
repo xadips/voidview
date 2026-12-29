@@ -6,6 +6,7 @@ import { Tokens } from "tokens.slint";
 
 export component OrderIconButton inherits Stamp {
     in property <string> description;
+    in property <string> warning;
     in property <string> icon;
     in property <color> icon-color: Tokens.platinum;
     callback focused(length, length);
@@ -14,10 +15,11 @@ export component OrderIconButton inherits Stamp {
     preferred-width: 30px;
     height: 30px;
     accessible-label: root.description;
+    accessible-description: root.warning;
     Tooltip {
         Rectangle {
             background: Tokens.well; border-width: 1px; border-color: Tokens.rule-control;
-            HorizontalLayout { padding: 8px; Label { text: root.description; } }
+            HorizontalLayout { padding: 8px; Label { text: root.description + (root.warning != "" ? " — " + root.warning : ""); wrap: true; max-width: 280px; } }
         }
     }
     NavIcon {
@@ -277,6 +279,7 @@ component OrderActions inherits HorizontalLayout {
     }
     if !root.order.buy && !root.editing: OrderIconButton {
         description: (root.order.lot == 1 && root.order.quantity > 1 ? "Mark one unit sold on listing: " : "Mark one lot sold on listing: ") + root.order.name;
+        warning: "A concurrent sale elsewhere could close this listing.";
         enabled: (root.order.can-sold && (!root.busy || root.sales-queued)) || (root.draft-available && root.order.lot > 0 && (root.order.lot != 1 || root.order.quantity <= 1)); icon: "M 4 12 L 9 17 L 21 5"; icon-color: #84c59c;
         clicked => { root.action(MarketRowAction.sold); }
         focused(y, height) => { root.focused(y, height); }
