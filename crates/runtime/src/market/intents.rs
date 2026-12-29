@@ -82,21 +82,8 @@ pub(crate) fn handle(
             (order_id, old_quantity, per_trade),
             ctx,
         ),
-        MarketIntent::CloseOrderLot {
-            order_id,
-            old_quantity,
-            per_trade,
-            confirm_last,
-        } => close_order_lot(
-            state,
-            backend,
-            verified,
-            id,
-            (order_id, old_quantity, per_trade, confirm_last),
-            ctx,
-        ),
-        MarketIntent::CloseOrderLots { lots } => {
-            close_order_lots(state, backend, verified, id, lots, ctx)
+        intent @ (MarketIntent::CloseOrderLot { .. } | MarketIntent::CloseOrderLots { .. }) => {
+            close_intent(state, backend, verified, id, intent, ctx)
         }
         MarketIntent::RemoveOrder { order_id } => {
             remove_order(state, backend, verified, id, order_id, ctx)
@@ -148,6 +135,35 @@ pub(crate) fn handle(
             (row_id, platinum, quantity, visible),
             ctx,
         ),
+    }
+}
+
+fn close_intent(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    verified: bool,
+    id: IntentId,
+    intent: MarketIntent,
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    match intent {
+        MarketIntent::CloseOrderLot {
+            order_id,
+            old_quantity,
+            per_trade,
+            confirm_last,
+        } => close_order_lot(
+            state,
+            backend,
+            verified,
+            id,
+            (order_id, old_quantity, per_trade, confirm_last),
+            ctx,
+        ),
+        MarketIntent::CloseOrderLots { lots } => {
+            close_order_lots(state, backend, verified, id, lots, ctx)
+        }
+        _ => unreachable!("only close intents are dispatched here"),
     }
 }
 

@@ -570,35 +570,6 @@ impl Work {
             admitted: Some(&admitted),
         };
         let transport = &transport as &dyn MarketTransport;
-        if let Write::CloseBatch { lots } = write {
-            let mut current = token;
-            let mut kept = true;
-            let mut completed = false;
-            let count = lots.len();
-            for (index, lot) in lots.into_iter().enumerate() {
-                let result = close_order(transport, &current, &lot.order_id, lot.quantity);
-                if admitted.load(Ordering::SeqCst) {
-                    let recorded = match &result {
-                        Ok(_) if index + 1 < count => Err(MarketError::Unreachable),
-                        Ok(_) => Ok(()),
-                        Err(error) => Err(*error),
-                    };
-                    lock(&self.shared.write_results).insert(intent, recorded);
-                }
-                current = match result {
-                    Ok(token) => token,
-                    Err(error) => {
-                        if completed {
-                            lock(&self.shared.partial_batches).insert(intent);
-                        }
-                        return Err(error);
-                    }
-                };
-                completed = true;
-                kept = self.keep(&current).is_ok() && kept;
-            }
-            return Ok(self.account(&current, kept));
-        }
         let renewed = match write {
             Write::Price { order_id, platinum } => {
                 set_order_price(transport, &token, &order_id, platinum)
@@ -609,7 +580,9 @@ impl Work {
             Write::Close { order_id, quantity } => {
                 close_order(transport, &token, &order_id, quantity)
             }
-            Write::CloseBatch { .. } => unreachable!(),
+            Write::CloseBatch { lots } => {
+                return self.close_batch(intent, lots, token, transport, &admitted);
+            }
             Write::Delete { order_id } => delete_order(transport, &token, &order_id),
             Write::Quantity { order_id, quantity } => {
                 set_order_quantity(transport, &token, &order_id, quantity)
@@ -695,6 +668,42 @@ impl Work {
         let renewed = renewed?;
         let kept = self.keep(&renewed).is_ok();
         Ok(self.account(&renewed, kept))
+    }
+    fn close_batch(
+        &self,
+        intent: IntentId,
+        lots: Vec<super::OrderClose>,
+        token: MarketToken,
+        transport: &dyn MarketTransport,
+        admitted: &AtomicBool,
+    ) -> Result<Result<Account, MarketError>, MarketError> {
+        let mut current = token;
+        let mut kept = true;
+        let mut completed = false;
+        let count = lots.len();
+        for (index, lot) in lots.into_iter().enumerate() {
+            let result = close_order(transport, &current, &lot.order_id, lot.quantity);
+            if admitted.load(Ordering::SeqCst) {
+                let recorded = match &result {
+                    Ok(_) if index + 1 < count => Err(MarketError::Unreachable),
+                    Ok(_) => Ok(()),
+                    Err(error) => Err(*error),
+                };
+                lock(&self.shared.write_results).insert(intent, recorded);
+            }
+            current = match result {
+                Ok(token) => token,
+                Err(error) => {
+                    if completed {
+                        lock(&self.shared.partial_batches).insert(intent);
+                    }
+                    return Err(error);
+                }
+            };
+            completed = true;
+            kept = self.keep(&current).is_ok() && kept;
+        }
+        Ok(self.account(&current, kept))
     }
 }
 
