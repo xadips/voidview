@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use local_store::SnapshotMeta;
 use warframe_market::{MarketItems, MarketOrder, OrderKind};
 
-use super::OrderStatus;
-use crate::collection::CollectionRow;
+use super::{OrderRow, OrderStatus};
+use crate::collection::{CollectionRow, Holdings};
 
 /// One order with the collection's opinion of it.
 #[derive(Clone, Debug)]
@@ -134,6 +134,50 @@ fn status_for(
         held if held < order.quantity => OrderStatus::Overshoot { owned: held },
         _ => OrderStatus::Ok,
     }
+}
+
+/// Whether the available inventory covers the exact listing and proves it has no copies.
+pub(super) fn zero_ownership_known(
+    row: &OrderRow,
+    items: &MarketItems,
+    holdings: Holdings<'_>,
+    can_display_inventory: bool,
+) -> bool {
+    let (Some(id), Some(facts), Some(catalog)) =
+        (row.row_id.as_deref(), holdings.facts, holdings.catalog)
+    else {
+        return false;
+    };
+    // A blueprint's market path can name the crafted part. Check the resolved recipe.
+    let path = match row.subtype.as_deref() {
+        Some("blueprint") => Some(id),
+        _ => items.catalog_path(&row.item_id),
+    };
+    can_display_inventory
+        && holdings.snapshot.is_some()
+        && row.comparison_supported
+        && items.holding_listing(id).is_some_and(|listing| {
+            listing.item_id == row.item_id
+                && listing.rank == row.rank
+                && listing.subtype == row.subtype.as_deref()
+        })
+        && path.is_some_and(|path| {
+            let metadata = catalog.resolve(path);
+            facts.checklist_absence_known(
+                path,
+                metadata.and_then(|item| item.category()),
+                metadata.is_some_and(|item| item.inventory_suit()),
+            ) || catalog
+                .inventory_weapon_section(path)
+                .is_some_and(|section| facts.weapon_absence_known(section))
+                || catalog
+                    .inventory_weapon_part_section(path)
+                    .is_some_and(|section| facts.weapon_part_absence_known(section))
+                || metadata.is_some_and(|item| {
+                    item.category() == Some(crate::collection::Category::PrimePart)
+                        && facts.prime_parts_complete()
+                })
+        })
 }
 
 /// The rows a listing can be published for, in the collection's own order.

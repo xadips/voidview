@@ -8,6 +8,7 @@ use super::{
     listable_rows, order_row, reconcile_orders,
 };
 
+use super::reconcile::zero_ownership_known;
 use crate::slices::same_arc;
 
 #[derive(Default)]
@@ -174,49 +175,6 @@ pub const fn failure_message(error: MarketError) -> &'static str {
         MarketError::Malformed => "warframe.market sent a response this version cannot read",
         MarketError::CredentialUnavailable => "The credential could not be saved on this machine",
     }
-}
-
-/// Whether the available inventory covers the exact listing and proves it has no copies.
-fn zero_ownership_known(
-    row: &OrderRow,
-    items: &MarketItems,
-    holdings: Holdings<'_>,
-    can_display_inventory: bool,
-) -> bool {
-    can_display_inventory
-        && holdings.snapshot.is_some()
-        && row.comparison_supported
-        && row
-            .row_id
-            .as_deref()
-            .and_then(|id| items.holding_listing(id))
-            .is_some_and(|listing| {
-                listing.item_id == row.item_id
-                    && listing.rank == row.rank
-                    && listing.subtype == row.subtype.as_deref()
-            })
-        && holdings
-            .facts
-            .zip(holdings.catalog)
-            .is_some_and(|(facts, catalog)| {
-                items.catalog_path(&row.item_id).is_some_and(|path| {
-                    let metadata = catalog.resolve(path);
-                    facts.checklist_absence_known(
-                        path,
-                        metadata.and_then(|item| item.category()),
-                        metadata.is_some_and(|item| item.inventory_suit()),
-                    ) || catalog
-                        .inventory_weapon_section(path)
-                        .is_some_and(|section| facts.weapon_absence_known(section))
-                        || catalog
-                            .inventory_weapon_part_section(path)
-                            .is_some_and(|section| facts.weapon_part_absence_known(section))
-                        || metadata.is_some_and(|item| {
-                            item.category() == Some(crate::collection::Category::PrimePart)
-                                && facts.prime_parts_complete()
-                        })
-                })
-            })
 }
 
 fn project_set_owned(

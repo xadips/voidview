@@ -333,3 +333,58 @@ fn absent_weapon_part_is_zero_only_with_inventory_section_evidence() {
     assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
     assert_eq!(h.orders()[0].display_owned, None);
 }
+
+#[test]
+fn ghoulsaw_blueprint_absence_requires_recipe_coverage() {
+    use warframe_acquisition::{CatalogIndex, InventoryJsonDecoder};
+    const PART: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/GrnGhoulSawHandle";
+    let blueprint = format!("{PART}Blueprint");
+    let catalog = Arc::new(
+        CatalogIndex::from_wfcd_json(
+            &serde_json::to_vec(&json!([{
+                "uniqueName": "/Lotus/Weapons/Grineer/Melee/GhoulSaw", "name": "Ghoulsaw",
+                "category": "Melee", "type": "Melee", "masterable": true,
+                "components": [
+                    {"uniqueName": PART, "name": "Grip", "tradable": true},
+                    {"uniqueName": blueprint, "name": "Blueprint", "tradable": true}
+                ]
+            }]))
+            .unwrap(),
+        )
+        .unwrap(),
+    );
+    let decode = |payload: &[u8]| {
+        InventoryJsonDecoder::default()
+            .decode_with_facts(payload)
+            .unwrap()
+            .1
+    };
+    let items = json!({"data": [{
+        "id": BRATON_ID, "slug": "ghoulsaw_grip", "gameRef": PART,
+        "subtypes": ["blueprint", "crafted"], "i18n": {"en": {"name": "Ghoulsaw Grip"}}
+    }]});
+    let mut order = sell("000000000000000000000001", BRATON_ID, 1);
+    order.subtype = Some("blueprint");
+    let mut h = world()
+        .catalog(catalog)
+        .facts(decode(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"MiscItems":[]}"#))
+        .build();
+    h.net.script("GET /v2/items", ok(&items.to_string()));
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[order])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.orders()[0].row_id.as_deref(), Some(blueprint.as_str()));
+    assert_eq!(h.orders()[0].display_owned, None);
+    assert_eq!(h.orders()[0].status, OrderStatus::Unverifiable);
+
+    h.fake.set_game_read(InventoryRead {
+        rows: vec![],
+        meta: Some(snapshot(SNAPSHOT_TIME)),
+        facts: Some(decode(br#"{"LastInventorySync":1,"LongGuns":[{"ItemType":"/Lotus/Weapons/Tenno/Rifle/Fixture"}],"Recipes":[],"PendingRecipes":[]}"#)),
+        ..InventoryRead::default()
+    });
+    assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
+    assert_eq!(h.orders()[0].display_owned, Some(0));
+    assert_eq!(h.orders()[0].owned, None);
+}
