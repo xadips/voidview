@@ -672,7 +672,7 @@ fn repeated_manual_refresh_keeps_the_existing_managed_read() {
 }
 
 #[test]
-fn game_sync_refreshes_a_pending_trade_batch() {
+fn sync_during_trade_settle_reuses_the_pending_read() {
     use std::sync::atomic::AtomicUsize;
     struct Counting {
         fake: Arc<FakeBackend>,
@@ -714,16 +714,14 @@ fn game_sync_refreshes_a_pending_trade_batch() {
             received: vec![],
         }
     )));
+    wait_until("settle started", || {
+        session.snapshot().slices.collection.inventory == runtime::collection::RefreshState::Running
+    });
+    assert!(sink.send(runtime::Observation::InventorySynced));
     assert!(sink.send(runtime::Observation::GameProcess { running: true }));
-    wait_until("trade observed", || {
+    wait_until("sync observed", || {
         session.snapshot().slices.health.game_running
     });
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert_ne!(
-        session.snapshot().slices.collection.inventory,
-        runtime::collection::RefreshState::Running
-    );
-    assert!(sink.send(runtime::Observation::InventorySynced));
     wait_until("inventory starts", || fake.inventory_running() == 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     fake.hold_inventory(false);
@@ -734,7 +732,7 @@ fn game_sync_refreshes_a_pending_trade_batch() {
 }
 
 #[test]
-fn trade_and_sync_after_a_read_starts_require_a_new_read() {
+fn sync_after_trade_read_starts_requires_a_new_read() {
     use std::sync::atomic::AtomicUsize;
     struct Counting {
         fake: Arc<FakeBackend>,
@@ -764,11 +762,9 @@ fn trade_and_sync_after_a_read_starts_require_a_new_read() {
         }
     }
     let _release = ReleaseOnDrop(fake.clone());
-    let mut session: Session = Session::new(fake.clone(), backends);
+    let session: Session = Session::new(fake.clone(), backends);
     wait_until("monitor", || !fake.monitor_sinks().is_empty());
     let sink = fake.monitor_sinks().pop().unwrap();
-    let first = session.runtime.dispatch(CollectionIntent::RefreshInventory);
-    wait_until("first inventory starts", || fake.inventory_running() == 1);
     assert!(sink.send(runtime::Observation::TradeCompleted(
         runtime_api::CompletedTrade {
             at: 1,
@@ -778,6 +774,9 @@ fn trade_and_sync_after_a_read_starts_require_a_new_read() {
             received: vec![],
         }
     )));
+    wait_until("inventory starts without settle", || {
+        fake.inventory_running() == 1
+    });
     assert!(sink.send(runtime::Observation::InventorySynced));
     assert!(sink.send(runtime::Observation::GameProcess { running: true }));
     wait_until("sync observed", || {
@@ -789,88 +788,5 @@ fn trade_and_sync_after_a_read_starts_require_a_new_read() {
             && session.snapshot().slices.collection.inventory
                 != runtime::collection::RefreshState::Running
     });
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert!(matches!(session.finish(first), Outcome::Failed(_)));
-}
-
-#[test]
-fn three_distinct_trades_trigger_one_read_and_replays_leave_fresh_stock_alone() {
-    use std::sync::atomic::AtomicUsize;
-    struct Counting {
-        fake: Arc<FakeBackend>,
-        calls: Arc<AtomicUsize>,
-    }
-    impl InventoryBackend for Counting {
-        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
-            self.fake.load_saved()
-        }
-        fn acquire_inventory(&self, cancel: &CancelToken) -> Result<InventoryRead, BackendError> {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            self.fake.acquire_inventory(cancel)
-        }
-    }
-    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
-    fake.set_game_read(InventoryRead {
-        rows: vec![runtime::collection::CollectionRow {
-            id: "synthetic-item".into(),
-            name: "Synthetic".into(),
-            quantity: 3,
-            ..Default::default()
-        }],
-        meta: Some(local_store::SnapshotMeta::fake("synced").unwrap()),
-        ..InventoryRead::default()
-    });
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut backends = fake.backends();
-    backends.inventory = Arc::new(Counting {
-        fake: fake.clone(),
-        calls: calls.clone(),
-    });
-    let mut session: Session = Session::new(fake.clone(), backends);
-    let initial = session.runtime.dispatch(CollectionIntent::RefreshInventory);
-    assert_eq!(session.finish(initial), Outcome::Done);
-    assert!(session.snapshot().slices.collection.snapshot_live);
-    wait_until("monitor", || !fake.monitor_sinks().is_empty());
-    let sink = fake.monitor_sinks().pop().unwrap();
-    let trade = |uptime_ms| {
-        runtime::Observation::TradeCompleted(runtime_api::CompletedTrade {
-            at: 1,
-            uptime_ms,
-            partner: "synthetic".into(),
-            offered: vec![],
-            received: vec![],
-        })
-    };
-    let marker = |text| {
-        runtime::Observation::LogMonitor(runtime::BackendHealth::new(
-            runtime::HealthState::Ready,
-            text,
-        ))
-    };
-    assert!(sink.send(trade(1)));
-    assert!(sink.send(trade(1)));
-    assert!(sink.send(trade(2)));
-    assert!(sink.send(marker("first two")));
-    wait_until("first two trades processed", || {
-        session.snapshot().slices.health.log_monitor.message == "first two"
-    });
-    let collection = session.snapshot().slices.collection.clone();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_ne!(
-        collection.inventory,
-        runtime::collection::RefreshState::Running
-    );
-    assert!(!collection.snapshot_live);
-    assert_eq!(collection.rows[0].id, "synthetic-item");
-    assert!(sink.send(trade(3)));
-    wait_until("third trade refresh", || {
-        calls.load(Ordering::SeqCst) == 2 && session.snapshot().slices.collection.snapshot_live
-    });
-    assert!(sink.send(trade(3)));
-    assert!(sink.send(marker("replay processed")));
-    wait_until("replay processed", || {
-        session.snapshot().slices.health.log_monitor.message == "replay processed"
-    });
-    assert!(session.snapshot().slices.collection.snapshot_live);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }

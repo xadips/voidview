@@ -789,15 +789,6 @@ impl Core {
         let mut current = None;
         let mut next_item_check = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while !failure {
-            let result = panic::catch_unwind(AssertUnwindSafe(|| {
-                if self.poll_trade_batch() {
-                    self.refresh_derived();
-                }
-            }));
-            if result.is_err() {
-                failure = true;
-                break;
-            }
             if item_check_due(&mut next_item_check, std::time::Instant::now()) {
                 let result = panic::catch_unwind(AssertUnwindSafe(|| self.refresh_stale_items()));
                 if result.is_err() {

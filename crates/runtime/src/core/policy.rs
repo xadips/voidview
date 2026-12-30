@@ -13,9 +13,6 @@ impl Core {
     pub(super) fn apply_policy_change(&mut self, before: AccessPolicy) {
         let after = self.access.policy();
         if after != before {
-            if before.acquire_inventory != after.acquire_inventory {
-                self.trade_sales_seen.clear();
-            }
             if self.profile_root.is_some() && before.acquire_inventory != after.acquire_inventory {
                 self.profile_boundary(if after.acquire_inventory && self.health.game_running {
                     crate::data::ProfileMode::Verifying
