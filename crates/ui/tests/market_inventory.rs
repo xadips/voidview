@@ -457,6 +457,63 @@ fn on_refresh_ui<T: Send + 'static>(f: impl FnOnce(&Shell) -> T + Send + 'static
         .unwrap()
 }
 
+fn exercise_saved_inventory() {
+    on_refresh_ui(|shell| {
+        let ui = shell.window();
+        ui.invoke_selling_search("unmatched".into());
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while on_refresh_ui(|shell| shell.window().get_selling_rows().row_count()) != 0 {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    on_refresh_ui(|shell| shell.window().invoke_selling_search("Braton".into()));
+    while !on_refresh_ui(|shell| {
+        shell
+            .window()
+            .get_selling_rows()
+            .iter()
+            .any(|row| row.name == BRATON && row.count == "2" && !row.listing_source.is_empty())
+    }) {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    on_refresh_ui(|shell| {
+        let ui = shell.window();
+        let row = ui.get_selling_rows().row_data(0).unwrap();
+        ui.invoke_selling_favorite(row.id.clone());
+        ui.invoke_selling_inventory_filter(6, 1);
+        assert_eq!(ui.get_selling_rows().row_count(), 1);
+        ui.invoke_selling_set_sort(1);
+        ui.invoke_public_listings_inventory(row.id, false);
+        assert!(ui.get_public_listings_open());
+        assert_eq!(ui.get_public_listings_title(), BRATON);
+        ui.set_public_listings_price("17".into());
+        ui.set_public_listings_quantity("2".into());
+        ui.invoke_public_listings_fields_edited();
+        assert_eq!(ui.get_public_listings_price(), "17");
+        assert_eq!(ui.get_public_listings_quantity(), "2");
+    });
+}
+
+fn assert_saved_draft() {
+    assert_eq!(
+        on_refresh_ui(|shell| shell.window().get_page()),
+        Page::Market.index() as i32
+    );
+    assert!(on_refresh_ui(|shell| shell
+        .window()
+        .get_public_listings_open()));
+    assert_eq!(
+        on_refresh_ui(|shell| shell.window().get_public_listings_price().to_string()),
+        "17"
+    );
+    assert_eq!(
+        on_refresh_ui(|shell| shell.window().get_public_listings_quantity().to_string()),
+        "2"
+    );
+}
+
 #[test]
 fn open_inventory_updates_after_held_reads_without_navigation() {
     if !super::in_subprocess(
@@ -545,10 +602,28 @@ fn open_inventory_updates_after_held_reads_without_navigation() {
                     .iter()
                     .any(|row| row.name == BRATON && row.count == "2")
             });
-            assert_eq!(
-                on_refresh_ui(|shell| shell.window().get_page()),
-                Page::Market.index() as i32
+            fake.set_game_read(vec![row(3)].into());
+            fake.hold_inventory(true);
+            assert!(
+                fake.monitor_sinks()
+                    .pop()
+                    .unwrap()
+                    .send(runtime::Observation::InventorySynced)
             );
+            wait_for(|shell| {
+                shell.slices().collection.inventory == runtime::collection::RefreshState::Running
+                    && !shell.slices().selling.inventory_verified
+            });
+            exercise_saved_inventory();
+            fake.hold_inventory(false);
+            wait_for(|shell| {
+                shell
+                    .window()
+                    .get_selling_rows()
+                    .iter()
+                    .any(|row| row.name == BRATON && row.count == "3")
+            });
+            assert_saved_draft();
         }));
         let _ = slint::quit_event_loop();
         if let Err(panic) = result {
