@@ -1,5 +1,7 @@
-use runtime::mastery_helper::wanted::{Want, weapon_part};
-use runtime::worldstate::data::{InvasionSide, Worldstate, names};
+use std::collections::BTreeMap;
+
+use runtime::mastery_helper::wanted::{Want, WeaponPart, weapon_parts};
+use runtime::worldstate::data::{Invasion, InvasionSide, Worldstate, names};
 use runtime::{collection::CollectionSlice, slices::MasterySlice};
 
 use super::super::{SectionData, Tone, model, section, stat};
@@ -16,30 +18,20 @@ fn known(value: &str) -> &str {
 /// A side's reward text, naming weapon parts by their weapon and marking the missing ones.
 fn invasion_reward(
     side: &InvasionSide,
-    collection: &CollectionSlice,
-    mastery: &MasterySlice,
+    parts: &BTreeMap<&str, WeaponPart>,
 ) -> (String, RewardValue) {
     let mut reward = side.reward.clone();
     let mut value = RewardValue::Ordinary;
-    if let Some(catalog) = collection.overlay_data.catalog.as_deref() {
-        let crafting = collection.craft_catalog.as_ref();
-        for (item, path) in reward.items.iter_mut().zip(&reward.item_paths) {
-            let Some(part) = weapon_part(
-                path,
-                mastery,
-                catalog,
-                crate::collection::helper_holdings(collection),
-                crafting.map(|read| read.index.as_ref()),
-            ) else {
-                continue;
-            };
-            *item = item.replacen(&names::humanize(path), &part.name, 1);
-            if part.want == Want::Needed {
-                item.push_str(" (missing)");
-                value = RewardValue::Needed;
-            } else if value == RewardValue::Ordinary {
-                value = RewardValue::WeaponPart;
-            }
+    for (item, path) in reward.items.iter_mut().zip(&reward.item_paths) {
+        let Some(part) = parts.get(path.as_str()) else {
+            continue;
+        };
+        *item = item.replacen(&names::humanize(path), &part.name, 1);
+        if part.want == Want::Needed {
+            item.push_str(" (missing)");
+            value = RewardValue::Needed;
+        } else if value == RewardValue::Ordinary {
+            value = RewardValue::WeaponPart;
         }
     }
     let text = runtime::presentation::reward_text(&reward, "credits", "No listed reward");
@@ -118,10 +110,43 @@ pub(super) fn sections(
     fissures.fissures_steel = model(steel);
     fissures.fissures_storm = model(storms);
 
+    let mut invasion_section = section("INVASIONS", notice());
+    invasion_section.invasions = model(invasion_cards(state, now, collection, mastery));
+    [fissures, invasion_section]
+}
+
+fn invasion_cards(
+    state: &Worldstate,
+    now: i64,
+    collection: &CollectionSlice,
+    mastery: &MasterySlice,
+) -> Vec<InvasionCard> {
+    let active = |i: &&Invasion| !i.completed && i.activation_ms <= now;
+    let parts = collection
+        .overlay_data
+        .catalog
+        .as_deref()
+        .map_or_else(BTreeMap::new, |catalog| {
+            weapon_parts(
+                state
+                    .invasions
+                    .iter()
+                    .filter(active)
+                    .flat_map(|i| [&i.attacker, &i.defender])
+                    .flat_map(|side| side.reward.item_paths.iter().map(String::as_str)),
+                mastery,
+                catalog,
+                crate::collection::helper_holdings(collection),
+                collection
+                    .craft_catalog
+                    .as_ref()
+                    .map(|read| read.index.as_ref()),
+            )
+        });
     let mut invasions: Vec<_> = state
         .invasions
         .iter()
-        .filter(|i| !i.completed && i.activation_ms <= now)
+        .filter(active)
         .map(|i| {
             let progress_known = i.goal > 0 && i.completion_percent.is_finite();
             let percent = if i.vs_infestation {
@@ -142,10 +167,8 @@ pub(super) fn sections(
             } else {
                 "Progress unavailable".into()
             };
-            let (attacker_reward, attacker_value) =
-                invasion_reward(&i.attacker, collection, mastery);
-            let (defender_reward, defender_value) =
-                invasion_reward(&i.defender, collection, mastery);
+            let (attacker_reward, attacker_value) = invasion_reward(&i.attacker, &parts);
+            let (defender_reward, defender_value) = invasion_reward(&i.defender, &parts);
             InvasionCard {
                 node: known(&i.node).into(),
                 attacker: known(&i.attacker.faction).into(),
@@ -168,7 +191,5 @@ pub(super) fn sections(
     invasions.sort_by_key(|card| {
         ![card.attacker_value, card.defender_value].contains(&RewardValue::Needed)
     });
-    let mut invasion_section = section("INVASIONS", notice());
-    invasion_section.invasions = model(invasions);
-    [fissures, invasion_section]
+    invasions
 }

@@ -1,4 +1,6 @@
 //! Whether a weapon part offered as a reward is still needed to build an unmastered weapon.
+use std::collections::{BTreeMap, BTreeSet};
+
 use warframe_acquisition::{CatalogIndex, CraftCatalog};
 
 use super::{MissingComponent, Row, State, query};
@@ -21,45 +23,61 @@ pub struct WeaponPart {
     pub want: Want,
 }
 
-/// The weapon part at `path`, or None when it is not a part or blueprint of exactly one weapon.
-pub fn weapon_part(
-    path: &str,
+/// The parts and blueprints of exactly one weapon among `paths`, and whether each is needed.
+/// The inventory is read once however many paths there are.
+pub fn weapon_parts<'p>(
+    paths: impl IntoIterator<Item = &'p str>,
     mastery: &MasterySlice,
     catalog: &CatalogIndex,
     live: Option<&MasteryHelperHoldings>,
     crafting: Option<&CraftCatalog>,
-) -> Option<WeaponPart> {
-    let (recipe, slot) = catalog.weapon_part_owner(path)?;
-    let name = if slot.name.starts_with(&recipe.parent_name) {
-        slot.name.clone()
-    } else {
-        format!("{} {}", recipe.parent_name, slot.name)
-    };
-    let want = live
-        .filter(|_| mastery.available)
-        .map_or(Want::Unknown, |live| {
-            let weapon = MasterySlice {
-                available: true,
-                items: mastery
-                    .items
-                    .iter()
-                    .filter(|item| item.catalog_path() == recipe.parent)
-                    .cloned()
-                    .collect(),
-                ..MasterySlice::default()
+) -> BTreeMap<&'p str, WeaponPart> {
+    let owners = catalog.weapon_part_owners(&paths.into_iter().collect());
+    if owners.is_empty() {
+        return BTreeMap::new();
+    }
+    let checked = live.filter(|_| mastery.available).map(|live| {
+        let parents: BTreeSet<&str> = owners
+            .values()
+            .map(|(recipe, _)| recipe.parent.as_str())
+            .collect();
+        let weapons = MasterySlice {
+            available: true,
+            items: mastery
+                .items
+                .iter()
+                .filter(|item| parents.contains(item.catalog_path()))
+                .cloned()
+                .collect(),
+            ..MasterySlice::default()
+        };
+        (live, query(&weapons, catalog, None, Some(live), crafting))
+    });
+    owners
+        .into_iter()
+        .map(|(path, (recipe, slot))| {
+            let name = if slot.name.starts_with(&recipe.parent_name) {
+                slot.name.clone()
+            } else {
+                format!("{} {}", recipe.parent_name, slot.name)
             };
-            // The checklist holds only unmastered equipment.
-            query(&weapon, catalog, None, Some(live), crafting)
-                .first()
-                .map_or(Want::NotNeeded, |row| want(row, path, catalog, live))
-        });
-    Some(WeaponPart { name, want })
+            // The checklist holds no mastered equipment.
+            let want = checked.as_ref().map_or(Want::Unknown, |(live, rows)| {
+                rows.iter()
+                    .find(|row| row.path == recipe.parent)
+                    .map_or(Want::NotNeeded, |row| want(row, path, catalog, live))
+            });
+            (path, WeaponPart { name, want })
+        })
+        .collect()
 }
 
 fn want(row: &Row, path: &str, catalog: &CatalogIndex, live: &MasteryHelperHoldings) -> Want {
     match row.state {
         State::ToLevel | State::OwnedUnknown | State::InFoundry => return Want::NotNeeded,
         State::Unknown => return Want::Unknown,
+        // A partly read history cannot show that a sold weapon was never mastered.
+        State::Missing if !row.rank_complete => return Want::Unknown,
         State::Missing => {}
     }
     let part = row
@@ -153,7 +171,7 @@ mod tests {
                 .collect(),
             ..MasterySlice::default()
         };
-        weapon_part(path, &mastery, &catalog, Some(&live), Some(&crafting))
+        weapon_parts([path], &mastery, &catalog, Some(&live), Some(&crafting)).remove(path)
     }
 
     #[test]
@@ -176,6 +194,10 @@ mod tests {
             assert_eq!(want(HEATSINK, true, building), Want::NotNeeded);
             let unreadable = json!({"MiscItems": [{"ItemType": null}]});
             assert_eq!(want(HEATSINK, true, unreadable), Want::Unknown);
+            for history in [json!(null), json!([{"ItemType": null}])] {
+                let partial = json!({ "XPInfo": history });
+                assert_eq!(want(HEATSINK, true, partial), Want::Unknown);
+            }
         }
     }
 

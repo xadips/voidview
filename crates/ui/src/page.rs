@@ -101,6 +101,7 @@ impl Page {
                 SliceId::Arbitrations,
                 SliceId::Health,
                 SliceId::Collection,
+                SliceId::Mastery,
             ],
             Self::Setup => &[SliceId::Setup, SliceId::Health],
             Self::Diagnostics => &SliceId::ALL,

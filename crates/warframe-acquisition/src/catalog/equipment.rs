@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use warframe_domain::Category;
 
 use super::{CatalogIndex, ComponentKind, Recipe, RecipeComponent, WfcdItem};
@@ -45,21 +47,36 @@ impl CatalogIndex {
             .map(|(_, name)| name.as_str())
     }
 
-    /// The ordinary weapon recipe a part or blueprint fills, tradable or not, and its slot
-    /// there. None when several weapons share the part.
-    pub fn weapon_part_owner(&self, path: &str) -> Option<(&Recipe, &RecipeComponent)> {
-        let mut owners = self.helper_recipes.values().filter_map(|recipe| {
-            let slot = recipe
-                .components
-                .iter()
-                .find(|slot| slot.path == path && slot.kind != ComponentKind::Ingredient)?;
-            let weapon = self
+    /// The ordinary weapon recipe slot each part or blueprint path fills, tradable or not.
+    /// Paths that are no weapon's, or that several weapons share, are left out. One pass over
+    /// the recipes serves every path, so untrusted input cannot multiply the work.
+    pub fn weapon_part_owners<'p>(
+        &self,
+        paths: &BTreeSet<&'p str>,
+    ) -> BTreeMap<&'p str, (&Recipe, &RecipeComponent)> {
+        let mut owners = BTreeMap::new();
+        for recipe in self.helper_recipes.values() {
+            if self
                 .resolve(&recipe.parent)
-                .is_some_and(|item| item.category() == Some(Category::Weapon));
-            weapon.then_some((recipe, slot))
-        });
-        let owner = owners.next()?;
-        owners.next().is_none().then_some(owner)
+                .is_none_or(|item| item.category() != Some(Category::Weapon))
+            {
+                continue;
+            }
+            for slot in &recipe.components {
+                if slot.kind != ComponentKind::Ingredient
+                    && let Some(&path) = paths.get(slot.path.as_str())
+                {
+                    owners
+                        .entry(path)
+                        .and_modify(|owner| *owner = None)
+                        .or_insert(Some((recipe, slot)));
+                }
+            }
+        }
+        owners
+            .into_iter()
+            .filter_map(|(path, owner)| Some((path, owner?)))
+            .collect()
     }
 }
 
