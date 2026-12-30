@@ -275,6 +275,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
         ..Fixture::default()
     }));
     let keyring = Arc::new(FakeKeyring::default());
+    *keyring.secret.lock().unwrap() = Some(Secret::new("fixture-token"));
     keyring.fail_load.store(true, Ordering::SeqCst);
     let fake = Arc::new(
         FakeBackend::new()
@@ -310,13 +311,20 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     ui.window().take_snapshot().unwrap();
     wait(&shell, || {
         keyring.loads.load(Ordering::SeqCst) > 0
-            && ui.get_market_account().contains("Session only")
+            && ui
+                .get_market_result()
+                .contains("credential store is unavailable")
             && !ui.get_market_busy()
     });
     assert!(!ui.get_market_linked());
-    assert!(ui.get_market_account().contains("fake keyring unavailable"));
+    assert!(ui.get_market_account().contains("OS keyring"));
+    assert_eq!(fake.secrets().backing(), SecretBacking::Keyring);
+    assert_eq!(
+        keyring.secret.lock().unwrap().as_ref().map(Secret::expose),
+        Some("fixture-token")
+    );
     let first_loads = keyring.loads.load(Ordering::SeqCst);
-    fake.secrets().store(&Secret::new("fixture-token")).unwrap();
+    keyring.fail_load.store(false, Ordering::SeqCst);
     let reenter_market = || {
         ui.set_page(Page::Collection.index() as i32);
         ui.invoke_page_changed(Page::Collection.index() as i32);
@@ -325,7 +333,7 @@ fn market_forms_dispatch_and_confirm_with_fake_account() {
     };
     reenter_market();
     wait(&shell, || ui.get_market_linked() && !ui.get_market_busy());
-    assert_eq!(keyring.loads.load(Ordering::SeqCst), first_loads);
+    assert!(keyring.loads.load(Ordering::SeqCst) > first_loads);
     assert!(ui.get_market_result().is_empty());
     fake.secrets().clear().unwrap();
     reenter_market();
