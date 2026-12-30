@@ -309,6 +309,7 @@ pub struct Candidate {
     pub row_id: String,
     pub name: String,
     pub platinum: Option<u32>,
+    pub existing_sells: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -438,16 +439,17 @@ pub fn run_market_flow(
             Some(name) => format!(
                 "no held item named {name:?} can be listed (it must be in the collection, held, and listable)"
             ),
-            None => "no held item can be listed; run check inventory-sync first".to_owned(),
+            None => "no held item can be listed from the current inventory".to_owned(),
         });
         flow.step("select_item", started, Err("no_such_item"));
         return flow.end(Verdict::Failed, Some("no_such_item"));
     };
     flow.step("select_item", started, Ok(()));
     say(&format!(
-        "test item: {} ({} candidates)",
+        "test item: {} ({} candidates, {} existing sell orders for this variant)",
         chosen.name,
-        candidates.len()
+        candidates.len(),
+        chosen.existing_sells
     ));
 
     // Create.
@@ -562,7 +564,15 @@ pub(crate) struct RuntimePort<'a> {
 
 impl RuntimePort<'_> {
     pub(crate) fn intent(&mut self, intent: impl Into<runtime::Intent>) -> Result<(), Failure> {
-        match self.session.run(intent, self.timeout, &mut ignore) {
+        self.intent_with_timeout(intent, self.timeout)
+    }
+
+    fn intent_with_timeout(
+        &mut self,
+        intent: impl Into<runtime::Intent>,
+        timeout: Duration,
+    ) -> Result<(), Failure> {
+        match self.session.run(intent, timeout, &mut ignore) {
             Some(Outcome::Done) => Ok(()),
             Some(Outcome::Failed(error)) => Err(Failure {
                 kind: failure_kind(&error),
@@ -574,7 +584,7 @@ impl RuntimePort<'_> {
             }),
             None => Err(Failure {
                 kind: "timeout",
-                message: format!("no answer within {} seconds", self.timeout.as_secs()),
+                message: format!("no answer within {} seconds", timeout.as_secs()),
             }),
         }
     }
@@ -587,6 +597,8 @@ fn failure_text(error: &IntentError) -> String {
 impl OrderPort for RuntimePort<'_> {
     fn load(&mut self) -> Result<Vec<Candidate>, Failure> {
         link_failure(self.session.slices().market.link)?;
+        println!("Refreshing inventory for verified sell stock...");
+        self.intent_with_timeout(CollectionIntent::RefreshInventory, INVENTORY_TIMEOUT)?;
         self.intent(MarketIntent::RefreshOrders)?;
         let listable: HashSet<String> = self
             .session
@@ -600,10 +612,19 @@ impl OrderPort for RuntimePort<'_> {
             kind: "collection",
             message,
         })?;
+        let market = self.session.slices().market;
         Ok(rows
             .into_iter()
             .filter(|row| row.quantity > 0 && listable.contains(&row.id))
             .map(|row| Candidate {
+                existing_sells: market
+                    .orders
+                    .iter()
+                    .filter(|order| {
+                        order.side == OrderSide::Sell
+                            && order.row_id.as_deref() == Some(row.id.as_str())
+                    })
+                    .count(),
                 row_id: row.id,
                 name: row.name,
                 platinum: row.platinum,
@@ -817,6 +838,7 @@ mod tests {
             row_id: format!("row-{name}"),
             name: name.to_owned(),
             platinum,
+            existing_sells: 0,
         }
     }
 
@@ -1052,6 +1074,24 @@ mod tests {
         let unpriced = [candidate("A", None), candidate("B", None)];
         assert_eq!(select(&unpriced, None).unwrap().name, "A");
         assert!(select(&[], None).is_none());
+    }
+
+    #[test]
+    fn selection_reports_existing_sell_orders_before_confirmation() {
+        let mut port = port();
+        port.candidates[1].existing_sells = 1;
+        let mut lines = Vec::new();
+        let flow = run_market_flow(&mut port, Some("Cheap"), &mut |_| false, &mut |line| {
+            lines.push(line.to_owned())
+        });
+
+        assert_eq!(flow.outcome, Verdict::Aborted);
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("1 existing sell orders"))
+        );
+        assert_eq!(port.calls, ["load"]);
     }
 
     #[test]

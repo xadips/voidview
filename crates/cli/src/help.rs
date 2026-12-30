@@ -184,10 +184,10 @@ item with the lowest known price.
 LIVE-CHECK STEPS
   1. Be signed in:    cargo run --release -p cli -- market sign-in <email>
      (the password is read from stdin, hidden)
-  2. Have a saved inventory in Full mode (the market checks writes against what you hold):
+  2. Start Warframe and choose Full mode:
        cargo run --release -p cli -- mode full
-       cargo run --release -p cli -- check inventory-sync     (with Warframe running, once)
   3. Run:             cargo run --release -p cli -- check market-orders [--item \"Serration\"]
+     The check refreshes inventory and reports existing sell orders for the selected variant.
      Answer y three times: create, edit, remove. If an edit or remove fails, the check offers to
      remove the order again and says so loudly when one may be left on your account.
   4. Paste the printed result file into the next session. From the repository root the default is
