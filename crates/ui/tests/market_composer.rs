@@ -28,6 +28,7 @@ struct Requests {
     gate: harness::RequestGate,
     books: Mutex<Vec<String>>,
     writes: Mutex<Vec<Value>>,
+    orders: Mutex<Vec<Value>>,
 }
 
 impl Requests {
@@ -49,6 +50,7 @@ impl MarketTransport for Transport {
             .url
             .strip_prefix("https://api.warframe.market")
             .unwrap();
+        let generated: String;
         let body = match (request.method, path) {
             (Method::Get, "/v2/items") => {
                 // Forty fillers between "Creeping" and "Paris" make a list longer than its popup.
@@ -59,17 +61,20 @@ impl MarketTransport for Transport {
                         )
                     })
                     .collect();
-                let body = format!(
+                generated = format!(
                     r#"{{"data":[
                     {{"id":"fixture-part","slug":"braton_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","i18n":{{"en":{{"name":"Braton Prime Blueprint"}}}}}},
                     {{"id":"fixture-paris","slug":"paris_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/ParisPrimeBlueprint","i18n":{{"en":{{"name":"Paris Prime Blueprint"}}}}}},
                     {{"id":"fixture-mod","slug":"creeping_bullseye","gameRef":"/Lotus/Upgrades/Mods/Pistol/DualStat/CorruptedCritChanceFireRatePistol","maxRank":5,"i18n":{{"en":{{"name":"Creeping Bullseye"}}}}}}{fillers}
                 ]}}"#
                 );
-                Box::leak(body.into_boxed_str())
+                generated.as_str()
             }
             (Method::Get, "/v2/me") => "{}",
-            (Method::Get, "/v2/orders/my") => r#"{"data":[]}"#,
+            (Method::Get, "/v2/orders/my") => {
+                generated = json!({"data": *self.0.orders.lock().unwrap()}).to_string();
+                generated.as_str()
+            }
             (Method::Get, "/v2/orders/itemId/fixture-part/top") => {
                 assert!(request.token.is_none());
                 self.0.books.lock().unwrap().push("fixture-part".into());
@@ -242,6 +247,68 @@ fn world(linked: bool, mode: AccessMode) -> World {
 
 fn book_arrived(world: &World) -> bool {
     world.shell.window().get_public_listings_status() == "Current listings"
+}
+
+#[test]
+fn duplicate_sell_is_blocked_until_price_changes() {
+    if !super::in_subprocess("market_composer::duplicate_sell_is_blocked_until_price_changes") {
+        return;
+    }
+    let world = world(true, AccessMode::Full);
+    let ui = world.shell.window();
+    *world.requests.orders.lock().unwrap() = vec![json!({
+        "id":"000000000000000000000001", "itemId":"fixture-part", "type":"sell",
+        "platinum":9, "quantity":1, "perTrade":1, "visible":false
+    })];
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&world.shell, || {
+        !ui.get_market_busy() && world.shell.slices().market.orders.len() == 1
+    });
+    click(ui, &format!("Sell listings for {BRATON}"));
+    wait(&world.shell, || {
+        book_arrived(&world) && ui.get_public_listings_price() == "9"
+    });
+    assert!(!ui.get_public_listings_can_post());
+    assert_eq!(
+        ui.get_public_listings_order_message(),
+        runtime::market::DUPLICATE_ORDER
+    );
+    ui.invoke_public_listings_post();
+    assert!(world.requests.writes.lock().unwrap().is_empty());
+    retype(ui, "Order price", "10");
+    assert!(ui.get_public_listings_can_post());
+    retype(ui, "Order price", "9");
+    assert!(!ui.get_public_listings_can_post());
+    click(ui, "Want to Buy");
+    assert!(ui.get_public_listings_can_post());
+    *world.requests.orders.lock().unwrap() = [9, 10, 11]
+        .into_iter()
+        .enumerate()
+        .map(|(index, price)| {
+            json!({
+                "id": format!("{index:024}"), "itemId":"fixture-part", "type":"sell",
+                "platinum":price, "quantity":1, "perTrade":1, "visible":true
+            })
+        })
+        .collect();
+    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
+    wait(&world.shell, || {
+        !ui.get_market_busy() && world.shell.slices().market.orders.len() == 3
+    });
+    assert!(!ui.get_public_listings_can_post());
+    assert_eq!(
+        ui.get_public_listings_order_message(),
+        runtime::market::ORDER_LIMIT
+    );
+    click(ui, "Want to Sell");
+    retype(ui, "Order price", "12");
+    assert!(!ui.get_public_listings_can_post());
+    assert_eq!(
+        ui.get_public_listings_order_message(),
+        runtime::market::ORDER_LIMIT
+    );
+    ui.invoke_public_listings_post();
+    assert!(world.requests.writes.lock().unwrap().is_empty());
 }
 
 #[test]

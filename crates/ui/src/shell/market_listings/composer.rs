@@ -293,6 +293,7 @@ impl State {
         composer: &Composer,
         inspection: &Inspection,
         item_text: &str,
+        price: Option<u32>,
     ) -> Result<Plan, String> {
         match slices.market.link {
             LinkState::Unlinked => return Err(NOT_LINKED.to_owned()),
@@ -337,6 +338,20 @@ impl State {
         }
         if !composer.buy && self.sell_needs_reconciliation() {
             return Err("Refresh account orders before posting another order.".into());
+        }
+        if let Some(price) = price
+            && let Some(reason) = runtime::market::new_order_conflict(
+                &slices.market.orders,
+                &inspection.key,
+                if composer.buy {
+                    runtime::market::OrderSide::Buy
+                } else {
+                    runtime::market::OrderSide::Sell
+                },
+                price,
+            )
+        {
+            return Err(reason.to_owned());
         }
         let item = composer
             .option
@@ -494,6 +509,7 @@ impl State {
             composer,
             inspection,
             &ui.get_public_listings_item_text(),
+            price,
         ) {
             Err(reason) => (false, reason),
             Ok(plan) => match (&plan, price, quantity) {
@@ -625,6 +641,7 @@ impl State {
                 &composer,
                 inspection,
                 &ui.get_public_listings_item_text(),
+                price,
             );
             if let Ok(plan @ Plan::Edit { .. }) = &plan
                 && matches!(plan.edit_intent(price, quantity), Ok(None))

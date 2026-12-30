@@ -189,7 +189,7 @@ export component MarketAccount inherits Rectangle {
                         preferred-width: 440px;
                         max-width: 440px;
                         spacing: Tokens.tight;
-                        Label { text: "Credentials are cleared on submission."; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; wrap: true; }
+                        Label { text: "Voidview saves your sign-in token in the OS keyring when available."; font-family: ReadingType.sans; font-size: ReadingType.label-size; tint: Tokens.platinum-dim; wrap: true; }
                         Label { text: "Email"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
                         CredentialField { focused(y, height) => { scroll.reveal(y, height); } text <=> root.email; label: "Account email"; secret: false; enabled: !root.busy; }
                         Label { text: "Password"; font-family: ReadingType.sans; font-size: ReadingType.label-size; }
