@@ -41,6 +41,8 @@ mod saved_facts;
 use public_catalog_load::HeldCatalog;
 use public_read::{CancellableCatalog, open_catalog, public_read};
 
+mod cancellation;
+use cancellation::{BoxedTransport, CancellableMemory, profile_lock};
 mod catalog_sources;
 use catalog_sources::item_attempt_name;
 use catalog_sources::{
@@ -487,26 +489,6 @@ type TransportFactory = Box<
     dyn Fn() -> Result<Box<dyn InventoryTransport + Send + Sync>, AcquisitionError> + Send + Sync,
 >;
 
-struct CancelAdapter<'a>(&'a CancelToken);
-
-impl warframe_acquisition::InventoryCancellation for CancelAdapter<'_> {
-    fn is_cancelled(&self) -> bool {
-        self.0.is_cancelled()
-    }
-    fn cancelled(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
-        Box::pin(self.0.cancelled())
-    }
-}
-
-struct BoxedTransport(Box<dyn InventoryTransport + Send + Sync>, CancelToken);
-
-impl InventoryTransport for BoxedTransport {
-    fn fetch(&self, authorization: &InventoryAuthorization) -> Result<Vec<u8>, AcquisitionError> {
-        self.0
-            .fetch_cancellable(authorization, &CancelAdapter(&self.1))
-    }
-}
-
 /// No game access on a system that has no backend: every read finds no game running.
 #[cfg(not(any(target_os = "linux", windows)))]
 struct NoGame;
@@ -847,10 +829,15 @@ impl InventoryBackend for LiveInventory {
 
         let transport = (self.transport)().map_err(AcquisitionFailure::from_error)?;
         let game = (self.access)();
+        let memory = CancellableMemory {
+            game: &*game,
+            cancel,
+        };
         let acquirer =
-            InventoryAcquirer::new(&*game, &*game, BoxedTransport(transport, cancel.clone()));
+            InventoryAcquirer::new(&*game, memory, BoxedTransport(transport, cancel.clone()));
         let (result, profile) = if let Some(managed) = &self.profiles {
-            let mut guard = managed.manager.lock().unwrap_or_else(|e| e.into_inner());
+            let mut guard = profile_lock(&managed.manager, cancel)?;
+            Self::check(cancel)?;
             if guard.is_none() {
                 *guard = Some(
                     crate::account_profiles::ProfileManager::open_with_lease(&managed.root, None)
@@ -868,7 +855,9 @@ impl InventoryBackend for LiveInventory {
             Self::check(cancel)?;
             (result, Some(self.bound(id, &path, None)?))
         } else {
-            (acquirer.acquire(&index).map_err(BackendError::from)?, None)
+            let acquired = acquirer.acquire(&index);
+            Self::check(cancel)?;
+            (acquired.map_err(BackendError::from)?, None)
         };
         Self::check(cancel)?;
 
@@ -1607,6 +1596,120 @@ mod tests {
         );
         assert_eq!(spy.games_built.load(Ordering::SeqCst), 0);
         assert_eq!(spy.transports_built.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn cancelled_scan_stops_before_the_next_chunk_and_request() {
+        struct InterruptedGame {
+            cancel: CancelToken,
+            reads: Arc<AtomicUsize>,
+        }
+        impl ProcessDiscovery for InterruptedGame {
+            fn discover(&self) -> Result<Option<GameProcess>, AcquisitionError> {
+                Ok(Some(GameProcess::new(7)))
+            }
+        }
+        impl MemoryReader for InterruptedGame {
+            fn readable_regions(
+                &self,
+                _: &GameProcess,
+            ) -> Result<Vec<ReadableRegion>, AcquisitionError> {
+                Ok(vec![ReadableRegion::classified(
+                    0x1000,
+                    3 * 1024 * 1024,
+                    RegionScanPriority::WritableAnonymous,
+                )])
+            }
+            fn read_at(
+                &self,
+                _: &GameProcess,
+                _: u64,
+                output: &mut [u8],
+            ) -> Result<usize, AcquisitionError> {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                self.cancel.cancel();
+                output.fill(0);
+                Ok(output.len())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let spy = Arc::<Spy>::default();
+        let cancel = CancelToken::new();
+        let token = cancel.clone();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let game_reads = Arc::clone(&reads);
+        let transport_spy = Arc::clone(&spy);
+        let backend = working(dir.path(), &spy).with_game(
+            Box::new(move || {
+                Box::new(InterruptedGame {
+                    cancel: token.clone(),
+                    reads: Arc::clone(&game_reads),
+                })
+            }),
+            Box::new(move || {
+                Ok(Box::new(Transport(
+                    Arc::clone(&transport_spy),
+                    Ok(INVENTORY.to_vec()),
+                )))
+            }),
+        );
+        assert_eq!(
+            backend.acquire_inventory(&cancel).unwrap_err(),
+            BackendError::Cancelled
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert_eq!(spy.fetches.load(Ordering::SeqCst), 0);
+        assert!(backend.load_saved().unwrap().rows.is_empty());
+    }
+
+    #[test]
+    fn cancelled_read_waiting_for_profile_lock_does_not_delay_the_next_read() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let spy = Arc::<Spy>::default();
+        let mut backend = working(dir.path(), &spy);
+        backend.profiles = Some(Arc::new(ManagedProfiles {
+            root: dir.path().to_owned(),
+            manager: Mutex::new(None),
+        }));
+        let backend = Arc::new(backend);
+        let profiles = Arc::clone(backend.profiles.as_ref().unwrap());
+        let guard = profiles.manager.lock().unwrap();
+        let cancel = CancelToken::new();
+        let worker_cancel = cancel.clone();
+        let worker = Arc::clone(&backend);
+        let (sender, receiver) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            sender
+                .send(worker.acquire_inventory(&worker_cancel))
+                .unwrap();
+        });
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while spy.games_built.load(Ordering::SeqCst) == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "worker did not reach profile lock"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        cancel.cancel();
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap_err(),
+            BackendError::Cancelled
+        );
+        assert_eq!(spy.fetches.load(Ordering::SeqCst), 0);
+        drop(guard);
+        thread.join().unwrap();
+        let next = backend.acquire_inventory(&CancelToken::new()).unwrap();
+        assert_eq!(next.rows.len(), 1);
+        assert_eq!(spy.fetches.load(Ordering::SeqCst), 1);
     }
 
     #[test]

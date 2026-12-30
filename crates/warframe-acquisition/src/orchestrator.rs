@@ -61,10 +61,14 @@ where
                 AcquisitionFailure::from_error(error)
             })?;
         tracing::info!("acquisition: process discovered pid={}", process.pid());
+        let scan_started = std::time::Instant::now();
         let authorization = AuthorizationScanner::new(SCAN_CHUNK_BYTES)
             .scan(&self.memory, &process)
             .map_err(AcquisitionFailure::from_error)?;
-        tracing::info!("acquisition: authorization scan chunks=1 bytes={SCAN_CHUNK_BYTES}");
+        tracing::info!(
+            elapsed_ms = scan_started.elapsed().as_millis(),
+            "acquisition: authorization scan"
+        );
         let body = self
             .transport
             .fetch(&authorization)
