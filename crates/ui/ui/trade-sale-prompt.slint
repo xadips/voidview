@@ -3,6 +3,7 @@ import { ReadingType } from "reading-type.slint";
 import { Label, Stamp } from "components.slint";
 
 export component TradeSalePrompt inherits Rectangle {
+    in property <bool> compact;
     in property <string> item;
     in property <string> question;
     in property <string> blocked;
@@ -18,19 +19,19 @@ export component TradeSalePrompt inherits Rectangle {
     // Eat pointer events on the card's empty surface while leaving the page around it interactive.
     TouchArea { }
     VerticalLayout {
-        padding: 12px; spacing: 5px;
+        padding: root.compact ? 8px : 12px; spacing: root.compact ? 2px : 5px;
         Label {
-            text: "Trade detected"; tint: Tokens.gold; font-family: ReadingType.sans;
+            text: root.compact ? "Trade detected · Sends after 10s" : "Trade detected"; tint: Tokens.gold; font-family: ReadingType.sans;
             font-size: ReadingType.detail-size; font-weight: 700;
             accessible-role: text; accessible-label: "Trade detected";
         }
         Label {
             text: root.item; tint: Tokens.platinum; font-weight: 700;
-            wrap: true; elide: true; max-lines: 2; accessible-role: text; accessible-label: root.item;
+            wrap: true; elide: true; max-lines: root.compact ? 1 : 2; accessible-role: text; accessible-label: root.item;
         }
-        Label { text: root.question; tint: Tokens.platinum; wrap: true; }
-        Label { text: "Sends after 10s · Cancel in My orders"; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size; }
-        Label {
+        Label { text: root.question; tint: Tokens.platinum; wrap: true; elide: true; max-lines: 2; }
+        if !root.compact: Label { text: "Sends after 10s · Cancel in My orders"; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size; }
+        if !root.compact || root.blocked != "": Label {
             text: root.blocked; tint: Tokens.platinum-dim; font-size: ReadingType.detail-size;
             elide: true; accessible-role: text; accessible-label: root.blocked;
         }

@@ -1,3 +1,4 @@
+use slint::Model;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -8,13 +9,13 @@ use runtime::market::{
 use runtime::{IntentId, Outcome, Slices};
 
 use super::{EditorMode, State};
-use crate::MainWindow;
+use crate::{MainWindow, TradePromptRow};
 
 #[derive(Default)]
 pub(in crate::shell) struct Prompts {
     pub last_sequence: u64,
     pending: VecDeque<TradeSale>,
-    shown: Option<Bound>,
+    shown: Vec<Bound>,
     request: Option<IntentId>,
     status_attempted: bool,
     orders_attempted: bool,
@@ -31,6 +32,7 @@ struct ManualSale {
 }
 
 struct Bound {
+    event: TradeSale,
     order: OrderRow,
     quantity: u32,
     units: u32,
@@ -83,7 +85,7 @@ impl State {
         let mut prompts = self.trade_prompts.borrow_mut();
         if events.is_empty() {
             prompts.pending.clear();
-            prompts.shown = None;
+            prompts.shown.clear();
             prompts.request = None;
             prompts.status_attempted = false;
             prompts.orders_attempted = false;
@@ -123,40 +125,38 @@ impl State {
 
     pub(in crate::shell) fn render_trade_prompt(&self, ui: &MainWindow, slices: &Slices) {
         let prompts = self.trade_prompts.borrow();
-        let Some(shown) = &prompts.shown else {
-            ui.set_trade_sale_item("".into());
-            return;
-        };
-        let name = shown.order.name.as_deref().unwrap_or(&shown.order.item_id);
-        let rank = shown
-            .order
-            .rank
-            .map(|n| format!(" · Rank {n}"))
-            .unwrap_or_default();
-        let subtype = shown
-            .order
-            .subtype
-            .as_deref()
-            .filter(|s| {
-                !(s.eq_ignore_ascii_case("blueprint")
-                    && name.to_ascii_lowercase().ends_with(" blueprint"))
+        let rows: Vec<_> = prompts.shown.iter().map(|shown| {
+            let name = shown.order.name.as_deref().unwrap_or(&shown.order.item_id);
+            let rank = shown.order.rank.map(|n| format!(" · Rank {n}")).unwrap_or_default();
+            let subtype = shown.order.subtype.as_deref().filter(|s| {
+                !(s.eq_ignore_ascii_case("blueprint") && name.to_ascii_lowercase().ends_with(" blueprint"))
+            }).map(|s| format!(" · {s}")).unwrap_or_default();
+            let remaining = shown.quantity - shown.units;
+            let question = if remaining == 0 && shown.units == 1 {
+                "Mark the last one sold and close this listing?".to_owned()
+            } else if remaining == 0 {
+                format!("Mark the last {} sold and close this listing?", shown.units)
+            } else {
+                format!("Mark {} sold? Expect {remaining} left. A concurrent sale could close the listing.", shown.units)
+            };
+            TradePromptRow {
+                id: shown.event.sequence.to_string().into(),
+                item: format!("{name}{rank}{subtype} × {}", shown.units).into(),
+                question: question.into(),
+                blocked: self.trade_prompt_blocked(shown, slices).into(),
+            }
+        }).collect();
+        let current = ui.get_trade_sale_prompts();
+        if current.row_count() != rows.len()
+            || current.iter().zip(&rows).any(|(a, b)| {
+                a.id != b.id
+                    || a.item != b.item
+                    || a.question != b.question
+                    || a.blocked != b.blocked
             })
-            .map(|s| format!(" · {s}"))
-            .unwrap_or_default();
-        ui.set_trade_sale_item(format!("{name}{rank}{subtype} × {}", shown.units).into());
-        let remaining = shown.quantity - shown.units;
-        let question = if remaining == 0 && shown.units == 1 {
-            "Mark the last one sold and close this listing?".to_owned()
-        } else if remaining == 0 {
-            format!("Mark the last {} sold and close this listing?", shown.units)
-        } else {
-            format!(
-                "Mark {} sold? Expect {remaining} left. A concurrent sale could close the listing.",
-                shown.units
-            )
-        };
-        ui.set_trade_sale_question(question.into());
-        ui.set_trade_sale_blocked(self.trade_prompt_blocked(shown, slices).into());
+        {
+            ui.set_trade_sale_prompts(slint::ModelRc::new(slint::VecModel::from(rows)));
+        }
     }
 
     fn trade_prompt_blocked(&self, shown: &Bound, slices: &Slices) -> &'static str {
@@ -194,6 +194,12 @@ impl State {
     }
 
     pub(in crate::shell) fn advance_trade_prompt(&self, ui: &MainWindow) {
+        self.fill_trade_prompts();
+        self.render_trade_prompt(ui, &self.slices.borrow());
+    }
+
+    fn fill_trade_prompts(&self) {
+        let mut deferred = 0;
         loop {
             let slices = self.slices.borrow();
             let mut prompts = self.trade_prompts.borrow_mut();
@@ -204,24 +210,19 @@ impl State {
             if slices.setup.mode != AccessMode::Full || !slices.setup.preferences.trade_sale_prompts
             {
                 prompts.pending.clear();
-                prompts.shown = None;
+                prompts.shown.clear();
                 prompts.request = None;
                 prompts.status_attempted = false;
                 prompts.orders_attempted = false;
             }
-            if prompts
-                .shown
-                .as_ref()
-                .is_some_and(|shown| !self.shown_trade_valid(shown, &slices))
-            {
-                prompts.shown = None;
-            }
-            if prompts.shown.is_some() {
-                drop(prompts);
-                self.render_trade_prompt(ui, &slices);
+            let manual = std::mem::take(&mut prompts.manual_sales);
+            prompts.shown.retain(|shown| {
+                self.shown_trade_valid(shown, &slices) && !manual_conflicts(&shown.event, &manual)
+            });
+            prompts.manual_sales = manual;
+            if prompts.shown.len() >= 3 || deferred >= prompts.pending.len() {
                 return;
             }
-            ui.set_trade_sale_item("".into());
             if prompts.cooldown || prompts.request.is_some() {
                 return;
             }
@@ -272,8 +273,20 @@ impl State {
                 return;
             }
             let matched = self.match_trade(&event, &slices, &prompts.manual_sales);
+            if let Some(bound) = matched {
+                if prompts
+                    .shown
+                    .iter()
+                    .any(|shown| shown.order.order_id == bound.order.order_id)
+                {
+                    prompts.pending.rotate_left(1);
+                    deferred += 1;
+                    continue;
+                }
+                prompts.shown.push(bound);
+            }
             discard_front(&mut prompts);
-            prompts.shown = matched;
+            deferred = 0;
         }
     }
 
@@ -325,6 +338,7 @@ impl State {
             return None;
         }
         Some(Bound {
+            event: event.clone(),
             order,
             quantity: row.quantity,
             units,
@@ -359,10 +373,10 @@ fn discard_front(prompts: &mut Prompts) {
     prompts.orders_attempted = false;
 }
 
-fn pause_between_prompts(state: &Rc<State>) -> bool {
+fn pause_between_prompts(state: &Rc<State>) {
     let mut prompts = state.trade_prompts.borrow_mut();
-    if prompts.cooldown || prompts.shown.is_none() {
-        return false;
+    if prompts.cooldown {
+        return;
     }
     prompts.cooldown = true;
     let weak = Rc::downgrade(state);
@@ -378,55 +392,54 @@ fn pause_between_prompts(state: &Rc<State>) -> bool {
             }
         },
     );
-    true
+}
+
+fn respond(state: &Rc<State>, id: &str, yes: bool) {
+    let Some(ui) = state.ui.upgrade() else {
+        return;
+    };
+    let index = {
+        let prompts = state.trade_prompts.borrow();
+        if prompts.cooldown {
+            return;
+        }
+        let Some(index) = prompts
+            .shown
+            .iter()
+            .position(|shown| shown.event.sequence.to_string() == id)
+        else {
+            return;
+        };
+        let shown = &prompts.shown[index];
+        let slices = state.slices.borrow();
+        if yes
+            && (!state.shown_trade_valid(shown, &slices)
+                || manual_conflicts(&shown.event, &prompts.manual_sales)
+                || !state.trade_prompt_blocked(shown, &slices).is_empty())
+        {
+            return;
+        }
+        index
+    };
+    let shown = state.trade_prompts.borrow_mut().shown.remove(index);
+    pause_between_prompts(state);
+    if yes {
+        state.queue_bound_sale(&ui, &shown.order, shown.quantity, shown.units, false);
+    }
+    state.advance_trade_prompt(&ui);
 }
 
 pub(in crate::shell) fn wire(ui: &MainWindow, state: &Rc<State>) {
     let weak = Rc::downgrade(state);
-    ui.on_trade_sale_yes(move || {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            {
-                let prompts = state.trade_prompts.borrow();
-                let slices = state.slices.borrow();
-                let Some(shown) = prompts.shown.as_ref() else {
-                    return;
-                };
-                if !state.shown_trade_valid(shown, &slices)
-                    || !state.trade_prompt_blocked(shown, &slices).is_empty()
-                {
-                    return;
-                }
-            }
-            if !pause_between_prompts(&state) {
-                return;
-            }
-            let shown = state.trade_prompts.borrow_mut().shown.take();
-            if let Some(shown) = shown {
-                let slices = state.slices.borrow();
-                let valid = slices.setup.mode == AccessMode::Full
-                    && slices.setup.preferences.trade_sale_prompts
-                    && slices.data.profile.generation == shown.profile
-                    && slices.market.account_generation == shown.account;
-                drop(slices);
-                if valid {
-                    state.queue_bound_sale(&ui, &shown.order, shown.quantity, shown.units, false);
-                }
-            }
-            state.advance_trade_prompt(&ui);
+    ui.on_trade_sale_yes_for(move |id| {
+        if let Some(state) = weak.upgrade() {
+            respond(&state, &id, true);
         }
     });
     let weak = Rc::downgrade(state);
-    ui.on_trade_sale_dismiss(move || {
-        if let Some(state) = weak.upgrade()
-            && let Some(ui) = state.ui.upgrade()
-        {
-            if !pause_between_prompts(&state) {
-                return;
-            }
-            state.trade_prompts.borrow_mut().shown = None;
-            state.advance_trade_prompt(&ui);
+    ui.on_trade_sale_dismiss_for(move |id| {
+        if let Some(state) = weak.upgrade() {
+            respond(&state, &id, false);
         }
     });
 }
@@ -440,6 +453,16 @@ mod tests {
     use runtime::market::OrderSide;
     use slint::ComponentHandle;
     use std::sync::Arc;
+
+    fn first(ui: &MainWindow) -> TradePromptRow {
+        ui.get_trade_sale_prompts().row_data(0).unwrap_or_default()
+    }
+    fn yes(ui: &MainWindow) {
+        ui.invoke_trade_sale_yes_for(first(ui).id);
+    }
+    fn dismiss(ui: &MainWindow) {
+        ui.invoke_trade_sale_dismiss_for(first(ui).id);
+    }
 
     fn screenshot_if_requested(ui: &MainWindow) {
         if std::env::var_os("VOIDVIEW_TRADE_PROMPT_SCREENSHOT").is_none() {
@@ -470,23 +493,23 @@ mod tests {
             market.editor = EditorMode::Edit;
         }
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_blocked().contains("editing"));
-        ui.invoke_trade_sale_yes();
+        assert!(first(ui).blocked.contains("editing"));
+        yes(ui);
         assert!(state.market.borrow().sales.entries.is_empty());
-        assert!(!ui.get_trade_sale_item().is_empty());
+        assert!(!first(ui).item.is_empty());
         {
             let mut market = state.market.borrow_mut();
             market.editor = EditorMode::Closed;
             market.pending = Some(state.runtime.dispatch(MarketIntent::RefreshOrders));
         }
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_blocked().contains("Waiting"));
-        ui.invoke_trade_sale_yes();
+        assert!(first(ui).blocked.contains("Waiting"));
+        yes(ui);
         assert!(state.market.borrow().sales.entries.is_empty());
-        assert!(!ui.get_trade_sale_item().is_empty());
+        assert!(!first(ui).item.is_empty());
         state.market.borrow_mut().pending = None;
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_blocked().is_empty());
+        assert!(first(ui).blocked.is_empty());
     }
 
     #[test]
@@ -724,14 +747,10 @@ mod tests {
         assert_eq!(state.trade_prompts.borrow().pending.len(), 1);
         Arc::make_mut(&mut state.slices.borrow_mut().market).fetched_at = Some(1);
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_blocked().contains("Waiting"));
+        assert!(first(ui).blocked.contains("Waiting"));
         state.market.borrow_mut().pending = None;
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_question().contains("Expect 1 left"));
-        let original_item = ui.get_trade_sale_item();
-        ui.set_trade_sale_item(
-            "A very long synthetic prime blueprint name · Rank 10 · Large × 1".into(),
-        );
+        assert!(first(ui).question.contains("Expect 1 left"));
         screenshot_if_requested(ui);
         ui.window().take_snapshot().unwrap();
         let title_close =
@@ -746,17 +765,16 @@ mod tests {
             header.absolute_position().y
                 >= title_close.absolute_position().y + title_close.size().height
         );
-        ui.set_trade_sale_item(original_item);
         assert_waiting_actions_keep_prompt(state, ui);
         ui.set_page(crate::view::Page::Market.index() as i32);
-        assert!(!ui.get_trade_sale_item().is_empty());
+        assert!(!first(ui).item.is_empty());
         assert!(state.market.borrow().sales.entries.is_empty());
-        ui.invoke_trade_sale_yes();
-        ui.invoke_trade_sale_yes();
+        yes(ui);
+        yes(ui);
         assert_eq!(state.market.borrow().sales.entries[0].quantity, 1);
         state.receive_trade_sales(&[cue]);
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_item().is_empty());
+        assert!(first(ui).item.is_empty());
         state.trade_prompts.borrow_mut().cooldown = false;
         state.receive_trade_sales(&[TradeSale {
             sequence: 2,
@@ -768,9 +786,9 @@ mod tests {
             platinum: 10,
         }]);
         state.advance_trade_prompt(ui);
-        assert!(ui.get_trade_sale_question().contains("close this listing"));
-        ui.invoke_trade_sale_dismiss();
-        assert!(ui.get_trade_sale_item().is_empty());
+        assert!(first(ui).question.contains("close this listing"));
+        dismiss(ui);
+        assert!(first(ui).item.is_empty());
         assert_eq!(state.market.borrow().sales.entries[0].quantity, 1);
         state.trade_prompts.borrow_mut().cooldown = false;
         state.receive_trade_sales(&[TradeSale {
@@ -783,11 +801,11 @@ mod tests {
             platinum: 10,
         }]);
         state.advance_trade_prompt(ui);
-        assert!(!ui.get_trade_sale_item().is_empty());
+        assert!(!first(ui).item.is_empty());
         let order = state.slices.borrow().market.orders[0].clone();
         state.queue_bound_sale(ui, &order, 1, 1, true);
-        assert!(ui.get_trade_sale_item().is_empty());
-        ui.invoke_trade_sale_yes();
+        assert!(first(ui).item.is_empty());
+        yes(ui);
         assert_eq!(state.market.borrow().sales.entries[0].quantity, 2);
         let at = state.trade_prompts.borrow().manual_sales.back().unwrap().at;
         let delayed = TradeSale {

@@ -52,6 +52,8 @@ export { CollectionCard, CraftCard, CraftIngredient, CraftTreeLine } from "data.
 
 export { PageData, CheckItem, Stat, SectionData, RewardsAction } from "data.slint";
 
+export struct TradePromptRow { id: string, item: string, question: string, blocked: string }
+
 component SectionTab inherits Rectangle {
     border-radius: Tokens.corner-radius;
     in property <string> text;
@@ -144,11 +146,9 @@ export component MainWindow inherits Window {
     in property <bool> setup-relic-overlay;
     in property <bool> setup-whisper-notifications;
     in property <bool> setup-trade-sale-prompts;
-    in property <string> trade-sale-item;
-    in property <string> trade-sale-question;
-    in property <string> trade-sale-blocked;
-    callback trade-sale-yes();
-    callback trade-sale-dismiss();
+    in property <[TradePromptRow]> trade-sale-prompts;
+    callback trade-sale-yes-for(string);
+    callback trade-sale-dismiss-for(string);
     in property <bool> setup-busy;
     in property <bool> setup-portal-available;
     in property <string> setup-portal-status;
@@ -1553,12 +1553,15 @@ export component MainWindow inherits Window {
     }
 
     ItemSearchOverlay { width: root.width; height: root.height; }
-    if root.trade-sale-item != "": TradeSalePrompt {
-        x: max(8px, parent.width - self.width - 16px); y: Tokens.titlebar-height + 16px;
+    for prompt[index] in root.trade-sale-prompts: TradeSalePrompt {
+        x: max(8px, parent.width - self.width - 16px);
+        y: Tokens.titlebar-height + 16px + index * (self.height + 8px);
         width: min(380px, parent.width - 16px);
-        item: root.trade-sale-item; question: root.trade-sale-question; blocked: root.trade-sale-blocked;
-        yes => { root.trade-sale-yes(); }
-        dismiss => { root.trade-sale-dismiss(); }
+        height: root.trade-sale-prompts.length == 1 ? 220px : 152px;
+        compact: root.trade-sale-prompts.length > 1;
+        item: prompt.item; question: prompt.question; blocked: prompt.blocked;
+        yes => { root.trade-sale-yes-for(prompt.id); }
+        dismiss => { root.trade-sale-dismiss-for(prompt.id); }
     }
 
 

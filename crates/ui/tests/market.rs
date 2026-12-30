@@ -16,6 +16,13 @@ use ui::shell::{Shell, ShellOptions};
 use ui::view::Page;
 use warframe_market::{MarketError, MarketRequest, MarketResponse, MarketTransport, Method};
 
+fn first_trade(ui: &ui::MainWindow) -> ui::TradePromptRow {
+    ui.get_trade_sale_prompts().row_data(0).unwrap_or_default()
+}
+fn confirm_trade(ui: &ui::MainWindow) {
+    ui.invoke_trade_sale_yes_for(first_trade(ui).id);
+}
+
 const PATH: &str = "/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint";
 const ITEM: &str = "54a73e65e779893a797fff33";
 const ITEMS: &str = r#"{"apiVersion":"0.25.0","data":[{"id":"54a73e65e779893a797fff33","slug":"braton_prime_blueprint","gameRef":"/Lotus/Types/Recipes/Weapons/BratonPrimeBlueprint","i18n":{"en":{"name":"Braton Prime Blueprint"}}}],"error":null}"#;
@@ -1858,20 +1865,20 @@ fn trade_prompt_crosses_pages_and_confirms_each_sale() {
     assert!(sink.send(trade(1)));
     runtime.flush().unwrap();
     shell.pump();
-    assert!(ui.get_trade_sale_item().is_empty());
+    assert!(first_trade(ui).item.is_empty());
     assert!(fixture.lock().unwrap().writes.is_empty());
     ui.invoke_setup_trade_sale_prompts_changed(true);
     wait(&shell, || {
         shell.slices().setup.preferences.trade_sale_prompts
     });
     assert!(sink.send(trade(2)));
-    wait(&shell, || !ui.get_trade_sale_item().is_empty());
-    assert!(ui.get_trade_sale_question().contains("Expect 1 left"));
+    wait(&shell, || !first_trade(ui).item.is_empty());
+    assert!(first_trade(ui).question.contains("Expect 1 left"));
     assert!(fixture.lock().unwrap().writes.is_empty());
     ui.set_page(Page::Data.index() as i32);
     ui.invoke_page_changed(Page::Data.index() as i32);
-    assert!(!ui.get_trade_sale_item().is_empty());
-    ui.invoke_trade_sale_yes();
+    assert!(!first_trade(ui).item.is_empty());
+    confirm_trade(ui);
     i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(9));
     shell.pump();
     assert!(fixture.lock().unwrap().writes.is_empty());
@@ -1892,9 +1899,9 @@ fn trade_prompt_crosses_pages_and_confirms_each_sale() {
                 .is_some_and(|o| o.quantity == 1)
     });
     assert!(sink.send(trade(3)));
-    wait(&shell, || !ui.get_trade_sale_item().is_empty());
-    assert!(ui.get_trade_sale_question().contains("close this listing"));
-    ui.invoke_trade_sale_yes();
+    wait(&shell, || !first_trade(ui).item.is_empty());
+    assert!(first_trade(ui).question.contains("close this listing"));
+    confirm_trade(ui);
     i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(11));
     shell.pump();
     wait(&shell, || fixture.lock().unwrap().writes.len() == 2);
