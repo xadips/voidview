@@ -684,6 +684,7 @@ fn start_write(
             | Write::Visibility { .. }
             | Write::Quantity { .. }
             | Write::Update { .. }
+            | Write::Reduce(..)
     ) && state.order_covered(&order_id_for_evidence)
         || matches!(
             write,
@@ -705,13 +706,7 @@ fn start_write(
             .rows
             .iter()
             .find(|row| row.order_id == *order_id)
-            .is_none_or(|row| {
-                let is_set = state
-                    .shared
-                    .items()
-                    .is_some_and(|items| items.set_slug(&row.item_id).is_some());
-                !is_set || *quantity > row.quantity
-            }),
+            .is_none_or(|row| *quantity > row.quantity),
         _ => false,
     };
     let profile_cancel = ownership_dependent.then(|| state.profile_writes.clone());

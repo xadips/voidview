@@ -421,6 +421,49 @@ fn check_set_update(
     None
 }
 
+fn update_preview_order(
+    state: &mut MarketState,
+    backend: &Arc<dyn MarketBackend>,
+    id: IntentId,
+    (order_id, platinum, quantity): (String, u32, u32),
+    ctx: &mut Ctx<'_>,
+) -> Outcome {
+    let Some(entry) = state.rows.iter().find(|row| row.order_id == order_id) else {
+        return refused(super::super::ORDER_NOT_HELD);
+    };
+    if quantity == entry.quantity {
+        return start_write(
+            state,
+            backend,
+            id,
+            order_id.clone(),
+            Write::Price { order_id, platinum },
+            ctx,
+        );
+    }
+    if !(1..=6).contains(&entry.per_trade)
+        || !entry.quantity.is_multiple_of(entry.per_trade)
+        || !quantity.is_multiple_of(entry.per_trade)
+    {
+        return refused("Order lot size cannot be verified");
+    }
+    let Some(expected) = state
+        .orders
+        .as_ref()
+        .and_then(|orders| orders.iter().find(|order| order.id == order_id).cloned())
+    else {
+        return refused("Refresh orders before making changes");
+    };
+    start_write(
+        state,
+        backend,
+        id,
+        order_id.clone(),
+        Write::Reduce((order_id, platinum, quantity, expected)),
+        ctx,
+    )
+}
+
 pub(super) fn update_order(
     state: &mut MarketState,
     backend: &Arc<dyn MarketBackend>,
@@ -446,7 +489,13 @@ pub(super) fn update_order(
     let set = items
         .as_ref()
         .is_some_and(|items| items.set_slug(&entry.item_id).is_some());
-    if set {
+    let non_increasing_preview = !holdings.verified
+        && ctx.policy().acquire_inventory
+        && holdings.snapshot.is_some()
+        && quantity <= entry.quantity;
+    if non_increasing_preview {
+        return update_preview_order(state, backend, id, (order_id, platinum, quantity), ctx);
+    } else if set {
         let items = items.as_ref().expect("identified set has a catalogue");
         if let Some(refusal) = check_set_update(state, entry, items, holdings, sets, quantity, ctx)
         {

@@ -132,7 +132,7 @@ fn saved_holdings_are_not_authority_until_a_successful_live_read() {
         h.run(MarketIntent::UpdateOrder {
             order_id: "000000000000000000000001".into(),
             platinum: 12,
-            quantity: 1
+            quantity: 4
         }),
         denied
     );

@@ -194,6 +194,7 @@ pub(crate) enum Write {
         platinum: u32,
         quantity: u32,
     },
+    Reduce((String, u32, u32, MarketOrder)),
     CreateSet {
         path: String,
         platinum: u32,
@@ -619,6 +620,9 @@ impl Work {
             Write::CloseBatch { lots, expected } => {
                 return self.close_batch(intent, lots, expected, token, transport, &admitted);
             }
+            Write::Reduce(reduction) => {
+                return self.reduce_order(intent, reduction, token, transport, &admitted);
+            }
             Write::Delete { order_id } => delete_order(transport, &token, &order_id),
             Write::Quantity { order_id, quantity } => {
                 set_order_quantity(transport, &token, &order_id, quantity)
@@ -705,6 +709,33 @@ impl Work {
         let kept = self.keep(&token, &renewed).is_ok();
         Ok(self.account(&renewed, kept))
     }
+    fn reduce_order(
+        &self,
+        intent: IntentId,
+        (order_id, platinum, quantity, expected): (String, u32, u32, MarketOrder),
+        token: MarketToken,
+        transport: &dyn MarketTransport,
+        admitted: &AtomicBool,
+    ) -> Result<Result<Account, MarketError>, MarketError> {
+        let (actual, current) = list_mine(&self.transport(), &token)?;
+        let mut kept = self.keep(&token, &current).is_ok();
+        if !actual
+            .iter()
+            .any(|order| same_order_terms(&expected, order))
+        {
+            lock(&self.shared.stale_batches).insert(intent);
+            return Err(MarketError::Rejected);
+        }
+        let result = update_order(transport, &current, &order_id, platinum, quantity);
+        if admitted.load(Ordering::SeqCst) {
+            lock(&self.shared.write_results)
+                .insert(intent, result.as_ref().map(|_| ()).map_err(|error| *error));
+        }
+        let renewed = result?;
+        kept = self.keep(&current, &renewed).is_ok() && kept;
+        Ok(self.account(&renewed, kept))
+    }
+
     fn close_batch(
         &self,
         intent: IntentId,
@@ -716,24 +747,9 @@ impl Work {
     ) -> Result<Result<Account, MarketError>, MarketError> {
         let (actual, mut current) = list_mine(&self.transport(), &token)?;
         let mut kept = self.keep(&token, &current).is_ok();
-        let unchanged = expected.iter().all(|before| {
-            actual.iter().any(|after| {
-                before.id == after.id
-                    && before.item_id == after.item_id
-                    && before.kind == after.kind
-                    && before.platinum == after.platinum
-                    && before.quantity == after.quantity
-                    && before.per_trade == after.per_trade
-                    && before.rank == after.rank
-                    && before.subtype == after.subtype
-                    && before.visible == after.visible
-                    && before.charges == after.charges
-                    && before.amber_stars == after.amber_stars
-                    && before.cyan_stars == after.cyan_stars
-                    && before.comparison_supported == after.comparison_supported
-                    && before.updated_at == after.updated_at
-            })
-        });
+        let unchanged = expected
+            .iter()
+            .all(|before| actual.iter().any(|after| same_order_terms(before, after)));
         if !unchanged {
             lock(&self.shared.stale_batches).insert(intent);
             return Err(MarketError::Rejected);
@@ -766,6 +782,23 @@ impl Work {
         }
         Ok(self.account(&current, kept))
     }
+}
+
+fn same_order_terms(before: &MarketOrder, after: &MarketOrder) -> bool {
+    before.id == after.id
+        && before.item_id == after.item_id
+        && before.kind == after.kind
+        && before.platinum == after.platinum
+        && before.quantity == after.quantity
+        && before.per_trade == after.per_trade
+        && before.rank == after.rank
+        && before.subtype == after.subtype
+        && before.visible == after.visible
+        && before.charges == after.charges
+        && before.amber_stars == after.amber_stars
+        && before.cyan_stars == after.cyan_stars
+        && before.comparison_supported == after.comparison_supported
+        && before.updated_at == after.updated_at
 }
 
 #[cfg(test)]

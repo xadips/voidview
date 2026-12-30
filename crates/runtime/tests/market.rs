@@ -8,6 +8,9 @@ use runtime::market::{
 };
 include!("support/market.rs");
 
+#[path = "market/refresh_edits.rs"]
+mod refresh_edits;
+
 #[test]
 fn mastery_quotes_use_shared_public_catalogue_and_keep_parts_and_sets_separate() {
     use runtime::mastery_prices::{QuoteKey, QuoteKind, QuoteStatus};
@@ -227,7 +230,7 @@ fn assert_market_evidence_withdrawn(h: &mut Harness) {
         h.run(MarketIntent::UpdateOrder {
             order_id: "000000000000000000000001".into(),
             platinum: 12,
-            quantity: 1,
+            quantity: 4,
         }),
         denied
     );
