@@ -453,6 +453,7 @@ fn page_timers(slices: &Slices, context: &ViewContext) -> PageData {
         &slices.worldstate,
         &slices.arbitrations,
         &slices.collection,
+        &slices.mastery,
         context,
     )
 }

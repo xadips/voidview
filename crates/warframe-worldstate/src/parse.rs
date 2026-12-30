@@ -592,27 +592,29 @@ fn reward(value: Option<Value>) -> Option<Reward> {
         return Some(Reward::default());
     };
     let raw: RawReward = serde_json::from_value(Value::Object(object)).ok()?;
-    let mut items: Vec<String> = raw
+    let counted = raw
         .counted_items
         .unwrap_or_default()
         .into_iter()
         .filter_map(|item| {
-            let name = names::humanize(&item.item_type?);
-            Some(match item.item_count {
+            let path = item.item_type?;
+            let name = names::humanize(&path);
+            let name = match item.item_count {
                 Some(count) if count > 1 => format!("{name} x{count}"),
                 _ => name,
-            })
-        })
-        .collect();
-    items.extend(
-        raw.items
-            .unwrap_or_default()
-            .iter()
-            .map(|path| names::humanize(path)),
-    );
+            };
+            Some((name, path))
+        });
+    let single = raw
+        .items
+        .unwrap_or_default()
+        .into_iter()
+        .map(|path| (names::humanize(&path), path));
+    let (items, item_paths) = counted.chain(single).unzip();
     Some(Reward {
         credits: raw.credits.unwrap_or(0),
         items,
+        item_paths,
     })
 }
 

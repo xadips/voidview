@@ -144,6 +144,8 @@ pub struct Reward {
     pub credits: i64,
     /// `Name` or `Name x3`.
     pub items: Vec<String>,
+    /// The game path of each entry in `items`, in the same order.
+    pub item_paths: Vec<String>,
 }
 
 impl Reward {

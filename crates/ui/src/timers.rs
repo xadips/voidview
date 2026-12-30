@@ -76,7 +76,7 @@ fn sortie_rows(title: &str, sortie: &Sortie, now: i64, rows: &mut Vec<Stat>) {
     }
 }
 
-fn rotations(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec<SectionData>) {
+fn rotations(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
     let mut rows = Vec::new();
     if let Some(sortie) = &state.sortie {
         sortie_rows("SORTIE", sortie, now, &mut rows);
@@ -116,11 +116,9 @@ fn rotations(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec<
         }
     }
     push_section(sections, "NIGHTWAVE", rows);
-
-    activities(state, now, unverified, sections);
 }
 
-fn activities(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec<SectionData>) {
+fn offers(state: &Worldstate, now: i64, sections: &mut Vec<SectionData>) {
     let rows = state
         .daily_deals
         .iter()
@@ -156,8 +154,6 @@ fn activities(state: &Worldstate, now: i64, unverified: bool, sections: &mut Vec
         })
         .collect();
     push_section(sections, "ALERTS", rows);
-
-    sections.extend(activities::sections(state, now, unverified));
 }
 
 fn reset(label: &str, remaining: i64) -> Stat {
@@ -264,6 +260,7 @@ pub(super) fn page_timers(
     slice: &WorldstateSlice,
     arbitration: &runtime::arbitrations::ArbitrationSlice,
     collection: &runtime::collection::CollectionSlice,
+    mastery: &runtime::slices::MasterySlice,
     context: &ViewContext,
 ) -> PageData {
     let now = i64::try_from(context.now)
@@ -317,7 +314,11 @@ pub(super) fn page_timers(
         let unverified = slice.status.last_error.is_some()
             || !slice.status.refreshed
             || worldstate_stale(slice, now);
-        rotations(state, now, unverified, &mut sections);
+        rotations(state, now, &mut sections);
+        offers(state, now, &mut sections);
+        sections.extend(activities::sections(
+            state, now, unverified, collection, mastery,
+        ));
         if let Some(circuit) = circuit::section(state, now, collection) {
             sections.push(circuit);
         }

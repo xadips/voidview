@@ -37,6 +37,7 @@ fn invasion(node: &str, infested: bool, goal: i64, percent: f64) -> Invasion {
             reward: Reward {
                 credits: 5000,
                 items: vec!["Fieldron".into()],
+                item_paths: vec!["/Lotus/Types/Items/Research/EnergyComponent".into()],
             },
         },
         defender: InvasionSide {
@@ -171,6 +172,155 @@ fn fixture_keeps_activity_evidence_and_boundaries() {
         .find(|s| s.title == "VOID FISSURES")
         .unwrap();
     assert_eq!(expired.fissures_normal.row_count(), 0);
+}
+
+#[test]
+fn missing_weapon_parts_stand_out_and_lead_the_invasions() {
+    use runtime::collection::{CollectionRow, CraftCatalogRead, MasteryHelperHoldings};
+    use ui::RewardValue;
+    use warframe_acquisition::{CatalogIndex, CraftCatalog, InventoryJsonDecoder};
+
+    const WEAPON: &str = "/Lotus/Weapons/Tenno/Rifle/VandalSniperRifle";
+    const BLUEPRINT: &str = "/Lotus/Types/Recipes/Weapons/SnipetronVandalBlueprint";
+    const BARREL: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/SnipetronVandalBarrel";
+    const STOCK: &str = "/Lotus/Types/Recipes/Weapons/WeaponParts/SnipetronVandalStock";
+    let catalog = CatalogIndex::from_wfcd_json(
+        format!(
+            r#"[{{"uniqueName":"{WEAPON}","name":"Snipetron Vandal","type":"Sniper","category":"Primary","masterable":true,"components":[
+                {{"uniqueName":"{BLUEPRINT}","name":"Blueprint","tradable":true}},
+                {{"uniqueName":"{BARREL}","name":"Barrel","tradable":true}},
+                {{"uniqueName":"{STOCK}","name":"Stock","tradable":true}}]}}]"#
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let recipes = CraftCatalog::from_export(
+        format!(
+            r#"{{"ExportRecipes":[{{"uniqueName":"{BLUEPRINT}","resultType":"{WEAPON}","num":1,"consumeOnUse":true,"buildPrice":1,"buildTime":1,"ingredients":[]}}]}}"#
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let (snapshot, facts) = InventoryJsonDecoder::with_catalog(&catalog)
+        .decode_with_facts(
+            format!(
+                r#"{{"LastInventorySync":1,"LongGuns":[{{"ItemType":"/Lotus/Weapons/Other"}}],"XPInfo":[],"PendingRecipes":[],"Recipes":[],
+                    "MiscItems":[{{"ItemType":"{BARREL}","ItemCount":1}}]}}"#
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    let paying = |node: &str, name: &str, path: &str| {
+        let mut invasion = invasion(node, false, 100, 50.0);
+        invasion.attacker.reward = Reward {
+            credits: 0,
+            items: vec![name.into()],
+            item_paths: vec![path.into()],
+        };
+        invasion
+    };
+    let world = Worldstate {
+        invasions: vec![
+            invasion("Resource", false, 100, 50.0),
+            paying("Held", "Snipetron Vandal Barrel", BARREL),
+            paying("Wanted", "Snipetron Vandal Stock", STOCK),
+        ],
+        ..Default::default()
+    };
+    let mut slices = Slices {
+        worldstate: Arc::new(WorldstateSlice {
+            state: Some(Arc::new(world)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let context = ViewContext {
+        now: (NOW / 1000) as u64,
+        ..Default::default()
+    };
+    let cards = |slices: &Slices| -> Vec<_> {
+        page(Page::Timers, slices, &context)
+            .sections
+            .iter()
+            .find(|s| s.title == "INVASIONS")
+            .unwrap()
+            .invasions
+            .iter()
+            .map(|card| {
+                (
+                    card.node.to_string(),
+                    card.attacker_reward.to_string(),
+                    card.attacker_value,
+                )
+            })
+            .collect()
+    };
+    let expect = |rows: [(&str, &str, RewardValue); 3]| {
+        rows.map(|(node, reward, value)| (node.to_owned(), reward.to_owned(), value))
+            .to_vec()
+    };
+    let resource = ("Resource", "5000 credits, Fieldron", RewardValue::Ordinary);
+    let held = ("Held", "Snipetron Vandal Barrel", RewardValue::WeaponPart);
+
+    let collection = Arc::make_mut(&mut slices.collection);
+    collection.overlay_data.catalog = Some(Arc::new(catalog));
+    collection.craft_catalog = Some(CraftCatalogRead {
+        index: Arc::new(recipes),
+        fetched_unix: 0,
+        modified_unix: None,
+        manifest: String::new(),
+    });
+    let unread = ("Wanted", "Snipetron Vandal Stock", RewardValue::WeaponPart);
+    assert_eq!(
+        cards(&slices),
+        expect([resource, held, unread]),
+        "nothing is called missing before an inventory read"
+    );
+
+    Arc::make_mut(&mut slices.collection).mastery_helper_holdings = Some(MasteryHelperHoldings {
+        rows: snapshot.entries().iter().map(CollectionRow::from).collect(),
+        facts: Arc::new(facts),
+    });
+    let mastery = Arc::make_mut(&mut slices.mastery);
+    mastery.available = true;
+    mastery.items = Arc::new([CollectionRow {
+        id: WEAPON.into(),
+        ..Default::default()
+    }]);
+    let wanted = (
+        "Wanted",
+        "Snipetron Vandal Stock (missing)",
+        RewardValue::Needed,
+    );
+    assert_eq!(cards(&slices), expect([wanted, resource, held]));
+
+    if let Ok(directory) = std::env::var("VOIDVIEW_ACTIVITY_SNAPSHOTS") {
+        use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalSize, VecModel};
+        harness::set_headless_platform(false);
+        let ui = ui::MainWindow::new().unwrap();
+        let mut pages = ui::view::pages(&slices, &context);
+        let timers = &mut pages[Page::Timers.index()];
+        let invasions: Vec<_> = timers
+            .sections
+            .iter()
+            .filter(|s| s.title == "INVASIONS")
+            .collect();
+        timers.sections = ModelRc::new(VecModel::from(invasions));
+        ui.set_pages(ModelRc::new(VecModel::from(pages)));
+        ui.set_page(Page::Timers.index() as i32);
+        ui.show().unwrap();
+        ui.window().set_size(PhysicalSize::new(900, 560));
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::Resized {
+                size: LogicalSize::new(900.0, 560.0),
+            });
+        let snapshot = ui.window().take_snapshot().unwrap();
+        harness::write_png(
+            &snapshot,
+            std::path::Path::new(&format!("{directory}/invasions-needed.png")),
+        );
+        ui.hide().unwrap();
+    }
 }
 
 #[test]

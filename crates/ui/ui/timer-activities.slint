@@ -1,4 +1,4 @@
-import { SectionData, FissureCard, InvasionCard } from "data.slint";
+import { SectionData, FissureCard, InvasionCard, RewardValue } from "data.slint";
 import { Tokens } from "tokens.slint";
 import { Label, Stamp, WindowControl } from "components.slint";
 
@@ -73,9 +73,23 @@ component FissureTile inherits Rectangle {
     }
 }
 
+component InvasionReward inherits HorizontalLayout {
+    in property <string> side;
+    in property <string> reward;
+    in property <RewardValue> value;
+    spacing: 4px;
+    Label { text: root.side + " —"; tint: Tokens.platinum-dim; horizontal-stretch: 0; }
+    Label {
+        text: root.reward; wrap: true; horizontal-stretch: 1;
+        tint: root.value == RewardValue.needed ? Tokens.gold : root.value == RewardValue.weapon-part ? Tokens.platinum : Tokens.platinum-dim;
+        font-weight: root.value == RewardValue.needed ? 700 : 400;
+    }
+}
+
 component InvasionTile inherits Rectangle {
     in property <InvasionCard> card;
-    background: Tokens.raised; border-radius: Tokens.corner-radius; border-width: 1px; border-color: Tokens.rule-bright;
+    property <bool> needed: root.card.attacker-value == RewardValue.needed || root.card.defender-value == RewardValue.needed;
+    background: Tokens.raised; border-radius: Tokens.corner-radius; border-width: 1px; border-color: root.needed ? Tokens.gold : Tokens.rule-bright;
     accessible-role: text;
     accessible-label: root.card.node + ". " + root.card.progress-label + ". Attacker " + root.card.attacker + ": " + root.card.attacker-reward + ". Defender " + root.card.defender + ": " + root.card.defender-reward;
     VerticalLayout {
@@ -86,8 +100,8 @@ component InvasionTile inherits Rectangle {
             height: 4px; background: Tokens.rule-bright;
             progress-fill := Rectangle { x: 0px; y: 0px; width: parent.width * root.card.progress; height: parent.height; background: Tokens.timer-accent; }
         }
-        Label { text: "Attacker · " + root.card.attacker + " — " + root.card.attacker-reward; tint: Tokens.platinum-dim; wrap: true; }
-        Label { text: "Defender · " + root.card.defender + " — " + root.card.defender-reward; tint: Tokens.platinum-dim; wrap: true; }
+        InvasionReward { side: "Attacker · " + root.card.attacker; reward: root.card.attacker-reward; value: root.card.attacker-value; }
+        InvasionReward { side: "Defender · " + root.card.defender; reward: root.card.defender-reward; value: root.card.defender-value; }
     }
 }
 

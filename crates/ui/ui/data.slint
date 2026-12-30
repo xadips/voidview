@@ -47,12 +47,17 @@ export struct FissureCard {
     remaining: string,
 }
 
+// Ordered from least to most wanted.
+export enum RewardValue { ordinary, weapon-part, needed }
+
 export struct InvasionCard {
     node: string,
     attacker: string,
     attacker-reward: string,
+    attacker-value: RewardValue,
     defender: string,
     defender-reward: string,
+    defender-value: RewardValue,
     progress: float,
     progress-label: string,
     progress-known: bool,

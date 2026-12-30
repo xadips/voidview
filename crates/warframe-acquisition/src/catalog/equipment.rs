@@ -1,6 +1,6 @@
 use warframe_domain::Category;
 
-use super::{CatalogIndex, WfcdItem};
+use super::{CatalogIndex, ComponentKind, Recipe, RecipeComponent, WfcdItem};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EquipmentGroup {
@@ -43,6 +43,23 @@ impl CatalogIndex {
             .get(path)
             .and_then(Option::as_ref)
             .map(|(_, name)| name.as_str())
+    }
+
+    /// The ordinary weapon recipe a part or blueprint fills, tradable or not, and its slot
+    /// there. None when several weapons share the part.
+    pub fn weapon_part_owner(&self, path: &str) -> Option<(&Recipe, &RecipeComponent)> {
+        let mut owners = self.helper_recipes.values().filter_map(|recipe| {
+            let slot = recipe
+                .components
+                .iter()
+                .find(|slot| slot.path == path && slot.kind != ComponentKind::Ingredient)?;
+            let weapon = self
+                .resolve(&recipe.parent)
+                .is_some_and(|item| item.category() == Some(Category::Weapon));
+            weapon.then_some((recipe, slot))
+        });
+        let owner = owners.next()?;
+        owners.next().is_none().then_some(owner)
     }
 }
 

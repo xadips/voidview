@@ -9,6 +9,7 @@ use crate::collection::{Category, MasteryHelperHoldings};
 use crate::slices::MasterySlice;
 
 pub mod relics;
+pub mod wanted;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {

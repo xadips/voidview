@@ -193,6 +193,10 @@ fn invasions_cover_factions_and_outbreaks() {
     assert!(!versus.vs_infestation && !versus.completed);
     assert!((versus.completion_percent - (1.0 - 24_824.0 / 36_000.0) * 50.0).abs() < 1e-9);
     assert_eq!(versus.attacker.reward.items, ["Chem Component x3"]);
+    assert_eq!(
+        versus.attacker.reward.item_paths,
+        ["/Lotus/Types/Items/Research/ChemComponent"]
+    );
     assert_eq!(versus.defender.reward.items, ["Energy Component x3"]);
     let outbreak = state
         .invasions
