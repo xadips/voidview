@@ -456,16 +456,42 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     use runtime::data::ProfileMode;
     use runtime::selling::SellingIntent;
 
-    let mut h = world()
+    let mut relic = held("/Lotus/Types/Game/Projections/test", 3, None);
+    relic.category = Some(warframe_domain::Category::Relic);
+    let mut builder = world()
         .managed()
         .unlinked()
-        .rows(vec![held(BRATON_PATH, 2, None)])
-        .build();
+        .facts(warframe_acquisition::MasteryFacts::from_parts(
+            [(BRATON_PATH.to_owned(), 450_000)].into(),
+            Default::default(),
+        ))
+        .rows(vec![held(BRATON_PATH, 2, None), relic]);
+    builder.history = true;
+    builder.rivens = Some(warframe_acquisition::RivenHoldings::with_coverage(
+        Vec::new(),
+        Default::default(),
+        true,
+    ));
+    let mut h = builder.build();
     assert_eq!(h.run(CollectionIntent::RefreshInventory), Outcome::Done);
     assert_eq!(h.runtime.snapshot().slices.data.profile.id, Some(1));
+    wait_until("managed history loads", || {
+        !h.runtime.snapshot().slices.data.balances.is_empty()
+    });
     h.net.script("GET /v2/items", ok(ITEMS));
     assert_eq!(h.run(SellingIntent::EnsureListings), Outcome::Done);
     assert_eq!(h.runtime.snapshot().slices.selling.rows.len(), 1);
+
+    assert_eq!(
+        h.run(CollectionIntent::SetQuery(
+            runtime::collection::CollectionQuery {
+                search: "Item".into(),
+                spare_only: true,
+                ..Default::default()
+            }
+        )),
+        Outcome::Done
+    );
 
     h.managed_hold.store(true, Ordering::SeqCst);
     let read = h.runtime.dispatch(CollectionIntent::RefreshInventory);
@@ -477,14 +503,71 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
             && slices.selling.rows.len() == 1
             && h.managed_running.load(Ordering::SeqCst) == 1
     });
-    let preview = h.runtime.snapshot().slices.selling;
-    assert_eq!(preview.rows[0].item.quantity, 2);
+    let slices = h.runtime.snapshot().slices;
+    assert_eq!(slices.selling.rows[0].item.quantity, 2);
+    assert!(slices.data.refresh_preview);
+    assert_eq!(slices.data.balances[0].credits, Some(42));
+    assert_eq!(
+        h.run(runtime::data::DataIntent::Scoped {
+            generation: slices.data.profile.generation,
+            action: Box::new(runtime::data::DataIntent::Refresh),
+        }),
+        Outcome::Failed(IntentError::Denied("account profile is not available"))
+    );
+    assert!(!slices.collection.snapshot_live);
+    assert!(slices.collection.query.spare_only);
+    assert_eq!(slices.collection.query.search, "Item");
+    assert!(!slices.collection.checklist_verified);
+    assert!(slices.collection.mastery_helper_holdings.is_none());
+    assert_eq!(
+        slices
+            .collection
+            .saved_mastery_helper_holdings
+            .as_ref()
+            .unwrap()
+            .facts
+            .xp(BRATON_PATH),
+        450_000
+    );
+    assert_eq!(
+        slices
+            .collection
+            .saved_relic_holdings
+            .as_ref()
+            .unwrap()
+            .rows[0]
+            .quantity,
+        3
+    );
+    assert_eq!(slices.rivens.inventory_saved_at, Some(SNAPSHOT_TIME as u64));
+    assert_eq!(
+        h.run(CollectionIntent::SetQuery(
+            runtime::collection::CollectionQuery {
+                search: "Item".into(),
+                spare_only: true,
+                ..Default::default()
+            }
+        )),
+        Outcome::Done
+    );
+    assert!(
+        h.runtime
+            .snapshot()
+            .slices
+            .collection
+            .rows
+            .iter()
+            .any(|row| row.id == BRATON_PATH && row.quantity == 2)
+    );
     h.current_profile.store(2, Ordering::SeqCst);
     h.managed_quantity.store(7, Ordering::SeqCst);
     h.managed_hold.store(false, Ordering::SeqCst);
     assert_eq!(h.probe.finish(read), Outcome::Done);
     let next = h.runtime.snapshot().slices;
     assert_eq!(next.data.profile.id, Some(2));
+    assert!(!next.data.refresh_preview);
+    assert_eq!(next.collection.query.search, "Item");
+    assert!(next.collection.query.spare_only);
     assert_ne!(next.selling.inventory_saved_at, Some(SNAPSHOT_TIME as u64));
     assert!(next.selling.inventory_verified);
     assert_eq!(next.selling.rows[0].item.id, BRATON_PATH);
@@ -541,6 +624,11 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     h.managed_hold.store(false, Ordering::SeqCst);
     let withdrawn = h.runtime.snapshot().slices;
     assert_eq!(withdrawn.data.profile.mode, ProfileMode::Waiting);
+    assert!(!withdrawn.data.refresh_preview);
+    assert!(withdrawn.data.balances.is_empty());
     assert!(withdrawn.selling.rows.is_empty());
+    assert!(withdrawn.collection.rows.is_empty());
+    assert!(withdrawn.collection.saved_relic_holdings.is_none());
+    assert!(withdrawn.rivens.inventory_saved_at.is_none());
     assert_eq!(withdrawn.selling.inventory_saved_at, None);
 }

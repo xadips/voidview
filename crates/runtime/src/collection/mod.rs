@@ -8,6 +8,7 @@
 mod checklist;
 pub mod fake_session;
 mod item_data;
+mod preview;
 mod pricing;
 pub mod query;
 mod reads;

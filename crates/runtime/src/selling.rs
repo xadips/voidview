@@ -23,7 +23,7 @@ mod nonprime_sets;
 mod preview;
 pub use estimates::DailyEstimates;
 use estimates::estimate;
-pub(crate) use preview::{ProfilePreview, on_game_lost, on_inventory_result};
+pub(crate) use preview::{on_game_lost, on_inventory_result};
 pub(crate) type SetDetails = HashMap<String, Result<MarketSet, MarketError>>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -150,7 +150,6 @@ pub(crate) struct SellingState {
     items: Option<Arc<MarketItems>>,
     waiting: Vec<IntentId>,
     published: Option<SellingSlice>,
-    profile_preview: Option<ProfilePreview>,
     seen: Option<Seen>,
     evidence_lost: bool,
     set_details: Arc<SetDetails>,
@@ -635,11 +634,9 @@ fn set_rows(
 
 pub(crate) fn on_derived(
     state: &mut SellingState,
-    inputs: Inputs<'_>,
+    mut inputs: Inputs<'_>,
     pending: &mut Vec<SliceUpdate>,
 ) {
-    let preview = state.profile_preview.clone();
-    let mut inputs = preview::apply(inputs, preview.as_ref());
     if state.mastery_prices.set_catalog(inputs.catalog) {
         state.seen = None;
     }

@@ -6,6 +6,32 @@ use crate::{
 };
 
 impl Core {
+    /// Keep a display-only copy of the active inventory while verifying a refresh.
+    pub(super) fn profile_refresh_boundary(&mut self) {
+        let collection_preview = if self.collection.has_profile_preview()
+            || (self.access.policy().acquire_inventory
+                && matches!(
+                    crate::data::profile(&self.data).mode,
+                    crate::data::ProfileMode::Live | crate::data::ProfileMode::Saved
+                )
+                && crate::data::profile(&self.data).id.is_some())
+        {
+            self.collection.profile_preview()
+        } else {
+            None
+        };
+        let data_preview = collection_preview
+            .as_ref()
+            .map(|_| crate::data::refresh_preview(&self.data));
+        self.profile_boundary(crate::data::ProfileMode::Verifying);
+        if let (Some(preview), Some(data_preview)) = (collection_preview, data_preview) {
+            self.collection.restore_profile_preview(preview);
+            let mut ctx = ctx!(self);
+            collection::publish_profile(&mut self.collection, &mut ctx);
+            crate::data::restore_refresh_preview(&mut self.data, data_preview, &mut ctx);
+        }
+    }
+
     pub(super) fn restore_latest_profile(&mut self) {
         if self.profile_root.is_none()
             || !self.access.policy().acquire_inventory
@@ -149,13 +175,20 @@ impl Core {
         }
     }
     pub(super) fn prepare_profile_event(&mut self, event: &mut Event) -> (bool, bool) {
+        let preview_query = (self.collection.has_profile_preview()
+            && matches!(&*event, Event::Collection(collection::Event::InventoryRefreshed { generation, result, .. })
+                if self.collection.inventory_generation_is_current(*generation) && result.is_ok()))
+            .then(|| self.collection.preview_query());
         if matches!(
             &*event,
             Event::Collection(collection::Event::InventoryRefreshed { generation, .. }
                 | collection::Event::InventoryPanicked { generation, .. })
                 if self.collection.inventory_generation_is_current(*generation)
-        ) {
-            self.selling.set_profile_preview(None);
+        ) && self.collection.has_profile_preview()
+        {
+            self.collection.rebind(collection::InventoryRead::default());
+            let mut ctx = ctx!(self);
+            crate::data::clear_refresh_preview(&mut self.data, &mut ctx);
         }
         if self.profile_root.is_some()
             && let Event::Collection(collection::Event::InventoryRefreshed {
@@ -231,6 +264,9 @@ impl Core {
             && matches!(&*event, Event::Access(access::Event::MonitorExited { generation, .. }) if self.access.monitor_is_live(*generation))
         {
             self.profile_boundary(crate::data::ProfileMode::Waiting);
+        }
+        if !failed_profile_read && let Some(query) = preview_query {
+            self.collection.restore_query_on_read(query);
         }
         (had_live_profile, failed_profile_read)
     }

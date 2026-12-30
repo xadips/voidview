@@ -35,6 +35,8 @@ pub struct DataSlice {
     pub relics: Vec<RelicOpening>,
     pub trades: Vec<Trade>,
     pub loading: bool,
+    /// Previously displayed account history retained only during profile verification.
+    pub refresh_preview: bool,
     pub error: Option<String>,
     /// What the latest successful import did. Published before that intent is done.
     pub last_import: Option<LastImport>,
@@ -213,6 +215,39 @@ pub(crate) fn withdraw(state: &mut DataState, ctx: &mut Ctx<'_>) {
     state.slice = DataSlice::default();
     state.slice.profile = profile;
     publish(state, ctx);
+}
+
+/// The already displayed account history, with no pending actions or account identity.
+pub(crate) struct RefreshPreview {
+    balances: Vec<BalanceSample>,
+    relics: Vec<RelicOpening>,
+    trades: Vec<Trade>,
+}
+
+pub(crate) fn refresh_preview(state: &DataState) -> RefreshPreview {
+    RefreshPreview {
+        balances: state.slice.balances.clone(),
+        relics: state.slice.relics.clone(),
+        trades: state.slice.trades.clone(),
+    }
+}
+
+pub(crate) fn restore_refresh_preview(
+    state: &mut DataState,
+    preview: RefreshPreview,
+    ctx: &mut Ctx<'_>,
+) {
+    state.slice.balances = preview.balances;
+    state.slice.relics = preview.relics;
+    state.slice.trades = preview.trades;
+    state.slice.refresh_preview = true;
+    publish(state, ctx);
+}
+
+pub(crate) fn clear_refresh_preview(state: &mut DataState, ctx: &mut Ctx<'_>) {
+    if state.slice.refresh_preview {
+        withdraw(state, ctx);
+    }
 }
 
 pub(crate) fn profile(state: &DataState) -> &ProfileStatus {

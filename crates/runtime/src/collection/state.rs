@@ -35,6 +35,8 @@ pub struct CollectionState {
     pub(super) snapshot: Option<SnapshotMeta>,
     pub(super) snapshot_live: bool,
     pub(super) display_saved: bool,
+    pub(super) profile_preview: bool,
+    pub(super) pending_preview_query: Option<CollectionQuery>,
     /// A saved or live inventory has been read, for the existing mastery slice.
     pub(super) read: bool,
     /// A successful live read since the last access downgrade.
@@ -293,18 +295,11 @@ impl CollectionState {
         }
     }
 
-    fn verified_snapshot_at(&self) -> Option<u64> {
+    pub(super) fn verified_snapshot_at(&self) -> Option<u64> {
         self.verified()
             .then_some(self.snapshot.as_ref())
             .flatten()
             .and_then(|meta| u64::try_from(meta.observed_at().unix_seconds()).ok())
-    }
-
-    pub(crate) fn selling_profile_preview(&self) -> Option<crate::selling::ProfilePreview> {
-        Some(crate::selling::ProfilePreview {
-            rows: Arc::clone(&self.priced),
-            at: self.verified_snapshot_at()?,
-        })
     }
 
     pub(crate) fn selling_inputs(&self) -> crate::selling::Inputs<'_> {

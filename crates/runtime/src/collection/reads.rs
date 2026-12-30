@@ -556,6 +556,9 @@ pub(super) fn apply_read(state: &mut CollectionState, read: InventoryRead, ctx: 
     state.snapshot = read.meta.or_else(|| state.snapshot.take());
     state.read = true;
     state.inventory = RefreshState::Idle;
+    if let Some(query) = state.pending_preview_query.take() {
+        state.query = query;
+    }
     if let Some(facts) = read.facts
         && state.facts.as_deref() != Some(&facts)
     {

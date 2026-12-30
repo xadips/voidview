@@ -633,9 +633,14 @@ struct ManagedInventory {
     hold: Arc<AtomicBool>,
     running: Arc<AtomicUsize>,
     quantity_override: Arc<AtomicUsize>,
+    history: bool,
 }
 
 impl runtime::collection::InventoryBackend for ManagedInventory {
+    fn load_data(&self) -> Result<runtime::data::DataSlice, BackendError> {
+        let balances = if self.history { vec![runtime::data::BalanceSample { at: 1, credits: Some(42), ..Default::default() }] } else { Vec::new() };
+        Ok(runtime::data::DataSlice { balances, ..Default::default() })
+    }
     fn load_saved(&self) -> Result<InventoryRead, BackendError> {
         Ok(self.read.clone())
     }
@@ -677,6 +682,7 @@ impl runtime::collection::InventoryBackend for ManagedInventory {
             hold: self.hold.clone(),
             running: self.running.clone(),
             quantity_override: self.quantity_override.clone(),
+            history: self.history,
         })));
         Ok(read)
     }
@@ -689,6 +695,8 @@ struct Builder {
     token: Option<&'static str>,
     catalog: Option<Arc<warframe_acquisition::CatalogIndex>>,
     facts: Option<warframe_acquisition::MasteryFacts>,
+    rivens: Option<warframe_acquisition::RivenHoldings>,
+    history: bool,
     managed: bool,
     recover_identity: bool,
 }
@@ -701,6 +709,8 @@ fn world() -> Builder {
         token: Some("fake-token"),
         catalog: None,
         facts: None,
+        rivens: None,
+        history: false,
         managed: false,
         recover_identity: false,
     }
@@ -760,6 +770,7 @@ impl Builder {
             meta: self.snapshot.map(snapshot),
             saved_audit_id: Some(17),
             facts: self.facts.clone(),
+            rivens: self.rivens,
             ..InventoryRead::default()
         };
         let mut fake = FakeBackend::new()
@@ -789,6 +800,7 @@ impl Builder {
                 hold: managed_hold.clone(),
                 running: managed_running.clone(),
                 quantity_override: managed_quantity.clone(),
+                history: self.history,
             });
         }
         if direct_store || self.recover_identity {
