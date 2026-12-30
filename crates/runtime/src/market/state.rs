@@ -188,7 +188,7 @@ pub const fn failure_message(error: MarketError) -> &'static str {
             "Signing in from the app is unavailable; link with a pasted token instead"
         }
         MarketError::Malformed => "warframe.market sent a response this version cannot read",
-        MarketError::CredentialUnavailable => "The credential could not be saved on this machine",
+        MarketError::CredentialUnavailable => "The credential store is unavailable. Try again.",
     }
 }
 
