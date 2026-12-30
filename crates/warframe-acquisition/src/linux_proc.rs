@@ -397,6 +397,10 @@ fn parse_readable_region(line: &str) -> Option<ReadableRegion> {
     if path.is_some_and(|path| matches!(path, "[vdso]" | "[vvar]" | "[vsyscall]")) {
         return None;
     }
+    // Graphics buffers hold no game heap objects, and uncached ones read far slower than RAM.
+    if path.is_some_and(|path| path.starts_with("/dev/dri/") || path.starts_with("/dev/nvidia")) {
+        return None;
+    }
     let (start, end) = range.split_once('-')?;
     let start = u64::from_str_radix(start, 16).ok()?;
     let end = u64::from_str_radix(end, 16).ok()?;

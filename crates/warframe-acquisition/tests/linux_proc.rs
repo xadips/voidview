@@ -243,7 +243,7 @@ fn discovery_accepts_a_game_executable_mapping_beneath_a_path_with_spaces() {
 }
 
 #[test]
-fn parses_only_nonempty_readable_ranges_and_skips_special_kernel_mappings() {
+fn parses_only_nonempty_readable_ranges_and_skips_kernel_and_graphics_mappings() {
     let temp = tempfile::tempdir().unwrap();
     write_file(
         temp.path(),
@@ -254,6 +254,9 @@ fn parses_only_nonempty_readable_ranges_and_skips_special_kernel_mappings() {
             "2000-2800 rw-p 00000000 00:00 0 [heap]\n",
             "3000-3800 rw-p 00000000 00:01 1 /memfd:wine-shared\n",
             "2800-3000 r-xp 00000000 00:00 0 [vdso]\n",
+            "5000-5800 rw-s 00000000 00:05 1 /dev/dri/renderD128\n",
+            "5800-6000 rw-s 00000000 00:05 1 /dev/nvidia0\n",
+            "6000-6800 rw-s 00000000 00:05 1 /dev/nvidiactl\n",
             "bad maps line\n",
             "4000-4000 r--p 00000000 00:00 0\n",
         ),
