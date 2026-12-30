@@ -32,40 +32,46 @@ impl std::fmt::Debug for TradeSales {
     }
 }
 
-// EE.log represents rank with filled and empty private-use pips. Do not silently discard
-// other suffixes: they may identify a different variant.
+/// Parse an EE.log item name with a recognized private-use rank marker.
+/// Unknown or mixed marker sequences are left untouched.
+pub fn marked_trade_rank(name: &str) -> Option<(&str, usize)> {
+    let name = name.trim();
+    let i = name.find(['\u{e0aa}', '\u{e0a8}', '\u{e09f}'])?;
+    let base = name[..i].trim_end();
+    if base.is_empty() || base.chars().any(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)) {
+        return None;
+    }
+    let suffix = &name[i..];
+    let rank = if suffix == "\u{e09f}\u{e09f}\u{e09f}\u{e09f}\u{e09f}" {
+        5
+    } else if suffix.chars().all(|c| matches!(c, '\u{e0aa}' | '\u{e0a8}')) {
+        suffix.chars().filter(|c| *c == '\u{e0aa}').count()
+    } else {
+        return None;
+    };
+    Some((base, rank))
+}
+
 fn item_parts(name: &str) -> (&str, Option<u32>) {
     let name = name.trim();
-    let start = name.find(['\u{e0aa}', '\u{e0a8}']);
-    match start {
-        Some(i)
-            if name[i..]
-                .chars()
-                .all(|c| matches!(c, '\u{e0aa}' | '\u{e0a8}')) =>
-        {
-            (
-                name[..i].trim_end(),
-                Some(name[i..].chars().filter(|c| *c == '\u{e0aa}').count() as u32),
-            )
-        }
-        _ => {
-            let parsed = name
-                .strip_suffix(')')
-                .and_then(|s| s.rsplit_once(" ("))
-                .and_then(|(base, suffix)| {
-                    suffix
-                        .strip_prefix("Rank ")
-                        .or_else(|| suffix.strip_prefix("Max Rank "))
-                        .or_else(|| suffix.strip_prefix("COMMON RANK "))
-                        .or_else(|| suffix.strip_prefix("UNCOMMON RANK "))
-                        .or_else(|| suffix.strip_prefix("RARE RANK "))
-                        .or_else(|| suffix.strip_prefix("LEGENDARY RANK "))
-                        .and_then(|n| n.parse().ok())
-                        .map(|rank| (base, Some(rank)))
-                });
-            parsed.unwrap_or((name, None))
-        }
+    if let Some((base, rank)) = marked_trade_rank(name) {
+        return (base, u32::try_from(rank).ok());
     }
+    let parsed = name
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" ("))
+        .and_then(|(base, suffix)| {
+            suffix
+                .strip_prefix("Rank ")
+                .or_else(|| suffix.strip_prefix("Max Rank "))
+                .or_else(|| suffix.strip_prefix("COMMON RANK "))
+                .or_else(|| suffix.strip_prefix("UNCOMMON RANK "))
+                .or_else(|| suffix.strip_prefix("RARE RANK "))
+                .or_else(|| suffix.strip_prefix("LEGENDARY RANK "))
+                .and_then(|n| n.parse().ok())
+                .map(|rank| (base, Some(rank)))
+        });
+    parsed.unwrap_or((name, None))
 }
 
 /// Whether the game log names a fish with a size marker.
@@ -118,6 +124,10 @@ fn matches_item(name: &str, row: &OrderRow) -> bool {
     match row.subtype.as_deref() {
         None => base.eq_ignore_ascii_case(listing),
         Some(subtype) => {
+            if subtype.eq_ignore_ascii_case("blueprint") {
+                return listing.to_ascii_lowercase().ends_with(" blueprint")
+                    && base.eq_ignore_ascii_case(listing);
+            }
             let short = match subtype.to_ascii_lowercase().as_str() {
                 "small" | "basic" => "S",
                 "medium" | "adorned" => "M",
@@ -253,6 +263,49 @@ mod tests {
     }
     fn offered(items: &[(&str, u32)]) -> Vec<(String, u32)> {
         items.iter().map(|(name, n)| ((*name).into(), *n)).collect()
+    }
+
+    #[test]
+    fn real_rank_five_and_blueprint_variants_are_matched_conservatively() {
+        let marked = "Secondary Deadhead \u{e09f}\u{e09f}\u{e09f}\u{e09f}\u{e09f}";
+        assert_eq!(marked_trade_rank(marked), Some(("Secondary Deadhead", 5)));
+        assert!(marked_trade_rank("Secondary Deadhead \u{e09f}\u{e09f}").is_none());
+        assert!(marked_trade_rank("Secondary Deadhead \u{e09f}\u{e0aa}").is_none());
+        assert!(marked_trade_rank("Secondary Deadhead \u{e099}\u{e0aa}").is_none());
+        let mut rank = row("Secondary Deadhead", 8);
+        rank.rank = Some(5);
+        assert!(match_sale(&offered(&[(marked, 1)]), 8, &[rank.clone()]).is_some());
+        assert!(
+            match_sale(
+                &offered(&[("Secondary Deadhead \u{e09f}\u{e09f}", 1)]),
+                8,
+                &[rank.clone()]
+            )
+            .is_none()
+        );
+        rank.rank = Some(0);
+        assert!(!sale_includes_order(&offered(&[(marked, 1)]), &rank));
+        let mut blueprint = row("Cinta Upper Limb Blueprint", 14);
+        blueprint.subtype = Some("blueprint".into());
+        let mut crafted = blueprint.clone();
+        crafted.subtype = Some("crafted".into());
+        let orders = [blueprint.clone(), crafted.clone()];
+        let (matched, _) =
+            match_sale(&offered(&[("Cinta Upper Limb Blueprint", 1)]), 14, &orders).unwrap();
+        assert_eq!(matched.subtype.as_deref(), Some("blueprint"));
+        assert!(!sale_includes_order(
+            &offered(&[("Cinta Upper Limb", 1)]),
+            &blueprint
+        ));
+        assert!(!sale_includes_order(
+            &offered(&[("Cinta Upper Limb Blueprint", 1)]),
+            &crafted
+        ));
+        blueprint.name = Some("Cinta Upper Limb".into());
+        assert!(!sale_includes_order(
+            &offered(&[("Cinta Upper Limb", 1)]),
+            &blueprint
+        ));
     }
 
     #[test]

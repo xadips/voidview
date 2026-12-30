@@ -11,7 +11,8 @@ mod reconcile;
 mod state;
 pub(crate) mod trade_sales;
 pub use trade_sales::{
-    TradeSale, TradeSales, likely_trade_gift, match_sale, sale_includes_order, sized_fish,
+    TradeSale, TradeSales, likely_trade_gift, marked_trade_rank, match_sale, sale_includes_order,
+    sized_fish,
 };
 mod work;
 
