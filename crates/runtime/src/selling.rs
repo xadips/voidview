@@ -20,8 +20,10 @@ mod history;
 pub use history::{HistoryPoint, MarketHistory};
 mod names;
 mod nonprime_sets;
+mod preview;
 pub use estimates::DailyEstimates;
 use estimates::estimate;
+pub(crate) use preview::{ProfilePreview, on_game_lost, on_inventory_result};
 pub(crate) type SetDetails = HashMap<String, Result<MarketSet, MarketError>>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -139,12 +141,6 @@ pub(crate) struct Inputs<'a> {
     pub verified: bool,
     pub saved_at: Option<u64>,
 }
-#[derive(Clone)]
-pub(crate) struct ProfilePreview {
-    pub(crate) rows: Arc<[CollectionRow]>,
-    pub(crate) at: u64,
-}
-
 #[derive(Default)]
 pub(crate) struct SellingState {
     mastery_prices: crate::mastery_prices::State,
@@ -233,28 +229,6 @@ struct Seen {
 }
 
 impl SellingState {
-    pub(crate) fn existing_profile_preview(&self) -> Option<ProfilePreview> {
-        self.profile_preview.clone()
-    }
-
-    pub(crate) fn set_profile_preview(&mut self, preview: Option<ProfilePreview>) {
-        self.profile_preview = preview;
-        self.seen = None;
-    }
-
-    /// Retain the public catalogue while discarding profile-scoped state and workers.
-    pub(crate) fn retain_public(&self) -> Self {
-        Self {
-            items: self.items.clone(),
-            status: if self.items.is_some() {
-                Listings::Available
-            } else {
-                Listings::NotRequested
-            },
-            ..Self::default()
-        }
-    }
-
     pub(crate) fn inventory_verified(&self, collection_verified: bool) -> bool {
         collection_verified && !self.evidence_lost
     }
@@ -659,32 +633,13 @@ fn set_rows(
         .collect()
 }
 
-pub(crate) fn on_game_lost(state: &mut SellingState) {
-    state.evidence_lost = true;
-}
-pub(crate) fn on_inventory_result(state: &mut SellingState, success: bool) {
-    state.evidence_lost = !success;
-}
-
 pub(crate) fn on_derived(
     state: &mut SellingState,
     inputs: Inputs<'_>,
     pending: &mut Vec<SliceUpdate>,
 ) {
     let preview = state.profile_preview.clone();
-    let mut inputs = Inputs {
-        rows: preview
-            .as_ref()
-            .map_or(inputs.rows, |preview| &preview.rows),
-        catalog: inputs.catalog,
-        crafts: inputs.crafts,
-        prices: inputs.prices,
-        verified: preview.is_none() && inputs.verified,
-        saved_at: preview
-            .as_ref()
-            .map(|preview| preview.at)
-            .or(inputs.saved_at),
-    };
+    let mut inputs = preview::apply(inputs, preview.as_ref());
     if state.mastery_prices.set_catalog(inputs.catalog) {
         state.seen = None;
     }
