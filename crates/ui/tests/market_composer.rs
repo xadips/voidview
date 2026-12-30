@@ -196,8 +196,15 @@ struct World {
 
 /// A window on the Market page with two held parts and, when `linked`, a stored account.
 fn world(linked: bool, mode: AccessMode) -> World {
+    world_with_orders(linked, mode, Vec::new())
+}
+
+fn world_with_orders(linked: bool, mode: AccessMode, orders: Vec<Value>) -> World {
     harness::set_headless_platform(false);
-    let requests = Arc::new(Requests::default());
+    let requests = Arc::new(Requests {
+        orders: Mutex::new(orders),
+        ..Requests::default()
+    });
     let fake = Arc::new(
         FakeBackend::new()
             .with_setup(PersistedSetup {
@@ -254,13 +261,15 @@ fn duplicate_sell_is_blocked_until_price_changes() {
     if !super::in_subprocess("market_composer::duplicate_sell_is_blocked_until_price_changes") {
         return;
     }
-    let world = world(true, AccessMode::Full);
+    let world = world_with_orders(
+        true,
+        AccessMode::Full,
+        vec![json!({
+            "id":"000000000000000000000001", "itemId":"fixture-part", "type":"sell",
+            "platinum":9, "quantity":1, "perTrade":1, "visible":false
+        })],
+    );
     let ui = world.shell.window();
-    *world.requests.orders.lock().unwrap() = vec![json!({
-        "id":"000000000000000000000001", "itemId":"fixture-part", "type":"sell",
-        "platinum":9, "quantity":1, "perTrade":1, "visible":false
-    })];
-    ui.invoke_market_action(ui::MarketAction::RefreshOrders);
     wait(&world.shell, || {
         !ui.get_market_busy() && world.shell.slices().market.orders.len() == 1
     });
