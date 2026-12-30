@@ -43,6 +43,36 @@ pub(super) struct CountedCandidate {
 }
 
 impl CandidateSet {
+    /// Add what a later part of the same scan found.
+    fn merge(&mut self, later: Self) {
+        self.overflowed |= later.overflowed;
+        for mut candidate in later.candidates {
+            let Some(existing) = self.candidates.iter_mut().find(|existing| {
+                existing.authorization.account_id() == candidate.authorization.account_id()
+                    && existing.authorization.nonce() == candidate.authorization.nonce()
+            }) else {
+                if self.candidates.len() < MAX_DISTINCT_CANDIDATES_PER_RANK {
+                    self.candidates.push(candidate);
+                } else {
+                    self.overflowed = true;
+                }
+                continue;
+            };
+            let listed = candidate.locations.len();
+            candidate
+                .locations
+                .retain(|location| !existing.locations.contains(location));
+            // Sightings past the location cap have no address left to compare.
+            existing.sightings = existing
+                .sightings
+                .saturating_add(candidate.sightings - (listed - candidate.locations.len()));
+            let room = MAX_LOCATIONS_PER_CANDIDATE - existing.locations.len();
+            existing
+                .locations
+                .extend(candidate.locations.into_iter().take(room));
+        }
+    }
+
     /// Keep only the newest nonce per account; ambiguity across accounts remains an error.
     pub(super) fn collapse_stale_nonces(&mut self) {
         let mut newest: Vec<usize> = Vec::new();
@@ -106,6 +136,11 @@ impl CandidateAccumulator {
         } else {
             set.overflowed = true;
         }
+    }
+
+    pub(super) fn merge(&mut self, later: Self) {
+        self.login.merge(later.login);
+        self.url.merge(later.url);
     }
 
     fn take_confident_url(&mut self) -> Option<InventoryAuthorization> {

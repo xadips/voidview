@@ -269,7 +269,8 @@ impl<T: ProcessDiscovery + ?Sized> ProcessDiscovery for &T {
     }
 }
 
-pub trait MemoryReader {
+/// Shared between threads, since a full scan reads from several at once.
+pub trait MemoryReader: Sync {
     fn readable_regions(
         &self,
         process: &GameProcess,

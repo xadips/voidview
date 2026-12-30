@@ -7,8 +7,10 @@ use crate::{
 };
 
 mod candidates;
+mod parallel;
 mod remembered;
 
+use parallel::scan_ranges;
 pub use remembered::LoginLocation;
 use remembered::sole_login_location;
 
@@ -86,6 +88,7 @@ impl AuthorizationScanner {
         let mut fallback = Vec::with_capacity(regions.len());
         let mut preferred_remaining = policy.preferred_bytes;
         let mut skipped_bytes = 0_u64;
+        let mut preferred_ranges = Vec::new();
 
         for region in regions {
             let preferred = region.scan_priority() == RegionScanPriority::WritableAnonymous
@@ -95,14 +98,7 @@ impl AuthorizationScanner {
                 continue;
             }
             let scan_len = region.len().min(preferred_remaining);
-            let (_, skipped) = scan_range(
-                target,
-                ScanRange::new(region, 0, scan_len),
-                &mut read_buffer,
-                &mut candidates,
-                self.chunk_size,
-            )?;
-            skipped_bytes += skipped;
+            preferred_ranges.push(ScanRange::new(region, 0, scan_len));
             preferred_remaining -= scan_len;
             if scan_len < region.len() {
                 let tail_start = scan_len.saturating_sub(CANDIDATE_OVERLAP);
@@ -113,6 +109,10 @@ impl AuthorizationScanner {
                 ));
             }
         }
+
+        let (_, skipped) =
+            scan_ranges(target, &preferred_ranges, &mut candidates, self.chunk_size)?;
+        skipped_bytes += skipped;
 
         fallback.sort_by_key(|range| {
             (
@@ -146,14 +146,8 @@ impl AuthorizationScanner {
         candidates.login.collapse_stale_nonces();
         let exhaustive = candidates.is_empty();
         if exhaustive {
-            let (extra, extra_skipped) = self.drain_fallback(
-                target,
-                &mut fallback,
-                &mut read_buffer,
-                &mut candidates,
-                policy,
-                usize::MAX,
-            )?;
+            let (extra, extra_skipped) =
+                self.exhaust_fallback(target, &mut fallback, &mut candidates, policy)?;
             sampled += extra;
             skipped_bytes += extra_skipped;
             coverage = Coverage {
@@ -166,8 +160,7 @@ impl AuthorizationScanner {
             && (!budgeted.complete || budgeted.skipped_bytes != 0)
         {
             // Re-scan candidate regions because disjoint samples can split a credential.
-            let (read, skipped) =
-                self.rescan_lone_pair(target, &mut read_buffer, &mut candidates)?;
+            let (read, skipped) = self.rescan_lone_pair(target, &mut candidates)?;
             sampled += read;
             skipped_bytes += skipped;
             let location = sole_login_location(&candidates);
@@ -175,14 +168,8 @@ impl AuthorizationScanner {
                 trace_candidates(region_count, sampled, exhaustive, &candidates);
                 return decisive.map(|authorization| (authorization, location));
             }
-            let (extra, extra_skipped) = self.drain_fallback(
-                target,
-                &mut fallback,
-                &mut read_buffer,
-                &mut candidates,
-                policy,
-                usize::MAX,
-            )?;
+            let (extra, extra_skipped) =
+                self.exhaust_fallback(target, &mut fallback, &mut candidates, policy)?;
             sampled += extra;
             skipped_bytes += extra_skipped;
             coverage = Coverage {
@@ -200,43 +187,50 @@ impl AuthorizationScanner {
     fn rescan_lone_pair(
         &self,
         target: ScanTarget<'_>,
-        read_buffer: &mut Zeroizing<Vec<u8>>,
         candidates: &mut CandidateAccumulator,
     ) -> Result<(usize, u64), AcquisitionError> {
-        let mut sampled = 0;
-        let mut skipped_bytes = 0;
         let mut locations = Vec::new();
         for set in [&candidates.url, &candidates.login] {
             for candidate in &set.candidates {
                 locations.extend_from_slice(&candidate.locations);
             }
         }
-        let mut rescanned = Vec::new();
+        let mut rescanned: Vec<ScanRange> = Vec::new();
         for region in target.memory.readable_regions(target.process)? {
             let holds = locations.iter().any(|location| {
                 *location >= region.start()
                     && *location < region.start().saturating_add(region.len() as u64)
             });
-            if holds && !rescanned.contains(&region) {
-                rescanned.push(region);
-                let (read, rescan_skipped) = scan_range(
-                    target,
-                    ScanRange::whole(region),
-                    read_buffer,
-                    candidates,
-                    self.chunk_size,
-                )?;
-                sampled += read;
-                skipped_bytes += rescan_skipped;
+            if holds && !rescanned.iter().any(|range| range.region == region) {
+                rescanned.push(ScanRange::whole(region));
             }
         }
+        let scanned = scan_ranges(target, &rescanned, candidates, self.chunk_size)?;
         // The rescan may find a newer nonce for this account.
         candidates.url.collapse_stale_nonces();
         candidates.login.collapse_stale_nonces();
-        Ok((sampled, skipped_bytes))
+        Ok(scanned)
     }
 
-    /// Sample fallback ranges round-robin, returning bytes read and bytes skipped.
+    /// Scan everything left in `fallback`, returning bytes read and bytes skipped.
+    fn exhaust_fallback(
+        &self,
+        target: ScanTarget<'_>,
+        fallback: &mut VecDeque<FallbackCursor>,
+        candidates: &mut CandidateAccumulator,
+        policy: ScanPolicy,
+    ) -> Result<(usize, u64), AcquisitionError> {
+        let mut samples = Vec::new();
+        while let Some(mut cursor) = fallback.pop_front() {
+            if let Some((sample, _)) = cursor.next_sample(policy.fallback_sample_bytes) {
+                samples.push(sample);
+                fallback.push_back(cursor);
+            }
+        }
+        scan_ranges(target, &samples, candidates, self.chunk_size)
+    }
+
+    /// Sample fallback ranges round-robin within `budget`, returning bytes read and bytes skipped.
     fn drain_fallback(
         &self,
         target: ScanTarget<'_>,
@@ -253,29 +247,13 @@ impl AuthorizationScanner {
             let Some(mut cursor) = fallback.pop_front() else {
                 break;
             };
-            let Some(sample_offset) = cursor.next_sample_offset(policy.fallback_sample_bytes)
+            let Some((mut sample, prefix)) = cursor.next_sample(policy.fallback_sample_bytes)
             else {
                 continue;
             };
-            // Non-zero samples start overlap-early so no credential falls in a blind seam.
-            let overlap_start = sample_offset.saturating_sub(CANDIDATE_OVERLAP);
-            let prefix = sample_offset - overlap_start;
-            let sample_len = policy
-                .fallback_sample_bytes
-                .saturating_add(prefix)
-                .min(cursor.range.len - overlap_start)
-                .min(remaining.saturating_add(prefix));
-            let (read, skipped) = scan_range(
-                target,
-                ScanRange::new(
-                    cursor.range.region,
-                    cursor.range.offset + overlap_start,
-                    sample_len,
-                ),
-                read_buffer,
-                candidates,
-                self.chunk_size,
-            )?;
+            sample.len = sample.len.min(remaining.saturating_add(prefix));
+            let (read, skipped) =
+                scan_range(target, sample, read_buffer, candidates, self.chunk_size)?;
             read_total += read;
             skipped_total += skipped;
             // The seam overlap rides along free so a budgeted tail sample still reaches the range end.
@@ -366,6 +344,21 @@ impl FallbackCursor {
         }
     }
 
+    /// The next sample, and how many of its leading bytes overlap what came before it.
+    fn next_sample(&mut self, slice_bytes: usize) -> Option<(ScanRange, usize)> {
+        let sample_offset = self.next_sample_offset(slice_bytes)?;
+        // Non-zero samples start overlap-early so no credential falls in a blind seam.
+        let overlap_start = sample_offset.saturating_sub(CANDIDATE_OVERLAP);
+        let prefix = sample_offset - overlap_start;
+        let len = slice_bytes
+            .saturating_add(prefix)
+            .min(self.range.len - overlap_start);
+        Some((
+            ScanRange::new(self.range.region, self.range.offset + overlap_start, len),
+            prefix,
+        ))
+    }
+
     fn next_sample_offset(&mut self, slice_bytes: usize) -> Option<usize> {
         if self.range.len == 0 || slice_bytes == 0 {
             return None;
@@ -400,9 +393,32 @@ fn scan_range(
     candidates: &mut CandidateAccumulator,
     chunk_size: usize,
 ) -> Result<(usize, u64), AcquisitionError> {
+    scan_segment(target, range, 0, read_buffer, candidates, chunk_size)
+}
+
+/// Scan `range`, first reading the `lead` bytes before it so a credential across its start is
+/// seen. `read_buffer` must hold both a chunk and the lead.
+fn scan_segment(
+    target: ScanTarget<'_>,
+    range: ScanRange,
+    lead: usize,
+    read_buffer: &mut Zeroizing<Vec<u8>>,
+    candidates: &mut CandidateAccumulator,
+    chunk_size: usize,
+) -> Result<(usize, u64), AcquisitionError> {
     let mut consumed = 0_usize;
     let mut skipped = 0_u64;
     let mut overlap = Zeroizing::new(Vec::with_capacity(CANDIDATE_OVERLAP));
+    if lead != 0 {
+        let address = range.region.start() + (range.offset - lead) as u64;
+        let read = target
+            .memory
+            .read_at(target.process, address, &mut read_buffer[..lead])?;
+        // A short lead does not reach this range, so it cannot join onto it.
+        if read == lead {
+            append_read_and_wipe(&mut overlap, read_buffer, read);
+        }
+    }
     while consumed < range.len {
         let requested = chunk_size.min(range.len - consumed);
         let absolute_offset =
