@@ -341,6 +341,13 @@ fn on_read(
     ctx.complete(intent, outcome);
 }
 
+fn write_definitely_rejected(error: MarketError) -> bool {
+    matches!(
+        error,
+        MarketError::Forbidden | MarketError::Rejected | MarketError::RateLimited
+    )
+}
+
 fn on_written(
     state: &mut MarketState,
     ctx: &mut Ctx<'_>,
@@ -356,12 +363,7 @@ fn on_written(
     if sale
         && (result.is_ok()
             || partial_batch
-            || mutation_result.as_ref().is_some_and(|r| {
-                !matches!(
-                    r,
-                    Err(MarketError::Forbidden | MarketError::Rejected | MarketError::RateLimited)
-                )
-            }))
+            || mutation_result.is_some_and(|result| !result.is_err_and(write_definitely_rejected)))
     {
         state.sale_stock_lost = true;
     }
@@ -381,10 +383,9 @@ fn on_written(
         let may_have_changed = result.is_ok()
             || partial_batch
             || (mutation_result.is_some()
-                && !matches!(
-                    result,
-                    Err(MarketError::Forbidden | MarketError::Rejected | MarketError::RateLimited)
-                ));
+                && !result
+                    .as_ref()
+                    .is_err_and(|error| write_definitely_rejected(*error)));
         if may_have_changed {
             for order_id in batch_orders {
                 state.local_order_updates.remove(&order_id);
@@ -431,14 +432,7 @@ fn on_written(
             Err(error) => {
                 // An admitted request may have reached the server even when the response was lost.
                 // Discard the account view until a successful refresh prevents an accidental replay.
-                if mutation_result.is_some()
-                    && (partial_batch
-                        || !matches!(
-                            error,
-                            MarketError::Forbidden
-                                | MarketError::Rejected
-                                | MarketError::RateLimited
-                        ))
+                if mutation_result.is_some() && (partial_batch || !write_definitely_rejected(error))
                 {
                     state.orders = None;
                     state.fetched_at = None;
