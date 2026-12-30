@@ -447,8 +447,36 @@ fn managed_refresh_projects_preview_when_market_opens_during_read() {
     assert_eq!(preview.inventory_saved_at, Some(SNAPSHOT_TIME as u64));
     assert!(!preview.inventory_verified);
     assert_eq!(preview.rows[0].item.quantity, 2);
+    h.managed_quantity.store(5, Ordering::SeqCst);
     h.managed_hold.store(false, Ordering::SeqCst);
     assert_eq!(h.probe.finish(read), Outcome::Done);
+    let completed = h.runtime.snapshot().slices.selling;
+    assert!(completed.inventory_verified);
+    assert_eq!(completed.rows[0].item.quantity, 5);
+}
+
+#[test]
+fn first_managed_read_populates_open_market_after_catalogue_loads() {
+    use runtime::selling::SellingIntent;
+
+    let mut h = world()
+        .managed()
+        .unlinked()
+        .rows(vec![held(BRATON_PATH, 2, None)])
+        .build();
+    h.managed_hold.store(true, Ordering::SeqCst);
+    let read = h.runtime.dispatch(CollectionIntent::RefreshInventory);
+    wait_until("first managed read begins", || {
+        h.managed_running.load(Ordering::SeqCst) == 1
+    });
+    h.net.script("GET /v2/items", ok(ITEMS));
+    assert_eq!(h.run(SellingIntent::EnsureListings), Outcome::Done);
+    assert!(h.runtime.snapshot().slices.selling.rows.is_empty());
+    h.managed_hold.store(false, Ordering::SeqCst);
+    assert_eq!(h.probe.finish(read), Outcome::Done);
+    let selling = h.runtime.snapshot().slices.selling;
+    assert!(selling.inventory_verified);
+    assert_eq!(selling.rows[0].item.quantity, 2);
 }
 
 #[test]
