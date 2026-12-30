@@ -687,6 +687,26 @@ impl Core {
         );
     }
 
+    /// Keep a display-only copy of the active inventory while verifying a refresh.
+    fn profile_refresh_boundary(&mut self) {
+        let preview =
+            if crate::data::profile(&self.data).mode == crate::data::ProfileMode::Verifying {
+                self.selling.existing_profile_preview()
+            } else if self.access.policy().acquire_inventory
+                && matches!(
+                    crate::data::profile(&self.data).mode,
+                    crate::data::ProfileMode::Live | crate::data::ProfileMode::Saved
+                )
+                && crate::data::profile(&self.data).id.is_some()
+            {
+                self.collection.selling_profile_preview()
+            } else {
+                None
+            };
+        self.profile_boundary(crate::data::ProfileMode::Verifying);
+        self.selling.set_profile_preview(preview);
+    }
+
     fn profile_boundary(&mut self, mode: crate::data::ProfileMode) {
         let Some(root) = self.profile_root.clone() else {
             return;
@@ -710,7 +730,7 @@ impl Core {
         self.collection.abort_profile_reads();
         self.collection.rebind(collection::InventoryRead::default());
         self.backends.inventory = root.clone();
-        self.selling = SellingState::default();
+        self.selling = self.selling.retain_public();
         self.rivens.withdraw_profile();
         self.invalidate_overlay_scans();
         let mut status = crate::data::profile(&self.data).clone();

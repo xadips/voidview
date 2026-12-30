@@ -293,23 +293,40 @@ impl CollectionState {
         }
     }
 
+    fn verified_snapshot_at(&self) -> Option<u64> {
+        self.verified()
+            .then_some(self.snapshot.as_ref())
+            .flatten()
+            .and_then(|meta| u64::try_from(meta.observed_at().unix_seconds()).ok())
+    }
+
+    pub(crate) fn selling_profile_preview(&self) -> Option<crate::selling::ProfilePreview> {
+        Some(crate::selling::ProfilePreview {
+            rows: Arc::clone(&self.priced),
+            at: self.verified_snapshot_at()?,
+        })
+    }
+
     pub(crate) fn selling_inputs(&self) -> crate::selling::Inputs<'_> {
+        // During an acquisition the currently displayed rows describe the previous snapshot.
+        // Keep them available as a preview, including on a retry after a failed read.
+        let refreshing_snapshot = (self.inventory == RefreshState::Running)
+            .then(|| self.verified_snapshot_at())
+            .flatten();
         crate::selling::Inputs {
             rows: &self.priced,
             catalog: self.catalog.as_ref(),
             crafts: self.items.recipes.as_ref().map(|read| &read.index),
             prices: self.items.prices.as_ref(),
-            verified: self.live_inventory_verified(),
-            saved_at: self.saved_display_at(),
+            verified: self.live_inventory_verified() && refreshing_snapshot.is_none(),
+            saved_at: refreshing_snapshot.or_else(|| self.saved_display_at()),
         }
     }
 
     pub(super) fn saved_display_at(&self) -> Option<u64> {
-        (self.verified()
-            && (!self.live_read || self.display_saved || self.inventory == RefreshState::Failed))
-            .then_some(self.snapshot.as_ref())
+        (!self.live_read || self.display_saved || self.inventory == RefreshState::Failed)
+            .then(|| self.verified_snapshot_at())
             .flatten()
-            .and_then(|meta| u64::try_from(meta.observed_at().unix_seconds()).ok())
     }
 
     pub(crate) fn inventory_generation_is_current(&self, generation: u64) -> bool {

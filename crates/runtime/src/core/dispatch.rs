@@ -255,7 +255,7 @@ impl Core {
             && !(crate::data::profile(&self.data).mode == crate::data::ProfileMode::Saved
                 && !self.health.game_running)
         {
-            self.profile_boundary(crate::data::ProfileMode::Verifying);
+            self.profile_refresh_boundary();
         }
         self.invalidate_for_intent(&intent);
         let before = self.access.policy();

@@ -139,6 +139,12 @@ pub(crate) struct Inputs<'a> {
     pub verified: bool,
     pub saved_at: Option<u64>,
 }
+#[derive(Clone)]
+pub(crate) struct ProfilePreview {
+    pub(crate) rows: Arc<[CollectionRow]>,
+    pub(crate) at: u64,
+}
+
 #[derive(Default)]
 pub(crate) struct SellingState {
     mastery_prices: crate::mastery_prices::State,
@@ -148,6 +154,7 @@ pub(crate) struct SellingState {
     items: Option<Arc<MarketItems>>,
     waiting: Vec<IntentId>,
     published: Option<SellingSlice>,
+    profile_preview: Option<ProfilePreview>,
     seen: Option<Seen>,
     evidence_lost: bool,
     set_details: Arc<SetDetails>,
@@ -226,6 +233,28 @@ struct Seen {
 }
 
 impl SellingState {
+    pub(crate) fn existing_profile_preview(&self) -> Option<ProfilePreview> {
+        self.profile_preview.clone()
+    }
+
+    pub(crate) fn set_profile_preview(&mut self, preview: Option<ProfilePreview>) {
+        self.profile_preview = preview;
+        self.seen = None;
+    }
+
+    /// Retain the public catalogue while discarding profile-scoped state and workers.
+    pub(crate) fn retain_public(&self) -> Self {
+        Self {
+            items: self.items.clone(),
+            status: if self.items.is_some() {
+                Listings::Available
+            } else {
+                Listings::NotRequested
+            },
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn inventory_verified(&self, collection_verified: bool) -> bool {
         collection_verified && !self.evidence_lost
     }
@@ -639,9 +668,23 @@ pub(crate) fn on_inventory_result(state: &mut SellingState, success: bool) {
 
 pub(crate) fn on_derived(
     state: &mut SellingState,
-    mut inputs: Inputs<'_>,
+    inputs: Inputs<'_>,
     pending: &mut Vec<SliceUpdate>,
 ) {
+    let preview = state.profile_preview.clone();
+    let mut inputs = Inputs {
+        rows: preview
+            .as_ref()
+            .map_or(inputs.rows, |preview| &preview.rows),
+        catalog: inputs.catalog,
+        crafts: inputs.crafts,
+        prices: inputs.prices,
+        verified: preview.is_none() && inputs.verified,
+        saved_at: preview
+            .as_ref()
+            .map(|preview| preview.at)
+            .or(inputs.saved_at),
+    };
     if state.mastery_prices.set_catalog(inputs.catalog) {
         state.seen = None;
     }

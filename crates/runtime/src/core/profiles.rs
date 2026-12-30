@@ -2,7 +2,7 @@
 use super::{Core, Ctx, Event};
 use crate::{
     BackendError, Intent, IntentError, IntentId, Observation, Outcome, access, collection, market,
-    selling, worker::Capability,
+    worker::Capability,
 };
 
 impl Core {
@@ -128,9 +128,7 @@ impl Core {
     pub(super) fn profile_observation(&mut self, observation: &Observation) {
         if self.profile_root.is_some() && self.access.policy().acquire_inventory {
             match observation {
-                Observation::InventoryVerificationRequired => {
-                    self.profile_boundary(crate::data::ProfileMode::Verifying)
-                }
+                Observation::InventoryVerificationRequired => self.profile_refresh_boundary(),
                 Observation::AccountLogin | Observation::GameProcess { running: true } => {
                     self.profile_boundary(crate::data::ProfileMode::Verifying)
                 }
@@ -151,6 +149,14 @@ impl Core {
         }
     }
     pub(super) fn prepare_profile_event(&mut self, event: &mut Event) -> (bool, bool) {
+        if matches!(
+            &*event,
+            Event::Collection(collection::Event::InventoryRefreshed { generation, .. }
+                | collection::Event::InventoryPanicked { generation, .. })
+                if self.collection.inventory_generation_is_current(*generation)
+        ) {
+            self.selling.set_profile_preview(None);
+        }
         if self.profile_root.is_some()
             && let Event::Collection(collection::Event::InventoryRefreshed {
                 generation,
@@ -172,7 +178,7 @@ impl Core {
                 if !same_live {
                     self.market.retire_profile_writes();
                     self.collection.rebind(collection::InventoryRead::default());
-                    self.selling = selling::SellingState::default();
+                    self.selling = self.selling.retain_public();
                     self.rivens.withdraw_profile();
                     if matches!(
                         status.mode,

@@ -630,6 +630,9 @@ struct ManagedInventory {
     id: u32,
     pair_calls: Arc<AtomicUsize>,
     current: Arc<AtomicUsize>,
+    hold: Arc<AtomicBool>,
+    running: Arc<AtomicUsize>,
+    quantity_override: Arc<AtomicUsize>,
 }
 
 impl runtime::collection::InventoryBackend for ManagedInventory {
@@ -650,13 +653,30 @@ impl runtime::collection::InventoryBackend for ManagedInventory {
     fn profile_id(&self) -> Option<u32> {
         Some(self.id)
     }
-    fn acquire_inventory(&self, _: &runtime::CancelToken) -> Result<InventoryRead, BackendError> {
+    fn acquire_inventory(&self, cancel: &runtime::CancelToken) -> Result<InventoryRead, BackendError> {
+        self.running.fetch_add(1, Ordering::SeqCst);
+        while self.hold.load(Ordering::SeqCst) && !cancel.is_cancelled() {
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.running.fetch_sub(1, Ordering::SeqCst);
+        if cancel.is_cancelled() {
+            return Err(BackendError::Cancelled);
+        }
         let mut read = self.read.clone();
+        let quantity = self.quantity_override.load(Ordering::SeqCst);
+        if quantity > 0 {
+            for row in &mut read.rows {
+                row.quantity = quantity as u32;
+            }
+        }
         read.profile = Some(runtime::collection::ProfileBinding(Arc::new(Self {
             read: self.read.clone(),
             id: self.current.load(Ordering::SeqCst) as u32,
             pair_calls: self.pair_calls.clone(),
             current: self.current.clone(),
+            hold: self.hold.clone(),
+            running: self.running.clone(),
+            quantity_override: self.quantity_override.clone(),
         })));
         Ok(read)
     }
@@ -757,12 +777,18 @@ impl Builder {
         let mut backends = fake.backends();
         let pair_calls = Arc::new(AtomicUsize::new(0));
         let current_profile = Arc::new(AtomicUsize::new(1));
+        let managed_hold = Arc::new(AtomicBool::new(false));
+        let managed_running = Arc::new(AtomicUsize::new(0));
+        let managed_quantity = Arc::new(AtomicUsize::new(0));
         if self.managed {
             backends.inventory = Arc::new(ManagedInventory {
                 read: saved,
                 id: 1,
                 pair_calls: pair_calls.clone(),
                 current: current_profile.clone(),
+                hold: managed_hold.clone(),
+                running: managed_running.clone(),
+                quantity_override: managed_quantity.clone(),
             });
         }
         if direct_store || self.recover_identity {
@@ -785,6 +811,9 @@ impl Builder {
             presence,
             pair_calls,
             current_profile,
+            managed_hold,
+            managed_running,
+            managed_quantity,
         }
     }
 }
@@ -798,6 +827,9 @@ struct Harness {
     presence: Arc<FakePresence>,
     pair_calls: Arc<AtomicUsize>,
     current_profile: Arc<AtomicUsize>,
+    managed_hold: Arc<AtomicBool>,
+    managed_running: Arc<AtomicUsize>,
+    managed_quantity: Arc<AtomicUsize>,
 }
 
 impl Harness {
