@@ -1,10 +1,14 @@
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", windows))]
 
-use std::{env, fs, time::Instant};
+use std::{env, fs, sync::Arc, time::Instant};
 
+#[cfg(target_os = "linux")]
+use warframe_acquisition::LinuxProc as GameProc;
+#[cfg(windows)]
+use warframe_acquisition::WindowsProc as GameProc;
 use warframe_acquisition::{
-    AuthorizationScanner, CatalogIndex, InventoryHttpTransport, InventoryJsonDecoder,
-    InventoryTransport, LinuxProc, ProcessDiscovery, SnapshotDecoder,
+    AuthorizationScanner, CatalogIndex, InventoryAcquirer, InventoryHttpTransport,
+    InventoryJsonDecoder, InventoryTransport, LoginLocation, ProcessDiscovery, SnapshotDecoder,
 };
 
 /// Opt-in live transaction. Output contains stage names and aggregate counts
@@ -12,7 +16,7 @@ use warframe_acquisition::{
 #[test]
 #[ignore = "requires a running logged-in Warframe session and network access"]
 fn live_inventory_acquisition_emits_only_safe_metadata() {
-    let process_access = LinuxProc::new();
+    let process_access = GameProc::new();
     let process = process_access
         .discover()
         .expect("game discovery should access procfs")
@@ -63,4 +67,29 @@ fn live_inventory_acquisition_emits_only_safe_metadata() {
             .filter(|entry| entry.mastered)
             .count()
     );
+}
+
+/// Opt-in timing of a first refresh against later ones that reuse the login location. Prints
+/// milliseconds only.
+#[test]
+#[ignore = "requires a running logged-in Warframe session and network access"]
+fn live_repeated_refresh_reports_only_timings() {
+    let location = Arc::<LoginLocation>::default();
+    for refresh in 1..=3 {
+        let game = GameProc::new();
+        let acquirer = InventoryAcquirer::new(
+            &game,
+            &game,
+            InventoryHttpTransport::new().expect("HTTPS client policy should initialize"),
+        )
+        .with_login_location(Arc::clone(&location));
+        let started = Instant::now();
+        acquirer
+            .acquire(&CatalogIndex::default())
+            .expect("inventory refresh should succeed");
+        println!(
+            "refresh_{refresh}_milliseconds={}",
+            started.elapsed().as_millis()
+        );
+    }
 }

@@ -27,7 +27,7 @@ mod relic_catalog;
 mod windows_proc;
 
 pub use account_identity::{AccountFolderKey, IdentifiedAcquisition};
-pub use authorization::AuthorizationScanner;
+pub use authorization::{AuthorizationScanner, LoginLocation};
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ChecklistClassification, ComponentKind,
     DucatTable, EquipmentGroup, PrimaryWeaponSubtype, Recipe, RecipeComponent, RewardCatalogEntry,

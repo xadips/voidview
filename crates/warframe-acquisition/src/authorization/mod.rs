@@ -7,6 +7,10 @@ use crate::{
 };
 
 mod candidates;
+mod remembered;
+
+pub use remembered::LoginLocation;
+use remembered::sole_login_location;
 
 #[cfg(test)]
 use candidates::{
@@ -43,12 +47,31 @@ impl AuthorizationScanner {
         self.scan_with_policy(memory, process, ScanPolicy::default())
     }
 
+    /// Scan, also returning where the login object sits when the scan found exactly one.
+    pub(crate) fn scan_located(
+        &self,
+        memory: &dyn MemoryReader,
+        process: &GameProcess,
+    ) -> Result<(InventoryAuthorization, Option<u64>), AcquisitionError> {
+        self.scan_located_with_policy(memory, process, ScanPolicy::default())
+    }
+
     fn scan_with_policy(
         &self,
         memory: &dyn MemoryReader,
         process: &GameProcess,
         policy: ScanPolicy,
     ) -> Result<InventoryAuthorization, AcquisitionError> {
+        self.scan_located_with_policy(memory, process, policy)
+            .map(|(authorization, _)| authorization)
+    }
+
+    fn scan_located_with_policy(
+        &self,
+        memory: &dyn MemoryReader,
+        process: &GameProcess,
+        policy: ScanPolicy,
+    ) -> Result<(InventoryAuthorization, Option<u64>), AcquisitionError> {
         let target = ScanTarget { memory, process };
         let mut regions = memory.readable_regions(process)?;
         regions.sort_by_key(|region| (Reverse(region.scan_priority()), region.start()));
@@ -147,9 +170,10 @@ impl AuthorizationScanner {
                 self.rescan_lone_pair(target, &mut read_buffer, &mut candidates)?;
             sampled += read;
             skipped_bytes += skipped;
+            let location = sole_login_location(&candidates);
             if let Some(decisive) = confident_or_agreed(&mut candidates) {
                 trace_candidates(region_count, sampled, exhaustive, &candidates);
-                return decisive;
+                return decisive.map(|authorization| (authorization, location));
             }
             let (extra, extra_skipped) = self.drain_fallback(
                 target,
@@ -167,7 +191,10 @@ impl AuthorizationScanner {
             };
         }
 
+        candidates.login.collapse_stale_nonces();
+        let location = sole_login_location(&candidates);
         finish_scan(candidates, coverage, region_count, sampled, exhaustive)
+            .map(|authorization| (authorization, location))
     }
 
     fn rescan_lone_pair(
