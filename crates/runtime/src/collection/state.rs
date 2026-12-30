@@ -46,6 +46,8 @@ pub struct CollectionState {
     pub(super) reading_generation: Option<u64>,
     pub(super) sync_after_stale_read: bool,
     pub(super) settle: Option<Arc<super::reads::Settle>>,
+    pub(super) trade_batch: super::reads::TradeBatch,
+    pub(super) batch_read: bool,
     pub(super) catalog: Option<Arc<CatalogIndex>>,
     pub(super) facts: Option<Arc<MasteryFacts>>,
     pub(super) checklist_live_facts: Option<Arc<MasteryFacts>>,
@@ -95,6 +97,8 @@ impl CollectionState {
         self.reading_generation = None;
         self.sync_after_stale_read = false;
         self.settle = None;
+        self.trade_batch.reset();
+        self.batch_read = false;
         self.inventory = RefreshState::Idle;
     }
 
@@ -341,12 +345,42 @@ impl CollectionState {
 
     /// A sale makes the last inventory a display-only snapshot; do not start a read.
     pub(crate) fn on_sale(&mut self, ctx: &mut Ctx<'_>) {
-        self.invalidate_inventory_reads();
+        if self.absorb_pending_stock_change(ctx) {
+            return;
+        }
+        let queued = self.batch_read && self.inventory_running();
+        self.mark_trade_stale(queued, ctx);
+    }
+
+    pub(super) fn absorb_pending_stock_change(&mut self, ctx: &mut Ctx<'_>) -> bool {
+        if self.reading_generation != Some(self.inventory_generation)
+            || !self
+                .settle
+                .as_ref()
+                .is_some_and(|settle| settle.defer_if_waiting(super::reads::STOCK_SETTLE))
+        {
+            return false;
+        }
         self.display_saved = true;
+        self.publish(ctx);
+        true
+    }
+
+    pub(super) fn mark_trade_stale(&mut self, queue_read: bool, ctx: &mut Ctx<'_>) {
+        self.invalidate_for_sale(queue_read);
         self.publish(ctx);
     }
 
+    fn invalidate_for_sale(&mut self, queue_read: bool) {
+        let queued = self.sync_after_stale_read || queue_read;
+        self.invalidate_inventory_reads();
+        self.sync_after_stale_read = queued;
+        self.display_saved = true;
+    }
+
     pub(crate) fn on_game_lost(&mut self, ctx: &mut Ctx<'_>) {
+        self.trade_batch.reset();
+        self.batch_read = false;
         let session_fault = std::mem::take(&mut self.session_reader_fault);
         ctx.update_health(|health| {
             health.acquisition_stages.clear();
@@ -481,6 +515,18 @@ impl CollectionState {
 #[cfg(test)]
 mod profile_rebind_tests {
     use super::*;
+
+    #[test]
+    fn sale_preserves_queued_refresh_while_invalidating_stock() {
+        let mut state = CollectionState::default();
+        state.invalidate_for_sale(false);
+        assert!(!state.sync_after_stale_read);
+        assert!(state.display_saved);
+        state.invalidate_for_sale(true);
+        assert!(state.sync_after_stale_read);
+        state.invalidate_for_sale(false);
+        assert!(state.sync_after_stale_read);
+    }
 
     #[test]
     fn rebind_invalidates_previous_profile_saved_callbacks() {

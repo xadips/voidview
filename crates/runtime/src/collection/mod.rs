@@ -642,7 +642,7 @@ pub(crate) use item_data::{on_catalog_observation, refresh_stale};
 use reads::apply_read;
 pub(crate) use reads::{
     handle, on_event, on_game_process, on_inventory_synced, on_policy, on_profile, on_start,
-    on_stock_changed, on_trade_completed, publish_profile,
+    on_stock_changed, on_trade_completed, poll_trade_batch, publish_profile,
 };
 
 #[cfg(test)]

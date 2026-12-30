@@ -45,7 +45,37 @@ pub(crate) fn handle(
     }
 }
 
-const STOCK_SETTLE: Duration = Duration::from_secs(2);
+pub(super) const STOCK_SETTLE: Duration = Duration::from_secs(2);
+
+const TRADE_BATCH_DELAY: Duration = Duration::from_secs(300);
+const TRADE_BATCH_SIZE: u8 = 3;
+
+#[derive(Debug, Default)]
+pub(super) struct TradeBatch {
+    count: u8,
+    deadline: Option<Instant>,
+}
+
+impl TradeBatch {
+    fn add(&mut self, now: Instant) -> bool {
+        self.count = self.count.saturating_add(1);
+        self.deadline = Some(now + TRADE_BATCH_DELAY);
+        self.count >= TRADE_BATCH_SIZE
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        self.deadline.is_some_and(|deadline| now >= deadline)
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.count = 0;
+        self.deadline = None;
+    }
+
+    pub(super) fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
 
 /// Coordinates requests that arrive before a delayed inventory read starts.
 #[derive(Debug)]
@@ -56,7 +86,7 @@ impl Settle {
         Self(Mutex::new(Some(Instant::now() + delay)))
     }
 
-    fn defer_if_waiting(&self, delay: Duration) -> bool {
+    pub(super) fn defer_if_waiting(&self, delay: Duration) -> bool {
         let mut deadline = self.0.lock().unwrap_or_else(|error| error.into_inner());
         let Some(current) = deadline.as_mut() else {
             return false;
@@ -128,6 +158,8 @@ fn start_inventory_read(
             core::Event::Collection(event)
         },
     )?;
+    state.trade_batch.clear();
+    state.batch_read = false;
     state.inventory = RefreshState::Running;
     state.settle = settle;
     state.reading_generation = Some(generation);
@@ -156,18 +188,47 @@ pub(crate) fn on_stock_changed(
     read_again(state, backend, STOCK_SETTLE, ctx);
 }
 
-/// A sufficiently old trade already satisfies the settle period.
+/// Keep the last snapshot for display and batch refreshes after completed trades.
 pub(crate) fn on_trade_completed(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
     at: u64,
     ctx: &mut Ctx<'_>,
-) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs());
-    read_again(state, backend, trade_settle(at, now), ctx);
+) -> bool {
+    if !ctx.policy().acquire_inventory {
+        return false;
+    }
+    let ready = state.trade_batch.add(Instant::now());
+    if state.absorb_pending_stock_change(ctx) {
+        state.trade_batch.clear();
+        state.batch_read = true;
+        return true;
+    }
+    state.mark_trade_stale(false, ctx);
+    if ready {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|duration| duration.as_secs());
+        read_again(state, backend, trade_settle(at, now), ctx);
+        state.batch_read = state.inventory_running();
+    }
+    true
+}
+
+/// Start the trailing read once five minutes have elapsed since the last trade.
+pub(crate) fn poll_trade_batch(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    now: Instant,
+    ctx: &mut Ctx<'_>,
+) -> bool {
+    if !state.trade_batch.due(now) || !ctx.policy().acquire_inventory {
+        return false;
+    }
+    read_again(state, backend, Duration::ZERO, ctx);
+    state.batch_read = state.inventory_running();
+    true
 }
 
 fn trade_settle(at: u64, now: Option<u64>) -> Duration {
@@ -200,12 +261,14 @@ fn read_again(
                 .as_ref()
                 .is_some_and(|settle| settle.defer_if_waiting(delay))
         {
+            state.trade_batch.clear();
             return;
         }
         if state.reading_generation == Some(state.inventory_generation) {
             state.invalidate_inventory_reads();
         }
         state.sync_after_stale_read = true;
+        state.trade_batch.clear();
         return;
     }
     if let Err(error) = start_inventory_read(state, backend, None, delay, ctx) {
@@ -254,6 +317,8 @@ pub(crate) fn on_policy(
 ) {
     state.policy = Some(policy);
     if !policy.acquire_inventory {
+        state.trade_batch.reset();
+        state.batch_read = false;
         state.invalidate_inventory_reads();
         // Facts describe the account as the last read left it; without inventory access nothing
         // backs them.
@@ -443,6 +508,8 @@ pub(crate) fn on_event(
             }
             if !current {
                 start_queued_inventory_read(state, backend, ctx);
+            } else {
+                state.batch_read = false;
             }
         }
         Event::InventoryRefreshed {
@@ -494,6 +561,7 @@ fn on_inventory_refreshed(
         start_queued_inventory_read(state, backend, ctx);
         return;
     }
+    state.batch_read = false;
     let outcome = match result {
         Ok(mut read) => {
             state.fake_session = false;
@@ -594,11 +662,12 @@ fn start_queued_inventory_read(
     backend: &Arc<dyn InventoryBackend>,
     ctx: &mut Ctx<'_>,
 ) {
-    if std::mem::take(&mut state.sync_after_stale_read)
-        && ctx.policy().acquire_inventory
-        && let Err(error) = start_inventory_read(state, backend, None, STOCK_SETTLE, ctx)
-    {
-        tracing::warn!(%error, "queued inventory read did not start");
+    let batch_read = std::mem::take(&mut state.batch_read);
+    if std::mem::take(&mut state.sync_after_stale_read) && ctx.policy().acquire_inventory {
+        match start_inventory_read(state, backend, None, STOCK_SETTLE, ctx) {
+            Ok(()) => state.batch_read = batch_read,
+            Err(error) => tracing::warn!(%error, "queued inventory read did not start"),
+        }
     }
 }
 
@@ -776,6 +845,23 @@ mod catalog_reuse_tests {
 #[cfg(test)]
 mod settle_tests {
     use super::*;
+
+    #[test]
+    fn trade_batch_waits_for_three_trades_or_five_idle_minutes() {
+        let mut batch = TradeBatch::default();
+        let start = Instant::now();
+        assert!(!batch.add(start));
+        assert!(!batch.due(start + Duration::from_secs(299)));
+        assert!(batch.due(start + Duration::from_secs(300)));
+        assert!(!batch.add(start + Duration::from_secs(299)));
+        assert!(!batch.due(start + Duration::from_secs(300)));
+        assert!(batch.add(start + Duration::from_secs(300)));
+        batch.clear();
+        assert!(!batch.due(start + Duration::from_secs(1000)));
+        assert!(!batch.add(start));
+        batch.reset();
+        assert!(!batch.add(start));
+    }
 
     #[test]
     fn trade_settle_requires_unambiguously_old_timestamp() {

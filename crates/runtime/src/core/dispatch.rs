@@ -501,8 +501,26 @@ impl Core {
             && !self.health.game_presence_observed
             && matches!(observation, Observation::GameProcess { running: false });
         self.profile_observation(&observation);
-        if let Observation::TradeCompleted(event) = &observation {
+        if matches!(observation, Observation::AccountLogout) {
+            inventory_lost(&mut self.selling, &mut self.collection);
+            let mut ctx = ctx!(self);
+            self.collection.on_game_lost(&mut ctx);
+        }
+        let duplicate_trade = if let Observation::TradeCompleted(event) = &observation {
+            let duplicate = self.trade_sales_seen.contains(&(event.at, event.uptime_ms));
             self.observe_trade_sale(event);
+            duplicate
+        } else {
+            false
+        };
+        if matches!(
+            observation,
+            Observation::AccountLogin
+                | Observation::AccountLogout
+                | Observation::GameProcess { running: false }
+                | Observation::GameReplaced
+        ) {
+            self.trade_sales_seen.clear();
         }
         if matches!(
             &observation,
@@ -511,13 +529,24 @@ impl Core {
             self.invalidate_overlay_scans();
         }
         let stopped = matches!(observation, Observation::GameProcess { running: false });
-        self.handle_observation(observation, initial_stopped);
+        self.handle_observation(observation, initial_stopped, duplicate_trade);
         if stopped {
             self.restore_latest_profile();
         }
     }
 
-    fn handle_observation(&mut self, observation: Observation, initial_stopped: bool) {
+    pub(super) fn poll_trade_batch(&mut self) -> bool {
+        let backend = self.backends.inventory.clone();
+        let mut ctx = ctx!(self);
+        collection::poll_trade_batch(&mut self.collection, &backend, Instant::now(), &mut ctx)
+    }
+
+    fn handle_observation(
+        &mut self,
+        observation: Observation,
+        initial_stopped: bool,
+        duplicate_trade: bool,
+    ) {
         let backends = self.backends.clone();
         let mut ctx = ctx!(self);
         match observation {
@@ -546,20 +575,20 @@ impl Core {
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
             Observation::TradeCompleted(event) => {
-                let trade_at = record_trade(&mut self.data, &backends.inventory, event, &mut ctx);
-                if ctx.policy().acquire_inventory {
-                    selling::on_game_lost(&mut self.selling);
-                }
-                if matches!(
-                    crate::data::profile(&self.data).mode,
-                    crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
-                ) {
-                    collection::on_trade_completed(
+                let at = record_trade(&mut self.data, &backends.inventory, event, &mut ctx);
+                if !duplicate_trade
+                    && matches!(
+                        crate::data::profile(&self.data).mode,
+                        crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
+                    )
+                    && collection::on_trade_completed(
                         &mut self.collection,
                         &backends.inventory,
-                        trade_at,
+                        at,
                         &mut ctx,
-                    );
+                    )
+                {
+                    selling::on_game_lost(&mut self.selling);
                 }
             }
             Observation::RelicOpened { at, uptime_ms } => {
