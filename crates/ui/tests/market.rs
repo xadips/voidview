@@ -1911,3 +1911,6 @@ fn trade_prompt_crosses_pages_and_confirms_each_sale() {
     );
     runtime.shutdown();
 }
+
+#[path = "market/refresh.rs"]
+mod refresh;
