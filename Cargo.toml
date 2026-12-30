@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
-exclude = ["crates/capture-portal/vendor/libspa", "crates/ui/vendor/zbus"]
+exclude = ["crates/capture-portal/vendor/libspa"]
 
 [workspace.package]
 version = "0.4.22"
@@ -68,5 +68,3 @@ sha2 = { opt-level = 3 }
 [patch.crates-io]
 # Keep the Ubuntu 22.04 build working with its packaged SPA 0.3.48 headers.
 libspa = { path = "crates/capture-portal/vendor/libspa" }
-# Backport RUSTSEC-2026-0724 until Slint, AccessKit and rfd move to zbus 6.
-zbus = { path = "crates/ui/vendor/zbus" }
