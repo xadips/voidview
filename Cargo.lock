@@ -4860,6 +4860,7 @@ dependencies = [
  "nix 0.32.0",
  "notify-rust",
  "rustix 1.1.6",
+ "tauri-winrt-notification",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -4868,6 +4869,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows-privacy",
+ "windows-registry",
  "zbus 6.10.0",
 ]
 
@@ -7921,6 +7923,17 @@ name = "windows-privacy"
 version = "0.4.24"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
+dependencies = [
+ "windows-link 0.2.1",
+ "windows-result",
+ "windows-strings",
 ]
 
 [[package]]

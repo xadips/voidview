@@ -34,3 +34,5 @@ tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-privacy = { path = "../windows-privacy" }
+tauri-winrt-notification = "0.8.1"
+windows-registry = "0.6"

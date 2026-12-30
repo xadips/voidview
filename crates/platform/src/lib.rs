@@ -4,6 +4,10 @@ pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod desktop;
 pub mod logging;
+#[cfg(any(windows, test))]
+mod notification_payload;
+#[cfg(windows)]
+pub mod notifications;
 pub mod paths;
 
 /// Acquire a mutex even if a previous holder panicked.

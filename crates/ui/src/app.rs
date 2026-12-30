@@ -174,6 +174,13 @@ fn session(
             return Err(renderer_failed(error));
         }
     };
+    #[cfg(windows)]
+    if !args.fake && !cfg!(feature = "live-checks") {
+        let notifications = platform::notifications::start();
+        shell.window().on_reminder_notification(move |message| {
+            notifications.send(message.as_str());
+        });
+    }
     let _startup = crate::startup::start(&shell);
     #[cfg(any(windows, target_os = "linux"))]
     let update = (!args.fake && !cfg!(feature = "live-checks"))
