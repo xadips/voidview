@@ -425,8 +425,8 @@ fn a_connection_without_a_token_leaves_presence_off() {
         auto: false,
     });
 
-    // The failing keyring fell back to an empty session, so there is no token to connect with.
-    assert_eq!(outcome, Outcome::Failed(IntentError::Cancelled));
+    // An unavailable keyring is retryable, and must not look like a missing credential.
+    assert_eq!(outcome, market_error(MarketError::CredentialUnavailable));
     assert_eq!(h.presence.connects(), 0);
     assert_eq!(h.market().presence.wanted, None);
 }

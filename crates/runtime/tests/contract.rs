@@ -612,7 +612,9 @@ fn a_session_token_supersedes_an_older_keyring_token() {
     *keyring.value.lock().unwrap() = Some(Secret::new("old"));
     let secrets = FallbackSecrets::new(Ok(Box::new(Shared(Arc::clone(&keyring)))));
     keyring.fail.store(true, Ordering::SeqCst);
-    assert!(secrets.load().unwrap().is_none());
+    assert!(secrets.load().is_err());
+    assert_eq!(secrets.backing(), SecretBacking::Keyring);
+    secrets.store(&Secret::new("new")).unwrap();
     assert_eq!(secrets.backing(), SecretBacking::Session);
 
     keyring.fail.store(false, Ordering::SeqCst);
@@ -1463,4 +1465,35 @@ fn history_preview_is_cancelled_superseded_and_withdrawn_before_confirm() {
         probe.finish(denied),
         Outcome::Failed(IntentError::Denied(_))
     ));
+}
+
+#[test]
+fn failed_renewal_preserves_saved_token_and_can_retry() {
+    let keyring = flaky(false);
+    let secrets = FallbackSecrets::new(Ok(Box::new(Shared(Arc::clone(&keyring)))));
+    secrets.store(&Secret::new("old")).unwrap();
+    keyring.fail.store(true, Ordering::SeqCst);
+    assert!(secrets.renew(&Secret::new("new")).is_err());
+    assert_eq!(secrets.backing(), SecretBacking::Keyring);
+    assert_eq!(
+        keyring.value.lock().unwrap().as_ref().map(Secret::expose),
+        Some("old")
+    );
+    keyring.fail.store(false, Ordering::SeqCst);
+    assert_eq!(
+        secrets.load().unwrap().as_ref().map(Secret::expose),
+        Some("old")
+    );
+    secrets.renew(&Secret::new("new")).unwrap();
+    assert_eq!(
+        secrets.load().unwrap().as_ref().map(Secret::expose),
+        Some("new")
+    );
+    let restarted = FallbackSecrets::new(Ok(Box::new(Shared(Arc::clone(&keyring)))));
+    assert_eq!(
+        restarted.load().unwrap().as_ref().map(Secret::expose),
+        Some("new")
+    );
+    secrets.clear().unwrap();
+    assert!(secrets.load().unwrap().is_none());
 }

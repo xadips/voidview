@@ -420,16 +420,25 @@ impl Work {
         Ok(secret)
     }
 
-    /// Keeps a renewed token. Skipped, not failed, when the credential has been forgotten since:
-    /// storing then would bring a signed-out account back.
-    fn keep(&self, token: &MarketToken) -> Result<(), MarketError> {
+    /// Keep a renewal only while its original token is still current. A delayed response must not
+    /// replace a newer renewal or bring back a signed-out account.
+    fn keep(&self, original: &MarketToken, renewed: &MarketToken) -> Result<(), MarketError> {
+        if original.expose() == renewed.expose() {
+            return Ok(());
+        }
         let _held = lock(&self.shared.credential);
         if self.shared.generation() != self.generation {
             return Ok(());
         }
-        self.backend
-            .secrets()
-            .store(&Secret::new(token.expose()))
+        let secrets = self.backend.secrets();
+        let current = secrets
+            .load()
+            .map_err(|_| MarketError::CredentialUnavailable)?;
+        if current.as_ref().map(Secret::expose) != Some(original.expose()) {
+            return Ok(());
+        }
+        secrets
+            .renew(&Secret::new(renewed.expose()))
             .map_err(|_| MarketError::CredentialUnavailable)
     }
 
@@ -517,7 +526,7 @@ impl Work {
         self.items()?;
         match list_mine(&self.transport(), token) {
             Ok((orders, renewed)) => {
-                let kept = self.keep(&renewed).is_ok() && kept;
+                let kept = self.keep(token, &renewed).is_ok() && kept;
                 Ok(Account::Orders {
                     orders,
                     fetched_at: platform::unix_now().unwrap_or(0),
@@ -543,7 +552,7 @@ impl Work {
                     match warframe_market::verify_token(&self.transport(), &token) {
                         Ok(verified) => {
                             if verified.expose() != token.expose() {
-                                kept = self.keep(&verified).is_ok();
+                                kept = self.keep(&token, &verified).is_ok();
                             }
                             verified
                         }
@@ -693,7 +702,7 @@ impl Work {
                 .insert(intent, renewed.as_ref().map(|_| ()).map_err(|error| *error));
         }
         let renewed = renewed?;
-        let kept = self.keep(&renewed).is_ok();
+        let kept = self.keep(&token, &renewed).is_ok();
         Ok(self.account(&renewed, kept))
     }
     fn close_batch(
@@ -706,7 +715,7 @@ impl Work {
         admitted: &AtomicBool,
     ) -> Result<Result<Account, MarketError>, MarketError> {
         let (actual, mut current) = list_mine(&self.transport(), &token)?;
-        let mut kept = self.keep(&current).is_ok();
+        let mut kept = self.keep(&token, &current).is_ok();
         let unchanged = expected.iter().all(|before| {
             actual.iter().any(|after| {
                 before.id == after.id
@@ -742,7 +751,7 @@ impl Work {
                 };
                 lock(&self.shared.write_results).insert(intent, recorded);
             }
-            current = match result {
+            let renewed = match result {
                 Ok(token) => token,
                 Err(error) => {
                     if completed {
@@ -752,7 +761,8 @@ impl Work {
                 }
             };
             completed = true;
-            kept = self.keep(&current).is_ok() && kept;
+            kept = self.keep(&current, &renewed).is_ok() && kept;
+            current = renewed;
         }
         Ok(self.account(&current, kept))
     }

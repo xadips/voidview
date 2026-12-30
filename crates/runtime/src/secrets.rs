@@ -1,8 +1,8 @@
 //! Where the warframe.market token lives: the OS keyring, or this session only.
 //!
-//! There is no plain-text fallback. When the keyring cannot answer, the token is kept in memory
-//! for the session and [`FallbackSecrets::backing`] says so, so the market slice can tell the
-//! player that signing in again will be needed after a restart.
+//! There is no plain-text fallback. If an explicit sign-in cannot save to the keyring, its token
+//! is kept in memory for the session and [`FallbackSecrets::backing`] says so. Temporary read and
+//! renewal failures remain retryable without discarding the saved token.
 
 use std::sync::Mutex;
 
@@ -24,6 +24,10 @@ pub struct SecretError(pub String);
 pub trait SecretStore: Send + Sync {
     fn load(&self) -> Result<Option<Secret>, SecretError>;
     fn store(&self, secret: &Secret) -> Result<(), SecretError>;
+    /// Update the current account without discarding its persistent credential on failure.
+    fn renew(&self, secret: &Secret) -> Result<(), SecretError> {
+        self.store(secret)
+    }
     fn clear(&self) -> Result<(), SecretError>;
     fn backing(&self) -> SecretBacking;
 }
@@ -56,7 +60,8 @@ impl SecretStore for SessionStore {
 
 type ClearRetry = dyn Fn() -> Result<Box<dyn SecretStore>, SecretError> + Send + Sync;
 
-/// A keyring that falls back to [`SessionStore`] the first time it fails, and stays there.
+/// A keyring that falls back to [`SessionStore`] on an explicit store failure, and stays there.
+/// Transient load and renewal failures remain retryable and never discard a saved credential.
 pub struct FallbackSecrets {
     keyring: Option<Box<dyn SecretStore>>,
     clear_retry: Option<Box<ClearRetry>>,
@@ -110,10 +115,7 @@ impl FallbackSecrets {
 impl SecretStore for FallbackSecrets {
     fn load(&self) -> Result<Option<Secret>, SecretError> {
         if let Some(keyring) = self.keyring() {
-            match keyring.load() {
-                Ok(secret) => return Ok(secret),
-                Err(error) => self.fall_back(error),
-            }
+            return keyring.load();
         }
         self.session.load()
     }
@@ -131,6 +133,14 @@ impl SecretStore for FallbackSecrets {
             let _ = keyring.clear();
         }
         self.session.store(secret)
+    }
+
+    fn renew(&self, secret: &Secret) -> Result<(), SecretError> {
+        if let Some(keyring) = self.keyring() {
+            keyring.store(secret)
+        } else {
+            self.session.store(secret)
+        }
     }
 
     /// Also clears a configured keyring after a fallback. A failed keyring or retry cannot prove

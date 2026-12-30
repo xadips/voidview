@@ -103,6 +103,30 @@ fn keeping_a_renewed_credential_leaves_a_read_current() {
         "the peer read stays current"
     );
     assert_eq!(h.orders().len(), 1);
+    assert_eq!(h.keyring.token().as_deref(), Some("renewed-fake-token"));
+}
+
+#[test]
+fn a_delayed_renewal_cannot_replace_a_newer_token() {
+    let mut h = world().build();
+    h.net.script("GET /v2/items", ok(ITEMS));
+    let first = h.net.script_held(
+        "GET /v2/orders/my",
+        ok_with(&orders_json(&[]), "Bearer first-renewal"),
+    );
+    let second = h.net.script_held(
+        "GET /v2/orders/my",
+        ok_with(&orders_json(&[]), "Bearer stale-renewal"),
+    );
+    let a = h.runtime.dispatch(MarketIntent::RefreshOrders);
+    h.net.wait_for("GET /v2/orders/my", 1);
+    let b = h.runtime.dispatch(MarketIntent::RefreshOrders);
+    h.net.wait_for("GET /v2/orders/my", 2);
+    first.send(()).unwrap();
+    assert_eq!(h.probe.finish(a), Outcome::Done);
+    second.send(()).unwrap();
+    assert_eq!(h.probe.finish(b), Outcome::Done);
+    assert_eq!(h.keyring.token().as_deref(), Some("first-renewal"));
 }
 
 #[test]
@@ -131,6 +155,12 @@ fn a_forbidden_account_refresh_keeps_the_existing_link_and_orders() {
     assert_eq!(h.market().fetched_at, fetched_at);
     assert_eq!(h.keyring.token(), credential);
     assert_eq!(h.market_health().state, HealthState::Degraded);
+    h.net.script("GET /v2/orders/my", ok(&orders_json(&[])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(
+        h.net.tokens("GET /v2/orders/my").last().unwrap(),
+        &credential
+    );
 }
 
 #[test]
@@ -463,8 +493,11 @@ fn failed_keyring_clear_stays_signed_out_and_can_be_retried() {
 fn fallback_does_not_hide_an_uncleared_persistent_token() {
     let mut h = world().build();
     h.keyring.fail.store(true, Ordering::SeqCst);
-    assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
-    assert_eq!(h.market().backing, Some(SecretBacking::Session));
+    assert_eq!(
+        h.run(MarketIntent::RefreshStatus),
+        market_error(MarketError::CredentialUnavailable)
+    );
+    assert_eq!(h.market().backing, Some(SecretBacking::Keyring));
     assert_eq!(
         h.run(MarketIntent::SignOut),
         market_error(MarketError::CredentialUnavailable)
@@ -827,4 +860,26 @@ fn disappearing_credential_retires_inflight_restored_identity_refresh() {
         assert!(lock(&h.keyring.held).is_none());
         assert_eq!(h.market().link, LinkState::Unlinked);
     }
+}
+
+#[test]
+fn transient_keyring_read_failure_keeps_link_and_can_be_retried() {
+    let mut h = world().build();
+    h.load(&[sell("000000000000000000000001", BRATON_ID, 1)]);
+    let before = h.orders();
+    let token = h.keyring.token();
+    h.keyring.fail.store(true, Ordering::SeqCst);
+    assert_eq!(
+        h.refresh(),
+        market_error(MarketError::CredentialUnavailable)
+    );
+    assert_eq!(h.market().link, LinkState::Linked);
+    assert_eq!(h.orders(), before);
+    assert_eq!(h.keyring.token(), token);
+    h.keyring.fail.store(false, Ordering::SeqCst);
+    h.net.script("GET /v2/orders/my", ok(&orders_json(&[])));
+    assert_eq!(h.refresh(), Outcome::Done);
+    assert_eq!(h.net.tokens("GET /v2/orders/my").last().unwrap(), &token);
+    assert_eq!(h.run(MarketIntent::SignOut), Outcome::Done);
+    assert_eq!(h.keyring.token(), None);
 }
