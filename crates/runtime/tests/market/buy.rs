@@ -365,7 +365,9 @@ fn refused_duplicate_manual_sells_keep_the_account_and_existing_order() {
         (409, MarketError::Rejected),
     ] {
         let mut h = holder(Vec::new());
-        h.load(&[sell("000000000000000000000001", BRATON_ID, 1)]);
+        let mut existing = sell("000000000000000000000001", BRATON_ID, 1);
+        existing.platinum = 13;
+        h.load(&[existing]);
         let before = h.orders();
         let credential = h.keyring.token();
         h.net.script("POST /v2/order", status(code));
@@ -416,4 +418,177 @@ fn uncertain_manual_sell_cannot_be_replayed_before_refresh() {
         refused("Refresh orders before making changes")
     );
     assert_eq!(h.net.count("POST /v2/order"), 1);
+}
+
+#[test]
+fn duplicate_manual_sell_is_refused_before_post_and_keeps_account() {
+    let mut h = holder(Vec::new());
+    let mut original = sell("000000000000000000000001", BRATON_ID, 1);
+    original.visible = false;
+    h.load(&[original]);
+    let before = h.orders();
+    let credential = h.keyring.token();
+    assert_eq!(
+        h.run(manual_sell(BRATON_ID)),
+        refused(runtime::market::DUPLICATE_ORDER)
+    );
+    assert_eq!(h.net.count("POST /v2/order"), 0);
+    assert_eq!(h.orders(), before);
+    assert_eq!(h.market().link, LinkState::Linked);
+    assert_eq!(h.keyring.token(), credential);
+    write_ok(&h, "POST /v2/order");
+    assert_eq!(h.run(buy(BRATON_ID)), Outcome::Done);
+}
+
+#[test]
+fn duplicate_sell_compares_all_supported_dimensions() {
+    use runtime::market::{OrderRow, OrderSide, new_order_conflict};
+    use runtime::mastery_prices::BookKey;
+    let mut row = OrderRow {
+        item_id: "item".into(),
+        side: OrderSide::Sell,
+        platinum: 12,
+        rank: Some(1),
+        subtype: Some("intact".into()),
+        listing_per_trade: Some(1),
+        per_trade: 2,
+        comparison_supported: true,
+        ..Default::default()
+    };
+    let key = BookKey {
+        item_id: "item".into(),
+        rank: Some(1),
+        subtype: Some("intact".into()),
+        per_trade: Some(2),
+    };
+    assert!(new_order_conflict(&[row.clone()], &key, OrderSide::Sell, 12).is_some());
+    assert!(new_order_conflict(&[row.clone()], &key, OrderSide::Sell, 13).is_none());
+    for different in [
+        BookKey {
+            item_id: "other".into(),
+            ..key.clone()
+        },
+        BookKey {
+            rank: Some(2),
+            ..key.clone()
+        },
+        BookKey {
+            subtype: Some("radiant".into()),
+            ..key.clone()
+        },
+        BookKey {
+            per_trade: Some(1),
+            ..key.clone()
+        },
+    ] {
+        assert!(new_order_conflict(&[row.clone()], &different, OrderSide::Sell, 12).is_none());
+    }
+    row.side = OrderSide::Buy;
+    assert!(new_order_conflict(&[row.clone()], &key, OrderSide::Sell, 12).is_none());
+    row.side = OrderSide::Sell;
+    row.charges = Some(1);
+    assert!(new_order_conflict(&[row.clone()], &key, OrderSide::Sell, 12).is_none());
+    row.charges = None;
+    row.comparison_supported = false;
+    assert!(new_order_conflict(&[row], &key, OrderSide::Sell, 12).is_none());
+}
+
+#[test]
+fn order_limit_allows_third_and_blocks_fourth_for_each_side() {
+    for side in ["sell", "buy"] {
+        let mut h = holder(Vec::new());
+        let orders: Vec<_> = (0..3)
+            .map(|i| {
+                let mut order = sell(
+                    [
+                        "000000000000000000000001",
+                        "000000000000000000000002",
+                        "000000000000000000000003",
+                    ][i],
+                    BRATON_ID,
+                    1,
+                );
+                order.kind = side;
+                order.platinum = 20 + i as u32;
+                order.visible = i != 0;
+                order
+            })
+            .collect();
+        h.load(&orders[..2]);
+        write_ok(&h, "POST /v2/order");
+        let intent = || {
+            if side == "sell" {
+                manual_sell(BRATON_ID)
+            } else {
+                buy(BRATON_ID)
+            }
+        };
+        assert_eq!(h.run(intent()), Outcome::Done);
+        h.load(&orders);
+        let before = h.orders();
+        assert_eq!(h.run(intent()), refused(runtime::market::ORDER_LIMIT));
+        let same_price = ManualOrderRequest {
+            platinum: 20,
+            item_id: BRATON_ID.into(),
+            rank: None,
+            subtype: None,
+            per_trade: None,
+            quantity: 1,
+            visible: true,
+        };
+        let same_price = if side == "sell" {
+            MarketIntent::CreateManualSellOrder(same_price)
+        } else {
+            MarketIntent::CreateBuyOrder(same_price)
+        };
+        assert_eq!(h.run(same_price), refused(runtime::market::ORDER_LIMIT));
+        assert_eq!(h.net.count("POST /v2/order"), 1);
+        assert_eq!(h.orders(), before);
+        assert_eq!(h.market().link, LinkState::Linked);
+    }
+}
+
+#[test]
+fn mixed_side_and_variant_orders_count_toward_item_limit() {
+    use runtime::market::{ORDER_LIMIT, OrderRow, OrderSide, new_order_conflict};
+    use runtime::mastery_prices::BookKey;
+    let rows = vec![
+        OrderRow {
+            item_id: "item".into(),
+            side: OrderSide::Buy,
+            visible: false,
+            ..Default::default()
+        },
+        OrderRow {
+            item_id: "item".into(),
+            side: OrderSide::Sell,
+            rank: Some(1),
+            ..Default::default()
+        },
+        OrderRow {
+            item_id: "item".into(),
+            side: OrderSide::Sell,
+            subtype: Some("variant".into()),
+            ..Default::default()
+        },
+    ];
+    let key = BookKey {
+        item_id: "item".into(),
+        rank: None,
+        subtype: None,
+        per_trade: None,
+    };
+    assert_eq!(
+        new_order_conflict(&rows, &key, OrderSide::Buy, 50),
+        Some(ORDER_LIMIT)
+    );
+    assert_eq!(
+        new_order_conflict(&rows, &key, OrderSide::Sell, 50),
+        Some(ORDER_LIMIT)
+    );
+    let other = BookKey {
+        item_id: "other".into(),
+        ..key
+    };
+    assert_eq!(new_order_conflict(&rows, &other, OrderSide::Sell, 50), None);
 }

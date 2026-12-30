@@ -1736,3 +1736,24 @@ fn batch_preflight_rejects_changed_charge_or_stars_without_timestamp_change() {
         assert_eq!(h.net.count(CLOSE_LOT), 0);
     }
 }
+
+#[test]
+fn duplicate_owned_sell_is_refused_before_post() {
+    let mut h = editing(
+        vec![held(BRATON_PATH, 4, None)],
+        sell("000000000000000000000001", BRATON_ID, 1),
+    );
+    let before = h.orders();
+    assert_eq!(
+        h.run(MarketIntent::CreateOrder {
+            row_id: BRATON_PATH.into(),
+            platinum: 12,
+            quantity: 1,
+            visible: false
+        }),
+        refused(runtime::market::DUPLICATE_ORDER)
+    );
+    assert_eq!(h.net.count("POST /v2/order"), 0);
+    assert_eq!(h.market().link, LinkState::Linked);
+    assert_eq!(h.orders(), before);
+}

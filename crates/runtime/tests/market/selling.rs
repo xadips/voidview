@@ -342,6 +342,21 @@ fn guarded_complete_set_create_requires_live_components_and_reservations() {
         h.run(create(3)),
         refused("Not enough verified unreserved inventory")
     );
+    let mut existing = sell("000000000000000000000002", "sa", 1);
+    existing.platinum = 20;
+    h.net
+        .script("GET /v2/orders/my", ok(&orders_json(&[existing])));
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
+    let before = h.orders();
+    assert_eq!(h.run(create(1)), refused(runtime::market::DUPLICATE_ORDER));
+    assert_eq!(h.net.count("POST /v2/order"), 0);
+    assert_eq!(h.market().link, LinkState::Linked);
+    assert_eq!(h.orders(), before);
+    h.net.script(
+        "GET /v2/orders/my",
+        ok(&orders_json(&[sell("000000000000000000000001", "sb", 1)])),
+    );
+    assert_eq!(h.run(MarketIntent::RefreshOrders), Outcome::Done);
     write_ok(&h, "POST /v2/order");
     assert_eq!(h.run(create(2)), Outcome::Done);
     assert_eq!(

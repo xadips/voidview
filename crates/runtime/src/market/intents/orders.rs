@@ -6,6 +6,24 @@ use super::{
     start_write, write_gate,
 };
 
+fn listing_key(listing: warframe_market::Listing<'_>) -> crate::mastery_prices::BookKey {
+    crate::mastery_prices::BookKey {
+        item_id: listing.item_id.to_owned(),
+        rank: listing.rank,
+        subtype: listing.subtype.map(str::to_owned),
+        per_trade: listing.per_trade,
+    }
+}
+
+fn reject_conflict(
+    state: &MarketState,
+    key: &crate::mastery_prices::BookKey,
+    side: OrderSide,
+    platinum: u32,
+) -> Option<Outcome> {
+    super::super::new_order_conflict(&state.rows, key, side, platinum).map(refused)
+}
+
 pub(super) struct PriceMatch {
     pub(super) order_id: String,
     pub(super) old_platinum: u32,
@@ -518,6 +536,10 @@ pub(super) fn create_set_order(
     let Some(listing) = items.set_listing(path) else {
         return refused("Invalid set identity");
     };
+    if let Some(refusal) = reject_conflict(state, &listing_key(listing), OrderSide::Sell, platinum)
+    {
+        return refusal;
+    }
     let Some(Ok(set)) = sets.get(listing.item_id) else {
         return refused("Set components are not verified");
     };
@@ -563,11 +585,16 @@ pub(super) fn create_order(
     let Some(items) = state.shared.items() else {
         return refused(ITEMS_NOT_LOADED);
     };
-    let (item_id, at_max) =
+    let (listing, at_max) =
         match authorize::authorize_sell(&items, holdings.rows, &row_id, quantity) {
-            Ok((listing, at_max)) => (listing.item_id.to_owned(), at_max),
+            Ok(result) => result,
             Err(reason) => return refused(reason),
         };
+    if let Some(refusal) = reject_conflict(state, &listing_key(listing), OrderSide::Sell, platinum)
+    {
+        return refusal;
+    }
+    let item_id = listing.item_id.to_owned();
     let Some(available) = available_stock(
         &row_id,
         &item_id,
@@ -623,6 +650,15 @@ pub(super) fn create_manual_order(
         order.quantity,
     ) {
         return refused(reason);
+    }
+    let key = crate::mastery_prices::BookKey {
+        item_id: order.item_id.clone(),
+        rank: order.rank,
+        subtype: order.subtype.clone(),
+        per_trade: order.per_trade,
+    };
+    if let Some(refusal) = reject_conflict(state, &key, side, order.platinum) {
+        return refusal;
     }
     let write = Write::CreateManual {
         side,

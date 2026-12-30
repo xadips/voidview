@@ -245,6 +245,49 @@ impl OrderRow {
     }
 }
 
+/// A matching order already exists at the requested price.
+pub const DUPLICATE_ORDER: &str =
+    "You already have an order at this price. Edit it or choose another price.";
+/// Three orders already exist for this item.
+pub const ORDER_LIMIT: &str =
+    "You already have 3 orders for this item. Edit or remove an order first.";
+
+/// Check exact supported listing dimensions; visibility and quantity do not change identity.
+pub fn new_order_conflict(
+    orders: &[OrderRow],
+    key: &crate::mastery_prices::BookKey,
+    side: OrderSide,
+    platinum: u32,
+) -> Option<&'static str> {
+    let matches = |row: &&OrderRow| {
+        row.side == side
+            && row.comparison_supported
+            && row.charges.is_none()
+            && row.amber_stars.is_none()
+            && row.cyan_stars.is_none()
+            && row.item_id == key.item_id
+            && row.rank == key.rank
+            && row.subtype == key.subtype
+            && row.listing_per_trade.map(|_| row.per_trade) == key.per_trade
+    };
+    if orders
+        .iter()
+        .filter(|row| row.item_id == key.item_id)
+        .count()
+        >= 3
+    {
+        Some(ORDER_LIMIT)
+    } else if orders
+        .iter()
+        .filter(matches)
+        .any(|row| row.platinum == platinum)
+    {
+        Some(DUPLICATE_ORDER)
+    } else {
+        None
+    }
+}
+
 /// Display information for an authorized listing identity. The id remains the authority for
 /// `CreateOrder`; names and quantities are only descriptive.
 #[derive(Clone, Debug, Default, PartialEq)]
