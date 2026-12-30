@@ -784,7 +784,18 @@ pub(super) fn wire(ui: &MainWindow, state: &Rc<State>) {
         if let Some(state) = weak.upgrade()
             && let Some(ui) = state.ui.upgrade()
         {
-            state.market_select_editor(&ui, &id, EditorMode::Edit, true);
+            if id.is_empty() {
+                let mut market = state.market.borrow_mut();
+                market.selected_order.clear();
+                market.editor = EditorMode::Closed;
+                market.confirmation.clear();
+                market.sold_preview = None;
+                market.reveal_order = false;
+                drop(market);
+                state.refresh(&ui, &[]);
+            } else {
+                state.market_select_editor(&ui, &id, EditorMode::Edit, true);
+            }
         }
     });
     let weak = Rc::downgrade(state);

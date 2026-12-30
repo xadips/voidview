@@ -1155,7 +1155,15 @@ export component MainWindow inherits Window {
                                 stock-status: root.selling-stock-status;
                                 can-retry-orders: root.selling-can-retry-orders;
                                 retry-orders => { root.selling-retry-orders(); }
-                                view-orders => { root.market-show-buy = false; root.market-show-orders = true; }
+                                view-orders(id, name) => {
+                                    root.market-order-search = name;
+                                    root.market-order-side = 0; root.market-order-category = 0;
+                                    root.market-order-visibility = 0; root.market-order-position = 0;
+                                    root.market-order-shortage = false; root.market-order-page = 0;
+                                    root.market-show-buy = false; root.market-show-orders = true;
+                                    root.market-order-query(true);
+                                    root.market-select-order(id);
+                                }
                                 focused-card <=> root.selling-focused-card;
                                 focused-action <=> root.selling-focused-action;
                                 focus-card: root.selling-focus-card;

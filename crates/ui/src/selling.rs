@@ -455,11 +455,6 @@ fn inventory_card(
         None => "",
     }
     .into();
-    card.listed = match entry.listed {
-        Some(true) => "Has a market order",
-        Some(false) | None => "",
-    }
-    .into();
     if make_sculpture_card(row, &mut card) {
         return card;
     }
@@ -482,16 +477,57 @@ fn inventory_card(
         "".into()
     };
     set_card_quotes(entry, &mut card, dump_date);
-    if entry
-        .orders
-        .iter()
-        .any(|order| order.side == OrderSide::Sell)
-    {
-        card.listed = "Has a sell listing".into();
-    } else if !entry.orders.is_empty() {
-        card.listed = "Has a buy listing".into();
-    }
+    set_card_orders(entry, &mut card);
     card
+}
+
+fn set_card_orders(entry: &Entry<'_>, card: &mut SellingCard) {
+    let orders = &entry.orders;
+    if !orders.is_empty() {
+        card.order_name = orders[0]
+            .name
+            .as_deref()
+            .unwrap_or(card.name.as_str())
+            .into();
+        if orders.len() == 1 {
+            card.order_id = orders[0].order_id.clone().into();
+        }
+        card.order_summary = if orders.len() > 1 {
+            format!("{} orders ›", orders.len()).into()
+        } else {
+            let order = orders[0];
+            let side = if order.side == OrderSide::Sell {
+                "Sell"
+            } else {
+                "Buy"
+            };
+            let visibility = if order.visible { "" } else { "Hidden " };
+            let price = if order.per_trade == 1 {
+                format!("{}p", order.platinum)
+            } else {
+                format!("{}p/{}", order.platinum, order.per_trade)
+            };
+            format!(
+                "{visibility}{side} {} {} {price} ›",
+                order.quantity,
+                if order.per_trade == 1 { "×" } else { "·" }
+            )
+            .into()
+        };
+        card.order_summary_hint = format!(
+            "{} order{}. {}. Open My orders for matching listings.",
+            orders.len(),
+            if orders.len() == 1 { "" } else { "s" },
+            if orders.iter().all(|order| order.visible) {
+                "Visible"
+            } else if orders.iter().all(|order| !order.visible) {
+                "Hidden"
+            } else {
+                "Visibility varies"
+            }
+        )
+        .into();
+    }
 }
 
 fn set_card_quotes(entry: &Entry<'_>, card: &mut SellingCard, dump_date: Option<&str>) {

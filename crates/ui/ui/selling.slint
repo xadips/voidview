@@ -138,7 +138,7 @@ component InventoryCard inherits Rectangle {
     private property <bool> explanation-open;
     callback listings(string, bool);
     callback favorite(string);
-    callback view-orders();
+    callback view-orders(string, string);
     callback reveal(length, length);
 
     background: Tokens.raised; border-radius: Tokens.corner-radius;
@@ -218,11 +218,6 @@ component InventoryCard inherits Rectangle {
                         clicked => { root.info = root.info == self.label ? "" : self.label; }
                     }
                     if root.card.parent != "": InventoryBadge { text: root.card.parent == "Resulting item owned or mastered" ? "✓ Parent" : root.card.parent == "Resulting item unowned and unmastered" ? "◇ Parent" : "Parent ?"; label: root.card.parent; hint: self.label; changed keyboard-focused => { if self.keyboard-focused { root.focused-info = self.label; } else if root.focused-info == self.label { root.focused-info = ""; } } clicked => { root.info = root.info == self.label ? "" : self.label; } }
-                    if root.card.listed != "": InventoryBadge {
-                        text: "≡"; label: root.card.listed;
-                        hint: root.card.listed + ". Open My orders to edit it.";
-                        clicked => { root.view-orders(); }
-                    }
                     if root.card.set-label != "" || (root.card.price == "—" && root.card.external-url == ""): InventoryBadge {
                         text: "Details";
                         label: root.card.set-label != "" ? "Explain " + root.card.set-label + ": " + root.card.name : "Explain missing price: " + root.card.name;
@@ -271,6 +266,13 @@ component InventoryCard inherits Rectangle {
             }
         }
         if root.card.stock != "": HorizontalLayout {
+            spacing: 4px;
+            if root.card.order-summary != "": InventoryBadge {
+                text: root.card.order-summary;
+                label: "View orders for " + root.card.name;
+                hint: root.card.order-summary + ". " + root.card.order-summary-hint;
+                clicked => { root.view-orders(root.card.order-id, root.card.order-name); }
+            }
             SellingButton {
                 horizontal-stretch: 1;
                 text: root.card.stock; label: root.card.name + ": " + root.card.stock;
@@ -336,7 +338,7 @@ export component SellingPage inherits Rectangle {
     in property <string> stock-status;
     in property <bool> can-retry-orders;
     callback retry-orders();
-    callback view-orders();
+    callback view-orders(string, string);
     in-out property <length> scroll-offset;
     in-out property <int> viewport-start;
     in-out property <int> viewport-size;
@@ -613,7 +615,7 @@ export component SellingPage inherits Rectangle {
                                     }
                                 }
                                 favorite(id) => { root.favorite(id); }
-                                view-orders => { root.view-orders(); }
+                                view-orders(id, name) => { root.view-orders(id, name); }
                                 reveal(y, height) => { scroller.reveal(y, height); }
                             }
                         }

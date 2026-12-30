@@ -556,7 +556,13 @@ fn inventory_cards_fit_with_fixture_art() {
                     ""
                 }
                 .into(),
-                listed: if tone == 2 { "Has a sell listing" } else { "" }.into(),
+                order_summary: if tone == 2 {
+                    "Hidden Sell 2 × 13p ›"
+                } else {
+                    ""
+                }
+                .into(),
+                order_summary_hint: "Hidden sell order".into(),
                 ownership: "Equipment not tracked".into(),
                 best_sell: "14p".into(),
                 best_buy: "9p".into(),
@@ -834,4 +840,55 @@ fn browse_only_sculptures_stay_out_of_safe_to_list() {
             .map(String::from)
             .collect()
     );
+}
+
+#[test]
+fn inventory_order_summary_distinguishes_sides_bulk_and_multiple_orders() {
+    use runtime::market::{OrderRow, OrderSide};
+    let mut order = OrderRow {
+        order_id: "one".into(),
+        name: Some("Canonical name".into()),
+        side: OrderSide::Buy,
+        platinum: 12,
+        quantity: 6,
+        per_trade: 3,
+        visible: false,
+        ..Default::default()
+    };
+    let project = |orders: Vec<&OrderRow>| {
+        let entry = Entry {
+            row: SellingRow {
+                item: CollectionRow {
+                    name: "Display name".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            key: None,
+            orders,
+            listed: Some(true),
+            evidence: Default::default(),
+            favorite: false,
+            stock: Stock::default(),
+            book: None,
+        };
+        inventory_card(&entry, &HashMap::new(), None, None)
+    };
+    let card = project(vec![&order]);
+    assert_eq!(card.order_summary, "Hidden Buy 6 · 12p/3 ›");
+    assert_eq!(card.order_id, "one");
+    assert_eq!(card.order_name, "Canonical name");
+    let sell = OrderRow {
+        side: OrderSide::Sell,
+        visible: true,
+        ..order.clone()
+    };
+    let card = project(vec![&order, &sell]);
+    assert_eq!(card.order_summary, "2 orders ›");
+    assert_eq!(card.order_id, "");
+    assert!(card.order_summary_hint.contains("Visibility varies"));
+    order.per_trade = 1;
+    order.side = OrderSide::Sell;
+    order.visible = true;
+    assert_eq!(project(vec![&order]).order_summary, "Sell 6 × 12p ›");
 }

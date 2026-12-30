@@ -293,11 +293,19 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
     assert!(
         ui.get_selling_rows()
             .iter()
-            .any(|row| row.name == PARIS && row.listed == "Has a sell listing"),
+            .any(|row| row.name == PARIS && row.order_summary == "Hidden Sell 2 × 13p ›"),
         "the listing badge opens My orders instead of an inline editor"
     );
-    click(ui, "Has a sell listing");
+    ui.set_market_order_search("unrelated".into());
+    ui.set_market_order_side(2);
+    ui.set_market_order_visibility(1);
+    ui.set_market_order_page(5);
+    click(ui, &format!("View orders for {PARIS}"));
     assert!(ui.get_market_show_orders(), "badge did not open My orders");
+    assert_eq!(ui.get_market_order_search(), PARIS);
+    assert_eq!(ui.get_market_order_side(), 0);
+    assert_eq!(ui.get_market_order_visibility(), 0);
+    assert_eq!(ui.get_market_selected_order(), "fixture-created");
     wait(&shell, || {
         ui.get_market_show_orders() && ui.get_market_orders().iter().any(|row| row.name == PARIS)
     });
@@ -315,6 +323,27 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
         ),
         ("fixture-created", 2, 13, false)
     );
+    // Both sides of the same item remain visible without choosing an editor.
+    let mut buy = requests.created.lock().unwrap()[0].clone();
+    buy["id"] = json!("fixture-buy");
+    buy["type"] = json!("buy");
+    buy["visible"] = json!(true);
+    requests.created.lock().unwrap().push(buy);
+    click(ui, "Refresh orders");
+    wait(&shell, || ui.get_market_orders().row_count() == 2);
+    click(ui, "Inventory");
+    wait(&shell, || {
+        ui.get_selling_rows()
+            .iter()
+            .any(|row| row.name == PARIS && row.order_summary == "2 orders ›")
+    });
+    click(ui, &format!("View orders for {PARIS}"));
+    assert_eq!(ui.get_market_order_search(), PARIS);
+    assert_eq!(ui.get_market_selected_order(), "");
+    assert_eq!(ui.get_market_orders().row_count(), 2);
+    requests.created.lock().unwrap().pop();
+    click(ui, "Refresh orders");
+    wait(&shell, || ui.get_market_orders().row_count() == 1);
     click(ui, "Inventory");
 
     // A rejected write leaves the draft in the form and nothing to reconcile.
