@@ -97,6 +97,15 @@ jobs:
           cargo test --locked --lib -p dbwin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --lib -p monitor dbwin_
+      - name: Verify whisper detection and notification text
+        if: >-
+          fromJSON(steps.scope.outputs.scope).mode == 'full' ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'monitor') ||
+          contains(fromJSON(steps.scope.outputs.scope).packages, 'platform')
+        run: |
+          cargo test --locked -p monitor --test whisper
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p platform --lib notification_payload
       - name: Verify capture geometry and overlay placement
         if: >-
           env.WARM_CACHE_ONLY != 'true' &&
