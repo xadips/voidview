@@ -545,13 +545,12 @@ fn full_reenable_restores_saved_profile() {
 }
 
 fn stopped(fake: &FakeBackend) {
-    wait_until("monitor for presence", || !fake.monitor_sinks().is_empty());
-    assert!(
+    wait_until("active monitor for presence", || {
         fake.monitor_sinks()
-            .pop()
-            .unwrap()
-            .send(runtime::Observation::GameProcess { running: false })
-    );
+            .iter()
+            .rev()
+            .any(|sink| sink.send(runtime::Observation::GameProcess { running: false }))
+    });
 }
 
 #[test]
@@ -602,4 +601,192 @@ fn initial_stopped_observation_preserves_explicit_selection() {
     assert_eq!(session.finish(select), Outcome::Done);
     session.settle();
     assert_eq!(session.snapshot().slices.data.profile.id, Some(2));
+}
+
+#[test]
+fn repeated_manual_refresh_keeps_the_existing_managed_read() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+
+    struct HeldProfiles {
+        calls: Arc<AtomicUsize>,
+        entered: Arc<AtomicBool>,
+        release: Arc<AtomicBool>,
+        current: Arc<AtomicU32>,
+    }
+    impl InventoryBackend for HeldProfiles {
+        fn manages_profiles(&self) -> bool {
+            true
+        }
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            Ok(InventoryRead::default())
+        }
+        fn acquire_inventory(&self, cancel: &CancelToken) -> Result<InventoryRead, BackendError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.entered.store(true, Ordering::SeqCst);
+            while !self.release.load(Ordering::SeqCst) {
+                if cancel.is_cancelled() {
+                    return Err(BackendError::Cancelled);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Ok(InventoryRead {
+                profile: Some(ProfileBinding(Arc::new(Profiles {
+                    current: self.current.clone(),
+                    bound: Some(1),
+                    block: None,
+                }))),
+                ..InventoryRead::default()
+            })
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let entered = Arc::new(AtomicBool::new(false));
+    let release = Arc::new(AtomicBool::new(false));
+    struct ReleaseOnDrop(Arc<AtomicBool>);
+    impl Drop for ReleaseOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+    let _release = ReleaseOnDrop(release.clone());
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(HeldProfiles {
+        calls: calls.clone(),
+        entered: entered.clone(),
+        release: release.clone(),
+        current: Arc::new(AtomicU32::new(1)),
+    });
+    let mut session: Session = Session::new(fake, backends);
+    let original = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    wait_until("held inventory read", || entered.load(Ordering::SeqCst));
+    let before = session.snapshot().slices.data.profile.generation;
+    let second = session.runtime.dispatch(CollectionIntent::RefreshInventory);
+    assert!(matches!(session.finish(second), Outcome::Failed(_)));
+    assert_eq!(session.snapshot().slices.data.profile.generation, before);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    release.store(true, Ordering::SeqCst);
+    assert_eq!(session.finish(original), Outcome::Done);
+    assert_eq!(session.snapshot().slices.data.profile.id, Some(1));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn sync_during_trade_settle_reuses_the_pending_read() {
+    use std::sync::atomic::AtomicUsize;
+    struct Counting {
+        fake: Arc<FakeBackend>,
+        calls: Arc<AtomicUsize>,
+    }
+    impl InventoryBackend for Counting {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            self.fake.load_saved()
+        }
+        fn acquire_inventory(&self, cancel: &CancelToken) -> Result<InventoryRead, BackendError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.fake.acquire_inventory(cancel)
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Counting {
+        fake: fake.clone(),
+        calls: calls.clone(),
+    });
+    fake.hold_inventory(true);
+    struct ReleaseOnDrop(Arc<FakeBackend>);
+    impl Drop for ReleaseOnDrop {
+        fn drop(&mut self) {
+            self.0.hold_inventory(false);
+        }
+    }
+    let _release = ReleaseOnDrop(fake.clone());
+    let session: Session = Session::new(fake.clone(), backends);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::TradeCompleted(
+        runtime_api::CompletedTrade {
+            at: 0,
+            uptime_ms: 1,
+            partner: "synthetic".into(),
+            offered: vec![],
+            received: vec![],
+        }
+    )));
+    wait_until("settle started", || {
+        session.snapshot().slices.collection.inventory == runtime::collection::RefreshState::Running
+    });
+    assert!(sink.send(runtime::Observation::InventorySynced));
+    assert!(sink.send(runtime::Observation::GameProcess { running: true }));
+    wait_until("sync observed", || {
+        session.snapshot().slices.health.game_running
+    });
+    wait_until("inventory starts", || fake.inventory_running() == 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    fake.hold_inventory(false);
+    wait_until("inventory finishes", || {
+        session.snapshot().slices.collection.inventory != runtime::collection::RefreshState::Running
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn sync_after_trade_read_starts_requires_a_new_read() {
+    use std::sync::atomic::AtomicUsize;
+    struct Counting {
+        fake: Arc<FakeBackend>,
+        calls: Arc<AtomicUsize>,
+    }
+    impl InventoryBackend for Counting {
+        fn load_saved(&self) -> Result<InventoryRead, BackendError> {
+            self.fake.load_saved()
+        }
+        fn acquire_inventory(&self, cancel: &CancelToken) -> Result<InventoryRead, BackendError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.fake.acquire_inventory(cancel)
+        }
+    }
+    let fake = Arc::new(FakeBackend::new().with_setup(setup(AccessMode::Full)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut backends = fake.backends();
+    backends.inventory = Arc::new(Counting {
+        fake: fake.clone(),
+        calls: calls.clone(),
+    });
+    fake.hold_inventory(true);
+    struct ReleaseOnDrop(Arc<FakeBackend>);
+    impl Drop for ReleaseOnDrop {
+        fn drop(&mut self) {
+            self.0.hold_inventory(false);
+        }
+    }
+    let _release = ReleaseOnDrop(fake.clone());
+    let session: Session = Session::new(fake.clone(), backends);
+    wait_until("monitor", || !fake.monitor_sinks().is_empty());
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::TradeCompleted(
+        runtime_api::CompletedTrade {
+            at: 1,
+            uptime_ms: 1,
+            partner: "synthetic".into(),
+            offered: vec![],
+            received: vec![],
+        }
+    )));
+    wait_until("inventory starts without settle", || {
+        fake.inventory_running() == 1
+    });
+    assert!(sink.send(runtime::Observation::InventorySynced));
+    assert!(sink.send(runtime::Observation::GameProcess { running: true }));
+    wait_until("sync observed", || {
+        session.snapshot().slices.health.game_running
+    });
+    fake.hold_inventory(false);
+    wait_until("newer inventory finishes", || {
+        calls.load(Ordering::SeqCst) >= 2
+            && session.snapshot().slices.collection.inventory
+                != runtime::collection::RefreshState::Running
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }

@@ -45,6 +45,7 @@ pub struct CollectionState {
     pub(super) inventory_generation: u64,
     pub(super) reading_generation: Option<u64>,
     pub(super) sync_after_stale_read: bool,
+    pub(super) settle: Option<Arc<super::reads::Settle>>,
     pub(super) catalog: Option<Arc<CatalogIndex>>,
     pub(super) facts: Option<Arc<MasteryFacts>>,
     pub(super) checklist_live_facts: Option<Arc<MasteryFacts>>,
@@ -85,10 +86,15 @@ impl CollectionState {
         (state, error)
     }
 
+    pub(crate) fn inventory_running(&self) -> bool {
+        self.inventory == RefreshState::Running
+    }
+
     pub(crate) fn abort_profile_reads(&mut self) {
         self.invalidate_inventory_reads();
         self.reading_generation = None;
         self.sync_after_stale_read = false;
+        self.settle = None;
         self.inventory = RefreshState::Idle;
     }
 

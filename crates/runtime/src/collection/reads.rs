@@ -1,5 +1,6 @@
 //! Inventory reads and collection intent handling.
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::{
     AccessPolicy, AcquisitionStageHealth, Arc, BackendError, BackendHealth, CancelToken,
@@ -46,6 +47,45 @@ pub(crate) fn handle(
 
 const STOCK_SETTLE: Duration = Duration::from_secs(2);
 
+/// Coordinates requests that arrive before a delayed inventory read starts.
+#[derive(Debug)]
+pub(super) struct Settle(Mutex<Option<Instant>>);
+
+impl Settle {
+    fn new(delay: Duration) -> Self {
+        Self(Mutex::new(Some(Instant::now() + delay)))
+    }
+
+    fn defer_if_waiting(&self, delay: Duration) -> bool {
+        let mut deadline = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let Some(current) = deadline.as_mut() else {
+            return false;
+        };
+        *current = (*current).max(Instant::now() + delay);
+        true
+    }
+
+    fn wait(&self, cancel: &CancelToken) -> bool {
+        loop {
+            let remaining = {
+                let mut deadline = self.0.lock().unwrap_or_else(|error| error.into_inner());
+                let Some(at) = *deadline else {
+                    return false;
+                };
+                let remaining = at.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    *deadline = None;
+                    return !cancel.is_cancelled();
+                }
+                remaining
+            };
+            if !cancel.sleep(remaining) {
+                return false;
+            }
+        }
+    }
+}
+
 fn start_inventory_read(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
@@ -59,6 +99,8 @@ fn start_inventory_read(
     if state.inventory == RefreshState::Running {
         return Err(IntentError::Denied("an inventory read is already running"));
     }
+    let settle = (!delay.is_zero()).then(|| Arc::new(Settle::new(delay)));
+    let worker_settle = settle.clone();
     let backend = Arc::clone(backend);
     let generation = state.inventory_generation;
     let commands = ctx.command_sender();
@@ -69,8 +111,8 @@ fn start_inventory_read(
         core::Event::Collection(Event::InventoryPanicked { intent, generation }),
         move |c| {
             let event = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                if !delay.is_zero() {
-                    CancelToken::sleep_any(&[c], delay);
+                if worker_settle.as_ref().is_some_and(|settle| !settle.wait(c)) {
+                    return Err(BackendError::Cancelled);
                 }
                 backend.acquire_inventory_tracked(c, &|observation| {
                     let _ = commands.send(core::Command::CatalogObservation(observation));
@@ -87,6 +129,7 @@ fn start_inventory_read(
         },
     )?;
     state.inventory = RefreshState::Running;
+    state.settle = settle;
     state.reading_generation = Some(generation);
     state.publish(ctx);
     Ok(())
@@ -113,6 +156,34 @@ pub(crate) fn on_stock_changed(
     read_again(state, backend, STOCK_SETTLE, ctx);
 }
 
+/// A sufficiently old trade already satisfies the settle period.
+pub(crate) fn on_trade_completed(
+    state: &mut CollectionState,
+    backend: &Arc<dyn InventoryBackend>,
+    at: u64,
+    ctx: &mut Ctx<'_>,
+) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs());
+    read_again(state, backend, trade_settle(at, now), ctx);
+}
+
+fn trade_settle(at: u64, now: Option<u64>) -> Duration {
+    // Whole-second event timestamps can be almost a second earlier than the actual event.
+    if at != 0
+        && now.is_some_and(|now| {
+            now.checked_sub(at)
+                .is_some_and(|age| age > STOCK_SETTLE.as_secs())
+        })
+    {
+        Duration::ZERO
+    } else {
+        STOCK_SETTLE
+    }
+}
+
 fn read_again(
     state: &mut CollectionState,
     backend: &Arc<dyn InventoryBackend>,
@@ -123,6 +194,14 @@ fn read_again(
         return;
     }
     if state.inventory == RefreshState::Running {
+        if state.reading_generation == Some(state.inventory_generation)
+            && state
+                .settle
+                .as_ref()
+                .is_some_and(|settle| settle.defer_if_waiting(delay))
+        {
+            return;
+        }
         if state.reading_generation == Some(state.inventory_generation) {
             state.invalidate_inventory_reads();
         }
@@ -336,6 +415,7 @@ pub(crate) fn on_event(
         Event::InventoryPanicked { intent, generation } => {
             let current = state.inventory_generation_is_current(generation);
             state.reading_generation = None;
+            state.settle = None;
             state.inventory = if current {
                 RefreshState::Failed
             } else {
@@ -404,6 +484,7 @@ fn on_inventory_refreshed(
     ctx: &mut Ctx<'_>,
 ) {
     state.reading_generation = None;
+    state.settle = None;
     if !state.inventory_generation_is_current(generation) {
         state.inventory = RefreshState::Idle;
         state.publish(ctx);
@@ -689,5 +770,33 @@ mod catalog_reuse_tests {
         let missing = catalog_health(None, &previous, false);
         assert_eq!(missing.state, HealthState::Degraded);
         assert_eq!(missing.last_success, Some(42));
+    }
+}
+
+#[cfg(test)]
+mod settle_tests {
+    use super::*;
+
+    #[test]
+    fn trade_settle_requires_unambiguously_old_timestamp() {
+        assert_eq!(trade_settle(97, Some(100)), Duration::ZERO);
+        assert_eq!(trade_settle(98, Some(100)), STOCK_SETTLE);
+        assert_eq!(trade_settle(100, Some(100)), STOCK_SETTLE);
+        assert_eq!(trade_settle(101, Some(100)), STOCK_SETTLE);
+        assert_eq!(trade_settle(0, Some(100)), STOCK_SETTLE);
+        assert_eq!(trade_settle(97, None), STOCK_SETTLE);
+    }
+
+    #[test]
+    fn requests_extend_a_pending_settle_but_cannot_join_a_started_read() {
+        let settle = Settle::new(Duration::from_secs(1));
+        let first = settle.0.lock().unwrap().unwrap();
+        assert!(settle.defer_if_waiting(Duration::ZERO));
+        assert_eq!(settle.0.lock().unwrap().unwrap(), first);
+        assert!(settle.defer_if_waiting(Duration::from_secs(2)));
+        assert!(settle.0.lock().unwrap().unwrap() > first);
+        *settle.0.lock().unwrap() = Some(Instant::now());
+        assert!(settle.wait(&CancelToken::new()));
+        assert!(!settle.defer_if_waiting(Duration::ZERO));
     }
 }

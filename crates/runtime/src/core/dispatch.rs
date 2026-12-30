@@ -251,6 +251,13 @@ impl Core {
             &intent,
             Intent::Collection(collection::CollectionIntent::RefreshInventory)
         ) && self.profile_root.is_some();
+        if profile_refresh && self.collection.inventory_running() {
+            self.outcomes.push((
+                id,
+                Outcome::Failed(IntentError::Denied("an inventory read is already running")),
+            ));
+            return;
+        }
         if profile_refresh
             && !(crate::data::profile(&self.data).mode == crate::data::ProfileMode::Saved
                 && !self.health.game_running)
@@ -537,6 +544,7 @@ impl Core {
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
             Observation::TradeCompleted(event) => {
+                let trade_at = event.at;
                 record_observed_trade(&mut self.data, &backends.inventory, event, &mut ctx);
                 if ctx.policy().acquire_inventory {
                     selling::on_game_lost(&mut self.selling);
@@ -545,9 +553,10 @@ impl Core {
                     crate::data::profile(&self.data).mode,
                     crate::data::ProfileMode::Unmanaged | crate::data::ProfileMode::Live
                 ) {
-                    collection::on_stock_changed(
+                    collection::on_trade_completed(
                         &mut self.collection,
                         &backends.inventory,
+                        trade_at,
                         &mut ctx,
                     );
                 }
