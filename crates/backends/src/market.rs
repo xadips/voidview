@@ -64,7 +64,7 @@ impl SecretStore for KeyringSecrets {
     }
 }
 
-/// An unsuccessful installation is retried on an explicit account-clear attempt.
+/// Retry an unsuccessful installation on the next credential operation.
 fn ensure_keyring_installed() -> Result<(), SecretError> {
     static INSTALLED: Mutex<bool> = Mutex::new(false);
     let mut installed = INSTALLED.lock().unwrap_or_else(|error| error.into_inner());
@@ -77,15 +77,33 @@ fn ensure_keyring_installed() -> Result<(), SecretError> {
     Ok(())
 }
 
-/// keyring-core has no implicit store, so the platform one is installed here, once per process.
+/// Install and open without probing credentials, so failed reads remain retryable.
 fn open_keyring() -> Result<Box<dyn SecretStore>, SecretError> {
-    // Probed by reading: a locked collection accepts an entry and then answers nothing.
-    open_keyring_with(KeyringStore::available)
+    open_keyring_with(KeyringStore::open)
 }
 
-/// Do not probe by reading the token when the user only asked to delete it.
-fn reopen_keyring_for_clear() -> Result<Box<dyn SecretStore>, SecretError> {
-    open_keyring_with(KeyringStore::for_clear)
+type KeyringOpener = dyn Fn() -> Result<Box<dyn SecretStore>, SecretError> + Send + Sync;
+
+struct LazyKeyringSecrets {
+    open: Box<KeyringOpener>,
+}
+
+impl SecretStore for LazyKeyringSecrets {
+    fn load(&self) -> Result<Option<Secret>, SecretError> {
+        (self.open)()?.load()
+    }
+
+    fn store(&self, secret: &Secret) -> Result<(), SecretError> {
+        (self.open)()?.store(secret)
+    }
+
+    fn clear(&self) -> Result<(), SecretError> {
+        (self.open)()?.clear()
+    }
+
+    fn backing(&self) -> SecretBacking {
+        SecretBacking::Keyring
+    }
 }
 
 struct SocketLink(StatusLink);
@@ -146,10 +164,12 @@ impl LiveMarket {
         match lease {
             Ok(lease) => {
                 let mut market = Self::with_parts_and_clear_retry(
-                    open_keyring(),
+                    Ok(Box::new(LazyKeyringSecrets {
+                        open: Box::new(open_keyring),
+                    })),
                     transport,
                     Arc::new(Socket),
-                    reopen_keyring_for_clear,
+                    open_keyring,
                 );
                 market.credential_lease = Some(lease);
                 market
@@ -280,6 +300,73 @@ mod cache_tests {
     use warframe_market::MarketItems;
 
     #[test]
+    fn lazy_keyring_retries_open_failure_without_losing_saved_token() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct Saved(Arc<Mutex<Option<Secret>>>);
+        impl SecretStore for Saved {
+            fn load(&self) -> Result<Option<Secret>, SecretError> {
+                Ok(self.0.lock().unwrap().clone())
+            }
+            fn store(&self, secret: &Secret) -> Result<(), SecretError> {
+                *self.0.lock().unwrap() = Some(secret.clone());
+                Ok(())
+            }
+            fn clear(&self) -> Result<(), SecretError> {
+                self.0.lock().unwrap().take();
+                Ok(())
+            }
+            fn backing(&self) -> SecretBacking {
+                SecretBacking::Keyring
+            }
+        }
+        let saved = Arc::new(Mutex::new(Some(Secret::new("fixture-token"))));
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let lazy = LazyKeyringSecrets {
+            open: Box::new({
+                let saved = Arc::clone(&saved);
+                let attempts = Arc::clone(&attempts);
+                move || {
+                    if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                        Err(SecretError("temporary open failure".into()))
+                    } else {
+                        Ok(Box::new(Saved(Arc::clone(&saved))))
+                    }
+                }
+            }),
+        };
+        let secrets = FallbackSecrets::new(Ok(Box::new(lazy)));
+        assert!(secrets.load().is_err());
+        assert_eq!(secrets.backing(), SecretBacking::Keyring);
+        assert_eq!(
+            saved.lock().unwrap().as_ref().map(Secret::expose),
+            Some("fixture-token")
+        );
+        assert_eq!(
+            secrets.load().unwrap().as_ref().map(Secret::expose),
+            Some("fixture-token")
+        );
+        secrets.clear().unwrap();
+        assert!(saved.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn lazy_keyring_store_failure_uses_session_fallback() {
+        let lazy = LazyKeyringSecrets {
+            open: Box::new(|| Err(SecretError("temporary open failure".into()))),
+        };
+        let secrets = FallbackSecrets::new(Ok(Box::new(lazy)));
+        secrets.store(&Secret::new("fixture-token")).unwrap();
+        assert_eq!(secrets.backing(), SecretBacking::Session);
+        assert_eq!(
+            secrets.load().unwrap().as_ref().map(Secret::expose),
+            Some("fixture-token")
+        );
+        assert!(secrets.clear().is_err());
+        assert!(secrets.load().unwrap().is_none());
+    }
+
+    #[test]
     fn market_credential_lease_blocks_other_backends_until_the_last_worker_drops() {
         let directory = tempfile::tempdir().unwrap();
         let lease = crate::storage_lease::runtime(directory.path()).unwrap();
@@ -302,6 +389,7 @@ mod cache_tests {
         assert!(blocked.secrets().clear().is_err());
         drop(worker);
         assert!(crate::storage_lease::runtime(directory.path()).is_ok());
+        assert!(blocked.secrets().clear().is_err());
     }
     #[test]
     fn public_set_cache_expires_and_revalidates_against_current_catalogue() {

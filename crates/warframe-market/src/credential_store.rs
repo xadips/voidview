@@ -82,9 +82,9 @@ pub struct KeyringStore {
 
 #[cfg(feature = "live")]
 impl KeyringStore {
-    /// Opens an entry without reading its credential. Intended for an explicit deletion retry:
-    /// the subsequent `clear` determines whether the keyring is actually available.
-    pub fn for_clear() -> Option<Self> {
+    /// Opens an entry without reading its credential. A subsequent operation reports whether
+    /// the keyring can be accessed, allowing a transient read failure to be retried.
+    pub fn open() -> Option<Self> {
         keyring_core::Entry::new(KEYRING_SERVICE, KEYRING_ENTRY)
             .ok()
             .map(|entry| Self { entry })

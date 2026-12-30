@@ -64,3 +64,26 @@ fn a_keyring_that_cannot_answer_is_not_chosen() {
     mock.set_error(Error::NoStorageAccess("collection is locked".into()));
     assert!(KeyringStore::available().is_none());
 }
+
+#[test]
+fn opening_does_not_consume_a_transient_read_failure() {
+    let _serial = with_mock_keyring();
+    let entry = Entry::new(KEYRING_SERVICE, KEYRING_ENTRY).expect("mock entry");
+    entry.set_password(FAKE_TOKEN).expect("saved token");
+    let mock: &mock::Cred = entry.as_any().downcast_ref().expect("mock credential");
+    mock.set_error(Error::NoStorageAccess("collection is locked".into()));
+
+    let store = KeyringStore::open().expect("entry opens without reading");
+    assert!(matches!(
+        store.load(),
+        Err(warframe_market::MarketError::CredentialUnavailable)
+    ));
+    assert_eq!(
+        store
+            .load()
+            .expect("retry succeeds")
+            .expect("saved token")
+            .expose(),
+        FAKE_TOKEN
+    );
+}
