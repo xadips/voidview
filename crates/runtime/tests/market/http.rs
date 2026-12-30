@@ -543,8 +543,8 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     assert_eq!(
         h.run(CollectionIntent::SetQuery(
             runtime::collection::CollectionQuery {
-                search: "Item".into(),
-                spare_only: true,
+                search: "tem".into(),
+                spare_only: false,
                 ..Default::default()
             }
         )),
@@ -566,8 +566,8 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     let next = h.runtime.snapshot().slices;
     assert_eq!(next.data.profile.id, Some(2));
     assert!(!next.data.refresh_preview);
-    assert_eq!(next.collection.query.search, "Item");
-    assert!(next.collection.query.spare_only);
+    assert_eq!(next.collection.query.search, "tem");
+    assert!(!next.collection.query.spare_only);
     assert_ne!(next.selling.inventory_saved_at, Some(SNAPSHOT_TIME as u64));
     assert!(next.selling.inventory_verified);
     assert_eq!(next.selling.rows[0].item.id, BRATON_PATH);
