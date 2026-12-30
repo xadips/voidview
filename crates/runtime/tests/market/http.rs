@@ -532,14 +532,6 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     h.managed_hold.store(true, Ordering::SeqCst);
     let read = h.runtime.dispatch(CollectionIntent::RefreshInventory);
     wait_until("managed refresh begins with preview", || {
-        assert!(h.runtime.snapshot().slices.selling.query.highest_platinum);
-        assert_eq!(
-            h.run(SellingIntent::SetQuery(runtime::selling::SellingQuery {
-                duplicates_only: true,
-                ..Default::default()
-            })),
-            Outcome::Done
-        );
         let slices = h.runtime.snapshot().slices;
         slices.data.profile.mode == ProfileMode::Verifying
             && slices.selling.inventory_saved_at == Some(SNAPSHOT_TIME as u64)
@@ -547,6 +539,14 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
             && slices.selling.rows.len() == 1
             && h.managed_running.load(Ordering::SeqCst) == 1
     });
+    assert!(h.runtime.snapshot().slices.selling.query.highest_platinum);
+    assert_eq!(
+        h.run(SellingIntent::SetQuery(runtime::selling::SellingQuery {
+            duplicates_only: true,
+            ..Default::default()
+        })),
+        Outcome::Done
+    );
     let slices = h.runtime.snapshot().slices;
     assert_eq!(slices.selling.rows[0].item.quantity, 2);
     assert!(slices.data.refresh_preview);
