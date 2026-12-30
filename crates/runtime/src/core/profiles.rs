@@ -8,6 +8,7 @@ use crate::{
 impl Core {
     /// Keep a display-only copy of the active inventory while verifying a refresh.
     pub(super) fn profile_refresh_boundary(&mut self) {
+        let preview_profile = self.preview_profile.or(crate::data::profile(&self.data).id);
         let collection_preview = if self.collection.has_profile_preview()
             || (self.access.policy().acquire_inventory
                 && matches!(
@@ -23,8 +24,11 @@ impl Core {
         let data_preview = collection_preview
             .as_ref()
             .map(|_| crate::data::refresh_preview(&self.data));
+        let query = self.selling.query_for_refresh();
         self.profile_boundary(crate::data::ProfileMode::Verifying);
         if let (Some(preview), Some(data_preview)) = (collection_preview, data_preview) {
+            self.preview_profile = preview_profile;
+            self.selling.restore_refresh_query(query);
             self.collection.restore_profile_preview(preview);
             let mut ctx = ctx!(self);
             collection::publish_profile(&mut self.collection, &mut ctx);
@@ -175,6 +179,9 @@ impl Core {
         }
     }
     pub(super) fn prepare_profile_event(&mut self, event: &mut Event) -> (bool, bool) {
+        let selling_query = (self.collection.has_profile_preview()
+            && matches!(&*event, Event::Collection(collection::Event::InventoryRefreshed { generation, .. } | collection::Event::InventoryPanicked { generation, .. }) if self.collection.inventory_generation_is_current(*generation)))
+            .then(|| self.selling.query_for_refresh());
         let preview_query = (self.collection.has_profile_preview()
             && matches!(&*event, Event::Collection(collection::Event::InventoryRefreshed { generation, result, .. })
                 if self.collection.inventory_generation_is_current(*generation) && result.is_ok()))
@@ -264,6 +271,10 @@ impl Core {
             && matches!(&*event, Event::Access(access::Event::MonitorExited { generation, .. }) if self.access.monitor_is_live(*generation))
         {
             self.profile_boundary(crate::data::ProfileMode::Waiting);
+        }
+        if let Some(query) = selling_query {
+            self.selling.restore_refresh_query(query);
+            self.preview_profile = None;
         }
         if !failed_profile_read && let Some(query) = preview_query {
             self.collection.restore_query_on_read(query);

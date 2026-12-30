@@ -212,6 +212,32 @@ impl Core {
             self.workers
                 .cancel_retained(|cap| cap == Capability::ProcessMemory);
             if self.workers.has_retired(Capability::ProcessMemory) {
+                if !resumed
+                    && self.collection.has_profile_preview()
+                    && let Event::Collection(collection::Event::InventoryRefreshed {
+                        generation,
+                        result,
+                        ..
+                    }) = &event
+                    && self.collection.inventory_generation_is_current(*generation)
+                    && let Ok(read) = result.as_ref()
+                    && let Some(id) = read
+                        .profile
+                        .as_ref()
+                        .and_then(|binding| binding.0.profile_id())
+                        .filter(|id| *id != 0)
+                    && self.preview_profile.is_some_and(|previous| previous != id)
+                {
+                    self.parked_queries = Some((
+                        self.collection.preview_query(),
+                        self.selling.query_for_refresh(),
+                    ));
+                    self.preview_profile = None;
+                    self.collection.rebind(collection::InventoryRead::default());
+                    let mut ctx = ctx!(self);
+                    collection::publish_profile(&mut self.collection, &mut ctx);
+                    crate::data::clear_refresh_preview(&mut self.data, &mut ctx);
+                }
                 if let Some((_, _, Some(old))) =
                     self.pending_profile_read.replace((event, panicked, intent))
                 {
@@ -222,6 +248,10 @@ impl Core {
             }
         }
         let (had_live_profile, failed_profile_read) = self.prepare_profile_event(&mut event);
+        if resumed && let Some((collection_query, selling_query)) = self.parked_queries.take() {
+            self.collection.restore_query_on_read(collection_query);
+            self.selling.restore_refresh_query(selling_query);
+        }
         if matches!(&event, Event::Overlay { generation, .. } if *generation == self.overlay_generation)
         {
             self.invalidate_overlay_scans();

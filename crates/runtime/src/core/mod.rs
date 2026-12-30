@@ -241,6 +241,8 @@ struct Core {
     commands: mpsc::Sender<Command>,
     backends: Backends,
     profile_root: Option<Arc<dyn collection::InventoryBackend>>,
+    preview_profile: Option<u32>,
+    parked_queries: Option<(collection::CollectionQuery, selling::SellingQuery)>,
     market_pair: Option<[u8; 32]>,
     market_pair_stamp: Option<(u64, Option<u64>, u64)>,
     pending_profile_read: Option<(Event, bool, Option<IntentId>)>,
@@ -346,6 +348,8 @@ impl Core {
             commands,
             backends,
             profile_root,
+            preview_profile: None,
+            parked_queries: None,
             market_pair: None,
             market_pair_stamp: None,
             pending_profile_read: None,
@@ -688,6 +692,8 @@ impl Core {
     }
 
     fn profile_boundary(&mut self, mode: crate::data::ProfileMode) {
+        self.preview_profile = None;
+        self.parked_queries = None;
         let Some(root) = self.profile_root.clone() else {
             return;
         };

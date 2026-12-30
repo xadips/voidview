@@ -493,9 +493,25 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
         Outcome::Done
     );
 
+    assert_eq!(
+        h.run(SellingIntent::SetQuery(runtime::selling::SellingQuery {
+            highest_platinum: true,
+            ..Default::default()
+        })),
+        Outcome::Done
+    );
+
     h.managed_hold.store(true, Ordering::SeqCst);
     let read = h.runtime.dispatch(CollectionIntent::RefreshInventory);
     wait_until("managed refresh begins with preview", || {
+        assert!(h.runtime.snapshot().slices.selling.query.highest_platinum);
+        assert_eq!(
+            h.run(SellingIntent::SetQuery(runtime::selling::SellingQuery {
+                duplicates_only: true,
+                ..Default::default()
+            })),
+            Outcome::Done
+        );
         let slices = h.runtime.snapshot().slices;
         slices.data.profile.mode == ProfileMode::Verifying
             && slices.selling.inventory_saved_at == Some(SNAPSHOT_TIME as u64)
@@ -570,6 +586,8 @@ fn managed_market_retains_display_preview_only_during_profile_refresh() {
     assert!(!next.collection.query.spare_only);
     assert_ne!(next.selling.inventory_saved_at, Some(SNAPSHOT_TIME as u64));
     assert!(next.selling.inventory_verified);
+    assert!(next.selling.query.duplicates_only);
+    assert!(!next.selling.query.highest_platinum);
     assert_eq!(next.selling.rows[0].item.id, BRATON_PATH);
     assert_eq!(next.selling.rows[0].item.quantity, 7);
 

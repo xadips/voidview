@@ -64,6 +64,20 @@ impl InventoryBackend for Profiles {
         }
         Ok(InventoryRead {
             profile: Some(self.open_saved_profile(id)?),
+            rows: if self.block.is_some() {
+                vec![runtime::collection::CollectionRow {
+                    id: "synthetic-preview".into(),
+                    name: "Preview".into(),
+                    quantity: 1,
+                    ..Default::default()
+                }]
+            } else {
+                Vec::new()
+            },
+            meta: self
+                .block
+                .as_ref()
+                .map(|_| local_store::SnapshotMeta::fake("synced").unwrap()),
             ..InventoryRead::default()
         })
     }
@@ -293,6 +307,13 @@ fn unexpected_new_alias_withdraws_old_before_waiting_for_write() {
         block: Some(block.clone()),
     });
     let mut session: Session = Session::new(fake.clone(), backends);
+    struct ReleaseOnDrop(Arc<Block>);
+    impl Drop for ReleaseOnDrop {
+        fn drop(&mut self) {
+            self.0.release.store(true, Ordering::SeqCst);
+        }
+    }
+    let _release = ReleaseOnDrop(block.clone());
     let id = session.runtime.dispatch(CollectionIntent::RefreshInventory);
     assert_eq!(session.finish(id), Outcome::Done);
     let generation = session.snapshot().slices.data.profile.generation;
@@ -303,14 +324,18 @@ fn unexpected_new_alias_withdraws_old_before_waiting_for_write() {
     wait_until("old write entered", || block.entered.load(Ordering::SeqCst));
     current.store(2, Ordering::SeqCst);
     wait_until("monitor", || !fake.monitor_sinks().is_empty());
-    assert!(
-        fake.monitor_sinks()
-            .pop()
-            .unwrap()
-            .send(runtime::Observation::InventorySynced)
-    );
-    wait_until("new alias withdraws old", || {
-        session.snapshot().slices.data.profile.mode == ProfileMode::Verifying
+    let sink = fake.monitor_sinks().pop().unwrap();
+    assert!(sink.send(runtime::Observation::InventoryVerificationRequired));
+    wait_until("old preview displayed", || {
+        session.snapshot().slices.data.refresh_preview
+    });
+    assert!(!session.snapshot().slices.collection.rows.is_empty());
+    assert!(sink.send(runtime::Observation::InventorySynced));
+    wait_until("new alias withdraws old while write blocked", || {
+        let slices = session.snapshot().slices;
+        slices.data.profile.mode == ProfileMode::Verifying
+            && !slices.data.refresh_preview
+            && slices.collection.rows.is_empty()
     });
     assert_eq!(session.snapshot().slices.data.profile.id, None);
     let stale = session.runtime.dispatch(Intent::Data(DataIntent::Scoped {
