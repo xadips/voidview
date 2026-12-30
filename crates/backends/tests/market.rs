@@ -64,6 +64,9 @@ mod adapter_tests {
             presence,
             pair_calls: Arc::default(),
             current_profile: Arc::new(AtomicUsize::new(1)),
+            managed_hold: Arc::default(),
+            managed_running: Arc::default(),
+            managed_quantity: Arc::default(),
         };
 
         assert_eq!(h.run(MarketIntent::RefreshStatus), Outcome::Done);
@@ -121,6 +124,9 @@ mod adapter_tests {
             presence,
             pair_calls: Arc::default(),
             current_profile: Arc::new(AtomicUsize::new(1)),
+            managed_hold: Arc::default(),
+            managed_running: Arc::default(),
+            managed_quantity: Arc::default(),
         }
     }
 
@@ -151,6 +157,9 @@ mod adapter_tests {
             presence,
             pair_calls: Arc::default(),
             current_profile: Arc::new(AtomicUsize::new(1)),
+            managed_hold: Arc::default(),
+            managed_running: Arc::default(),
+            managed_quantity: Arc::default(),
         };
 
         let market = h.market();
@@ -327,6 +336,9 @@ mod adapter_tests {
             presence,
             pair_calls: Arc::default(),
             current_profile: Arc::new(AtomicUsize::new(1)),
+            managed_hold: Arc::default(),
+            managed_running: Arc::default(),
+            managed_quantity: Arc::default(),
         }
     }
 
