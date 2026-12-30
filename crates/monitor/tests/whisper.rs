@@ -37,3 +37,21 @@ fn attaching_does_not_replay_old_tabs() {
     world.start_game(7, 100);
     assert_eq!(count(&world.tick()), 0);
 }
+
+#[test]
+fn windows_local_appdata_crlf_alerts_without_replaying_or_exposing_names() {
+    let mut world = World::with(|config| {
+        let local = config.home.join("AppData/Local");
+        config.env = monitor::discovery::Env::new().with("LOCALAPPDATA", local.to_string_lossy());
+    });
+    let log = world.home.join("AppData/Local/Warframe/EE.log");
+    world.write(&log, b"1.000 Sys [Info]: ChatRedux::AddTab: Adding tab with channel name: FOldFixture to index 4\r\n");
+    world.start_game(7, 100);
+    assert_eq!(count(&world.tick()), 0);
+    world.append(&log, b"10.000 Sys [Info]: ChatRedux::AddTab: Adding tab with channel name: FNewFixture to index 5\r\n");
+    let events = world.after(1);
+    assert_eq!(count(&events), 1);
+    assert!(!format!("{events:?}").contains("Fixture"));
+    world.append(&log, b"10.000 Sys [Info]: ChatRedux::AddTab: Adding tab with channel name: FNewFixture to index 5\r\n");
+    assert_eq!(count(&world.after(1)), 0);
+}

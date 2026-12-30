@@ -605,6 +605,7 @@ export component MainWindow inherits Window {
     callback setup-kiosk-overlay-changed(bool);
     callback setup-relic-overlay-changed(bool);
     callback setup-whisper-notifications-changed(bool);
+    callback setup-test-whisper-notification();
     callback setup-trade-sale-prompts-changed(bool);
     callback setup-recheck();
     callback setup-authorize-capture();
@@ -1286,6 +1287,7 @@ export component MainWindow inherits Window {
                     set-kiosk-overlay(on) => { root.setup-kiosk-overlay-changed(on); }
                     set-relic-overlay(on) => { root.setup-relic-overlay-changed(on); }
                     set-whisper-notifications(on) => { root.setup-whisper-notifications-changed(on); }
+                    test-whisper-notification => { root.setup-test-whisper-notification(); }
                     set-trade-sale-prompts(on) => { root.setup-trade-sale-prompts-changed(on); }
                     recheck => { root.setup-recheck(); }
                     authorize-capture => { root.setup-authorize-capture(); }

@@ -135,6 +135,7 @@ export component SetupPage inherits Rectangle {
     callback set-kiosk-overlay(bool);
     callback set-relic-overlay(bool);
     callback set-whisper-notifications(bool);
+    callback test-whisper-notification();
     callback set-trade-sale-prompts(bool);
     callback recheck();
     callback authorize-capture();
@@ -355,11 +356,16 @@ export component SetupPage inherits Rectangle {
             Label { text: "NOTIFICATIONS"; font-weight: 700; tint: Tokens.platinum; }
             Label { text: "Alerts when a private chat tab opens. Messages in an existing tab may not trigger an alert. Requires Overlay or Full access."; tint: Tokens.platinum-dim; wrap: true; }
             HorizontalLayout {
-                alignment: start;
+                alignment: start; spacing: Tokens.step;
                 SetupButton {
                     text: "WHISPER ALERTS"; description: "Whisper alerts"; toggle: true;
                     active: root.whisper-notifications; checkable: true; enabled: !root.busy && root.configured;
                     clicked => { root.set-whisper-notifications(!root.whisper-notifications); }
+                    focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
+                }
+                SetupButton {
+                    text: "TEST NOTIFICATION"; description: "Test notification";
+                    clicked => { root.test-whisper-notification(); }
                     focused => { root.reveal-control(self.absolute-position.y, self.height + 110px); }
                 }
             }

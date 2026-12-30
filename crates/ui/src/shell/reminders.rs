@@ -125,6 +125,14 @@ fn update_ui(state: &State) {
 pub(super) fn wire(state: &Rc<State>) {
     let Some(ui) = state.ui.upgrade() else { return };
     ui.set_reminder_available(true);
+    let weak = Rc::downgrade(state);
+    ui.on_setup_test_whisper_notification(move || {
+        if let Some(state) = weak.upgrade()
+            && let Some(ui) = state.ui.upgrade()
+        {
+            deliver_whisper(&ui, "Test notification from Voidview");
+        }
+    });
     ui.on_timer_reminder_armed(|identities, identity| {
         identities.iter().any(|entry| entry == identity)
     });
@@ -296,29 +304,185 @@ pub(super) fn whisper(
                 .observed_at
                 .is_some_and(|at| at.elapsed() <= std::time::Duration::from_secs(2))
         {
-            let message = "Warframe opened a private chat";
-            #[cfg(target_os = "linux")]
-            if !ui.get_native_notification_available() {
-                ui.set_reminder_message(message.into());
-            }
-            #[cfg(not(target_os = "linux"))]
-            ui.set_reminder_message(message.into());
-            #[cfg(windows)]
-            {
-                use slint::ComponentHandle;
-                use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
-                ui.window().with_winit_window(|window| {
-                    window.request_user_attention(Some(UserAttentionType::Informational));
-                });
-            }
-            ui.invoke_reminder_notification(message.into());
+            deliver_whisper(ui, "Warframe opened a private chat");
         }
     }
+}
+
+fn deliver_whisper(ui: &crate::MainWindow, message: &str) {
+    #[cfg(target_os = "linux")]
+    if !ui.get_native_notification_available() {
+        ui.set_reminder_message(message.into());
+    }
+    #[cfg(not(target_os = "linux"))]
+    ui.set_reminder_message(message.into());
+    #[cfg(windows)]
+    {
+        use slint::ComponentHandle;
+        use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+        ui.window().with_winit_window(|window| {
+            window.request_user_attention(Some(UserAttentionType::Informational));
+        });
+    }
+    ui.invoke_reminder_notification(message.into());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn click_test_button(ui: &crate::MainWindow) -> i_slint_backend_testing::ElementHandle {
+        use i_slint_backend_testing::ElementHandle;
+        use slint::ComponentHandle;
+
+        for _ in 0..20 {
+            if let Some(button) =
+                ElementHandle::find_by_accessible_label(ui, "Test notification").next()
+                && button.absolute_position().y >= 40.0
+                && button.absolute_position().y + button.size().height <= 560.0
+            {
+                break;
+            }
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                    position: slint::LogicalPosition::new(500.0, 300.0),
+                    delta_x: 0.0,
+                    delta_y: -120.0,
+                });
+            ui.window().take_snapshot().unwrap();
+        }
+        let button = ElementHandle::find_by_accessible_label(ui, "Test notification")
+            .next()
+            .expect("test button should become visible while scrolling");
+        let position = button.absolute_position();
+        let size = button.size();
+        assert!(position.y >= 40.0 && position.y + size.height <= 560.0);
+        assert!(position.x >= 0.0 && position.x + size.width <= 900.0);
+        let position = slint::LogicalPosition::new(
+            position.x + size.width / 2.0,
+            position.y + size.height / 2.0,
+        );
+        for event in [
+            slint::platform::WindowEvent::PointerMoved { position },
+            slint::platform::WindowEvent::PointerPressed {
+                position,
+                button: slint::platform::PointerEventButton::Left,
+            },
+            slint::platform::WindowEvent::PointerReleased {
+                position,
+                button: slint::platform::PointerEventButton::Left,
+            },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+        button
+    }
+
+    #[test]
+    fn whisper_test_button_and_real_cue_share_delivery() {
+        use crate::shell::{Shell, ShellOptions};
+        use crate::view::Page;
+        use runtime::access::{AccessIntent, AccessMode, PersistedSetup, Preferences};
+        use runtime::fake::FakeBackend;
+        use runtime::{Runtime, SliceId};
+        use slint::ComponentHandle;
+        use std::cell::RefCell;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        crate::test_support::set_headless_platform(false);
+        let fake = Arc::new(FakeBackend::new().with_setup(PersistedSetup {
+            mode: AccessMode::Overlay,
+            preferences: Preferences::default(),
+        }));
+        let runtime = Runtime::start(fake.backends()).unwrap();
+        let shell = Shell::new(
+            runtime.clone(),
+            ShellOptions {
+                page: Page::Setup,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ui = shell.window();
+        ui.show().unwrap();
+        ui.window().set_size(slint::LogicalSize::new(900.0, 560.0));
+        ui.window().take_snapshot().unwrap();
+        let messages = Rc::new(RefCell::new(Vec::<String>::new()));
+        let delivered = messages.clone();
+        ui.on_reminder_notification(move |message| {
+            delivered.borrow_mut().push(message.to_string())
+        });
+        let wait = |condition: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !condition() {
+                shell.pump();
+                assert!(Instant::now() < deadline, "timed out waiting for fixture");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        wait(&|| !fake.monitor_sinks().is_empty());
+        let button = click_test_button(ui);
+        assert_eq!(&*messages.borrow(), &["Test notification from Voidview"]);
+        assert_eq!(ui.get_reminder_message(), "Test notification from Voidview");
+        assert!(
+            !runtime
+                .snapshot()
+                .slices
+                .setup
+                .preferences
+                .whisper_notifications
+        );
+
+        let sink = fake.monitor_sinks().pop().unwrap();
+        let observe = || runtime::Observation::WhisperTab {
+            at: runtime::LogStamp {
+                observed_at: Some(Instant::now()),
+                ..Default::default()
+            },
+        };
+        let before = runtime.snapshot().epoch(SliceId::Whisper);
+        assert!(sink.send(observe()));
+        assert!(sink.send(runtime::Observation::LogMonitor(
+            runtime::BackendHealth::new(runtime::HealthState::Ready, "fixture")
+        )));
+        wait(&|| runtime.snapshot().slices.health.log_monitor.message == "fixture");
+        shell.pump();
+        assert_eq!(runtime.snapshot().epoch(SliceId::Whisper), before);
+        assert_eq!(messages.borrow().len(), 1);
+
+        runtime.dispatch(AccessIntent::SetWhisperNotifications(true));
+        wait(&|| {
+            runtime
+                .snapshot()
+                .slices
+                .setup
+                .preferences
+                .whisper_notifications
+        });
+        assert!(sink.send(observe()));
+        wait(&|| messages.borrow().len() == 2);
+        assert_eq!(messages.borrow()[1], "Warframe opened a private chat");
+
+        runtime.dispatch(AccessIntent::SetAccessMode(AccessMode::Companion));
+        wait(&|| runtime.snapshot().slices.setup.mode == AccessMode::Companion);
+        let cue = runtime::overlay::WhisperCue {
+            sequence: 10_000,
+            observed_at: Some(Instant::now()),
+        };
+        whisper(&shell.state, ui, Some(&cue));
+        assert_eq!(messages.borrow().len(), 2);
+        button.invoke_accessible_default_action();
+        assert_eq!(messages.borrow().len(), 3);
+        assert!(
+            runtime
+                .snapshot()
+                .slices
+                .setup
+                .preferences
+                .whisper_notifications
+        );
+    }
 
     #[test]
     fn independent_cycle_reminders_cancel_and_deliver_once() {
