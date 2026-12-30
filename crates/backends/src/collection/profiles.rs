@@ -82,7 +82,6 @@ impl LiveInventory {
             rivens: self.rivens.clone(),
             access: Arc::clone(&self.access),
             transport: Arc::clone(&self.transport),
-            login_location: Arc::clone(&self.login_location),
             storage_leases: Arc::clone(&self.storage_leases),
             profiles: self.profiles.clone(),
             profile_id: Some(id),

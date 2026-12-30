@@ -15,9 +15,9 @@ use warframe_acquisition::{
     AcquisitionError, AcquisitionFailure, CatalogCache, CatalogCacheError, CatalogFetch,
     CatalogLoadSource, CatalogSource, CollectionPriceCache, CollectionPriceSource,
     InventoryAcquirer, InventoryAuthorization, InventoryHttpTransport, InventoryTransport,
-    LoginLocation, MarketPriceSource, MemoryReader, PriceFetch, PriceLookup, PriceTable,
-    ProcessDiscovery, RelicCatalogCache, RelicCatalogSource, RelicsRunHttp, WarframeMarketHttp,
-    WfcdCatalogHttp, latest_dump,
+    MarketPriceSource, MemoryReader, PriceFetch, PriceLookup, PriceTable, ProcessDiscovery,
+    RelicCatalogCache, RelicCatalogSource, RelicsRunHttp, WarframeMarketHttp, WfcdCatalogHttp,
+    latest_dump,
 };
 
 use crate::rivens::LiveRivenData;
@@ -565,8 +565,6 @@ pub struct LiveInventory {
             + Send
             + Sync,
     >,
-    /// Shared by every account binding, so switching profiles keeps the fast path.
-    login_location: Arc<LoginLocation>,
     storage_leases: Arc<Vec<std::fs::File>>,
     profiles: Option<Arc<ManagedProfiles>>,
     profile_id: Option<u32>,
@@ -601,7 +599,6 @@ impl LiveInventory {
             rivens: None,
             access: Arc::new(platform_access),
             transport: Arc::new(platform_transport),
-            login_location: Arc::default(),
             storage_leases: Arc::new(Vec::new()),
             profiles: None,
             profile_id: None,
@@ -837,8 +834,7 @@ impl InventoryBackend for LiveInventory {
             cancel,
         };
         let acquirer =
-            InventoryAcquirer::new(&*game, memory, BoxedTransport(transport, cancel.clone()))
-                .with_login_location(Arc::clone(&self.login_location));
+            InventoryAcquirer::new(&*game, memory, BoxedTransport(transport, cancel.clone()));
         let (result, profile) = if let Some(managed) = &self.profiles {
             let mut guard = profile_lock(&managed.manager, cancel)?;
             Self::check(cancel)?;

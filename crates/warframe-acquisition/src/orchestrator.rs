@@ -1,22 +1,16 @@
-use std::{sync::Arc, time::Instant};
-
 use crate::{
     AccountFolderKey, AcquisitionDiagnostic, AcquisitionError, AcquisitionHealth,
     AcquisitionResult, AuthorizationScanner, CatalogIndex, IdentifiedAcquisition,
-    InventoryAuthorization, InventoryJsonDecoder, InventoryTransport, LoginLocation, MemoryReader,
+    InventoryAuthorization, InventoryJsonDecoder, InventoryTransport, MemoryReader,
     ProcessDiscovery, StageHealth,
 };
 
 const SCAN_CHUNK_BYTES: usize = 1024 * 1024;
 
-#[cfg(test)]
-mod tests;
-
 pub struct InventoryAcquirer<D, M, T> {
     discovery: D,
     memory: M,
     transport: T,
-    login_location: Option<Arc<LoginLocation>>,
 }
 
 impl<D, M, T> InventoryAcquirer<D, M, T>
@@ -30,15 +24,7 @@ where
             discovery,
             memory,
             transport,
-            login_location: None,
         }
-    }
-
-    /// Check where the last accepted login object was before scanning the whole game.
-    #[must_use]
-    pub fn with_login_location(mut self, location: Arc<LoginLocation>) -> Self {
-        self.login_location = Some(location);
-        self
     }
 
     pub fn acquire(&self, catalog: &CatalogIndex) -> Result<AcquisitionResult, AcquisitionFailure> {
@@ -75,66 +61,17 @@ where
                 AcquisitionFailure::from_error(error)
             })?;
         tracing::info!("acquisition: process discovered pid={}", process.pid());
-        let scanner = AuthorizationScanner::new(SCAN_CHUNK_BYTES);
-
-        let started = Instant::now();
-        let remembered = self
-            .login_location
-            .as_ref()
-            .and_then(|location| location.recall(&process))
-            .and_then(|address| scanner.scan_at(&self.memory, &process, address));
-        let mut refused = None;
-        if let Some(authorization) = remembered {
-            tracing::info!(
-                elapsed_ms = started.elapsed().as_millis(),
-                "acquisition: authorization read from the remembered location"
-            );
-            match self.fetch_and_decode(catalog, &authorization) {
-                Ok(result) => return Ok((result, authorization)),
-                // A login left behind by an earlier session can be refused either way.
-                Err(failure)
-                    if matches!(
-                        failure.error(),
-                        AcquisitionError::InventoryRequestFailed
-                            | AcquisitionError::SnapshotInvalid
-                    ) =>
-                {
-                    refused = Some((authorization, failure));
-                }
-                Err(failure) => return Err(failure),
-            }
-        }
-
-        let started = Instant::now();
-        let (authorization, address) = scanner
-            .scan_located(&self.memory, &process)
+        let scan_started = std::time::Instant::now();
+        let authorization = AuthorizationScanner::new(SCAN_CHUNK_BYTES)
+            .scan(&self.memory, &process)
             .map_err(AcquisitionFailure::from_error)?;
         tracing::info!(
-            elapsed_ms = started.elapsed().as_millis(),
+            elapsed_ms = scan_started.elapsed().as_millis(),
             "acquisition: authorization scan"
         );
-        if let Some((old, failure)) = refused
-            && old.account_id() == authorization.account_id()
-            && old.nonce() == authorization.nonce()
-        {
-            // The login was current, so the request failed for another reason.
-            return Err(failure);
-        }
-        let result = self.fetch_and_decode(catalog, &authorization)?;
-        if let Some(location) = &self.login_location {
-            location.remember(&process, address);
-        }
-        Ok((result, authorization))
-    }
-
-    fn fetch_and_decode(
-        &self,
-        catalog: &CatalogIndex,
-        authorization: &InventoryAuthorization,
-    ) -> Result<AcquisitionResult, AcquisitionFailure> {
         let body = self
             .transport
-            .fetch(authorization)
+            .fetch(&authorization)
             .map_err(AcquisitionFailure::from_error)?;
         tracing::info!("acquisition: fetch ok bytes={}", body.len());
         let (snapshot, facts, rivens) = InventoryJsonDecoder::with_catalog(catalog)
@@ -145,7 +82,12 @@ where
             snapshot.entries().len()
         );
         AcquisitionResult::new(snapshot, AcquisitionHealth::successful())
-            .map(|result| result.with_mastery_facts(facts).with_riven_holdings(rivens))
+            .map(|result| {
+                (
+                    result.with_mastery_facts(facts).with_riven_holdings(rivens),
+                    authorization,
+                )
+            })
             .map_err(AcquisitionFailure::from_error)
     }
 
