@@ -441,3 +441,121 @@ fn inventory_orders_retry_trade_focus_and_publish_use_pointer_and_keyboard() {
     wait(&shell, || ui.get_public_listings_can_post());
     snapshot(ui, "04-reconciled-uncertain-publish.png");
 }
+
+thread_local! {
+    static REFRESH_SHELL: std::cell::RefCell<Option<Shell>> = const { std::cell::RefCell::new(None) };
+}
+
+fn on_refresh_ui<T: Send + 'static>(f: impl FnOnce(&Shell) -> T + Send + 'static) -> T {
+    let (send, receive) = std::sync::mpsc::channel();
+    slint::invoke_from_event_loop(move || {
+        REFRESH_SHELL.with(|shell| send.send(f(shell.borrow().as_ref().unwrap())).unwrap());
+    })
+    .unwrap();
+    receive
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap()
+}
+
+#[test]
+fn open_inventory_updates_after_held_reads_without_navigation() {
+    if !super::in_subprocess(
+        "market_inventory::open_inventory_updates_after_held_reads_without_navigation",
+    ) {
+        return;
+    }
+    harness::set_headless_platform(true);
+    let row = |quantity| CollectionRow {
+        id: BRATON_PATH.into(),
+        name: BRATON.into(),
+        quantity,
+        equipped: Some(0),
+        ..Default::default()
+    };
+    let fake = Arc::new(
+        FakeBackend::new()
+            .with_setup(PersistedSetup {
+                mode: AccessMode::Full,
+                preferences: Preferences::default(),
+            })
+            .with_game_rows_at(vec![row(5)], "2026-12-05T08:00:00Z")
+            .with_market_transport(Transport(Arc::new(Requests::default()))),
+    );
+    fake.hold_inventory(true);
+    let runtime = Runtime::start(fake.backends()).unwrap();
+    runtime.dispatch(CollectionIntent::RefreshInventory);
+    let shell = Shell::new(
+        runtime.clone(),
+        ShellOptions {
+            page: Page::Market,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    shell.window().show().unwrap();
+    REFRESH_SHELL.with(|slot| *slot.borrow_mut() = Some(shell));
+    let driver_runtime = runtime.clone();
+    let driver = std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let wait_for = |check: fn(&Shell) -> bool| {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+                while !on_refresh_ui(check) {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "inventory update did not arrive"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(3));
+                }
+            };
+            wait_for(|shell| {
+                shell.slices().collection.inventory == runtime::collection::RefreshState::Running
+            });
+            assert_eq!(
+                on_refresh_ui(|shell| shell.window().get_selling_rows().row_count()),
+                0
+            );
+            assert_eq!(
+                on_refresh_ui(|shell| shell.window().get_page()),
+                Page::Market.index() as i32
+            );
+            fake.hold_inventory(false);
+            wait_for(|shell| {
+                shell
+                    .window()
+                    .get_selling_rows()
+                    .iter()
+                    .any(|row| row.name == BRATON && row.count == "5")
+            });
+            fake.set_game_read(vec![row(2)].into());
+            fake.hold_inventory(true);
+            driver_runtime.dispatch(CollectionIntent::RefreshInventory);
+            wait_for(|shell| {
+                shell.slices().collection.inventory == runtime::collection::RefreshState::Running
+            });
+            assert!(on_refresh_ui(|shell| shell
+                .window()
+                .get_selling_rows()
+                .iter()
+                .any(|row| row.name == BRATON && row.count == "5")));
+            fake.hold_inventory(false);
+            wait_for(|shell| {
+                shell
+                    .window()
+                    .get_selling_rows()
+                    .iter()
+                    .any(|row| row.name == BRATON && row.count == "2")
+            });
+            assert_eq!(
+                on_refresh_ui(|shell| shell.window().get_page()),
+                Page::Market.index() as i32
+            );
+        }));
+        let _ = slint::quit_event_loop();
+        if let Err(panic) = result {
+            std::panic::resume_unwind(panic);
+        }
+    });
+    slint::run_event_loop().unwrap();
+    driver.join().unwrap();
+    runtime.shutdown();
+}
