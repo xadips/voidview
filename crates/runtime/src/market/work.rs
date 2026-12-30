@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use warframe_market::{
     MarketError, MarketItems, MarketOrder, MarketRequest, MarketResponse, MarketSet, MarketToken,
-    MarketTransport, NewBuyOrder, NewSellOrder, RequestControl, close_order, create_buy_order,
-    create_order, delete_order, list_mine, set_order_price, set_order_quantity,
+    MarketTransport, Method, NewBuyOrder, NewSellOrder, RequestControl, close_order,
+    create_buy_order, create_order, delete_order, list_mine, set_order_price, set_order_quantity,
     set_order_visibility, update_order,
 };
 
@@ -311,10 +311,31 @@ impl MarketTransport for ControlledTransport<'_> {
             authenticated,
             admitted: self.admitted,
         };
-        self.work
-            .backend
-            .transport()
-            .send_controlled(request, &admission, self.mutation)
+        let operation = match (request.method, request.url.as_str()) {
+            (Method::Get, url) if url.ends_with("/v2/orders/my") => Some("read_mine"),
+            (Method::Post, url) if url.ends_with("/v2/order") => Some("create"),
+            (Method::Post, url) if url.contains("/v2/order/") && url.ends_with("/close") => {
+                Some("close")
+            }
+            (Method::Patch, url) if url.contains("/v2/order/") => Some("update"),
+            (Method::Delete, url) if url.contains("/v2/order/") => Some("delete"),
+            _ => None,
+        };
+        let response =
+            self.work
+                .backend
+                .transport()
+                .send_controlled(request, &admission, self.mutation);
+        if let (Some(operation), Ok(response)) = (operation, &response)
+            && !(200..300).contains(&response.status)
+        {
+            tracing::warn!(
+                operation,
+                status = response.status,
+                "market: order request failed"
+            );
+        }
+        response
     }
 }
 

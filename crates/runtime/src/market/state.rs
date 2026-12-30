@@ -182,6 +182,7 @@ pub const fn failure_message(error: MarketError) -> &'static str {
         MarketError::Unreachable => "warframe.market could not be reached",
         MarketError::RateLimited => "warframe.market is limiting requests; try again shortly",
         MarketError::Unauthorized => "The linked account needs signing in again",
+        MarketError::Forbidden => "warframe.market refused this request",
         MarketError::Rejected => "warframe.market did not accept those details",
         MarketError::SigninUnavailable => {
             "Signing in from the app is unavailable; link with a pasted token instead"

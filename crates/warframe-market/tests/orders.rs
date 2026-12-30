@@ -83,6 +83,15 @@ fn a_refused_credential_is_unauthorized_rather_than_an_empty_list() {
 }
 
 #[test]
+fn forbidden_account_read_is_distinct_from_expired_authentication() {
+    let transport = FakeTransport::new(vec![status(403)]);
+    assert_eq!(
+        list_mine(&transport, &token()).unwrap_err(),
+        MarketError::Forbidden
+    );
+}
+
+#[test]
 fn rate_limiting_is_reported_as_itself() {
     let transport = FakeTransport::new(vec![status(429)]);
 
@@ -100,8 +109,8 @@ fn write_responses_distinguish_rejection_auth_rate_limit_and_uncertainty() {
         (409, MarketError::Rejected),
         (422, MarketError::Rejected),
         (408, MarketError::Unreachable),
-        (401, MarketError::Unauthorized),
-        (403, MarketError::Unauthorized),
+        (401, MarketError::Forbidden),
+        (403, MarketError::Forbidden),
         (429, MarketError::RateLimited),
         (500, MarketError::Unreachable),
     ] {
@@ -624,7 +633,8 @@ fn a_buy_maps_statuses_like_a_sell() {
         per_trade: None,
     };
     for (code, expected) in [
-        (401, MarketError::Unauthorized),
+        (401, MarketError::Forbidden),
+        (403, MarketError::Forbidden),
         (422, MarketError::Rejected),
         (429, MarketError::RateLimited),
         (500, MarketError::Unreachable),

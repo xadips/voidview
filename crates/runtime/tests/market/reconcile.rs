@@ -99,7 +99,7 @@ fn only_claims_are_counted_as_flagged() {
 fn a_relink_is_reported_as_its_own_state() {
     let mut h = world().build();
     h.net.script("GET /v2/items", ok(ITEMS));
-    h.net.script("GET /v2/orders/my", status(403));
+    h.net.script("GET /v2/orders/my", status(401));
 
     assert_eq!(h.refresh(), Outcome::Done);
 

@@ -298,6 +298,8 @@ fn writes_are_refused_without_an_account() {
 fn rejected_and_rate_limited_writes_keep_the_unchanged_snapshot() {
     for (response, error) in [
         (400, MarketError::Rejected),
+        (401, MarketError::Forbidden),
+        (403, MarketError::Forbidden),
         (409, MarketError::Rejected),
         (422, MarketError::Rejected),
         (429, MarketError::RateLimited),

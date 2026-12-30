@@ -159,6 +159,8 @@ pub enum MarketError {
     RateLimited,
     #[error("the stored warframe.market credential was refused")]
     Unauthorized,
+    #[error("warframe.market refused the request")]
+    Forbidden,
     #[error("warframe.market rejected the request")]
     Rejected,
     #[error("the warframe.market sign-in route is no longer available")]

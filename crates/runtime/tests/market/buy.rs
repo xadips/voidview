@@ -357,6 +357,26 @@ fn manual_sell_rejects_invalid_variants_without_writing() {
     assert!(!h.net.wrote());
 }
 
+#[test]
+fn refused_duplicate_manual_sells_keep_the_account_and_existing_order() {
+    for (code, error) in [
+        (401, MarketError::Forbidden),
+        (403, MarketError::Forbidden),
+        (409, MarketError::Rejected),
+    ] {
+        let mut h = holder(Vec::new());
+        h.load(&[sell("000000000000000000000001", BRATON_ID, 1)]);
+        let before = h.orders();
+        let credential = h.keyring.token();
+        h.net.script("POST /v2/order", status(code));
+
+        assert_eq!(h.run(manual_sell(BRATON_ID)), market_error(error));
+        assert_eq!(h.market().link, LinkState::Linked);
+        assert_eq!(h.orders(), before);
+        assert_eq!(h.keyring.token(), credential);
+    }
+}
+
 fn manual_sell(item_id: &str) -> MarketIntent {
     MarketIntent::CreateManualSellOrder(ManualOrderRequest {
         item_id: item_id.into(),

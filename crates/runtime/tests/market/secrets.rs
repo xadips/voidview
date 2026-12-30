@@ -118,11 +118,28 @@ fn a_refused_credential_becomes_a_relink() {
 }
 
 #[test]
+fn a_forbidden_account_refresh_keeps_the_existing_link_and_orders() {
+    let mut h = overselling();
+    let before = h.orders();
+    let fetched_at = h.market().fetched_at;
+    let credential = h.keyring.token();
+    h.net.script("GET /v2/orders/my", status(403));
+
+    assert_eq!(h.refresh(), market_error(MarketError::Forbidden));
+    assert_eq!(h.market().link, LinkState::Linked);
+    assert_eq!(h.orders(), before);
+    assert_eq!(h.market().fetched_at, fetched_at);
+    assert_eq!(h.keyring.token(), credential);
+    assert_eq!(h.market_health().state, HealthState::Degraded);
+}
+
+#[test]
 fn no_failure_message_carries_a_credential_or_an_address() {
     for error in [
         MarketError::Unreachable,
         MarketError::RateLimited,
         MarketError::Unauthorized,
+        MarketError::Forbidden,
         MarketError::Rejected,
         MarketError::SigninUnavailable,
         MarketError::Malformed,
@@ -473,6 +490,20 @@ fn token_never_reaches_the_log() {
     h.script_account(&[sell("000000000000000000000001", BRATON_ID, 1)]);
     assert_eq!(h.run(sign_in_intent()), Outcome::Done);
     assert_eq!(h.keyring.token().as_deref(), Some(secret));
+    h.net.script(
+        "DELETE /v2/order/000000000000000000000001",
+        Ok(MarketResponse {
+            status: 403,
+            authorization: Some("private-response-token".to_owned().into()),
+            body: b"private-response-body".to_vec(),
+        }),
+    );
+    assert_eq!(
+        h.run(MarketIntent::RemoveOrder {
+            order_id: "000000000000000000000001".into(),
+        }),
+        market_error(MarketError::Forbidden)
+    );
     assert_eq!(h.run(MarketIntent::SignOut), Outcome::Done);
     // A refused credential logs too.
     h.net.script("GET /v2/me", status(401));
@@ -489,9 +520,17 @@ fn token_never_reaches_the_log() {
         !log.contains(secret),
         "the market token must never appear in the log channel"
     );
+    assert!(
+        log.contains(r#"operation="delete""#),
+        "missing operation: {log}"
+    );
+    assert!(log.contains("status=403"), "missing HTTP status: {log}");
     for forbidden in [
         "player@example.invalid",
         "fake-password",
+        "private-response-token",
+        "private-response-body",
+        "000000000000000000000001",
         "https://",
         "Bearer",
         "JWT",
@@ -518,18 +557,25 @@ fn a_write_after_a_refused_credential_asks_for_a_relink() {
 }
 
 #[test]
-fn a_refused_write_credential_becomes_a_relink() {
-    let mut h = overselling();
-    h.net
-        .script("DELETE /v2/order/000000000000000000000001", status(401));
+fn a_refused_write_keeps_the_account_linked() {
+    for code in [401, 403] {
+        let mut h = overselling();
+        let before = h.orders();
+        let fetched_at = h.market().fetched_at;
+        let credential = h.keyring.token();
+        h.net
+            .script("DELETE /v2/order/000000000000000000000001", status(code));
 
-    let outcome = h.run(MarketIntent::RemoveOrder {
-        order_id: "000000000000000000000001".into(),
-    });
+        let outcome = h.run(MarketIntent::RemoveOrder {
+            order_id: "000000000000000000000001".into(),
+        });
 
-    assert_eq!(outcome, market_error(MarketError::Unauthorized));
-    assert_eq!(h.market().link, LinkState::NeedsRelink);
-    assert!(h.orders().is_empty());
+        assert_eq!(outcome, market_error(MarketError::Forbidden));
+        assert_eq!(h.market().link, LinkState::Linked);
+        assert_eq!(h.orders(), before);
+        assert_eq!(h.market().fetched_at, fetched_at);
+        assert_eq!(h.keyring.token(), credential);
+    }
 }
 
 #[test]

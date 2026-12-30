@@ -147,7 +147,8 @@ pub fn list_mine(
             Ok((orders, renewed))
         }
         200..=299 => Err(MarketError::Malformed),
-        401 | 403 => Err(MarketError::Unauthorized),
+        401 => Err(MarketError::Unauthorized),
+        403 => Err(MarketError::Forbidden),
         429 => Err(MarketError::RateLimited),
         _ => Err(MarketError::Unreachable),
     }
@@ -482,7 +483,7 @@ fn write_outcome(
     let renewed = renewed_token(&response, token);
     match response.status {
         200..=299 => Ok(renewed),
-        401 | 403 => Err(MarketError::Unauthorized),
+        401 | 403 => Err(MarketError::Forbidden),
         400 | 404 | 409 | 422 => Err(MarketError::Rejected),
         429 => Err(MarketError::RateLimited),
         _ => Err(MarketError::Unreachable),

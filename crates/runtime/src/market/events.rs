@@ -357,7 +357,10 @@ fn on_written(
         && (result.is_ok()
             || partial_batch
             || mutation_result.as_ref().is_some_and(|r| {
-                !matches!(r, Err(MarketError::Rejected | MarketError::RateLimited))
+                !matches!(
+                    r,
+                    Err(MarketError::Forbidden | MarketError::Rejected | MarketError::RateLimited)
+                )
             }))
     {
         state.sale_stock_lost = true;
@@ -380,7 +383,7 @@ fn on_written(
             || (mutation_result.is_some()
                 && !matches!(
                     result,
-                    Err(MarketError::Rejected | MarketError::RateLimited)
+                    Err(MarketError::Forbidden | MarketError::Rejected | MarketError::RateLimited)
                 ));
         if may_have_changed {
             for order_id in batch_orders {
@@ -430,7 +433,12 @@ fn on_written(
                 // Discard the account view until a successful refresh prevents an accidental replay.
                 if mutation_result.is_some()
                     && (partial_batch
-                        || !matches!(error, MarketError::Rejected | MarketError::RateLimited))
+                        || !matches!(
+                            error,
+                            MarketError::Forbidden
+                                | MarketError::Rejected
+                                | MarketError::RateLimited
+                        ))
                 {
                     state.orders = None;
                     state.fetched_at = None;
