@@ -481,6 +481,26 @@ fn dispatch(state: &State, action: DataIntent) -> runtime::IntentId {
     state.runtime.dispatch(action)
 }
 
+fn history_status(full: bool, mode: ProfileMode, preview: bool, slice: &DataSlice) -> String {
+    if !full {
+        "Full access is required for private account history.".into()
+    } else if mode == ProfileMode::Verifying {
+        if preview {
+            "Updating account history… · showing previous data".into()
+        } else {
+            "Updating account history…".into()
+        }
+    } else if slice.loading {
+        "Loading account history…".into()
+    } else if let Some(error) = &slice.error {
+        format!("Account history: {error}")
+    } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
+        "Account history · UTC".into()
+    } else {
+        "Account history · UTC · gaps mean no data".into()
+    }
+}
+
 pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     let m = ui.global::<DataModel>();
     let full = slices.setup.mode == AccessMode::Full;
@@ -545,24 +565,7 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     m.set_has_history(
         !slice.balances.is_empty() || !slice.trades.is_empty() || !slice.relics.is_empty(),
     );
-    let status = if !full {
-        "Full access is required for private account history.".into()
-    } else if profile.mode == ProfileMode::Verifying {
-        if slices.data.refresh_preview {
-            "Updating account history… · showing previous data".into()
-        } else {
-            "Updating account history…".into()
-        }
-    } else if slice.loading {
-        "Loading account history…".into()
-    } else if let Some(error) = &slice.error {
-        format!("Account history: {error}")
-    } else if slice.balances.is_empty() && slice.trades.is_empty() && slice.relics.is_empty() {
-        "Account history · UTC".into()
-    } else {
-        "Account history · UTC · gaps mean no data".into()
-    };
-    m.set_status(status.into());
+    m.set_status(history_status(full, profile.mode, slices.data.refresh_preview, slice).into());
     m.set_charts(if full {
         model(
             (0..8)
