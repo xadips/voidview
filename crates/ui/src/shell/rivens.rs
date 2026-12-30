@@ -190,7 +190,12 @@ fn source_detail(name: &str, unit: &str, status: &DataStatus, now: u64) -> Strin
 impl State {
     pub(super) fn refresh_rivens_page(&self, ui: &MainWindow, slices: &runtime::Slices, now: u64) {
         if ui.get_page() == Page::Rivens.index() as i32 || !slices.rivens.inventory {
-            self.refresh_rivens(ui, &slices.rivens, slices.collection.inventory, now);
+            self.refresh_rivens(
+                ui,
+                &slices.rivens,
+                super::freshness::inventory_display_state(slices),
+                now,
+            );
         }
     }
 
@@ -328,7 +333,7 @@ impl State {
             RefreshState::Failed => " · inventory refresh failed",
         };
         if !slice.inventory {
-            self.refresh_public_rivens(ui, slice, freshness);
+            self.refresh_public_rivens(ui, slice, freshness, inventory == RefreshState::Running);
             return;
         }
         let pages = slice.rows.len().div_ceil(PAGE_SIZE).max(1);
@@ -393,7 +398,13 @@ impl State {
         ui.set_riven_can_next(page + 1 < pages);
     }
 
-    fn refresh_public_rivens(&self, ui: &MainWindow, slice: &RivensSlice, freshness: &str) {
+    fn refresh_public_rivens(
+        &self,
+        ui: &MainWindow,
+        slice: &RivensSlice,
+        freshness: &str,
+        updating: bool,
+    ) {
         let needle = slice.query.weapon.to_lowercase();
         let entries: Vec<_> = slice.public_sheet.as_ref().map_or_else(Vec::new, |sheet| {
             sheet
@@ -470,12 +481,13 @@ impl State {
         } else {
             "Select Full access in Settings and refresh inventory"
         };
+        let inventory_status = if updating {
+            "Updating inventory…".to_owned()
+        } else {
+            format!("Inventory unavailable. {instruction}{freshness}")
+        };
         ui.set_riven_status(
-            format!(
-                "Inventory unavailable. {instruction}{freshness} · {} community builds",
-                entries.len()
-            )
-            .into(),
+            format!("{inventory_status} · {} community builds", entries.len()).into(),
         );
         ui.set_riven_pending("".into());
         ui.set_riven_page_label(

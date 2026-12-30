@@ -128,6 +128,7 @@ impl State {
             collection,
             now,
             slices.setup.mode == runtime::AccessMode::Full,
+            super::freshness::inventory_updating(slices),
         );
         let catalogue = source(&collection.relic_freshness, collection);
         ui.set_relic_browse_status(

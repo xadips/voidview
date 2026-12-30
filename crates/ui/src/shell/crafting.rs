@@ -589,6 +589,8 @@ impl CraftView {
             crate::collection::saved_notice(collection, now)
         } else if collection.mastery_helper_holdings.is_some() {
             "Live inventory".to_owned()
+        } else if collection.inventory == runtime::collection::RefreshState::Running {
+            "Updating inventory…".to_owned()
         } else {
             "Inventory unavailable".to_owned()
         };

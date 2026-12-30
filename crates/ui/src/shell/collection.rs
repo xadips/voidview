@@ -141,14 +141,23 @@ impl State {
     }
 
     pub(super) fn refresh_collection(&self, ui: &MainWindow, slices: &Slices, ctx: &ViewContext) {
+        // A presentation-only state for the verification phase; never publish it as runtime evidence.
+        let display = (super::freshness::inventory_updating(slices)
+            && slices.collection.inventory != runtime::collection::RefreshState::Running)
+            .then(|| {
+                let mut collection = (*slices.collection).clone();
+                collection.inventory = runtime::collection::RefreshState::Running;
+                collection
+            });
+        let collection = display.as_ref().unwrap_or(&slices.collection);
         let mut collection_view = self.collection.borrow_mut();
-        crate::collection::update_progress(&mut collection_view, ui, &slices.collection, ctx.now);
+        crate::collection::update_progress(&mut collection_view, ui, collection, ctx.now);
         let mut crafting = self.crafting.borrow_mut();
         let foundry_query = self.foundry_query.borrow().clone();
-        crafting.update_warm_art(&slices.collection, &foundry_query);
+        crafting.update_warm_art(collection, &foundry_query);
         let page = ui.get_page();
         if page == Page::Foundry.index() as i32 {
-            let projected = crafting.projected(&slices.collection, &foundry_query);
+            let projected = crafting.projected(collection, &foundry_query);
             *self.foundry_query.borrow_mut() = projected.query.clone();
             if ui.get_collection_search_text().as_str() != projected.query.search {
                 ui.set_collection_search_text(projected.query.search.clone().into());
@@ -183,8 +192,8 @@ impl State {
             if page == Page::Collection.index() as i32 {
                 let pending = self.collection_pending.get().is_some();
                 let mut desired = self.collection_query.borrow().clone();
-                desired.page = slices.collection.query.page;
-                if pending && desired != slices.collection.query {
+                desired.page = collection.query.page;
+                if pending && desired != collection.query {
                     collection_view.set_warm_urls(Vec::new());
                 }
                 let (width, height, offset) = self.collection_geometry.get();
@@ -193,12 +202,19 @@ impl State {
                 collection_view.set_extra_warm(Vec::new());
                 collection_view.update(
                     ui,
-                    &slices.collection,
+                    collection,
                     &self.collection_query.borrow(),
                     pending,
                     ctx.epochs.get(SliceId::Collection) == 0,
                     ctx.now,
                 );
+                if collection.inventory == runtime::collection::RefreshState::Running
+                    && !collection.ownership_verified
+                    && collection.saved_mastery_helper_holdings.is_none()
+                    && collection.rows.is_empty()
+                {
+                    ui.set_collection_page_label("Loading inventory…".into());
+                }
                 collection_view.tick(ui);
                 if !pending {
                     collection_view.set_warm_urls(
@@ -209,12 +225,12 @@ impl State {
                             .take(4)
                             .cloned()
                             .chain(crafting.warm_current().iter().take(4).cloned())
-                            .chain(slices.collection.nearby_art.iter().skip(4).cloned())
+                            .chain(collection.nearby_art.iter().skip(4).cloned())
                             .chain(crafting.warm_current().iter().skip(4).cloned()),
                     );
                 }
             } else {
-                if !crate::collection::checklist_available(&slices.collection) {
+                if !crate::collection::checklist_available(collection) {
                     collection_view.withdraw_private(ui);
                 }
                 // Warm the first screen of both destinations while they are hidden.
@@ -233,11 +249,11 @@ impl State {
                         .chain(crafting.warm_current().iter().take(4).cloned())
                         .chain(collection_entry.iter().skip(4).cloned())
                         .chain(crafting.warm_current().iter().skip(4).cloned())
-                        .chain(slices.collection.nearby_art.iter().cloned()),
+                        .chain(collection.nearby_art.iter().cloned()),
                 );
             }
             // Withdraw private holdings even while Foundry is not visible.
-            crafting.update(ui, &slices.collection, true, ctx.now);
+            crafting.update(ui, collection, true, ctx.now);
         }
         if page != Page::Relics.index() as i32 || ui.get_relic_view() != 0 {
             collection_view.tick_warm();

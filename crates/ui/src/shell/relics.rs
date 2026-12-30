@@ -90,6 +90,7 @@ pub(super) fn ownership_status(
     collection: &CollectionSlice,
     now: u64,
     full_access: bool,
+    updating: bool,
 ) -> String {
     if collection.relic_holdings.is_none()
         && let Some(held) = &collection.saved_relic_holdings
@@ -107,16 +108,23 @@ pub(super) fn ownership_status(
         } else {
             " · partial inventory, counts are lower bounds"
         };
-        let refresh = match collection.inventory {
-            RefreshState::Running => " · inventory refreshing",
-            RefreshState::Failed => " · inventory refresh failed",
-            RefreshState::Idle => "",
+        let refresh = match (updating, collection.inventory) {
+            (true, _) => " · inventory refreshing",
+            (false, state) => match state {
+                RefreshState::Running => " · inventory refreshing",
+                RefreshState::Failed => " · inventory refresh failed",
+                RefreshState::Idle => "",
+            },
         };
         format!("Saved inventory · {age}{coverage}{refresh}")
     } else {
         match &collection.relic_holdings {
+            None if updating => "Updating inventory…".to_owned(),
             None if full_access => "Ownership unavailable · refresh inventory".to_owned(),
             None => "Ownership unavailable · select Full access in Settings".to_owned(),
+            Some(_) if updating => {
+                "Updating inventory… · showing last observed holdings".to_owned()
+            }
             Some(held) if !held.absence_known => {
                 "Partial inventory · counts are lower bounds".to_owned()
             }
@@ -184,6 +192,7 @@ impl State {
             collection,
             now,
             slices.setup.mode == runtime::AccessMode::Full,
+            super::freshness::inventory_updating(slices),
         )
         .replace(
             "partial inventory, counts are lower bounds",
@@ -372,11 +381,20 @@ mod tests {
         ));
         collection.relic_holdings = None;
         assert!(
-            ownership_status(&collection, captured + 120, true).contains("captured 2m 00s ago")
+            ownership_status(&collection, captured + 120, true, true)
+                .contains("inventory refreshing")
         );
-        assert!(ownership_status(&collection, captured + 120, true).contains("lower bounds"));
+        assert!(
+            ownership_status(&collection, captured + 120, true, false)
+                .contains("captured 2m 00s ago")
+        );
+        assert!(
+            ownership_status(&collection, captured + 120, true, false).contains("lower bounds")
+        );
         collection.inventory = RefreshState::Failed;
-        assert!(ownership_status(&collection, captured + 120, true).contains("refresh failed"));
+        assert!(
+            ownership_status(&collection, captured + 120, true, false).contains("refresh failed")
+        );
 
         let mut row = Row {
             name: "Lith A1".into(),

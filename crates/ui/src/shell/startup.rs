@@ -50,7 +50,12 @@ impl State {
             let slices = self.slices.borrow();
             let now = platform::unix_now().unwrap_or(0);
             self.refresh_relic_browser(ui, &slices, now);
-            self.refresh_rivens(ui, &slices.rivens, slices.collection.inventory, now);
+            self.refresh_rivens(
+                ui,
+                &slices.rivens,
+                super::freshness::inventory_display_state(&slices),
+                now,
+            );
             self.refresh_selling_page(ui, &slices, now);
             let mut urls: Vec<_> = collection
                 .rows

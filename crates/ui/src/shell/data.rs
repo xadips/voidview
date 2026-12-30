@@ -536,12 +536,23 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
             .map_or(-1, |i| i as i32),
     );
     let empty = DataSlice::default();
-    let slice = if readable { &*slices.data } else { &empty };
+    let display_readable = readable || (full && slices.data.refresh_preview);
+    let slice = if display_readable {
+        &*slices.data
+    } else {
+        &empty
+    };
     m.set_has_history(
         !slice.balances.is_empty() || !slice.trades.is_empty() || !slice.relics.is_empty(),
     );
     let status = if !full {
         "Full access is required for private account history.".into()
+    } else if profile.mode == ProfileMode::Verifying {
+        if slices.data.refresh_preview {
+            "Updating account history… · showing previous data".into()
+        } else {
+            "Updating account history…".into()
+        }
     } else if slice.loading {
         "Loading account history…".into()
     } else if let Some(error) = &slice.error {
@@ -572,14 +583,18 @@ pub(super) fn refresh(ui: &MainWindow, slices: &Slices, now: u64) {
     let page = (m.get_page().max(0) as usize).min(pages - 1);
     m.set_page(page as i32);
     m.set_page_label(
-        format!(
-            "Page {} of {} · {} {}",
-            page + 1,
-            pages,
-            rows.len(),
-            if rows.len() == 1 { "trade" } else { "trades" }
-        )
-        .into(),
+        if full && profile.mode == ProfileMode::Verifying && !display_readable {
+            "Loading history…".into()
+        } else {
+            format!(
+                "Page {} of {} · {} {}",
+                page + 1,
+                pages,
+                rows.len(),
+                if rows.len() == 1 { "trade" } else { "trades" }
+            )
+            .into()
+        },
     );
     m.set_can_next(page + 1 < pages);
     m.set_trades(model(rows.into_iter().skip(page * 25).take(25).collect()));
@@ -734,6 +749,32 @@ mod tests {
     use super::*;
     use runtime::data::RelicOpening;
     use slint::Model;
+    #[test]
+    fn verification_preview_displays_history_without_enabling_actions() {
+        crate::test_support::set_headless_platform(false);
+        let ui = MainWindow::new().unwrap();
+        let mut slices = Slices::default();
+        std::sync::Arc::make_mut(&mut slices.setup).mode = AccessMode::Full;
+        let data = std::sync::Arc::make_mut(&mut slices.data);
+        data.profile.mode = ProfileMode::Verifying;
+        data.refresh_preview = true;
+        data.balances.push(BalanceSample {
+            at: 1,
+            credits: Some(12),
+            ..Default::default()
+        });
+        refresh(&ui, &slices, 10);
+        let model = ui.global::<DataModel>();
+        assert!(model.get_has_history());
+        assert!(!model.get_profile_readable());
+        assert!(!model.get_profile_writable());
+        assert!(model.get_status().contains("showing previous data"));
+        std::sync::Arc::make_mut(&mut slices.data).refresh_preview = false;
+        refresh(&ui, &slices, 10);
+        assert!(!model.get_has_history());
+        assert_eq!(model.get_page_label(), "Loading history…");
+    }
+
     #[test]
     fn selected_period_uses_observed_extent_totals_and_exact_value() {
         let slice = DataSlice {

@@ -23,6 +23,20 @@ enum InventoryStatus {
     RetainedFailure,
 }
 
+pub(super) fn inventory_updating(slices: &Slices) -> bool {
+    slices.collection.inventory == runtime::collection::RefreshState::Running
+        || (slices.setup.mode == runtime::AccessMode::Full
+            && slices.data.profile.mode == runtime::data::ProfileMode::Verifying)
+}
+
+pub(super) fn inventory_display_state(slices: &Slices) -> runtime::collection::RefreshState {
+    if inventory_updating(slices) {
+        runtime::collection::RefreshState::Running
+    } else {
+        slices.collection.inventory
+    }
+}
+
 const INVENTORY_MAX_AGE: u64 = 24 * 60 * 60;
 
 fn inventory_status(slices: &Slices, now: u64) -> (InventoryStatus, Option<u64>, &'static str) {
@@ -55,7 +69,7 @@ fn inventory_status(slices: &Slices, now: u64) -> (InventoryStatus, Option<u64>,
         }
     };
     let saved = saved_collection || saved_time.is_some();
-    let status = match collection.inventory {
+    let status = match inventory_display_state(slices) {
         RefreshState::Running => InventoryStatus::Refreshing,
         RefreshState::Failed if saved || live => InventoryStatus::RetainedFailure,
         RefreshState::Failed => InventoryStatus::Failed,

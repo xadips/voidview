@@ -15,12 +15,6 @@ use slint::Model;
 use super::{Page, State};
 use crate::{EquippedFilter, MainWindow, storage::MARKET_FAVORITES_FILE};
 
-fn inventory_updating(slices: &Slices) -> bool {
-    slices.collection.inventory == runtime::collection::RefreshState::Running
-        || (slices.setup.mode == runtime::AccessMode::Full
-            && slices.data.profile.mode == runtime::data::ProfileMode::Verifying)
-}
-
 #[derive(Default)]
 pub(super) struct InventoryState {
     chips: [i32; 11],
@@ -222,7 +216,7 @@ impl State {
             )
         } else if stock_filtered && !slices.selling.inventory_verified {
             (
-                if inventory_updating(slices) {
+                if super::freshness::inventory_updating(slices) {
                     "Stock unknown · Inventory update in progress."
                 } else {
                     "Stock unknown · Refresh inventory to verify available holdings."
@@ -310,7 +304,7 @@ impl State {
         inventory.publish_controls(ui);
         let filters = inventory.filters(ui.get_selling_category());
         let mut page = self.selling_page.get();
-        let updating = inventory_updating(slices);
+        let updating = super::freshness::inventory_updating(slices);
         crate::selling::update_status(ui, &slices.selling, now, updating);
         inventory.quotes.absorb(&slices.selling.public_books, now);
         let projection = crate::selling::update(
@@ -519,14 +513,14 @@ mod tests {
         let mut slices = Slices::default();
         std::sync::Arc::make_mut(&mut slices.data).profile.mode =
             runtime::data::ProfileMode::Verifying;
-        assert!(!inventory_updating(&slices));
+        assert!(!super::super::freshness::inventory_updating(&slices));
         std::sync::Arc::make_mut(&mut slices.setup).mode = runtime::AccessMode::Full;
-        assert!(inventory_updating(&slices));
+        assert!(super::super::freshness::inventory_updating(&slices));
         std::sync::Arc::make_mut(&mut slices.data).profile.mode = runtime::data::ProfileMode::Live;
-        assert!(!inventory_updating(&slices));
+        assert!(!super::super::freshness::inventory_updating(&slices));
         std::sync::Arc::make_mut(&mut slices.collection).inventory =
             runtime::collection::RefreshState::Running;
-        assert!(inventory_updating(&slices));
+        assert!(super::super::freshness::inventory_updating(&slices));
     }
 
     /// Records `(url, prefetch)`; every image resolves immediately to a 1x1 pixel.
