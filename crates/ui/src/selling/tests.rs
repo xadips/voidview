@@ -15,11 +15,20 @@ fn update_fixture_with(
     slice: &SellingSlice,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
 ) {
+    update_fixture_state(ui, slice, catalog, false);
+}
+
+fn update_fixture_state(
+    ui: &MainWindow,
+    slice: &SellingSlice,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
+    updating: bool,
+) {
     let market = runtime::market::MarketSlice::default();
     let favorites = HashSet::new();
     let evidence = evidence::Evidence::default();
     let quotes = inventory::QuoteCache::default();
-    update_status(ui, slice, 0);
+    update_status(ui, slice, 100, updating);
     update(
         ui,
         inventory::Inputs {
@@ -38,6 +47,7 @@ fn update_fixture_with(
         },
         &mut 1,
         catalog,
+        updating,
     );
 }
 
@@ -891,4 +901,39 @@ fn inventory_order_summary_distinguishes_sides_bulk_and_multiple_orders() {
     order.side = OrderSide::Sell;
     order.visible = true;
     assert_eq!(project(vec![&order]).order_summary, "Sell 6 × 12p ›");
+}
+
+#[test]
+fn inventory_refresh_shows_snapshot_or_loading() {
+    crate::test_support::set_headless_platform(false);
+    let ui = MainWindow::new().unwrap();
+    let mut slice = SellingSlice::default();
+    update_fixture_state(&ui, &slice, None, true);
+    assert!(ui.get_selling_status().contains("Updating inventory…"));
+    assert_eq!(ui.get_selling_page_label(), "Loading inventory…");
+    assert_eq!(ui.get_selling_totals(), "Loading inventory…");
+    slice.inventory_saved_at = Some(1);
+    update_fixture_state(&ui, &slice, None, true);
+    assert_eq!(ui.get_selling_page_label(), "Loading items…");
+    slice.listings = Listings::Available;
+    slice.has_listings = true;
+    slice.rows = Arc::from([SellingRow {
+        item: CollectionRow {
+            id: "fixture".into(),
+            name: "Fixture item".into(),
+            quantity: 2,
+            ..Default::default()
+        },
+        ..Default::default()
+    }]);
+    update_fixture_state(&ui, &slice, None, true);
+    assert!(ui.get_selling_status().contains("Snapshot from"));
+    assert!(
+        ui.get_selling_rows()
+            .iter()
+            .any(|row| row.name == "Fixture item")
+    );
+    update_fixture(&ui, &slice);
+    assert!(ui.get_selling_status().contains("Saved inventory"));
+    assert!(!ui.get_selling_status().contains("Updating"));
 }

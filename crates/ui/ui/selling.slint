@@ -577,7 +577,7 @@ export component SellingPage inherits Rectangle {
         }
         if root.rows.length == 0 && root.catalogue-ready && (root.stock-status == "" || root.search-text != ""): HorizontalLayout {
             spacing: Tokens.tight; vertical-stretch: 0;
-            if root.stock-status == "": Label { text: "No matching items."; tint: Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: self.text; }
+            if root.stock-status == "" && root.page-label != "Loading inventory…": Label { text: "No matching items."; tint: Tokens.platinum-dim; v-align: center; accessible-role: text; accessible-label: self.text; }
             if root.search-text != "": SellingButton { text: "Clear search"; label: self.text; clicked => { root.search-text = ""; root.search(""); } }
             Rectangle { horizontal-stretch: 1; }
         }

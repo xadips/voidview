@@ -216,7 +216,12 @@ impl State {
             )
         } else if stock_filtered && !slices.selling.inventory_verified {
             (
-                "Stock unknown · Refresh inventory to verify available holdings.".to_owned(),
+                if slices.collection.inventory == runtime::collection::RefreshState::Running {
+                    "Stock unknown · Inventory update in progress."
+                } else {
+                    "Stock unknown · Refresh inventory to verify available holdings."
+                }
+                .to_owned(),
                 false,
             )
         } else if stock_filtered && unknown_stock {
@@ -299,7 +304,8 @@ impl State {
         inventory.publish_controls(ui);
         let filters = inventory.filters(ui.get_selling_category());
         let mut page = self.selling_page.get();
-        crate::selling::update_status(ui, &slices.selling, now);
+        let updating = slices.collection.inventory == runtime::collection::RefreshState::Running;
+        crate::selling::update_status(ui, &slices.selling, now, updating);
         inventory.quotes.absorb(&slices.selling.public_books, now);
         let projection = crate::selling::update(
             ui,
@@ -307,6 +313,7 @@ impl State {
             filters,
             &mut page,
             slices.collection.overlay_data.catalog.as_deref(),
+            updating,
         );
         self.selling_page.set(page);
         if active {

@@ -61,7 +61,7 @@ pub(crate) fn market_url(slug: Option<&str>) -> Option<String> {
 }
 
 const PAGE_SIZE: usize = 48;
-pub(crate) fn update_status(ui: &MainWindow, slice: &SellingSlice, now: u64) {
+pub(crate) fn update_status(ui: &MainWindow, slice: &SellingSlice, now: u64, updating: bool) {
     let available = slice.inventory_verified || slice.inventory_saved_at.is_some();
     let catalogue = match (slice.listings, slice.has_listings) {
         (Listings::NotRequested | Listings::Loading, _) => "Public item data loading…",
@@ -69,21 +69,19 @@ pub(crate) fn update_status(ui: &MainWindow, slice: &SellingSlice, now: u64) {
         (Listings::Unavailable, false) => "Public item data unavailable.",
         (Listings::Available, _) => "",
     };
-    let inventory = slice.inventory_saved_at.map_or_else(
-        || {
-            if available {
-                String::new()
-            } else {
-                "Inventory unavailable. Full access is required for a live read.".into()
-            }
-        },
-        |at| {
-            format!(
-                "Saved inventory · captured {} ago",
-                crate::view::age(now, at)
-            )
-        },
-    );
+    let inventory = match (updating, slice.inventory_saved_at) {
+        (true, Some(at)) => format!(
+            "Snapshot from {} ago · Updating inventory…",
+            crate::view::age(now, at)
+        ),
+        (true, None) => "Updating inventory…".into(),
+        (false, Some(at)) => format!(
+            "Saved inventory · captured {} ago",
+            crate::view::age(now, at)
+        ),
+        (false, None) if available => String::new(),
+        (false, None) => "Inventory unavailable. Full access is required for a live read.".into(),
+    };
     let status = [inventory.as_str(), catalogue]
         .into_iter()
         .filter(|text| !text.is_empty())
@@ -131,6 +129,7 @@ pub(crate) fn update(
     filters: Filters,
     page: &mut usize,
     catalog: Option<&warframe_acquisition::CatalogIndex>,
+    updating: bool,
 ) -> PageData {
     let available = inputs.slice.inventory_verified || inputs.slice.inventory_saved_at.is_some();
     let stock_evidence_missing = filters.stock != 0
@@ -139,6 +138,10 @@ pub(crate) fn update(
             || inputs.market.fetched_at.is_none());
     let dump_date = inputs.slice.estimates.dump_date().map(str::to_owned);
     let has_listings = inputs.slice.has_listings;
+    let catalogue_loading = matches!(
+        inputs.slice.listings,
+        Listings::NotRequested | Listings::Loading
+    );
     let (entries, estimated, unknown_stock) = inventory::build(inputs, filters);
     let partial_stock = stock_evidence_missing || unknown_stock;
     let stock_unverified = partial_stock && entries.is_empty();
@@ -152,8 +155,12 @@ pub(crate) fn update(
     };
     ui.set_selling_coverage(coverage.into());
     let catalogue_missing = available && !has_listings && entries.is_empty();
-    ui.set_selling_totals(if catalogue_missing {
+    ui.set_selling_totals(if catalogue_missing && catalogue_loading {
+        "Loading items…".into()
+    } else if catalogue_missing {
         "Totals unavailable · Refresh item list".into()
+    } else if !available && updating {
+        "Loading inventory…".into()
     } else if stock_unverified {
         "Stock totals unavailable".into()
     } else if !available {
@@ -225,8 +232,12 @@ pub(crate) fn update(
     } else {
         ("item", "items")
     };
-    ui.set_selling_page_label(if catalogue_missing {
+    ui.set_selling_page_label(if catalogue_missing && catalogue_loading {
+        "Loading items…".into()
+    } else if catalogue_missing {
         "Items unavailable".into()
+    } else if !available && updating {
+        "Loading inventory…".into()
     } else if !available {
         "Inventory unavailable".into()
     } else if stock_unverified {
