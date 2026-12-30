@@ -2,9 +2,58 @@
 use crate::harness;
 use i_slint_backend_testing::ElementHandle;
 use runtime::{BackendHealth, HealthState, Slices};
+use slint::platform::{Clipboard, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model, ModelRc, PhysicalSize, VecModel};
 use std::sync::Arc;
 use ui::view::{Page, ViewContext, pages};
+
+#[test]
+fn diagnostic_paths_copy_to_clipboard() {
+    harness::set_headless_platform(false);
+    let context = ViewContext {
+        about: ui::view::About {
+            logs_dir: "/fixture with spaces/logs".into(),
+            data_dir: "/fixture with spaces/data".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let ui = ui::MainWindow::new().unwrap();
+    let mut page_data = pages(&Slices::default(), &context);
+    let diagnostics = &mut page_data[Page::Diagnostics.index()];
+    let application = diagnostics
+        .sections
+        .iter()
+        .find(|section| section.title == "APPLICATION")
+        .unwrap();
+    diagnostics.sections = ModelRc::new(VecModel::from(vec![application]));
+    ui.set_pages(ModelRc::new(VecModel::from(page_data)));
+    ui.set_page(Page::Diagnostics.index() as i32);
+    let weak = ui.as_weak();
+    ui.on_dashboard_more(move |section| weak.unwrap().set_dashboard_all(1 << section));
+    ui.show().unwrap();
+    ui.window().set_size(PhysicalSize::new(900, 560));
+    ui.window().dispatch_event(WindowEvent::Resized {
+        size: LogicalSize::new(900.0, 560.0),
+    });
+    ui.window().take_snapshot().unwrap();
+    harness::click(&ui, "Show all APPLICATION");
+
+    let slint_context = slint::private_unstable_api::ensure_context().unwrap();
+    for (label, expected) in [
+        ("Copy LOGS path", "/fixture with spaces/logs"),
+        ("Copy DATA path", "/fixture with spaces/data"),
+    ] {
+        harness::click(&ui, label);
+        assert_eq!(
+            slint_context
+                .platform()
+                .clipboard_text(Clipboard::DefaultClipboard)
+                .as_deref(),
+            Some(expected)
+        );
+    }
+}
 
 fn fixture() -> Slices {
     let mut slices = Slices::default();

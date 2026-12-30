@@ -32,6 +32,8 @@ component DashboardSection inherits Rectangle {
     callback reveal(length);
     callback toggle();
     callback more();
+    property <string> copied-path;
+    clip := TextInput { visible: false; width: 0px; height: 0px; }
     background: Tokens.plate;
     border-radius: Tokens.corner-radius;
     border-width: 1px;
@@ -97,6 +99,17 @@ component DashboardSection inherits Rectangle {
                     padding: 6px; spacing: Tokens.tight;
                     Label { text: row.label; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 13px; font-weight: 700; tint: Tokens.platinum; width: 110px; wrap: true; }
                     Label { text: row.value; font-family: root.compact-controls ? Tokens.face-text : ReadingType.sans; font-size: root.compact-controls ? Tokens.size-body : 14px; horizontal-stretch: 1; tint: Tokens.tone(row.tone); wrap: true; }
+                    if root.section.title == "APPLICATION" && (row.label == "LOGS" || row.label == "DATA") && row.value != "": Stamp {
+                        text: root.copied-path == row.label ? "COPIED" : "COPY PATH";
+                        accessible-label: "Copy " + row.label + " path";
+                        min-width: 90px;
+                        clicked => {
+                            clip.text = row.value;
+                            clip.select-all();
+                            clip.copy();
+                            root.copied-path = row.label;
+                        }
+                    }
                 }
                 if row.clock != "": VerticalLayout {
                     padding: 8px; spacing: 2px;
