@@ -137,6 +137,10 @@ impl State {
             .order
             .subtype
             .as_deref()
+            .filter(|s| {
+                !(s.eq_ignore_ascii_case("blueprint")
+                    && name.to_ascii_lowercase().ends_with(" blueprint"))
+            })
             .map(|s| format!(" · {s}"))
             .unwrap_or_default();
         ui.set_trade_sale_item(format!("{name}{rank}{subtype} × {}", shown.units).into());
@@ -869,3 +873,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "trade_prompt_rank_tests.rs"]
+mod rank_tests;

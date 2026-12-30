@@ -12,21 +12,8 @@ use crate::{DataModel, DataTrade, MainWindow, TurnoverModel};
 type Lookup = BTreeMap<String, Option<String>>;
 type Results = (Arc<Lookup>, Vec<(String, Option<thumbnails::Thumbnail>)>);
 
-pub(super) fn marked_rank(part: &str) -> Option<(&str, usize)> {
-    let part = part.trim();
-    let marks: Vec<_> = part
-        .chars()
-        .rev()
-        .take_while(|c| matches!(c, '\u{e0aa}' | '\u{e0a8}'))
-        .collect();
-    if marks.is_empty() {
-        return None;
-    }
-    Some((
-        part.trim_end_matches(['\u{e0aa}', '\u{e0a8}']).trim_end(),
-        marks.iter().filter(|c| **c == '\u{e0aa}').count(),
-    ))
-}
+pub(super) use runtime::market::marked_trade_rank as marked_rank;
+
 pub(super) fn clean_name(name: &str) -> String {
     name.split(", ")
         .map(|part| {
@@ -381,5 +368,9 @@ mod tests {
         );
         assert!(!lookup.contains_key("blueprint"));
         assert_eq!(clean_name("Arcane Grace \u{e123}"), "Arcane Grace \u{e123}");
+        assert_eq!(
+            clean_name(&format!("Secondary Deadhead {}", "\u{e09f}".repeat(5))),
+            "Secondary Deadhead · Rank 5"
+        );
     }
 }
