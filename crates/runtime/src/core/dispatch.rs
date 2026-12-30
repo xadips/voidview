@@ -56,12 +56,13 @@ fn relic_picker_cue(
     }))
 }
 
-fn record_observed_trade(
+fn record_trade(
     state: &mut crate::data::DataState,
     backend: &Arc<dyn crate::collection::InventoryBackend>,
     event: runtime_api::CompletedTrade,
     ctx: &mut Ctx<'_>,
-) {
+) -> u64 {
+    let at = event.at;
     if ctx.policy().acquire_inventory
         && matches!(
             crate::data::profile(state).mode,
@@ -74,6 +75,7 @@ fn record_observed_trade(
             crate::data::report_write_failure(state, ctx);
         }
     }
+    at
 }
 
 fn record_observed_relic(
@@ -544,8 +546,7 @@ impl Core {
                 access::on_game_process(&mut self.access, &backends.access, true, &mut ctx);
             }
             Observation::TradeCompleted(event) => {
-                let trade_at = event.at;
-                record_observed_trade(&mut self.data, &backends.inventory, event, &mut ctx);
+                let trade_at = record_trade(&mut self.data, &backends.inventory, event, &mut ctx);
                 if ctx.policy().acquire_inventory {
                     selling::on_game_lost(&mut self.selling);
                 }
